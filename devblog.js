@@ -15,7 +15,7 @@
  *   OVDevblog.styleFor(post) / hueFor(text)                       the art a post gets when it does not say
  *   OVDevblog.CSS                                                 the styles (devblog.css is the same text)
  *
- * post: { title, url, summary?, date?, site?, category?: { name, url? }, image?, art?: { style?, hue?, kicker? },
+ * post: { title, url, summary?, date?, site?, category?: { name, url? }, image?, art?: { style?, hue?, kicker?, scene?, words? },
  *         author?: { name, avatar?, url? } }
  * section: { heading, html, author?, image?, id? }   (html is the site's own rendered, trusted body)
  *
@@ -139,10 +139,12 @@
             }).join('');
             body = `${marks}${rows.map((r) => t(r, `${font} fill="url(#${id}p)" stroke="${hsl(h, 85, 90)}" stroke-width="3.2" stroke-linejoin="round"`)).join('')}`;
         } else if (style === 'stamp') {
-            defs = `<filter id="${id}r" x="-5%" y="-10%" width="110%" height="120%"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" seed="${hash(o.title) % 97}" result="n"/><feColorMatrix in="n" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -2.2 1.35" result="m"/><feComposite in="SourceGraphic" in2="m" operator="in"/></filter>
+            // Worn, not washed out: the grain takes specks from the ink where the noise peaks (alpha over .5 starts to fade, gone at .75).
+            // At -2.2/1.35 it let a quarter of the ink through, and a title was pink dust on paper (the owner's phone, 12-23).
+            defs = `<filter id="${id}r" x="-5%" y="-10%" width="110%" height="120%"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" seed="${hash(o.title) % 97}" result="n"/><feColorMatrix in="n" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -4 3" result="m"/><feComposite in="SourceGraphic" in2="m" operator="in"/></filter>
 <filter id="${id}t" x="-5%" y="-20%" width="110%" height="140%"><feTurbulence type="fractalNoise" baseFrequency=".035" numOctaves="3" seed="${hash(o.title) % 89}"/><feDisplacementMap in="SourceGraphic" scale="22"/></filter>`;
             const band = rows.map((r) => `<rect x="${(W - r.w) / 2 - 36}" y="${r.y - size * 0.86}" width="${r.w + 72}" height="${size * 1.04}" fill="${hsl(h, 20, 92)}"/>`).join('');
-            body = `<g transform="rotate(-3.2 ${W / 2} ${H / 2})"><g filter="url(#${id}t)">${band}</g><g filter="url(#${id}r)">${rows.map((r) => t(r, `${font} fill="${hsl(h, 78, 40)}"`)).join('')}</g></g>`;
+            body = `<g transform="rotate(-3.2 ${W / 2} ${H / 2})"><g filter="url(#${id}t)">${band}</g><g filter="url(#${id}r)">${rows.map((r) => t(r, `${font} fill="${hsl(h, 82, 31)}"`)).join('')}</g></g>`;
         } else {
             defs = `<linearGradient id="${id}m" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset=".42" stop-color="${hsl(h, 22, 78)}"/><stop offset=".5" stop-color="${hsl(h, 30, 34)}"/><stop offset=".62" stop-color="${hsl(h, 25, 62)}"/><stop offset="1" stop-color="${hsl(h, 35, 92)}"/></linearGradient>
 <filter id="${id}s" x="-10%" y="-20%" width="120%" height="150%"><feDropShadow dx="0" dy="10" stdDeviation="10" flood-color="${hsl(h, 80, 10)}" flood-opacity=".75"/></filter>`;
@@ -187,7 +189,11 @@
     // The post's own picture, crisp (12-12, the owner on a post page: "where's our custom hero BG"; Codex: the index drew
     // title-only art over the published cover): framed under the art on the banner and the head, the card's picture itself.
     const coverOf = (p, cls, eager) => (safeUrl(p.image) ? `<figure class="${cls}"><img src="${esc(safeUrl(p.image))}" alt="" decoding="async"${eager ? ' fetchpriority="high"' : ' loading="lazy"'}></figure>` : '');
-    const artOf = (post, kicker, decorative = false) => titleArt({ title: post.title, style: styleFor(post), hue: hueOf(post), kicker: kicker != null ? kicker : (post.art && post.art.kicker) || '', label: post.title, decorative });
+    // A title made by hand when the post names a scene and title-hand.js is loaded beside this file (Node: require it once; it registers itself
+    // the same way in both). Without it, or when the scene cannot be drawn, the post gets its lettering.
+    const Hand = () => (typeof globalThis !== 'undefined' && globalThis.OVTitleHand) || null;
+    const handOf = (post, decorative, crop) => { const a = post && post.art, H = a && a.scene ? Hand() : null; return H ? H.art({ scene: a.scene, words: a.words, title: post.title, image: safeUrl(post.image), label: post.title, decorative, crop }) : ''; };
+    const artOf = (post, kicker, decorative = false) => handOf(post, decorative) || titleArt({ title: post.title, style: styleFor(post), hue: hueOf(post), kicker: kicker != null ? kicker : (post.art && post.art.kicker) || '', label: post.title, decorative });
 
     /** The newest post as the page's banner: art, date, summary, Read more. */
     function hero(post) {
@@ -210,7 +216,8 @@ ${p.image ? (u ? `<a class="ovdb-cover-link" href="${esc(u)}" tabindex="-1" aria
         const p = post || {};
         const u = safeUrl(p.url);
         // With a picture the card shows it (the title is right under it); without one, the title art.
-        const art = safeUrl(p.image)
+        const hand = handOf(p, true, true);
+        const art = hand ? `<span class="ovdb-card-art is-hand" style="${vars(p)}">${hand}</span>` : safeUrl(p.image)
             ? `<span class="ovdb-card-art is-cover" style="${vars(p)}"><img src="${esc(safeUrl(p.image))}" alt="" loading="lazy" decoding="async"></span>`
             : `<span class="ovdb-card-art" style="${vars(p)}">${artOf(p, '')}</span>`;
         return `<li class="ovdb-card" style="${vars(p)}">
@@ -328,6 +335,11 @@ a.ovdb-tag:hover{background:hsl(var(--ovdb-th) 85% 55%)}
 .ovdb-cover-link{display:block;width:100%;border-radius:14px;outline-offset:4px}
 .has-cover .ovdb-head-art,.has-cover .ovdb-hero-art{width:min(100%,700px)}
 .ovdb-card-art.is-cover{padding:0;background:#0c0e12}
+.ovth{display:block;width:100%;height:auto;overflow:visible}
+.ovdb-hero-art:has(.ovth),.ovdb-head-art:has(.ovth){width:min(100%,560px);filter:none}
+.ovdb-card-art.is-hand{padding:12px 14px 0;background:radial-gradient(70% 60% at 55% 12%,hsl(var(--ovdb-h) 60% 20%),transparent),repeating-linear-gradient(-45deg,#0d0d10 0 14px,#111116 14px 16px)}
+.ovdb-card-art.is-hand .ovth{height:100%;overflow:hidden}
+.ovdb-grid:has(.is-hand) .ovdb-card-art{aspect-ratio:4/3}
 .ovdb-card-art.is-cover img{display:block;width:100%;height:100%;object-fit:cover}
 .ovdb-card-meta{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:4px 0 0}
 .ovdb-card-t{margin:0;color:var(--text-primary,var(--ovdb-ink));font:900 clamp(20px,2.4vw,26px)/1.15 var(--ovdb-face);letter-spacing:.01em;text-transform:uppercase;text-wrap:balance}

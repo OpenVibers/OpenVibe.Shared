@@ -8,8 +8,8 @@
  *
  *   [data-ov-reveal]          fades and rises in the first time it scrolls into view (html.ov-motion hides it until then)
  *   [data-ov-ticker="1204"]   counts up to its number when seen (the text the server wrote is the end state)
- *   input[data-ov-typed="a|b|c"]  types each hint into the placeholder in turn, erases it, moves on; stops for good
- *                             once the box is focused or has text
+ *   input[data-ov-typed="a|b|c"]  each hint takes the placeholder in turn, whole (never an empty box between two);
+ *                             stops for good once the box is focused or has text, or ov-trending.js draws it
  *   [data-ov-ghost]           a scene's ghost cursor (4.106.0, MOTION-1): an arrow walks to each [data-ov-ghost-step="N"]
  *                             inside it in order, "clicks" (a ring that widens and fades) and marks that step
  *                             data-ov-ghost-on (the page draws what "chosen" looks like), dwells, moves on, and starts
@@ -58,24 +58,27 @@
         requestAnimationFrame(step);
     }
 
+    // A search box is never blank (the owner, 12-23: open.shoes' home showed an empty box at 390 px). The hints take
+    // turns as whole words: the box shows the one in its HTML (the first hint, sc.room) at first paint, without script
+    // and with motion Off, and the next replaces it outright, never erased letter by letter through an empty box.
+    // ov-trending.js draws the same hints as its line once it holds the box (data-ovt-on): then this stands down.
     function typed(input) {
         const hints = String(input.getAttribute('data-ov-typed') || '').split('|').map((s) => s.trim()).filter(Boolean);
-        const base = input.getAttribute('placeholder') || '';
-        if (!hints.length || still()) return;
-        let i = 0, n = 0, dir = 1, timer = 0, stopped = false;
-        const stop = () => { stopped = true; clearTimeout(timer); input.setAttribute('placeholder', base); };
+        const base = input.getAttribute('placeholder') || hints[0] || '';
+        if (!input.getAttribute('placeholder') && base) input.setAttribute('placeholder', base);
+        if (hints.length < 2 || still()) return;
+        let i = hints.indexOf(base), timer = 0, stopped = false;   // words of its own show first, then the first hint
+        const owned = () => input.hasAttribute('data-ovt-on');
+        const stop = () => { stopped = true; clearTimeout(timer); if (!owned()) input.setAttribute('placeholder', base); };
         input.addEventListener('focus', stop, { once: true });
         input.addEventListener('input', stop, { once: true });
         const run = () => {
             if (stopped || input.value) return stop();
-            const h = hints[i];
-            n += dir;
-            input.setAttribute('placeholder', h.slice(0, n));
-            let wait = dir > 0 ? 45 + Math.random() * 40 : 22;
-            if (dir > 0 && n >= h.length) { dir = -1; wait = 1700; } else if (dir < 0 && n <= 0) { dir = 1; i = (i + 1) % hints.length; wait = 380; }
-            timer = setTimeout(run, wait);
+            if (owned()) { stopped = true; return; }
+            if (!document.hidden) { i = (i + 1) % hints.length; input.setAttribute('placeholder', hints[i]); }
+            timer = setTimeout(run, motion() === 'calm' ? 4200 : 2600);
         };
-        timer = setTimeout(run, 900);
+        timer = setTimeout(run, motion() === 'calm' ? 4200 : 2600);
     }
 
     const GHOST_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3l14 8.2-6.1 1.3 3.6 6.8-2.6 1.4-3.6-6.8L5 18.6z" fill="#fff" stroke="#111" stroke-width="1.4" stroke-linejoin="round"/></svg><span class="ov-ghost-ring"></span>';
@@ -134,7 +137,8 @@
         const once = (el, key) => { if (el.dataset[key]) return false; el.dataset[key] = '1'; return true; };
         all('[data-ov-reveal]').forEach((el) => { if (once(el, 'ovReveal')) { if (still()) el.classList.add('is-in'); else seen(el, (x) => x.classList.add('is-in')); } });
         all('[data-ov-ticker]').forEach((el) => { if (once(el, 'ovTicker')) seen(el, tick, '0px'); });
-        all('input[data-ov-typed]').forEach((el) => { if (once(el, 'ovTyped')) typed(el); });
+        // Its own mark (12-23): 'ovTyped' is data-ov-typed itself, so the hints read as done and never turned.
+        all('input[data-ov-typed]').forEach((el) => { if (once(el, 'ovTypedOn')) typed(el); });
         all('[data-ov-ghost]').forEach((el) => { if (once(el, 'ovGhost')) ghost(el); });
     }
 

@@ -52,6 +52,7 @@ const BROWSER = Object.freeze([
     'ov-emotes.js',         // OpenVibe's emotes (plan 2.4): codes drawn as pictures in [data-ov-emotes], and the composer's OpenVibe row
     'ov-views.js',          // the two view counts (12-16): impressions, opens, previews, player heartbeats, counts and the real-numbers sheet; navbar.js loads it where a page has [data-ov-view]
     'player-prefs.js',      // the one set of player choices (M25): captions, volume, speed, quality… local + account-synced (OVPlayerPrefs); players load it before their first frame
+    'ov-audio.js',          // the one sound player (OVAudio): a 48 px play button, the drawn wave, the words, a line plays from there; the same player as a Publishing audio block
     'ov-captions.js',       // captions drawn the same way in every player (M25): two-line rolling cards, speaker colours, sound descriptions, the CC language menu (OVCaptions)
     'ov-labels.js',         // content labels (L1): each viewer's show / blur / hide; navbar.js loads it when a page has [data-ov-labels]
     'ov-related.js',        // an item's relatives on the other OpenVibe sites (4.419.0, plan 10r c); navbar.js loads it when a page has [data-ov-related]
@@ -136,6 +137,7 @@ const BROWSER = Object.freeze([
     'motion.js',            // reveal on scroll, number ticker, typed hints (4.28.0; the server writes the end state)
     'rooms.js',             // the rooms' accents, lines and motifs (OpenVibeRooms; 4.28.0)
     'openvibe-sw.js',       // Web Push service worker
+    'title-hand.js',        // titles made by hand, for a page that draws a post's scene in the browser (OVTitleHand)
     'devblog.js',           // the devblog look: title art, the banner, cards, a post's sections (OVDevblog; 4.348.0)
 ]);
 
@@ -216,6 +218,7 @@ const STYLES = Object.freeze([
     'ov-app-row.css',
     'ov-home.css',
     'ov-captions.css',
+    'ov-audio.css',
     'ov-timeline.css',
     'ov-icon-picker.css',
     'ov-icons.css',
