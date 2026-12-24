@@ -34,4 +34,8 @@ assert.ok(D.postHead(post).includes('ovth-box') && D.postHead(post).includes('<s
 assert.ok(D.hero(post).includes('ovth-box') && D.card(post).includes('is-hand') && D.card(post).includes('xMidYMin slice') && !D.card(post).includes('<img'), 'a card shows the made title, not the stock cover');
 const plain = { ...post, art: { scene: 'box', words: {} } };
 assert.ok(D.postHead(plain).includes('ovdb-art-svg') && D.card(plain).includes('<img'), 'without its words the post looks as before');
+const kit = globalThis.OVTitleHand; delete globalThis.OVTitleHand;
+assert.ok(D.postHead(post).includes('ovdb-art-svg') && D.card(post).includes('<img'), 'a page that has not loaded the kit draws the lettering');
+globalThis.OVTitleHand = kit;
+assert.ok(D.postHead(post).includes('ovth-box'), 'and the made title from the moment it has');
 console.log(`title-hand: ${Object.keys(H.SCENES).length} scenes, one hand each`);

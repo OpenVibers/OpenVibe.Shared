@@ -187,8 +187,9 @@
     // The post's own picture, crisp (12-12, the owner on a post page: "where's our custom hero BG"; Codex: the index drew
     // title-only art over the published cover): framed under the art on the banner and the head, the card's picture itself.
     const coverOf = (p, cls, eager) => (safeUrl(p.image) ? `<figure class="${cls}"><img src="${esc(safeUrl(p.image))}" alt="" decoding="async"${eager ? ' fetchpriority="high"' : ' loading="lazy"'}></figure>` : '');
-    // A title made by hand (title-hand.js, 12-23) when the post names a scene and the kit is there (a page that did not load it draws the treatment).
-    const Hand = () => { if (typeof require === 'function') { try { return require('./title-hand'); } catch { /* a bundle without it */ } } return (typeof globalThis !== 'undefined' && globalThis.OVTitleHand) || null; };
+    // A title made by hand when the post names a scene and title-hand.js is loaded beside this file (Node: require it once; it registers itself
+    // the same way in both). Without it, or when the scene cannot be drawn, the post gets its lettering.
+    const Hand = () => (typeof globalThis !== 'undefined' && globalThis.OVTitleHand) || null;
     const handOf = (post, decorative, crop) => { const a = post && post.art, H = a && a.scene ? Hand() : null; return H ? H.art({ scene: a.scene, words: a.words, title: post.title, image: safeUrl(post.image), label: post.title, decorative, crop }) : ''; };
     const artOf = (post, kicker, decorative = false) => handOf(post, decorative) || titleArt({ title: post.title, style: styleFor(post), hue: hueOf(post), kicker: kicker != null ? kicker : (post.art && post.art.kicker) || '', label: post.title, decorative });
 

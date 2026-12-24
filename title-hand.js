@@ -12,6 +12,7 @@
  *   OVTitleHand.SCENES                                                 -> { name: { about, slots: { slot: { max, about, needed? } } } }
  *   OVTitleHand.clean(scene, words)                                    -> only known slots, trimmed to their length, or null
  *
+ * Loaded beside devblog.js (in Node: require('openvibe-shared/title-hand') once), it draws the posts that name a scene.
  * `words` are the scene's own short lines (never the whole summary); every one is optional but the `needed` ones. A | in the
  * big words is a line break.
  */
