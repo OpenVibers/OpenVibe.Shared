@@ -274,6 +274,9 @@ function homeEvidence(res, text, origin) {
             for (const node of beside.querySelectorAll('[' + SIGN_IN_MARK + ']')) node.remove();
             if (plain(beside.textContent).length < LEAD) return null;
         }
+        // Actual page content first: list numbers the lead adds are not evidence on their own (a list of Play buttons
+        // would leave a lead of "1", found in any twin that mentions a year).
+        if (!plain(rest.textContent)) return { title, heading, body, lead: '', prompt: prompt ? plain(opening) : '' };
         // The Shared producer writes each ordered-list item with its number ("1. ") and keeps a paragraph's own
         // digits, so the lead carries the very numbers the twin does.
         for (const list of rest.querySelectorAll('ol')) {

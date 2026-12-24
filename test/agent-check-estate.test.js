@@ -117,6 +117,23 @@ test('a paragraph that begins with a number keeps it, as the twin does', async (
     assert.deepEqual((await host({ html, twin })).missing, ['markdown']);
 });
 
+test('list numbers alone are not page content a twin has to carry', async () => {
+    // The only list item holds a Play button: with the control gone, all that is left is the number the lead adds.
+    for (const main of [
+        '<main><h1>Replays</h1><ol><li><button>Play</button></li></ol></main>',
+        '<main><h1>Replays</h1><ol start="2021"><li><button>Play</button></li><li><svg></svg></li></ol></main>',
+    ]) {
+        const html = page(main, 'Replays');
+        // Unrelated Markdown under the same title that happens to hold the number.
+        const twin = markdownTwin({ html: page('<main><h1>Replays</h1><p>No episodes available in 2021 or 2022.</p></main>', 'Replays'), canonical: origin + '/' });
+        assert.deepEqual((await host({ html, twin })).missing, ['markdown'], main);
+        assert.deepEqual((await host({ html, title: 'Replays' })).missing, ['markdown'], 'even its own twin: ' + main);
+    }
+    // Real text in the list still counts, numbers and all.
+    const html = page('<main><h1>Replays</h1><ol><li><button>Play</button> Every clip names the stream it came from, and replays stay up for a year.</li></ol></main>', 'Replays');
+    assert.deepEqual(await flagged({ html, title: 'Replays' }), []);
+});
+
 test('a sitemap over 1 MB, within the protocol limit, is the file itself', async () => {
     const urls = Array.from({ length: 30000 }, (_, i) => ({ loc: origin + '/tours/' + i + '-a-long-enough-address', lastmod: '2026-12-22' }));
     const sitemap = seo.sitemapXml(urls);
