@@ -92,6 +92,22 @@ device and on the account:
 A native app reads the same object from `GET /api/themes/me/active` (`display`) and applies the same rules to its own
 tokens: the settings are data, not CSS.
 
+## Glass (`theme-loader.css`)
+
+One set of `--ov-glass-*` tokens gives every site its glass; a piece names the token and keeps its own colour as the
+fallback, never its own blur.
+
+| Tier | Tokens | For |
+|---|---|---|
+| In the page | `--ov-glass-surface`, `--ov-glass-backdrop`, `--ov-glass-sheen`, `--ov-glass-soft-text` | folds, text fields, the home's intent bar |
+| Floating | `--ov-glass-float`, `--ov-glass-float-backdrop`, `--ov-glass-float-sheen`, `--ov-glass-float-text` | menus, sheets, windows, pickers, suggestion lists |
+
+The floating tier may lie over any picture: an 85 % tint, a backdrop toned toward the panel (a dark panel dims the
+picture to 30 %, a light one lifts it to 70-100 %) and a 4 % sheen keep primary, quiet and secondary text at 4.5:1 or more
+over white and black in every built-in theme (`test/glass-float-chrome.test.js` measures the painted pixels). Both tiers
+turn solid without `backdrop-filter` or `color-mix`, with Solid or Outline windows, more contrast, forced colours, the
+device's reduced transparency, and Calm or Off motion (Calm follows the device's reduced motion unless the person chose Full).
+
 ## Why this shape (native apps, not web views)
 
 The owner, 2026-10-29: "translate it to official and optimized Android and iOS apps in the future that aren't just web

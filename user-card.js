@@ -17,7 +17,7 @@
     }
     // END username helpers
 
-    const CSS_REV = { 'user-card.css': '718b49ae74f9', 'ov-user.js': 'c962fd0df010' };
+    const CSS_REV = { 'user-card.css': '718b49ae74f9', 'ov-user.js': '308c7a8c91c0' };
     // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function cssLink(id, file, rev, d) {
@@ -204,7 +204,9 @@
             actions += `<button data-act="profile">${g('user-pen')} Edit Profile</button>`;
             actions += `<button data-act="accounts">${g('swap')} Switch Account</button>`;
         }
+        const shownItems = new Map();   // the site items as this card shows them (the #904 recheck, 12-23)
         for (const item of _menuItems.values()) {
+            shownItems.set(item.id, item);
             actions += `<button data-act="site" data-site-id="${escapeHtml(item.id)}"><span class="icon">${item.icon ? siteIcon(item.icon) : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" width="14" height="14"><path d="M14 3.8h6.3v6.3M20.2 3.8l-9.4 9.4M18.2 14.2v4.2a2.1 2.1 0 0 1-2.1 2.1H5.6a2.1 2.1 0 0 1-2.1-2.1V7.9a2.1 2.1 0 0 1 2.1-2.1h4.2"/></svg>'}</span> ${escapeHtml(item.label)}</button>`;
         }
 
@@ -257,10 +259,13 @@
         card.querySelectorAll('[data-act]').forEach(btn => {
             btn.addEventListener('click', () => {
                 const act = btn.dataset.act;
-                const siteItem = act === 'site' ? _menuItems.get(btn.dataset.siteId) : null;
+                // only the item this button shows runs: one taken back, or replaced under the same id while the card was
+                // open (the #904 recheck, 12-23: a press on "Add here" ran the "Remove here" put in its place), runs nothing
+                const shown = act === 'site' ? shownItems.get(btn.dataset.siteId) : null;
+                const siteItem = shown && _menuItems.get(shown.id) === shown ? shown : null;
                 closeCard();
-                if (siteItem) {
-                    try { siteItem.onSelect(user); } catch (err) { console.error('[OpenVibeUserMenu] item failed:', err); }
+                if (act === 'site') {
+                    if (siteItem) { try { siteItem.onSelect(user); } catch (err) { console.error('[OpenVibeUserMenu] item failed:', err); } }
                 } else if (act === 'profile') {
                     const url = isSelf ? `${_config.apiBase}/my`
                         : subjectOf(user) ? 'https://openvibe.network/u/' + subjectOf(user) : `${_config.apiBase}/user/${encodeURIComponent(user.username)}`;

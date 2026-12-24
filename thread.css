@@ -336,3 +336,68 @@ html.ovt-sheet-open, html.ovt-sheet-open body { overflow: hidden; }
 .ovt-composer > .ovt-c-note { position: static; grid-column: 1 / -1; margin: 6px 10px 0; text-align: center; font-size: 12px; }
 .ovt-composer > .ovt-c-note:empty { margin-top: 0; }
 .ovt-composer > .ovt-c-note[data-tone=error], .ovt-composer > .ovt-c-note[data-tone=ok] { margin: 8px 0 0; text-align: left; }
+
+/* ── Content thread views (plan-connected-content-1219 pieces 3 and 5): one thread, four skins, one remembered switch ── */
+.ovcv { margin: 18px 0; color: var(--text-primary, #e6edf7); }
+.ovcv-title { margin: 0 0 12px; font-size: 1.15rem; line-height: 1.3; }
+.ovcv-sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.ovcv-switch { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 14px; padding: 0; border: 0; }
+.ovcv-radio { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); opacity: 0; pointer-events: none; }
+.ovcv-tab { display: inline-flex; align-items: center; min-height: 34px; padding: 0 12px; border: 1px solid var(--border, #1f2d47); border-radius: 999px; background: var(--bg-card, #131c2e); color: var(--text-secondary, #96a7c2); font-size: .82rem; font-weight: 700; cursor: pointer; user-select: none; }
+.ovcv-tab:hover { color: var(--text-primary, #e6edf7); border-color: var(--accent, #3b82f6); }
+.ovcv-radio:checked + .ovcv-tab { color: var(--text-primary, #e6edf7); border-color: var(--accent, #3b82f6); background: color-mix(in srgb, var(--accent, #3b82f6) 16%, var(--bg-card, #131c2e)); }
+.ovcv-radio:focus-visible + .ovcv-tab { outline: 2px solid var(--accent, #3b82f6); outline-offset: 2px; }
+.ovcv-panel { display: none; min-width: 0; }
+.ovcv:has(.ovcv-radio[value="channel"]:checked) .ovcv-panel[data-ovcv-panel="channel"] { display: block; }
+.ovcv:has(.ovcv-radio[value="forum"]:checked) .ovcv-panel[data-ovcv-panel="forum"] { display: block; }
+.ovcv:has(.ovcv-radio[value="media-grid"]:checked) .ovcv-panel[data-ovcv-panel="media-grid"] { display: block; }
+.ovcv:has(.ovcv-radio[value="feed"]:checked) .ovcv-panel[data-ovcv-panel="feed"] { display: block; }
+.ovcv-empty { margin: 0; padding: 18px; border: 1px dashed var(--border, #1f2d47); border-radius: 12px; color: var(--text-muted, #7386a3); text-align: center; }
+.ovcv-author { font-weight: 800; color: var(--text-primary, #e6edf7); overflow-wrap: anywhere; }
+.ovcv-when { color: var(--text-muted, #7386a3); font-size: .76rem; font-weight: 600; white-space: nowrap; }
+.ovcv-text { margin: 4px 0 0; line-height: 1.45; overflow-wrap: anywhere; white-space: pre-wrap; }
+.ovcv-item-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; min-width: 0; }
+.ovcv-item-link { color: var(--accent, #3b82f6); font-size: .78rem; font-weight: 700; text-decoration: none; }
+.ovcv-item-link:hover { text-decoration: underline; }
+.ovcv-media { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 0; padding: 0; list-style: none; }
+.ovcv-media-item { margin: 0; min-width: 0; }
+.ovcv-media-item img, .ovcv-media-item video { display: block; max-width: 100%; height: auto; border-radius: 10px; border: 1px solid var(--border, #1f2d47); background: var(--bg-secondary, #131c2e); }
+.ovcv-media-image img { max-height: 280px; object-fit: cover; }
+.ovcv-media-video video { max-height: 320px; }
+.ovcv-media-file { max-width: 100%; }
+.ovcv-file { display: inline-flex; align-items: center; max-width: 100%; min-width: 0; padding: 8px 12px; border: 1px solid var(--border, #1f2d47); border-radius: 10px; background: var(--bg-card, #131c2e); color: var(--text-primary, #e6edf7); font-size: .85rem; font-weight: 600; text-decoration: none; overflow-wrap: anywhere; word-break: break-word; }
+.ovcv-file:hover { border-color: var(--accent, #3b82f6); }
+.ovcv-media--inline { margin-top: 6px; }
+.ovcv-media--forum { margin-top: 10px; }
+.ovcv-media--grid { margin: 0 0 10px; }
+.ovcv-media--feed { margin-top: 10px; }
+.ovcv-media--reply { margin-top: 6px; }
+.ovcv-replies { margin: 8px 0 0; padding: 0 0 0 12px; border-left: 2px solid var(--border, #1f2d47); list-style: none; }
+.ovcv-reply { margin: 6px 0 0; padding: 0; }
+.ovcv-reply:first-child { margin-top: 0; }
+.ovcv-reply-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
+.ovcv-reply-text { margin: 2px 0 0; color: var(--text-secondary, #96a7c2); line-height: 1.4; overflow-wrap: anywhere; white-space: pre-wrap; }
+.ovcv-replies--channel { margin-top: 6px; }
+.ovcv-replies--forum { margin-top: 12px; }
+.ovcv-replies--media { margin-top: 8px; }
+.ovcv-replies--feed { margin-top: 8px; }
+.ovcv-channel { margin: 0; padding: 0; list-style: none; border: 1px solid var(--border, #1f2d47); border-radius: 12px; background: var(--bg-card, #131c2e); }
+.ovcv-msg { padding: 10px 14px; border-top: 1px solid var(--border, #1f2d47); }
+.ovcv-msg:first-child { border-top: 0; }
+.ovcv-forum { margin: 0; padding: 0; list-style: none; display: grid; gap: 12px; }
+.ovcv-post { margin: 0; min-width: 0; }
+.ovcv-post-card { padding: 14px 16px; border: 1px solid var(--border, #1f2d47); border-radius: 12px; background: var(--bg-card, #131c2e); }
+.ovcv-post-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin-bottom: 6px; }
+.ovcv-n { color: var(--text-muted, #7386a3); font-size: .78rem; font-weight: 800; text-decoration: none; }
+.ovcv-n:hover { color: var(--accent, #3b82f6); }
+.ovcv-media-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); gap: 12px; align-items: start; }
+.ovcv-media-card { min-width: 0; padding: 12px; border: 1px solid var(--border, #1f2d47); border-radius: 12px; background: var(--bg-card, #131c2e); }
+.ovcv-media-card .ovcv-media-image img { width: 100%; }
+.ovcv-media-text { margin: 0 0 10px; padding: 18px 12px; border: 1px dashed var(--border, #1f2d47); border-radius: 10px; color: var(--text-muted, #7386a3); text-align: center; }
+.ovcv-feed { display: grid; gap: 12px; }
+.ovcv-feed-card { padding: 14px 16px; border: 1px solid var(--border, #1f2d47); border-radius: 14px; background: var(--bg-card, #131c2e); }
+.ovcv-feed-meta { margin: 8px 0 0; color: var(--text-muted, #7386a3); font-size: .78rem; }
+@media (max-width: 560px) {
+    .ovcv-media-grid { grid-template-columns: 1fr; }
+    .ovcv-tab { min-height: 38px; padding: 0 14px; }
+}
