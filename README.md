@@ -5,7 +5,7 @@
 **Docs:** https://openvibe.services · **For AI:** https://openvibe.network/llms.txt
 **Install and test:** `npm ci && npm test`
 
-**Status:** alpha, v4.512.0 (every release is a tag; see [CHANGELOG.md](CHANGELOG.md)). Every deployed
+**Status:** alpha, v4.513.0 (every release is a tag; see [CHANGELOG.md](CHANGELOG.md)). Every deployed
 consumer installs a tagged release and none keeps a vendored copy
 ([docs/migration-plan.md](docs/migration-plan.md) is done); each repository's `package.json` names
 the tag it pins.
@@ -1266,6 +1266,29 @@ tag's tree either way.
   its own directory, a versioned navbar always gets the icons of its own release.
 - A new browser file is added to `files.js` in the same release, so sites that serve from
   `node_modules` pick it up.
+
+### Frame names and old aliases
+
+The navbar, footer, menu, "shipped" views and themes every site sits in are **the OpenVibe Frame**. Every layer
+uses that name; `require('openvibe-shared/frame').NAMES` lists them for code:
+
+| Layer | Name |
+|---|---|
+| Server module | `openvibe-shared/frame` |
+| Browser global (navbar.js and footer.js share it) | `window.OpenVibeFrame` |
+| Saved in the browser (localStorage) | `ov_frame_v2` |
+| Network API | `https://openvibe.network/api/frame` |
+| SDK | `openvibe-sdk/frame` |
+
+An old name stays only as a compatibility alias listed here and in `NAMES.aliases`, never in new code:
+
+| Old name | Use instead | Kept by | Why | Goes |
+|---|---|---|---|---|
+| `window.OpenVibeChrome` | `window.OpenVibeFrame` | Shared | a navbar or footer older than 1.11.0 can share a page with this release | 5.0.0 |
+| `/api/chrome` | `/api/frame` | Network | copies of Shared older than 1.11.0 still ask it | when Network retires it |
+| `openvibe-shared/chrome-ssr` | `openvibe-shared/frame` | (removed) | removed in 2.0.0; never bring it back | gone |
+
+`test/frame-names.test.js` fails on any of these old names elsewhere in the package.
 
 **Term card: `OVTermcard` (browser).** `ov-termcard.js` beside `ov-termcard.css` gives a shared linker term link (`a.ov-term`) its hover/focus card: the term's name and line, its site chip, Read more and Ask Vibe about this. The navbar loads it lazily where a term link is present. The browser global `OVTermcard` exposes `scan`, `show`, `hide`, `termOf`, `siteOf` and `vibeUrl`; links are text-only and https or same-site. Both files are served at `/shared/ov-termcard.js` and `/shared/ov-termcard.css`, and the script is exported as `openvibe-shared/ov-termcard`.
 
