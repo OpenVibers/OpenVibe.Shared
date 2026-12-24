@@ -52,11 +52,23 @@ const contrast = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - 
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'legal-how-where-'));
     const browser = await h.launch({ tmpDir: tmp });
     try {
-        for (const id of ['abyss', 'daylight']) for (const width of [390, 1280]) {
+        // The page asks for Inter, then the system's sans. A machine without Inter (Ubuntu, so CI, and many Linux readers)
+        // falls back to DejaVu Sans, which sets wider and taller than Noto or Roboto: the phone check also runs in it, so a
+        // section that only fits in a narrow font is caught here and not only on the CI runner.
+        const cases = [];
+        for (const id of ['abyss', 'daylight']) for (const width of [390, 1280]) cases.push({ id, width, font: '' });
+        cases.push({ id: 'abyss', width: 390, font: 'DejaVu Sans' });
+        for (const { id, width, font } of cases) {
             const context = await browser.newContext();
             const page = await h.openPage(browser, context, { width, height: 844 });
             await page.goto(base + '/', { maxMs: 30000 });
             await page.evaluate(`(() => { const v = ${JSON.stringify(theme(id).variables)}; for (const k in v) document.documentElement.style.setProperty(k, v[k]); document.documentElement.dataset.ovMotion = 'off'; return 1; })()`);
+            if (font) {
+                // Installed? The same words in the font with a monospace fallback set wider than in monospace alone.
+                const has = await page.evaluate(`(() => { const w = (f) => { const s = document.createElement('span'); s.style.cssText = 'position:absolute;white-space:nowrap;font-size:40px;font-family:' + f; s.textContent = 'With everybody, mmmwwwiii'; document.body.append(s); const x = s.getBoundingClientRect().width; s.remove(); return x; }; return w(${JSON.stringify(`"${font}", monospace`)}) !== w('monospace'); })()`);
+                if (!has) { console.log(`legal-how-it-works-where-chrome: ${font} not installed; its pass skipped`); await context.dispose(); continue; }
+                await page.evaluate(`(() => { const s = document.createElement('style'); s.textContent = ${JSON.stringify(`.ov-legal, .ov-legal * { font-family: "${font}" !important }`)}; document.head.append(s); return 1; })()`);
+            }
             await h.eventually(async () => assert.ok(await page.evaluate(`document.querySelectorAll('.ov-how-where i[data-ov-icon] svg, .ov-how-ways i[data-ov-icon] svg').length >= 8`), 'glyphs mounted'));
             const got = JSON.parse(await page.evaluate(`JSON.stringify((() => {
                 const sec = document.getElementById('where').closest('section');
@@ -77,7 +89,7 @@ const contrast = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - 
                     overflow: document.documentElement.scrollWidth - innerWidth,
                 };
             })())`));
-            const tag = `${id} ${width}px`;
+            const tag = `${id} ${width}px${font ? ', ' + font : ''}`;
             assert.strictEqual(got.heading, 'Where things run, and who it is for');
             assert.ok(got.overflow <= 1, `no sideways scroll (${tag}): ${got.overflow}`);
             assert.strictEqual(got.clipped, 0, `nothing cut off (${tag})`);

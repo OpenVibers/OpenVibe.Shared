@@ -22,10 +22,17 @@ const ROOT = path.join(__dirname, '..');
 if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('chat-embed-site-menu-chrome: skipped (no Chrome)'); process.exit(0); }
 
 let hostPort = 0, chatPort = 0;
-// The stand-in Chat: a header with the button beside "Global chat"; it tells the host what it hears.
+// The stand-in Chat: /embed/app says hello first (Chat's sign-in step, as the real one does), then opens the room once
+// it has the token; the room is a header with the button beside "Global chat", and it tells the host what it hears.
 const chat = http.createServer((req, res) => {
     const host = `http://127.0.0.1:${hostPort}`;
     res.writeHead(200, { 'content-type': 'text/html' });
+    if (new URL(req.url, 'http://x').pathname === '/embed/app') {
+        return res.end(`<!doctype html><script>
+window.addEventListener('message', (e) => { if (e.origin === '${host}' && e.data && e.data.type === 'ov-chat-token') location.replace('/'); });
+parent.postMessage({ type: 'ov-chat-hello', path: '/embed/app' }, '${host}');
+</script>`);
+    }
     res.end(`<!doctype html><meta charset="utf-8"><body style="margin:0;background:transparent;font:16px sans-serif">
 <header style="display:flex;align-items:center;gap:8px;height:56px"><button id="menu" aria-label="Menu" style="width:44px;height:44px;margin-left:8px">=</button><h1 style="font-size:16px">Global chat</h1></header>
 <script>

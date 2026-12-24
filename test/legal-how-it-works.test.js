@@ -34,7 +34,9 @@ assert.match(legal.page('terms', { host: 'openvibe.live', name: 'OpenVibe.Live',
 // Questions, best first: a ticket, email, a DM to Alex, any chat.
 const ask = [...html.matchAll(/<li class="ov-how-ask-item">[\s\S]*?<b>([^<]+)<\/b>/g)].map((x) => x[1]);
 assert.deepStrictEqual(ask, ['Open a ticket', 'Email us', 'Message Alex directly', 'Ask in any OpenVibe chat']);
-assert.match(html, /href="https:\/\/openvibe\.help\/tickets\/new"[^>]*>OpenVibe\.Help<\/a>\. After signing in, you can open and follow a private conversation with support\./);
+// 12-23: a ticket needs no account (OpenVibe.Help#536): the page says so and never that a ticket needs a sign-in.
+assert.match(html, /href="https:\/\/openvibe\.help\/tickets\/new"[^>]*>OpenVibe\.Help<\/a>\. No account needed: send it without one and keep the private link to read the answer\. Signed in, you follow it in your account\./);
+assert.doesNotMatch(text, /After signing in, you can open/);
 assert.match(html, /href="https:\/\/openvibe\.chat\/messages\/new\?to=alex"[^>]*>OpenVibe\.Chat<\/a> \(a guest signs in first\)\./);
 assert.doesNotMatch(html, /messages#oc-new|it is tracked, answered, and fixed in public/);
 assert.match(html, /data-ov-icon=/);
