@@ -933,9 +933,13 @@ async function handleSearch(req, res, url, { manifest, descriptor = {}, cfg = {}
     let results = answer.results.filter((r) => r && typeof r === 'object' && typeof r.url === 'string' && r.url);
     if (site) results = results.filter((r) => searchHostMatches(resultHost(r), site));
     const shown = results.slice(0, limit);
-    // One passage whose person said no to AI training makes the whole answer say no, in its header too.
-    const noTrain = shown.some(searchResultNoTrain) ? { 'Content-Signal': NO_TRAIN_SIGNAL, 'X-Robots-Tag': noAi('') } : null;
-    return markdown(200, searchMarkdown(q, shown, answer, { scopes }), { extraHeaders: noTrain });
+    // One passage whose person said no to AI training makes the whole answer say no, in its header too. noTraining adds
+    // noai, noimageai beside an X-Robots-Tag the site set before (a noindex stays), as the twins do.
+    if (shown.some(searchResultNoTrain)) {
+        res.setHeader('Content-Signal', NO_TRAIN_SIGNAL);
+        noTraining(res);
+    }
+    return markdown(200, searchMarkdown(q, shown, answer, { scopes }));
 }
 
 /**

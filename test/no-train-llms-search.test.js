@@ -83,5 +83,31 @@ const parts = (text) => text.split('\n---\n');
     } finally {
         await new Promise((r) => server.close(r));
     }
+
+    // The twin path (noTraining) keeps what the site set: a site whose middleware says noindex before the layer still
+    // says noindex on a no answer, with noai, noimageai beside it (it was replaced by 'noai, noimageai' alone).
+    for (const [had, want] of [['noindex', 'noindex, noai, noimageai'], ['googlebot: noindex', 'googlebot: noindex, noai, noimageai'],
+        ['index, noai, noimageai', 'index, noai, noimageai']]) {
+        const site = express();
+        site.use((req, res, next) => { res.setHeader('X-Robots-Tag', had); next(); });
+        agent.mount(site, { descriptor: { id: 'blog', name: 'Blog', home: 'https://openvibe.blog/', site: 'openvibe.blog' }, render: () => null,
+            search: { url: 'http://search.test', fetchImpl } });
+        const kept = site.listen(0, '127.0.0.1');
+        await new Promise((r) => kept.once('listening', r));
+        try {
+            answer = { results: [hit('bob', { train: false })] };
+            const r = await fetch(`http://127.0.0.1:${kept.address().port}/.well-known/search?q=words`);
+            await r.text();
+            assert.equal(r.headers.get('x-robots-tag'), want, `the site's ${had} stays`);
+            assert.equal(r.headers.get('content-signal'), NO);
+            answer = { results: [hit('ann')] };
+            const yes = await fetch(`http://127.0.0.1:${kept.address().port}/.well-known/search?q=words`);
+            await yes.text();
+            assert.equal(yes.headers.get('x-robots-tag'), had, 'a yes answer leaves the site header alone');
+            assert.equal(yes.headers.get('content-signal'), null);
+        } finally {
+            await new Promise((r) => kept.close(r));
+        }
+    }
     console.log('no-train llms-full and search: ok');
 })().catch((err) => { console.error(err); process.exit(1); });
