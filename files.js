@@ -65,6 +65,7 @@ const BROWSER = Object.freeze([
     'ov-locker.js',         // Locker in the browser (plan Q2): a locked item's card, making and unlocking your locker; crypto in ov-locker-core.js
     'ov-wallet.js',
     'ov-payments-note.js',  // what a page shows in place of a price while Billing takes no payments; the wallet sheet loads it
+    'ov-find.js',           // OpenVibe Find (plan-find-1221 step 7): the one find box and result card; a site mounts it with its own endpoint
     'ov-tv.js',             // TV mode (plan 178): a remote's arrows move focus, distance text; navbar.js loads it where a site said tv: true and the browser opted in with ?tv=1
     'ov-scroll.js',         // OpenVibe's scrollbars (4.454.0): ‹ › on sideways strips, an overlay thumb on lists; navbar.js loads it where a page has [data-ov-scroll]
     'ov-view-switch.js',    // the view switcher remembered per place (R1220-0803-2): channel/forum/media/feed over ov-thread's views; a page loads it where it has [data-ov-view-switch]
@@ -90,6 +91,7 @@ const BROWSER = Object.freeze([
     'ov-connectors.js',     // 12-20: OVConnectors, the cards for linked accounts and outside places (restreams, apps, keys), on every site
     'link-names.js',        // a link that shows an address shows the site's name: GitHub, PayPal, OpenVibe.Video (navbar.js loads it)
     'ov-terms.js',          // the network's term linker (plan-link-graph-1218): our terms link to our pages, server or browser
+    'ov-termcard.js',       // the hover/focus card on the linker's term links (plan-link-graph-1218): name, line, site, actions
     'ov-embeds.js',         // 4.335.0: OVEmbeds, rich content in an agent's answer (link cards, charts, live HTML previews)       // 4.320.0: OVLinkCard, the card under a chat message that carries an address (Chat, Live, the menu)
     'ov-run.js',            // 4.224.0: the one run thread (OpenVibeRun), loaded beside the navbar
     'ov-harness.js',        // 4.257.0: the coding-harness layout over ov-run.js (projects, threads, changes): openvibe.codes
@@ -230,10 +232,12 @@ const STYLES = Object.freeze([
     'ov-metrics.css',
     'ov-picker.css',
     'ov-related.css',
+    'ov-termcard.css',
     'ov-run.css',
     'ov-save.css',
     'ov-scroll.css',
     'ov-tv.css',
+    'ov-find.css',
     'ov-searchbox.css',
     'ov-session.css',
     'ov-stage.css',
