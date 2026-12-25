@@ -224,5 +224,53 @@ const menuItem = (h, text) => [...h.root.querySelectorAll('.ov-player-capitem')]
         mount(pg5, [t5]);
         assert.strictEqual(t5.mode, 'hidden', 'the default On (never set) does not beat the per-site Off');
     }
+    // 11. player-caplang-prefs::next-video-synced: the page moves to its next video in the same <video> (new source,
+    //     reported by media events only). The synced choice applies there, as the per-site one does: a synced Off hides
+    //     the next video's default track, a synced On for a language it lacks shows the nearest track over a per-site
+    //     Off, and a synced language without an On the viewer set turns no track on (the "stays on" fallback is only
+    //     for an On).
+    {
+        const next = (pg, h, tracks, srcUrl, list) => {
+            tracks.splice(0, tracks.length, ...list);
+            h.v.setAttribute('src', srcUrl);
+            h.v.dispatchEvent(new pg.window.Event('loadstart'));
+        };
+        const pg = page({ [PREFS]: synced({ captions: false }) });
+        const a = capTrack('en');
+        const tracks = [a];
+        const h = mount(pg, tracks);
+        const b = capTrack('en', '', 'showing'); // the next video's default track
+        next(pg, h, tracks, '/v2.mp4', [b]);
+        assert.strictEqual(b.mode, 'hidden', 'a synced Off holds on the next video');
+        assert.strictEqual(h.cc.getAttribute('aria-pressed'), 'false', 'CC reads off there');
+
+        const pg2 = page({ [LEGACY]: 'off', [PREFS]: synced({ captions: true, captionLang: 'es-mx' }) });
+        const t0 = capTrack('es-mx');
+        const tracks2 = [t0];
+        const h2 = mount(pg2, tracks2);
+        assert.strictEqual(t0.mode, 'showing', 'the synced language shows on the first video');
+        const fr = capTrack('fr'), es = capTrack('es');
+        next(pg2, h2, tracks2, '/v2.mp4', [fr, es]);
+        assert.strictEqual(es.mode, 'showing', 'a synced On stays on on a next video that lacks its language: the nearest track');
+        assert.strictEqual(fr.mode, 'hidden');
+
+        const pg3 = page({ [PREFS]: synced({ captionLang: 'de' }) });
+        const en3 = capTrack('en'), fr3 = capTrack('fr');
+        mount(pg3, [en3, fr3]);
+        assert.ok(en3.mode === 'hidden' && fr3.mode === 'hidden', 'a synced language without a set On turns no track on');
+    }
+    // The twin read: OVPlayerPrefs is on the page but holds no caption choice, so the per-site key decides. A malformed
+    // value there, padded with space, is no choice: no track is turned on, and a default track is left as it was.
+    for (const raw of [' {}', '  {"lang":5}', ' ["es"]', ' null', ' {bad']) {
+        const pg = page({ [LEGACY]: raw, [PREFS]: synced({ volume: 0.5 }) });
+        const en = capTrack('en'), es = capTrack('es');
+        const h = mount(pg, [en, es]);
+        h.fireTracks('change');
+        assert.ok(en.mode === 'hidden' && es.mode === 'hidden', `padded malformed ${JSON.stringify(raw)} with player-prefs turns no captions on`);
+        const pg2 = page({ [LEGACY]: raw, [PREFS]: synced({ volume: 0.5 }) });
+        const en2 = capTrack('en', '', 'showing'), es2 = capTrack('es');
+        mount(pg2, [en2, es2]);
+        assert.ok(en2.mode === 'showing' && es2.mode === 'hidden', `padded malformed ${JSON.stringify(raw)} with player-prefs keeps the default track`);
+    }
     console.log('player-caplang-prefs: captions on/off and language through OVPlayerPrefs, synced first, local fallback');
 })().catch((e) => { console.error(e); process.exit(1); });
