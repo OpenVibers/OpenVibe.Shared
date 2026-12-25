@@ -1,5 +1,9 @@
 # Changelog
 
+## 4.525.0 — 2026-12-25
+
+- mini.js: a public video may go on to another OpenVibe site (pilot, off by default) (#1004)
+
 ## 4.524.0 — 2026-12-25
 
 - feed-source: say when a list is whole (#992)
