@@ -14,7 +14,7 @@ const ROOT = path.join(__dirname, '..');
 // 4.137.0: every file the navbar loads from beside itself, not ten of them. search.js, dock.js, presence.js and the rest
 // went out without ?v=, so a release reached phones up to a day late (max-age=300, stale-while-revalidate=86400): the
 // owner still saw the old menu hours after the new one shipped (11-07).
-const FILES = ['ov-upload.js', 'link-names.js', 'ov-related.js', 'ov-mark.js', 'ov-glyphs.js', 'ov-brand.woff2', 'ov-look.js', 'ov-fx.js', 'ov-labels.js', 'ov-emotes.js', 'ov-views.js', 'kit-web.js', 'ov-forms.js', 'ov-color-picker.js', 'ov-color-picker.css', 'ov-forms.css', 'ov-share.js', 'ov-share.css',
+const FILES = ['ov-upload.js', 'link-names.js', 'ov-related.js', 'ov-termcard.js', 'ov-mark.js', 'ov-glyphs.js', 'ov-brand.woff2', 'ov-look.js', 'ov-fx.js', 'ov-labels.js', 'ov-emotes.js', 'ov-views.js', 'kit-web.js', 'ov-forms.js', 'ov-color-picker.js', 'ov-color-picker.css', 'ov-forms.css', 'ov-share.js', 'ov-share.css',
     'search.js', 'dock.js', 'presence.js', 'panels.js', 'surfaces.js', 'notification-ui.js', 'history.js', 'bottom.js', 'appbar.js', 'release-watch.js', 'ov-icons.js', 'sso-client.js', 'overlay.js', 'ov-home.js', 'nav-slots.js',
     // The scrollbars the navbar itself loads (review #918 (1)): without its own revision the loader
     // served a stale ov-scroll.js from edge caches.
@@ -66,7 +66,8 @@ const OWN = { 'player.js': { name: 'CREDENTIALS_REV', files: ['credentials.js'] 
     'notification-ui.js': { name: 'NOTIFY_REV', files: ['notification-live.js', 'notification-ui.css'] },
     'ov-feed.js': { name: 'FEED_REV', files: ['ov-feed.css'] },
     'ov-arrange.js': { name: 'ARRANGE_CORE_REV', files: ['ov-arrange-core.js', 'ov-arrange.css'] },
-    'footer.js': { name: 'FOOTER_REV', files: ['shipped.js', 'footer.css'] }, 'ov-thread.js': { name: 'THREAD_REV', files: ['ov-composer.js', 'ov-combo.js', 'player.js', 'player.css'] }, 'ov-searchbox.js': { name: 'SEARCHBOX_REV', files: ['ov-combo.js', 'ov-searchbox.css'] }, 'ov-composer.js': { name: 'COMPOSER_REV', files: ['ov-window.js', 'ov-capture.js', 'ov-picker.js', 'ov-emotes.js', 'ov-composer.css'] }, 'ov-user.js': { name: 'USER_REV', files: ['ov-window.js', 'ov-user.css'] }, 'ov-wallet.js': { name: 'WALLET_REV', files: ['ov-window.js'] }, 'ov-window.js': { name: 'WINDOW_REV', files: ['ov-float.js', 'ov-window.css'] }, 'dock-vibe.js': { name: 'VIBE_REV', files: ['ov-composer.js', 'dock-vibe.css'] }, 'boost.js': { name: 'BOOST_REV', files: ['route-transition.js'] }, 'dock-actor.js': { name: 'ACTOR_REV', files: ['ov-window.js', 'agent-sheet.js', 'dock-actor.css'] },
+    'ov-payments-note.js': { name: 'NOTE_REV', files: ['ov-payments-note.css'] },
+    'footer.js': { name: 'FOOTER_REV', files: ['shipped.js', 'footer.css'] }, 'ov-thread.js': { name: 'THREAD_REV', files: ['ov-composer.js', 'ov-combo.js', 'player.js', 'player.css'] }, 'ov-searchbox.js': { name: 'SEARCHBOX_REV', files: ['ov-combo.js', 'ov-searchbox.css'] }, 'ov-composer.js': { name: 'COMPOSER_REV', files: ['ov-window.js', 'ov-capture.js', 'ov-picker.js', 'ov-emotes.js', 'ov-composer.css'] }, 'ov-user.js': { name: 'USER_REV', files: ['ov-window.js', 'ov-user.css'] }, 'ov-wallet.js': { name: 'WALLET_REV', files: ['ov-window.js', 'ov-payments-note.js'] }, 'ov-window.js': { name: 'WINDOW_REV', files: ['ov-float.js', 'ov-window.css'] }, 'dock-vibe.js': { name: 'VIBE_REV', files: ['ov-composer.js', 'dock-vibe.css'] }, 'boost.js': { name: 'BOOST_REV', files: ['route-transition.js'] }, 'dock-actor.js': { name: 'ACTOR_REV', files: ['ov-window.js', 'agent-sheet.js', 'dock-actor.css'] },
     // 12-16: each script's own look, linked by its sibling hash so a strict CSP shows it and no <style> is made.
     'account-switcher.js': { name: 'CSS_REV', files: ['account-switcher.css'] },
     'action-center.js': { name: 'CSS_REV', files: ['action-center.css'] },
@@ -112,10 +113,12 @@ const OWN = { 'player.js': { name: 'CREDENTIALS_REV', files: ['credentials.js'] 
     'ov-metrics.js': { name: 'CSS_REV', files: ['ov-metrics.css'] },
     'ov-picker.js': { name: 'CSS_REV', files: ['ov-picker.css'] },
     'ov-related.js': { name: 'CSS_REV', files: ['ov-related.css'] },
+    'ov-termcard.js': { name: 'CSS_REV', files: ['ov-termcard.css'] },
     'ov-run.js': { name: 'CSS_REV', files: ['ov-run.css'] },
     'ov-save.js': { name: 'CSS_REV', files: ['ov-save.css'] },
     'ov-scroll.js': { name: 'CSS_REV', files: ['ov-scroll.css'] },
     'ov-tv.js': { name: 'CSS_REV', files: ['ov-tv.css'] },
+    'ov-find.js': { name: 'CSS_REV', files: ['ov-find.css', 'ov-mark.js'] },
     'kit-web.js': { name: 'KITWEB_REV', files: ['ov-scroll.js'] },
     'ov-session.js': { name: 'CSS_REV', files: ['ov-session.css'] },
     'ov-stage.js': { name: 'CSS_REV', files: ['ov-stage.css'] },
@@ -123,7 +126,8 @@ const OWN = { 'player.js': { name: 'CREDENTIALS_REV', files: ['credentials.js'] 
     'ov-tip.js': { name: 'CSS_REV', files: ['ov-tip.css'] },
     'ov-trending.js': { name: 'CSS_REV', files: ['ov-trending.css'] },
     'ov-views.js': { name: 'CSS_REV', files: ['ov-views.css'] },
-    'overlay.js': { name: 'CSS_REV', files: ['overlay.css'] },
+    // M8-PIPCHAT: the mini-player's chat helper, loaded from beside overlay.js by its hash too.
+    'overlay.js': { name: 'CSS_REV', files: ['overlay.css', 'ov-chat-embed.js'] },
     'presence.js': { name: 'CSS_REV', files: ['presence.css'] },
     'purse.js': { name: 'CSS_REV', files: ['purse.css'] },
     'route-transition.js': { name: 'CSS_REV', files: ['route-transition.css'] },

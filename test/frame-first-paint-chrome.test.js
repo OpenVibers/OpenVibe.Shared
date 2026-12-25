@@ -193,17 +193,25 @@ function contrast(foreground, background) {
     return (high + 0.05) / (low + 0.05);
 }
 
-async function checkFallback(browser, base, hold, mode, { id, variables }, chat = true, width = 390) {
-    const label = `${width}px ${id} ${mode}${chat ? ' Chat' : ' Codes'}`;
+async function checkFallback(browser, base, hold, mode, { id, variables }, chat = true, width = 390, motionOff = false) {
+    const label = `${width}px ${id} ${mode}${chat ? ' Chat' : ' Codes'}${motionOff ? ' Motion Off' : ''}`;
     const gate = mode === 'no-preload' ? mode + '-' + id + (chat ? '-chat' : '-codes') : '';
     const release = gate ? hold(gate) : () => {};
     const context = await browser.newContext();
     const page = await h.openPage(browser, context, { width, height: 844, js: mode !== 'no-js' });
     try {
+        if (motionOff) {
+            await page.send('Page.addScriptToEvaluateOnNewDocument', {
+                source: `localStorage.setItem('ov_display', JSON.stringify({ motion: 'off' }))`,
+            });
+        }
         if (gate) await page.send('Network.setCacheDisabled', { cacheDisabled: true });
         await page.send('Page.navigate', { url: `${base}/${mode}?ov-try=${id}${chat ? '&chat=1' : '&long=1'}${gate ? '&gate=' + gate : ''}` });
         if (gate) await startNavbar(page);
         await until(page, gate ? 'document.querySelector("#openvibe-navbar-styles")' : 'document.readyState === "complete"');
+        if (motionOff) {
+            await until(page, `document.documentElement.dataset.ovMotion === 'off' && document.querySelector('#ov-display-css')?.sheet`);
+        }
         const pending = await page.evaluate(`(() => ({
             server: !!document.querySelector('[data-ov-server-nav]'),
             clientCss: !!document.querySelector('#openvibe-navbar-styles')?.sheet
@@ -248,12 +256,19 @@ async function checkFallback(browser, base, hold, mode, { id, variables }, chat 
                         scrollLeft: nav.scrollLeft, maxScroll: nav.scrollWidth - nav.clientWidth,
                         focusVisible: focused.matches(':focus-visible'), snap: getComputedStyle(nav).scrollSnapType,
                         align: getComputedStyle(focused).scrollSnapAlign,
+                        revealSeconds: parseFloat(getComputedStyle(focused).animationDuration),
+                        revealDelay: getComputedStyle(focused).animationDelay,
                         labelOverflow: Math.max(focused.scrollWidth - focused.clientWidth, focused.scrollHeight - focused.clientHeight),
                         visible: Math.min(rect.right, area.left + nav.clientWidth, innerWidth) - Math.max(rect.left, area.left),
                         color: getComputedStyle(focused).color, background: 'rgb(' + [r, g, b].join(',') + ')' };
                 })()`);
                 assert.ok(link, label + ': the fallback remains mounted during Tab');
                 assert.equal(link.href, href, label + ': Tab reaches ' + href);
+                if (motionOff) {
+                    assert.ok(link.revealSeconds <= 0.000001, label + ': focus reveal uses Motion Off timing');
+                    // The fix itself: Motion Off holds the initial snap point for 120ms with backwards fill.
+                    assert.equal(link.revealDelay, '0.12s', label + ': Motion Off holds the focus reveal snap point');
+                }
                 assert.equal(link.labelOverflow, 0, label + ': ' + href + ' shows its complete label');
                 assert.ok(link.width >= 44 && link.height >= 44 && link.visible >= link.width - 1,
                     label + ': focused ' + href + ' is fully visible ' + JSON.stringify(link));
@@ -330,9 +345,12 @@ async function checkFallback(browser, base, hold, mode, { id, variables }, chat 
     }
 }
 
-async function run() {
+async function run({ motionOff = false, fallbackTheme = null, fallbackScripts = false } = {}) {
+    const testName = motionOff ? 'frame-motion-off-chrome'
+        : fallbackTheme ? 'frame-fallback-' + fallbackTheme + (fallbackScripts ? '-scripts' : '') + '-chrome'
+            : 'frame-first-paint-chrome';
     if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) {
-        console.log('frame-first-paint-chrome: skipped (no Chrome; set CHROME_BIN)');
+        console.log(testName + ': skipped (no Chrome; set CHROME_BIN)');
         return;
     }
     const { server, requests, hold } = serverForFixture(3000);
@@ -341,12 +359,28 @@ async function run() {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ov-frame-first-paint-'));
     const browser = await h.launch({ tmpDir });
     try {
-        for (const theme of BUILTIN_THEMES.filter(({ id }) => ['paper', 'vibe'].includes(id))) {
-            for (const mode of ['no-js', 'no-preload']) await checkFallback(browser, base, hold, mode, theme, true, 540);
-            for (const mode of ['no-script', 'no-boot', 'broken', 'no-preload', 'no-js', 'css-disabled']) {
+        const themes = BUILTIN_THEMES.filter(({ id }) => ['paper', 'vibe'].includes(id));
+        if (motionOff) {
+            for (const theme of themes) await checkFallback(browser, base, hold, 'broken', theme, true, 540, true);
+            console.log('frame-motion-off-chrome: keyboard focus and touch scrolling at 540px in Paper and Vibe');
+            return;
+        }
+        if (fallbackTheme) {
+            const theme = themes.find(({ id }) => id === fallbackTheme);
+            if (fallbackScripts) {
+                for (const mode of ['no-script', 'no-boot', 'broken', 'css-disabled']) {
+                    await checkFallback(browser, base, hold, mode, theme);
+                }
+                console.log(testName + ': Chat fallback navigation at 390px with incomplete scripts or CSS');
+                return;
+            }
+            for (const mode of ['no-preload', 'no-js']) {
                 await checkFallback(browser, base, hold, mode, theme);
+                await checkFallback(browser, base, hold, mode, theme, true, 540);
             }
             for (const mode of ['broken', 'no-preload', 'no-js']) await checkFallback(browser, base, hold, mode, theme, false);
+            console.log(testName + ': Chat and Codes fallback navigation at 390px and 540px');
+            return;
         }
 
         for (const width of [390, 1280]) {
@@ -491,11 +525,13 @@ async function run() {
     }
 }
 
-if (process.argv.includes('--serve')) {
+module.exports = { run };
+
+if (require.main === module && process.argv.includes('--serve')) {
     const { server } = serverForFixture(Number(process.env.OV_FIRST_PAINT_DELAY) || 1700);
     server.listen(Number(process.env.OV_FIRST_PAINT_PORT) || 0, '127.0.0.1', () => {
         console.log(`http://127.0.0.1:${server.address().port}/film`);
     });
-} else {
+} else if (require.main === module) {
     run().catch((error) => { console.error(error); process.exitCode = 1; });
 }

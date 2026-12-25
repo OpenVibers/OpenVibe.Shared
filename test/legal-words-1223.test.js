@@ -44,8 +44,26 @@ const TERMS = [
     'AI characters are labelled as AI wherever they chat, post or stream.',
     'A ban a streamer gives in their own channel or chat is the streamer’s: they decide it, not OpenVibe.',
     'December 23, 2026: One text for every site.',
+    'Turn off “Use my public posts for AI training” in your account. Your pages stay public and searchable, and they tell AI companies not to train on them. We can’t undo a copy somebody already made.',
 ];
 onTwo('terms', [NETWORK, CHAT, LIVE, INFO], TERMS);
+// What's generally fine (12-24): OpenVibe.Live's own list and note, word for word, wherever people post or stream; a preview
+// page or a site without posts does not talk about bans for saying something.
+const FINE = [
+    'What’s generally fine',
+    'Adult content between consenting adults (keep it legal)',
+    'Profanity, crude humor, offensive jokes, and generally unfiltered internet culture',
+    'Political speech, satire, criticism, parody',
+    'Weird streams, niche content, unconventional creators',
+    'Being controversial, having opinions people disagree with, making things that mainstream platforms won’t host',
+    'It means we’re not going to ban you for saying something edgy or hosting content that corporate platforms won’t touch. We’re not Twitch. We don’t operate on arbitrary corporate rules.',
+];
+onTwo('terms', [NETWORK, CHAT, LIVE], FINE);
+assert.ok(!legal.build('terms', INFO).sections.some(([h]) => h === 'What’s generally fine'), 'a preview page has nothing to post');
+for (const site of [NETWORK, CHAT, LIVE]) {
+    const heads = legal.build('terms', site).sections.map(([h]) => h);
+    assert.strictEqual(heads.indexOf('What’s generally fine'), heads.indexOf('Rules for everyone') + 1, 'right after the rules');
+}
 // Your own API keys: wherever there is an account to hold them.
 onTwo('terms', [NETWORK, CHAT, LIVE], ['Your own API keys (for example for an AI provider) are used only for your requests, and are never a password.']);
 {
@@ -93,7 +111,7 @@ onTwo('privacy', [NETWORK, LIVE, INFO], [
     'IP addresses Forever: that is how a ban stays a ban. Never public.',
     'Your posts, streams and uploads Until you delete them or your account',
     'Page views 30 days, then only daily totals.',
-    'Server logs A short rolling window, then deleted.',
+    'Server logs Web server logs: about 15 days (the current day’s file and 14 daily archives), then deleted.',
     'it goes 30 days after you ask.',
 ]);
 for (const site of [NETWORK, LIVE, CHAT]) {
@@ -115,7 +133,7 @@ for (const site of [NETWORK, LIVE]) {
     const d = served(site, '/dmca');
     has(d, 'A closed account can be looked at again: write to the same address and a person reviews it.', site.host);
     assert.ok(!/no appeal/i.test(d.text), 'no "no appeal"');
-    for (const kind of ['terms', 'privacy', 'dmca']) assert.strictEqual(legal.build(kind, site).updated, '2026-12-23', `${site.host}/${kind} is dated 12-23`);
+    for (const [kind, day] of [['terms', '2026-12-24'], ['privacy', '2026-12-24'], ['dmca', '2026-12-24']]) assert.strictEqual(legal.build(kind, site).updated, day, `${site.host}/${kind} is dated ${day}`);
 }
 // The table wraps at 390 px instead of scrolling sideways, with theme tokens only.
 assert.ok(/\.ov-legal-keep table\{width:100%;border-collapse:collapse;table-layout:fixed/.test(legal.CSS) && /\.ov-legal-keep th,\.ov-legal-keep td\{[^}]*overflow-wrap:anywhere/.test(legal.CSS), 'the table fits a phone');

@@ -11,12 +11,34 @@
 //   shippedScript()    the <script> tag for shipped.js (the footer loads it lazily too; a page that shows the
 //                      log should load it itself)
 //   preloadTags()      stylesheet preloads for the Frame, using the same URLs as the browser loaders
+//   NAMES              the Frame's one name on every layer, and the old names kept only as listed compatibility aliases
 const footerModule = require('./footer');
 const navbarModule = require('./navbar');
 
+// The Frame's names (the owner, 2026-09-24: "the OpenVibe Frame", never "chrome"). Each layer has one current name. An
+// old name lives on only as an alias listed here, with who keeps it, why and when it goes; README "Frame names and old
+// aliases" says the same, and test/frame-names.test.js fails on an old name anywhere else in the package.
+const alias = (a) => Object.freeze(a);
+const NAMES = Object.freeze({
+    term: 'OpenVibe Frame',
+    module: 'openvibe-shared/frame',
+    global: 'OpenVibeFrame',
+    storage: 'ov_frame_v2',
+    api: 'https://openvibe.network/api/frame',
+    sdk: 'openvibe-sdk/frame',
+    aliases: Object.freeze([
+        alias({ layer: 'global', old: 'OpenVibeChrome', current: 'OpenVibeFrame', owner: 'OpenVibe.Shared', since: '1.11.0', until: '5.0.0',
+            why: 'navbar.js and footer.js from before 1.11.0 can share a page with this release and read the old global' }),
+        alias({ layer: 'api', old: '/api/chrome', current: '/api/frame', owner: 'OpenVibe.Network', since: '1.11.0', until: 'Network retires it',
+            why: 'copies of openvibe-shared older than 1.11.0 still ask the old route' }),
+        alias({ layer: 'module', old: 'openvibe-shared/chrome-ssr', current: 'openvibe-shared/frame', owner: 'OpenVibe.Shared', since: '1.11.0', removed: '2.0.0',
+            why: 'removed; listed so the old name is never brought back' }),
+    ]),
+});
+
 const SITES = [['Live', 'https://openvibe.live/'], ['Tools', 'https://openvibe.tools/'], ['Community', 'https://openvibe.community/'], ['Games', 'https://openvibe.games/'], ['Media', 'https://openvibe.media/'], ['Network', 'https://openvibe.network/']];
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const FRAME_CSS_REV = { 'navbar.css': 'dafd2a6628ed', 'ov-mark.css': 'e92abb9ef4ab', 'ov-glyphs.css': 'a183c98b2164', 'bottom.css': '3f34bff93cec', 'appbar.css': 'dfbccde30a4c' };
+const FRAME_CSS_REV = { 'navbar.css': 'dafd2a6628ed', 'ov-mark.css': 'e92abb9ef4ab', 'ov-glyphs.css': 'a183c98b2164', 'bottom.css': '3f34bff93cec', 'appbar.css': '23a459db673d' };
 
 function preloadTags({ base = '/shared' } = {}) {
     const dir = esc(String(base).replace(/\/+$/, ''));
@@ -84,4 +106,4 @@ function shippedScript({ base = NETWORK } = {}) {
     return `<script src="${esc(String(base).replace(/\/+$/, ''))}/shared/shipped.js${v ? `?v=${v}` : ''}" defer></script>`;
 }
 
-module.exports = { footer: (cfg) => footerModule.ssr(cfg), noscriptNav, serverNav, shipped, updatesBody, shippedScript, preloadTags };
+module.exports = { footer: (cfg) => footerModule.ssr(cfg), noscriptNav, serverNav, shipped, updatesBody, shippedScript, preloadTags, NAMES };

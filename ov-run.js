@@ -53,7 +53,7 @@
  */
 (function (root) {
     'use strict';
-    const CSS_REV = { 'ov-run.css': '4778e9f446f9' };
+    const CSS_REV = { 'ov-run.css': '4027c0d26fd0' };
     // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function cssLink(id, file, rev, d) {
@@ -126,6 +126,27 @@
     };
     const needsPerson = (r) => !!r && r.status === 'waiting' && !!r.waiting && r.waiting.for !== 'message';
     const isEnd = (r) => !!r && ['done', 'failed', 'stopped'].includes(r.status);
+    // agents.step@1 1.4.0 (plan 126, Q9): a child step's CHILD in words; ov-session.js reads it the same way. Null when the
+    // step has none, or a status agents.run@1 does not have.
+    const CHILD = { planning: ['Starting', 'run'], running: ['Working', 'run'], waiting: ['Waiting for you', 'wait'], done: ['Done', 'ok'], failed: ['Did not finish', 'bad'], stopped: ['Stopped', 'off'] };
+    const CHILD_WAIT = { approval: 'Needs your approval', message: 'Waits for your answer', takeover: 'Needs you to take over a step', payment: 'Needs a payment to go on' };
+    const oneLine = (v, max) => (typeof v === 'string' && v.trim() ? v.split(/\s+/).join(' ').trim().slice(0, max) : '');
+    function childOf(s) {
+        const c = s && s.kind === 'child' && s.child && typeof s.child === 'object' ? s.child : null;
+        if (!c || !Object.prototype.hasOwnProperty.call(CHILD, c.status) || !oneLine(c.run_id, 160)) return null;
+        const ended = ['done', 'failed', 'stopped'].includes(c.status);
+        const w = c.status === 'waiting' && c.waiting && typeof c.waiting === 'object' ? c.waiting : null;
+        const wait = w ? [CHILD_WAIT[w.for] || 'Waits for you', oneLine(w.what, 200)].filter(Boolean).join(': ') + (w.for === 'approval' ? '. Open it to answer.' : '') : '';
+        const k = c.cost && typeof c.cost === 'object' ? c.cost : {};
+        const usd = Number(k.usd), steps = Number(k.steps), tokens = Number(k.tokens);
+        const money = Number.isFinite(usd) && usd > 0 ? (usd < 0.01 ? 'under 1¢' : `$${usd < 10 ? usd.toFixed(2) : usd.toFixed(0)}`) : '';
+        const meta = [c.agent && oneLine(c.agent.name, 60), Number.isInteger(steps) && steps > 0 ? `${steps} step${steps === 1 ? '' : 's'}` : '',
+            money || (Number.isInteger(tokens) && tokens > 0 ? `${tokens} tokens` : '')].filter(Boolean).join(' · ');
+        return { run_id: oneLine(c.run_id, 160), ref: oneLine(c.ref, 200), title: oneLine(c.title, 200), status: c.status, word: CHILD[c.status][0], tone: CHILD[c.status][1],
+            live: c.status === 'planning' || c.status === 'running', ended, doing: ended ? '' : oneLine(c.doing && c.doing.text, 200), wait, answer: oneLine(c.result_summary, 2000), meta };
+    }
+    // An ended child is final: a copy of the same step that does not end it the same way came late, and is dropped.
+    const lateChild = (held, next) => { if (!held || !held.childEnd) return false; const c = childOf(next); return !c || (c.run_id === held.childRun && c.status !== held.childEnd); };
 
     // ── rich cards ──
     const CARDS = new Map();
@@ -1124,6 +1145,7 @@
                 // Your words came back as a step: the stand-in goes. Your agent's first words: the typing goes.
                 if (s.kind === 'message' && (s.from === 'person') && how.said) { const said = thread.querySelector(':scope > .is-said'); if (said) said.remove(); }
                 if (wait && !(s.kind === 'message' && s.from === 'person')) { wait.remove(); wait = null; }
+                if (state.steps.has(s.seq) && lateChild(state.steps.get(s.seq).dataset, s)) return;
                 if (state.steps.has(s.seq)) { const old = state.steps.get(s.seq); const n = stepNode(s); const g = old.closest('.ovr-tools'); old.replaceWith(n); state.steps.set(s.seq, n); paintGroup(g); return; }
                 const wasNear = thread.scrollHeight - thread.scrollTop - thread.clientHeight < 160;
                 const none = thread.querySelector(':scope > .ovr-none'); if (none) none.remove();
@@ -1193,6 +1215,20 @@
             n.appendChild(box);
         }
 
+        // agents.step@1 1.4.0 (plan 126, Q9): the child run's state under its row, from CHILD and never from TEXT: where it
+        // is, what it does or waits for (an approval says to open it), its answer, and who ran it, its steps and spend.
+        function paintChild(n, line, c) {
+            n.classList.add(`is-child-${c.status}`);
+            n.dataset.childRun = c.run_id; n.dataset.childEnd = c.ended ? c.status : '';
+            line.append(el('i', `ovr-child-st is-${c.tone}`, c.word));
+            const box = el('div', 'ovr-child');
+            if (c.doing) box.append(el('p', 'ovr-child-doing', c.doing));
+            if (c.wait) box.append(el('p', 'ovr-child-wait', c.wait));
+            if (c.answer) box.append(el('p', 'ovr-child-answer', c.answer));
+            if (c.meta) box.append(el('small', 'ovr-child-meta', c.meta));
+            if (box.childNodes.length) n.append(box);
+        }
+
         function stepNode(s) {
             const from = s.from || (s.kind === 'message' ? 'agent' : 'agent');
             if (s.kind === 'message' && from === 'person') {
@@ -1234,15 +1270,24 @@
                 return n;
             }
             // tool, child, file: one quiet row
-            const n = el(s.text && s.kind === 'tool' ? 'details' : 'div', `ovr-step is-row is-${s.kind}${s.status === 'running' ? ' is-running' : s.status === 'failed' ? ' is-failed' : ''}`);
+            const kid = childOf(s);
+            const st = kid ? (kid.live ? 'running' : kid.status) : s.status;
+            const n = el(s.text && s.kind === 'tool' ? 'details' : 'div', `ovr-step is-row is-${s.kind}${st === 'running' ? ' is-running' : st === 'failed' ? ' is-failed' : ''}`);
             const line = el(s.text && s.kind === 'tool' ? 'summary' : 'div', 'ovr-row-step');
             const glyph = G[s.glyph] ? s.glyph : s.kind === 'child' ? 'child' : s.kind === 'file' ? 'file' : 'tool';
-            line.append(svg(glyph), el('span', '', s.title || (s.tool_call && s.tool_call.name) || (s.kind === 'file' ? s.text : s.kind === 'child' ? 'A helper took part of the work' : 'A step')));
-            if (s.status === 'running') line.append(el('i', 'ovr-pulse'));
-            if (s.status === 'failed') line.append(svg('x', 'ovr-fail'));
+            line.append(svg(glyph), el('span', '', s.title || (kid && kid.title) || (s.tool_call && s.tool_call.name) || (s.kind === 'file' ? s.text : s.kind === 'child' ? 'A helper took part of the work' : 'A step')));
+            if (kid ? kid.live : s.status === 'running') line.append(el('i', 'ovr-pulse'));
+            if (!kid && s.status === 'failed') line.append(svg('x', 'ovr-fail'));
             n.append(line);
             if (s.text && s.kind === 'tool') n.append(words(s.text));
-            if (s.kind === 'child' && s.child_run) { n.classList.add('is-link'); n.addEventListener('click', () => open(s.child_run)); }
+            if (kid) paintChild(n, line, kid);
+            const to = (kid && kid.ref) || (s.kind === 'child' && s.child_run);
+            if (to) {
+                n.classList.add('is-link'); n.setAttribute('role', 'button'); n.tabIndex = 0;
+                // A sub-agent's own steps inside the row (paintSubSteps) open in place: a tap or a key on one is not the row's.
+                n.addEventListener('click', (e) => { if (e.target instanceof Element && e.target.closest('.ovr-substeps')) return; open(to); });
+                n.addEventListener('keydown', (e) => { if (e.target !== n) return; if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(to); } });
+            }
             paintSubSteps(n, s);
             return n;
         }

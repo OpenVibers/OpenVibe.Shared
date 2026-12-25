@@ -27,13 +27,17 @@
     const isUrl = (u) => /^https:\/\//.test(String(u || ''));
     // Where a person picks the model a run uses, or adds their own key.
     const MODEL_PAGE = 'https://openvibe.actor/chat/model';
+    // Plan 61: the one list reads in Actor's stage order (OpenVibe.Actor server/actions/items.js STAGE_ORDER): what waits
+    // on you first, then what runs, then what failed or was stopped, then what is coming up, then what is done. Network
+    // keeps each stage newest first across Actor, Codes and AI; this order joins them.
+    const STAGES = [['waiting','Waiting'],['running','Running'],['failed','Failed'],['scheduled','Scheduled'],['done','Done']];
     function mount(panel, o) {
         cssLink('ovdk-runs-styles', 'dock-runs.css', CSS_REV['dock-runs.css'], panel && panel.ownerDocument);
         // A site's Dock passes no scopes (full behaviour); the extension passes its read-only set.
         const canDecide = !Array.isArray(o.scopes) || o.scopes.includes('actions.decide');
         let doc = null, busy = false, timer = 0, gone = false, filter = o.state().agent_filter || 'all';
         const request = async (path, init) => o.call(path, init);
-        const all = () => doc ? ['waiting','running','scheduled','done','failed'].flatMap((b) => doc.buckets[b] || []) : [];
+        const all = () => doc ? STAGES.flatMap(([b]) => doc.buckets[b] || []) : [];
         function row(it) {
             const li = h('li', 'ovdk-run ovac-item'); li.dataset.state = it.bucket; li.dataset.bucket = it.bucket;
             const [glyph, color] = iconOf(it); li.style.setProperty('--run-color', color);
@@ -101,7 +105,7 @@
                 tile.append(h('small', '', label), n, sub); tiles.append(tile); }); box.append(tiles);
             const recent = [...(doc.buckets.done || []), ...(doc.buckets.failed || [])].sort((a,b) => String(b.updated_at).localeCompare(String(a.updated_at))).slice(0,3); if (recent.length) { box.append(h('h3', '', 'Last results')); rows(recent, box); }
             skills(box); return box; }
-        function paint() { if (gone || !doc) return; panel.textContent = ''; const items = all(); const filters = h('div', 'ovdk-run-filters'); for (const [id,label] of [['all','All'],['running','Running'],['waiting','Waiting'],['scheduled','Scheduled'],['done','Done'],['failed','Failed']]) { const b = h('button', '', label); b.type='button'; b.setAttribute('aria-pressed', String(filter===id)); b.addEventListener('click', () => { filter=id; o.save({agent_filter:id}); paint(); }); filters.append(b); } panel.append(filters);
+        function paint() { if (gone || !doc) return; panel.textContent = ''; const items = all(); const filters = h('div', 'ovdk-run-filters'); for (const [id,label] of [['all','All'], ...STAGES]) { const b = h('button', '', label); b.type='button'; b.setAttribute('aria-pressed', String(filter===id)); b.addEventListener('click', () => { filter=id; o.save({agent_filter:id}); paint(); }); filters.append(b); } panel.append(filters);
             if (filter==='all' && !(doc.counts.running || doc.counts.waiting)) panel.append(overview());
             else { const shown = filter==='all' ? items : (doc.buckets[filter] || []); if (shown.length) rows(shown,panel); else panel.append(h('p','ovdk-none','No runs in this view.')); }
             const foot = o.foot || h('div','ovdk-foot'); foot.textContent=''; const allLink = h('a','','All runs'); allLink.href='https://openvibe.actor/tasks'; const give = h('a','','Give an agent a task'); give.href='https://openvibe.actor/skills'; foot.append(allLink,give); if (!o.foot) panel.append(foot); }
