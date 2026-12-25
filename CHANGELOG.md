@@ -1,5 +1,9 @@
 # Changelog
 
+## 4.521.0 — 2026-12-25
+
+- Alerts: Delete all in Unread, a tab or a search removes only that view's notices (#1170)
+
 ## 4.520.0 — 2026-12-24
 
 - Shared: a Data setting (Auto, Full, Saver) for low bandwidth (#1003)
