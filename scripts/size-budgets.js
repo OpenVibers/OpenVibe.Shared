@@ -1,0 +1,89 @@
+'use strict';
+/**
+ * The brotli budgets of Shared's browser files, in one table. The size tests assert these numbers
+ * (test/nav-icons, dock-size, notification-live, release-update, web-runtime, ov-app-row-chrome), and the release preflight
+ * checks all of them at once before a release, so a budget a change outgrew is found in about a second
+ * instead of one red CI run per file:
+ *
+ *   npm run size -- --budgets        # every budget, its room, and "raise by N" for each one that is over
+ *
+ * Budgets are bytes of brotli at quality 11 (scripts/size-report.js), not KB on one platform. Raising one is a
+ * decision said in the commit; each file's history stays beside its test.
+ */
+const fs = require('fs');
+const path = require('path');
+
+const KB = 1024;
+
+const BUDGETS = Object.freeze({
+    'navbar.js': 74.2 * KB,            // eager on every page; history in test/nav-icons.test.js
+    'dock.js': 40000,                  // every page for signed-in people; history in test/dock-size.test.js
+    'notification-ui.js': 38.5 * KB,   // after sign-in, when the bell mounts; history in test/notification-live.test.js
+    'notification-live.js': 3 * KB,    // loaded on demand by notification-ui.js
+    'action-center.js': 8.2 * KB,      // the ✦'s first click only
+    'release-watch.js': 5.5 * KB,      // history in test/release-update.test.js
+    'release-update.js': 3.5 * KB,
+    'web-runtime.js': 7.0 * KB,        // replaces a site's own loader; history in test/web-runtime.test.js
+    'ov-app-row.js': 6000,             // the home pages' drifting app row; asserted in test/ov-app-row-chrome.test.js
+    'ov-app-row.css': 3000,
+});
+
+const kb2 = (n) => (n / KB).toFixed(2);
+// The smallest budget, in tenths of a KB, that holds `bytes`.
+const tenthAbove = (bytes) => Math.ceil((bytes * 10) / KB) / 10;
+
+/**
+ * check(sizes, budgets) → { ok, rows, over, missing }. `sizes` maps a file to its brotli bytes, or to an Error when
+ * it could not be read. A file with no number is missing, never "within budget".
+ */
+function check(sizes, budgets = BUDGETS) {
+    const rows = [];
+    for (const [file, budget] of Object.entries(budgets)) {
+        const v = sizes ? sizes[file] : undefined;
+        if (!Number.isFinite(v)) {
+            rows.push({ file, budget, brotli: null, error: v instanceof Error ? v.message : 'not measured' });
+            continue;
+        }
+        const row = { file, budget, brotli: v, room: budget - v };
+        if (v > budget) {
+            row.raiseTo = tenthAbove(v);
+            row.raiseBy = Math.round((row.raiseTo * KB - budget) / KB * 100) / 100;
+        }
+        rows.push(row);
+    }
+    const over = rows.filter((r) => r.raiseTo !== undefined);
+    const missing = rows.filter((r) => r.brotli === null);
+    return { ok: !over.length && !missing.length, rows, over, missing };
+}
+
+/** The report's lines: a table, then one line per budget that is over or could not be measured. */
+function format(result) {
+    const lines = [`${'file'.padEnd(22)} ${'brotli KB'.padStart(10)} ${'budget KB'.padStart(10)} ${'room KB'.padStart(8)}`];
+    for (const r of result.rows) {
+        const size = r.brotli === null ? '—' : kb2(r.brotli);
+        const room = r.brotli === null ? '—' : kb2(r.room);
+        lines.push(`${r.file.padEnd(22)} ${size.padStart(10)} ${kb2(r.budget).padStart(10)} ${room.padStart(8)}`);
+    }
+    for (const r of result.over) {
+        lines.push(`over budget: ${r.file} ${kb2(r.brotli)} KB > ${kb2(r.budget)} KB: raise by ${r.raiseBy.toFixed(2)} KB to ${r.raiseTo.toFixed(1)} KB, or trim it`);
+    }
+    for (const r of result.missing) lines.push(`could not measure: ${r.file} (${r.error})`);
+    lines.push(result.ok ? `all ${result.rows.length} budgets hold` : `${result.over.length + result.missing.length} of ${result.rows.length} budgets fail`);
+    return lines;
+}
+
+/**
+ * Measure only the budgeted files (bounded: no test run, no network) and check them.
+ * report({ dir, budgets, brotli, readFile }) → { code: 0 | 1, lines, result }.
+ */
+function report({ dir = path.join(__dirname, '..'), budgets = BUDGETS, brotli, readFile = fs.readFileSync } = {}) {
+    const measure = brotli || require('./size-report').brotli;
+    const sizes = {};
+    for (const file of Object.keys(budgets)) {
+        try { sizes[file] = measure(readFile(path.join(dir, file))); } catch (err) { sizes[file] = err instanceof Error ? err : new Error(String(err)); }
+    }
+    const result = check(sizes, budgets);
+    return { code: result.ok ? 0 : 1, lines: format(result), result };
+}
+
+module.exports = { BUDGETS, check, format, report };

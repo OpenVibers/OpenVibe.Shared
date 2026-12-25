@@ -101,6 +101,53 @@ alt remains empty, lists retain ordering/nesting, and tables use pipe rows. The 
 row is the Markdown header. CSS-generated content and arbitrary browser layout are outside
 this server-rendered conversion's scope.
 
+### No AI training, per person
+
+A person can turn off "Use my public posts for AI training" (OpenVibe.Network). Their pages then say no. A page tells
+the layer with `train`:
+
+- `render()` returns `{ html, train: false }`: the Markdown copy sends `Content-Signal: search=yes, ai-input=yes,
+  ai-train=no`, the same words in its frontmatter, and `X-Robots-Tag: noai, noimageai`. The HTML page gets the header
+  and `noai, noimageai` in its robots meta (added to the one it has, or a new one).
+- `shell.page({ train: false })`, `seo.headTags({ train: false })` and `seo-types` `describe({ train: false })` put
+  `noai, noimageai` in the robots meta. `agentLayer.noTraining(res)` adds the header on a site's own route.
+- A copy made from the site's own page reads that page's `X-Robots-Tag` and robots meta: `noai` or `noimageai` there
+  makes the copy say `ai-train=no`. The same goes for a page `render()` returns without `train` when the route set
+  `noTraining(res)` before it, or when its robots meta says so (the meta is read as HTML: `content="index,&#32;noai"` counts).
+- `seo.llmsFull` leaves out a page (`pages: [{ …, train: false }]`) or a whole section that says no: that file is the
+  one AI trainers take whole. The page stays public, and `llms.txt` still links it.
+- The `/.well-known/search` facade keeps such a hit (it stays searchable) and puts
+  `> Content-Signal: search=yes, ai-input=yes, ai-train=no` under it. A hit says no with `train` on the hit or on its
+  `document`/`doc`. One such hit makes the whole answer send `Content-Signal: …, ai-train=no` and
+  `X-Robots-Tag: noai, noimageai`.
+
+A page that does not pass `train` keeps the default, yes (as robots.txt says). A page that passes it and anything but
+`true` (`false`, or `null`/`undefined` from a lookup that failed) says no.
+
+**For the page's authors.** A site can hand the layer its `openvibe-sdk/ai-training` reader instead of asking for each
+page itself: `mount(app, { render, aiTraining })`, and `render()` returns `{ html, authors: ['usr_…'] }`. The page then
+says no when any author turned the switch off. A doubt is also a no: a person the reader cannot read, an entry that is
+not a user id (a guest, or a `null` from a lookup that failed), a reader that fails, or `authors` with no reader. A page
+that names nobody (`authors: []`, or no `authors`) keeps what it says itself, and `train: true` does not undo an
+author's no. For a site's own HTML route, `await agentLayer.authorsMayTrain(aiTraining, authors)` gives the same
+answer to pass as `shell.page({ train })`; that page's Markdown copy then says no as well. Shared does not load the SDK
+itself: the site makes the reader (`createAiTraining`) and feeds it `network.ai_training.changed` events.
+
+### A page's own Content-Signal
+
+A site can set the `Content-Signal` a page sends, in three ways; the layer no longer writes its fixed words over them:
+
+- `render()` returns `{ html, signal: 'search=yes, ai-input=no, ai-train=no' }`.
+- A route ahead of the layer sets the header (`res.setHeader('Content-Signal', …)`) for the page and its copy.
+- The site's own page, the one a copy is made from, sends the header.
+
+The copy's header, its frontmatter `signal:` and (for a page `render()` answers) the HTML page all say the one value.
+Each use the site names is kept (names are read in lower case). When two sources disagree, "no" wins, and a page that
+says no to training (`train`, `noai`) says `ai-train=no` whatever the site wrote. A value that cannot be read (garbled,
+empty, or `null`/`undefined` from a lookup that failed) is not a yes: it counts as `search=yes, ai-input=no,
+ai-train=no` (`UNREADABLE_SIGNAL`). A page that sets none keeps today's words. `contentSignal(values, train)` is the
+rule, for a site's own routes.
+
 `linkHeaderTags(canonical, llms?)` returns `{ head, header }`; `twinUrl(url)` constructs
 an alternate URL. `seo` also exports `agentManifest`, `markdownTwin`, `linkHeaderTags`.
 For AGT-5 use `seo.llmsTxt({ ..., markdown: true, optional: [...] })` **after** mounting
