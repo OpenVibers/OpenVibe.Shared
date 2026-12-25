@@ -1496,12 +1496,58 @@
             if (!r.ok) throw new Error((j && (j.detail || j.title)) || 'OpenVibe Tools did not answer');
             return j;
         };
+        // Plan 355: the tools people make (/api/v1/made-tools) beside the catalogue: your own (every visibility) and the
+        // public ones, run as you (your token, never a cookie) and paid from your own allowance, and "Make a tool" from
+        // your words, saved private. Off unless the page turns it on (data-ovc-made-tools or OV_MADE_TOOLS = true) and
+        // names Tools itself: the Frame passes no person on to Tools.
+        const made = !!own && (form.hasAttribute('data-ovc-made-tools') || root.OV_MADE_TOOLS === true);
+        const site = own ? String(own).replace(/\/+$/, '') : '';
+        let mine = null, making = false;
+        const running = new Set();   // `${person} ${tool}` with a run out: a second press never pays twice
+        const late = new Map();      // an answer that came after the person moved on, shown when they open that tool again
+        /** A request as the person signed in now; `as` (a subject) refuses it before it is sent when the account changed. */
+        const asMe = async (path, init = {}, as = null) => {
+            const t = token(), sub = personOf(t);
+            if (!t || !sub) throw new Error('Sign in to use the tools people make.');
+            if (as && sub !== as) throw new Error('You switched accounts: open the tool again.');
+            const r = await fetch(base + path, { ...init, credentials: 'omit', headers: { accept: 'application/json', authorization: `Bearer ${t}`, ...(init.body ? { 'content-type': 'application/json' } : {}) } });
+            const j = await r.json().catch(() => null);
+            return { r, j, sub, said: String((j && ((j.error && (j.error.detail || j.error.title)) || j.detail || j.title)) || `It did not work (${r.status})`).slice(0, 300) };
+        };
+        /** Your own tools (kept a minute for the account that read them), or none when nobody is signed in. */
+        async function loadMine() {
+            const sub = personOf(token());
+            if (!sub) return [];
+            if (mine && mine.sub === sub && Date.now() - mine.at < 60000) return mine.items;
+            const m = await asMe('/made-tools?mine=1', {}, sub);
+            if (!m.r.ok) throw new Error(`Your tools did not load: ${m.said}`);
+            if (personOf(token()) !== sub) throw new Error('You switched accounts: open Tools again.');
+            mine = { sub, at: Date.now(), items: (m.j && Array.isArray(m.j.tools) ? m.j.tools : []).map((x) => ({ ...x, made: 'mine' })) };
+            return mine.items;
+        }
+        /** Made tools for these words (all of yours with none): { items, note }; what did not answer is said, never "none". */
+        async function madeFor(q) {
+            const notes = [];
+            let yours = [], others = [];
+            const words = q.toLowerCase().split(' ').filter(Boolean);
+            try { yours = (await loadMine()).filter((x) => words.every((w) => `${x.name} ${x.summary} ${x.slug}`.toLowerCase().includes(w))); }
+            catch (err) { notes.push(err.message); }
+            if (words.length) {
+                try {
+                    const j = await get(`/made-tools?q=${encodeURIComponent(q)}&limit=12`);
+                    const known = new Set((mine && mine.items || []).map((x) => x.id)), me = personOf(token());
+                    others = (j.tools || []).filter((x) => x && x.id && !known.has(x.id)).map((x) => ({ ...x, made: me && x.owner && x.owner.subject === me ? 'mine' : 'public' }));
+                } catch { notes.push('Tools people made did not answer.'); }
+            }
+            return { items: [...yours.slice(0, 6), ...others], note: notes.join(' ') };
+        }
         const row = (t, onPick) => {
             const b = el('button', 'ovc-repo-row'); b.type = 'button'; b.setAttribute('role', 'option');
             const av = el('span', 'ovc-repo-av'); av.innerHTML = svg(IC.tools); av.setAttribute('aria-hidden', 'true');
             const t1 = el('span', 'ovc-repo-t');
             const name = el('b'); name.textContent = String(t.name || t.id);
-            const sub2 = el('small'); sub2.textContent = String(t.summary || t.description || '');
+            const who = t.made === 'mine' ? (t.visibility === 'private' ? 'Yours, only you see it. ' : 'Yours. ') : t.made ? 'Made by someone. ' : '';
+            const sub2 = el('small'); sub2.textContent = who + String(t.summary || t.description || '');
             t1.append(name, sub2);
             b.append(av, t1);
             b.addEventListener('click', () => onPick(t));
@@ -1515,14 +1561,23 @@
             const field = el('input', 'ovc-repo-q'); field.type = 'search'; field.placeholder = 'Find a tool: word count, dns, qr code, json…'; field.setAttribute('aria-label', 'Find a tool'); field.autocomplete = 'off';
             const list = el('div', 'ovc-repo-list'); list.setAttribute('role', 'listbox'); list.setAttribute('aria-label', 'Tools');
             body.append(field, list);
-            const draw = (tools) => { list.textContent = ''; tools.slice(0, 12).forEach((t) => list.appendChild(row(t, form2))); say2(tools.length ? '' : 'No tool fits that. Try other words.'); };
+            if (made) {
+                const mk = row({ name: 'Make a tool', summary: 'Say what it should do; AI writes it for you' }, maker);
+                mk.classList.add('ovc-tools-make'); mk.removeAttribute('role'); mk.querySelector('.ovc-repo-av').innerHTML = svg(IC.plus);
+                body.appendChild(mk);
+            }
+            const draw = (tools, note = '') => { list.textContent = ''; tools.slice(0, 12).forEach((t) => list.appendChild(row(t, form2))); say2(note || (tools.length ? '' : 'No tool fits that. Try other words.')); };
             const popular = async () => {
+                const extra = made ? madeFor('') : null;
+                let tools = [], note = '';
                 try {
                     const hit = TOOLS_CACHE.get('');
-                    const tools = hit && Date.now() - hit.at < 600000 ? hit.items : ((await get('/tools/popular')).tools || []);
+                    tools = hit && Date.now() - hit.at < 600000 ? hit.items : ((await get('/tools/popular')).tools || []);
                     TOOLS_CACHE.set('', { at: Date.now(), items: tools });
-                    if (at === view && !field.value.trim()) { draw(tools); say2(tools.length ? 'Most used this week. What you wrote goes into the tool; its answer comes back here.' : ''); }
-                } catch { if (at === view) say2('What you wrote goes into the tool; its answer comes back here.'); }
+                    note = tools.length ? 'Most used this week. What you wrote goes into the tool; its answer comes back here.' : '';
+                } catch { note = 'What you wrote goes into the tool; its answer comes back here.'; }
+                const yours = extra ? await extra : { items: [], note: '' };
+                if (at === view && !field.value.trim()) draw([...yours.items, ...tools], yours.note || note);
             };
             const search = async () => {
                 if (at !== view) return;
@@ -1531,7 +1586,9 @@
                 if (q.length < 2) { popular(); return; }
                 const key = q.toLowerCase();
                 const hit = TOOLS_CACHE.get(key);
-                if (hit && Date.now() - hit.at < 600000) { draw(hit.items); return; }
+                const extra = made ? madeFor(q) : null;
+                const withMade = async (items, note = '') => { const m = extra ? await extra : { items: [], note: '' }; if (my === gen && at === view) draw([...m.items, ...items], [note, m.note].filter(Boolean).join(' ')); };
+                if (hit && Date.now() - hit.at < 600000) { await withMade(hit.items); return; }
                 if (!list.children.length) say2('Searching…');
                 try {
                     const j = await get(`/tools?api=true&q=${encodeURIComponent(q)}`);
@@ -1539,8 +1596,12 @@
                     const items = (j.tools || []).filter((t) => t.status !== 'unavailable' && !t.files && t.auth && t.auth.anonymous);
                     TOOLS_CACHE.set(key, { at: Date.now(), items });
                     if (TOOLS_CACHE.size > 60) TOOLS_CACHE.delete(TOOLS_CACHE.keys().next().value);
-                    draw(items);
-                } catch (err) { if (my === gen && at === view) { list.textContent = ''; say2((err && err.message) || 'OpenVibe Tools did not answer'); } }
+                    await withMade(items);
+                } catch (err) {
+                    if (my !== gen || at !== view) return;
+                    if (extra) { await withMade([], (err && err.message) || 'OpenVibe Tools did not answer'); return; }
+                    list.textContent = ''; say2((err && err.message) || 'OpenVibe Tools did not answer');
+                }
             };
             field.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(search, 300); });
             field.addEventListener('keydown', (e) => {
@@ -1563,10 +1624,19 @@
             back.hidden = false; title.textContent = String(t.name || t.id);
             body.textContent = ''; say2('Loading…');
             let d, schema;
-            try { [d, schema] = await Promise.all([get(`/tools/${encodeURIComponent(t.id)}`), get(`/tools/${encodeURIComponent(t.id)}/schema`)]); }
-            catch (err) { if (at === view) say2((err && err.message) || 'That tool did not load'); return; }
+            try {
+                if (t.made) {
+                    // A made tool as the person signed in now (a private one is its owner's alone); its input is its own.
+                    const g = await asMe(`/made-tools/${encodeURIComponent(t.id)}`);
+                    if (!g.r.ok || !g.j) throw new Error(g.r.status === 404 ? 'That tool is gone, or not yours to see.' : g.said);
+                    d = { ...g.j, made: t.made, as: g.sub };
+                    schema = { $defs: { input: d.input && typeof d.input === 'object' ? d.input : { properties: {} } } };
+                } else [d, schema] = await Promise.all([get(`/tools/${encodeURIComponent(t.id)}`), get(`/tools/${encodeURIComponent(t.id)}/schema`)]);
+            } catch (err) { if (at === view) say2((err && err.message) || 'That tool did not load'); return; }
             if (at !== view) return;
-            if (!d.api || d.files || !(d.auth && d.auth.anonymous)) { say2(d.files ? 'This tool takes a file: open it on its page.' : 'This tool needs a sign-in: open it on its page.'); body.appendChild(pageLink(d)); return; }
+            if (!d.made && (!d.api || d.files || !(d.auth && d.auth.anonymous))) { say2(d.files ? 'This tool takes a file: open it on its page.' : 'This tool needs a sign-in: open it on its page.'); body.appendChild(pageLink(d)); return; }
+            const slot = `${d.as || ''} ${d.id || t.id}`;
+            if (d.made && late.has(slot)) { const text = late.get(slot); late.delete(slot); answer(d, text); say2('The answer of your last run, which came after you left it.'); return; }
             const input = (schema && schema.$defs && schema.$defs.input) || { properties: {} };
             const props = input.properties || {};
             const req = new Set(Array.isArray(input.required) ? input.required : []);
@@ -1628,6 +1698,7 @@
                 for (const r of reads) { const [k, v] = r(); if (v !== undefined && v !== '') value[k] = v; }
                 const missing = [...req].filter((k) => keys.includes(k) && value[k] === undefined);
                 if (missing.length) { say2(`Fill in ${missing.map((k) => (props[k] && props[k].title) || human(k)).join(', ')}.`); return; }
+                if (d.made) { runMade(d, value, at, go, slot); return; }
                 go.disabled = true; go.textContent = 'Running…'; say2('');
                 try {
                     const r = await fetch(`${base}/tools/${encodeURIComponent(d.id)}/run`, { method: 'POST', credentials: 'omit', headers: { 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify({ input: value, wait_ms: 20000 }) });
@@ -1641,12 +1712,61 @@
                 } catch { go.disabled = false; go.textContent = 'Run'; if (at === view) say2('OpenVibe Tools did not answer. Try again.'); }
             });
             body.appendChild(f);
-            say2(was ? 'Your last input is back.' : filled ? 'What you wrote is in. Run it, then put the answer in your message.' : '');
+            say2([was ? 'Your last input is back.' : filled ? 'What you wrote is in. Run it, then put the answer in your message.' : '', d.made ? 'It runs as you, paid from your allowance.' : ''].filter(Boolean).join(' '));
             const first = f.querySelector('input,textarea,button'); if (first) first.focus();
+        }
+        /** One run of a made tool as the person who opened it: one at a time, and an answer that comes late is kept. */
+        async function runMade(d, value, at, go, slot) {
+            if (running.has(slot)) { say2('It is still running: its answer comes here.'); return; }
+            running.add(slot); go.disabled = true; go.textContent = 'Running…'; say2('');
+            try {
+                const m = await asMe(`/made-tools/${encodeURIComponent(d.id)}/run`, { method: 'POST', body: JSON.stringify({ input: value }) }, d.as);
+                const ok = m.j && m.j.state === 'succeeded';
+                if (ok && at !== view) { late.set(slot, toolAnswer(m.j.result)); if (late.size > 20) late.delete(late.keys().next().value); }
+                if (at !== view) return;
+                if (ok) answer(d, toolAnswer(m.j.result));
+                else say2(m.r.status === 401 ? 'Sign in again to run it.' : m.said);
+            } catch (err) { if (at === view) say2((err && err.message) || 'OpenVibe Tools did not answer. Try again.'); }
+            finally { running.delete(slot); go.disabled = false; go.textContent = 'Run'; }
+        }
+        // 4. Make a tool from your words: AI writes it (as you, paid from your allowance), saved private, then its form.
+        function maker() {
+            const at = leave();
+            back.hidden = false; title.textContent = 'Make a tool';
+            body.textContent = '';
+            const f = el('form', 'ovc-tools-form'); f.noValidate = true;
+            const lab = el('label', 'ovc-tools-field');
+            const cap = el('span'); cap.textContent = 'What should it do?';
+            const c = el('textarea', 'ovc-repo-q ovc-tools-in'); c.rows = 3; c.maxLength = 2000; c.value = String(ctx.value || '').trim().slice(0, 2000);
+            lab.append(cap, c);
+            const bar = el('p', 'ovc-tools-bar');
+            const go = el('button', 'ovt-btn ovc-tools-go'); go.type = 'submit'; go.textContent = 'Make it';
+            const a = el('a', 'ovc-tools-page'); a.textContent = 'More ways'; a.target = '_blank'; a.rel = 'noopener'; a.href = `${site}/make`;
+            bar.append(go, a); f.append(lab, bar); body.appendChild(f);
+            say2('AI writes it from your words, paid from your allowance. It is saved private: only you see it.');
+            f.addEventListener('submit', async (e) => {
+                e.preventDefault();
+                if (making) { say2('Still making the last one.'); return; }
+                const words = c.value.trim();
+                if (words.length < 8) { say2('Say in a sentence what the tool should do.'); return; }
+                making = true; go.disabled = true; go.textContent = 'Making…'; say2('');
+                try {
+                    const dr = await asMe('/made-tools/draft', { method: 'POST', body: JSON.stringify({ description: words }) });
+                    if (!dr.r.ok || !dr.j || !dr.j.body || typeof dr.j.body !== 'object') throw new Error(dr.said);
+                    // Left, or another account now: nothing is saved (asMe refuses a changed account before it sends).
+                    if (at !== view) return;
+                    const mk = await asMe('/made-tools', { method: 'POST', body: JSON.stringify({ ...dr.j.body, visibility: 'private' }) }, dr.sub);
+                    if (mk.r.status !== 201 || !mk.j || !mk.j.id) throw new Error(mk.said);
+                    mine = null;
+                    if (at === view) form2({ id: mk.j.id, name: mk.j.name, made: 'mine' });
+                } catch (err) { if (at === view) say2((err && err.message) || 'OpenVibe Tools did not answer. Try again.'); }
+                finally { making = false; go.disabled = false; go.textContent = 'Make it'; }
+            });
+            c.focus();
         }
         function pageLink(d) {
             const a = el('a', 'ovc-tools-page'); a.textContent = 'Its page'; a.target = '_blank'; a.rel = 'noopener';
-            a.href = Array.isArray(d.hosts) && d.hosts[0] ? `https://${d.hosts[0]}/` : `${base}/`;
+            a.href = d.made ? `${site}/make#${encodeURIComponent(d.id)}` : Array.isArray(d.hosts) && d.hosts[0] ? `https://${d.hosts[0]}/` : `${base}/`;
             return a;
         }
         // 3. Its answer, into the box.
@@ -1669,6 +1789,10 @@
         document.addEventListener('pointerdown', (e) => { if (!panel.hidden && !panel.contains(e.target) && !(button && button.contains && button.contains(e.target))) panel.hidden = true; });
         form.appendChild(panel);
         finder();
+    }
+    /** The person a Network token names (its subject_id), read from the token itself; null for none. */
+    function personOf(t) {
+        try { const c = JSON.parse(atob(String(t).split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))); return /^usr_[0-9A-Z]{26}$/.test(c.subject_id) ? c.subject_id : null; } catch { return null; }
     }
     function tool(id, spec) {
         if (!/^[\w-]{1,30}$/.test(id || '') || !spec) return;
