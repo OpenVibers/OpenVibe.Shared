@@ -166,19 +166,26 @@ const ROW = `Array.from(document.querySelectorAll('.ovs-starttabs .ovs-tab')).ma
             await page.close();
         }
         // Two pages in one browser context share the Feed seen time; the receiving open menu redraws its badge at once.
+        // Both read the same changelog, as from Network: a look marks the newest change the Feed showed (#1000), so a change
+        // stamped at each page's own read would be newer in tab 2 than anything tab 1 showed, and rightly still count there.
+        const shipped = new Date(Date.now() - 10000).toISOString();
         const sharedContext = await browser.newContext();
         const pages = await Promise.all([390, 390].map((width) => h.openPage(browser, sharedContext, { width, height: 780 })));
         for (const p of pages) {
             await p.goto(`http://127.0.0.1:${server.address().port}/`, { maxMs: 6000 });
-            await p.evaluate(`window.fetch = async () => new Response(JSON.stringify({ entries: [{ service: 'live', subject: 'A shipped change', deployed_at: new Date(Date.now() - 10000).toISOString() }] }), { status: 200 });
+            await p.evaluate(`window.fetch = async () => new Response(JSON.stringify({ entries: [{ service: 'live', subject: 'A shipped change', deployed_at: '${shipped}' }] }), { status: 200 });
                 localStorage.setItem('ovs-feed-seen', '1');`);
             await p.evaluate(OPEN(false)); await wait(250);
         }
         const waitBadge = async (p) => { const until = Date.now() + 5000; while (Date.now() < until) { if (await p.evaluate("!!document.querySelector('.ovs-starttabs [data-tab=feed] .ovs-tabnew')")) return true; await wait(60); } return false; };
         assert.ok(await waitBadge(pages[1]), 'tab 2 starts with a Feed count');
-        await pages[0].evaluate("document.querySelector('.ovs-starttabs [data-tab=feed]').click()"); await wait(250);
-        const cleared = await pages[1].evaluate("!document.querySelector('.ovs-starttabs [data-tab=feed] .ovs-tabnew')");
-        assert.equal(cleared, true, 'seeing Feed in tab 1 clears its count in tab 2');
+        await pages[0].evaluate("document.querySelector('.ovs-starttabs [data-tab=feed]').click()");
+        // Waited for, not a fixed 250 ms (a busy runner), and still clear once the tabs' messages have all arrived.
+        const noBadge = "!document.querySelector('.ovs-starttabs [data-tab=feed] .ovs-tabnew')";
+        const clearedBy = Date.now() + 5000;
+        while (!await pages[1].evaluate(noBadge) && Date.now() < clearedBy) await wait(60);
+        await wait(400);
+        assert.equal(await pages[1].evaluate(noBadge), true, 'seeing Feed in tab 1 clears its count in tab 2');
         for (const p of pages) await p.close();
         await sharedContext.dispose();
         console.log('menu-places-chrome: avatar notifications at 390/1280 with no bar bell; Feed seen syncs across tabs; one menu; phone Messages and AI search stay in place');
