@@ -1758,7 +1758,7 @@
     function openDock(tab, opts) { loadDock(() => { root.OpenVibeDock.mount(dockOpts()); root.OpenVibeDock.open(Object.assign({ tab }, opts || {})); }); }
     // Ask your agent (4.135.0): Vibe opens with the question in its box; signed out, sign in first.
     function askAgent(text) {
-        if (!_config.token || _config.dock === false) { const u = resolveLoginHref(currentHost(), location.href); if (u) location.href = u; return; }
+        if (!_config.token || _config.dock === false) { const u = resolveLoginHref(currentHost(), pageHref()); if (u) location.href = u; return; }
         loadDock(() => { root.OpenVibeDock.mount(dockOpts()); root.OpenVibeDock.ask({ text }); });
     }
     if (typeof document !== 'undefined' && document.addEventListener) document.addEventListener('click', (e) => { const b = e.target && e.target.closest && e.target.closest('[data-ov-ask]'); if (!b) return; e.preventDefault(); askAgent(b.getAttribute('data-ov-ask') || ''); });
@@ -1950,9 +1950,9 @@
         } catch { /* storage unavailable */ }
     }
     function signInBack() {
-        if (onNetworkDomain()) return window.location.href;
-        try { return new URL(resolveLoginHref(currentHost(), window.location.href), window.location.href).toString(); }
-        catch { return window.location.href; }
+        if (onNetworkDomain()) return pageHref();
+        try { return new URL(resolveLoginHref(currentHost(), pageHref()), window.location.href).toString(); }
+        catch { return pageHref(); }
     }
     function switchHref(account) {
         const q = new URLSearchParams({ switch_to: String(account.id), return: signInBack() });
@@ -2045,6 +2045,8 @@
         _config.token = null;
         try { root.OpenVibeSSO && root.OpenVibeSSO.preventSilent(); } catch { /* */ }
         try { localStorage.setItem('ov_sso_hint', 'guest'); } catch { /* */ }
+        // A video that came along (mini.js, here or from another site) does not outlast the session.
+        try { if (root.OpenVibeMini) root.OpenVibeMini.close(); else sessionStorage.removeItem('ov-mini'); } catch { /* */ }
     }
 
     let networkLogoutPending = false;
@@ -2132,7 +2134,7 @@
 
     /** loginUrl/logoutUrl templates: {url} = the full return URL, {path} = its path + query (for sites that only accept local next=). */
     function fillUrl(template, returnUrl) {
-        const full = returnUrl || (typeof location !== 'undefined' ? location.href : '/');
+        const full = returnUrl || (typeof location !== 'undefined' ? pageHref() : '/');
         let path = '/';
         try { const u = new URL(full, typeof location !== 'undefined' ? location.href : 'https://openvibe.network/'); path = u.pathname + u.search; } catch { /* */ }
         return String(template).replace('{url}', encodeURIComponent(full)).replace('{path}', encodeURIComponent(path));
@@ -2287,8 +2289,16 @@
         loadSsoClient().then((sso) => { try { sso && sso.handoffLinks({ signedIn: !!_config.user && !_config.user.is_anon }); } catch { /* */ } });
     }
 
+    // This page's address for a server: a video handed over from another site (mini.js, #ov-mini=…) stays in the browser,
+    // also when the bar runs before mini.js has taken it off (a deferred navbar.js, mini.js later in the page, or a page
+    // of the named site without mini.js). Every return address the bar hands out goes through here: the sign-in link it
+    // draws, Ask your agent signed out, signInBack, loginUrl/logoutUrl ({url}, {path}), the tools sign-out, the history.
+    function pageHref() {
+        try { const u = new URL(location.href); if (/^#ov-mini=/.test(u.hash)) u.hash = ''; return u.href; } catch { return location.href; }
+    }
+
     function silentLoginNow() {
-        const url = String(_config.silentLogin).replace('{url}', encodeURIComponent(location.href));
+        const url = String(_config.silentLogin).replace('{url}', encodeURIComponent(pageHref()));
         location.replace(url);
         return true;
     }
@@ -2364,7 +2374,7 @@
     function recordHistory() {
         const h = _config.history;
         if (!h || !_config.user || _config.user.is_anon) return;
-        const rec = Object.assign({ url: location.href, title: document.title, service: resolveBrand().tld }, h);
+        const rec = Object.assign({ url: pageHref(), title: document.title, service: resolveBrand().tld }, h);
         const H = root.OpenVibeHistory;
         if (H && typeof H.record === 'function') { H.record(rec, { token: _config.token, apiBase: _config.apiBase }); return; }
         if (!document.getElementById('ov-history-loader')) {
@@ -2701,7 +2711,7 @@
         rememberAccount(u);
         const accounts = getAccounts();
         const isAnon = u && u.is_anon;
-        const loginHref = resolveLoginHref(currentHost(), window.location.href);
+        const loginHref = resolveLoginHref(currentHost(), pageHref());
         const switcher = !!root.OpenVibeAccountSwitcher;   // in place on openvibe.network
 
         // The OV brand mark is a drop-in (mounts every .ov-mark); never a second copy of a page's own tag.
@@ -2875,11 +2885,11 @@
                     finishSignOut();
                     if (_config.logoutUrl) {
                         // The site ends its own server-side session too, then sends us back.
-                        window.location.href = fillUrl(_config.logoutUrl, window.location.href);
+                        window.location.href = fillUrl(_config.logoutUrl, pageHref());
                     } else if (onToolsDomain()) {
                         // The gateway also clears the Domain=.openvibe.tools cookie
                         // and the httpOnly refresh cookie, then sends us back here.
-                        window.location.href = `https://${TOOLS_APEX}/auth/logout?next=${encodeURIComponent(window.location.href)}`;
+                        window.location.href = `https://${TOOLS_APEX}/auth/logout?next=${encodeURIComponent(pageHref())}`;
                     } else {
                         window.location.reload();
                     }
@@ -3525,6 +3535,7 @@
             resolveToken,
             resolveSessionUser,
             clearAuthState,
+            finishSignOut,
             persistToken,
             fillUrl,
         },
