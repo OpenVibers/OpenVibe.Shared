@@ -27,6 +27,11 @@
                 .ovnav-appbar .ovnav-ab.is-here .ovnav-ab-l { font-weight: 700; }
                 @keyframes ovAbPop { 0% { transform: scale(.7); } 60% { transform: scale(1.12); } 100% { transform: scale(1); } }
                 .ovnav-appbar .ovnav-ab-ic svg { width: 1em; height: 1em; }
+                /* Plan 148 (12-23): a tab whose icon ov-glyphs.js draws (the bar has no drawing of its own for it yet) wears
+                   its solid twin too when it is the open one. ov-glyphs.css fills only an icon whose own parent is .is-here,
+                   and here it sits in .ovnav-ab-ic, so it stayed a line drawing until the bar happened to draw itself again. */
+                .ovnav-appbar .ovnav-ab.is-here .ovnav-ab-ic > .ovg:not(.ovg-line) > svg.has-s { stroke-width: 0; }
+                .ovnav-appbar .ovnav-ab.is-here .ovnav-ab-ic > .ovg:not(.ovg-line) > svg > .ovg-s { clip-path: none; }
                 .ovnav-appbar .ovnav-ab-l { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
                 .ovnav-appbar .ovnav-ab-dot { position: absolute; top: 2px; right: 12px; width: 8px; height: 8px; border-radius: 50%; background: var(--danger, #ef4444); box-shadow: 0 0 0 2px var(--bg-secondary, #121826); }
                 /* While a field has the focus (the keyboard is up), html.ov-typing (4.347.0: was :has(:focus) on html, which re-read

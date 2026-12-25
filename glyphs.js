@@ -483,6 +483,9 @@
         joystick: '<path d="M3.8 21.2h16.4l-2.8-8.2H6.6Z"/><circle cx="12" cy="5.6" r="2.8"/><circle cx="8.3" cy="17.2" r="1.1"/><circle cx="15.7" cy="17.2" r="1.1"/><path class="ln" d="M12 13V8.4"/>',
         wand: '<path class="ln" d="M3.7 20.3L13.9 10.1M12.1 8.3l3.6 3.6"/><path d="M17.9 3.7l0.9 2.3l2.3 0.9l-2.3 0.9l-0.9 2.3l-0.9-2.3l-2.3-0.9l2.3-0.9Z"/>',
         'layers-plus': '<path d="M12 4.1l8.2 4.8l-8.2 4.8l-8.2-4.8Z"/><path class="ln" d="M3.8 14l8.2 4.8l4.8-2.8"/><path d="M17.6 13.9h1.6v2.2h2.2v1.6h-2.2v2.2h-1.6v-2.2h-2.2v-1.6h2.2Z"/>',
+        // Plan 148 (12-23): the scales, so Design's Rules tab is filled like the other tabs when it is the one you are
+        // on. The pans with their strings, the knob and the foot are filled; the post and the beam stay lines. Mirror-exact on x 12.
+        scale: '<circle cx="12" cy="4.5" r="1.8"/><rect x="7.4" y="18.5" width="9.2" height="2.4" rx="1.2"/><path d="M5.9 7.2L2.7 13.4a3.2 3.2 0 0 0 6.4 0ZM18.1 7.2L14.9 13.4a3.2 3.2 0 0 0 6.4 0Z"/><path class="ln" d="M12 5.6V18.6M5.5 7.4h13"/>',
     });
     const BY = { kit: 'the OpenVibe Kit', opus: 'drawn by Opus for the glyph set (2026-10-31)' };
     const ALL = { ...(kit && kit.PATHS ? kit.PATHS : {}), ...DRAWN };

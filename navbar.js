@@ -190,7 +190,7 @@
     let _adoptedSet = null, _iconCacheText = '', _iconCacheDirty = false;
     function storeIconCache() {
         try {
-            const body = JSON.stringify({ v: 1, icons: _adoptedSet, glyphs: _barGlyphs });
+            const body = JSON.stringify({ v: 1, icons: _adoptedSet, glyphs: _barGlyphs, g: GLYPHS_REV });
             if (body !== _iconCacheText) { localStorage.setItem(ICON_CACHE_KEY, body); _iconCacheText = body; }
             _iconCacheDirty = false;
         } catch { /* storage off: the next page loads the set again */ }
@@ -205,10 +205,11 @@
                 for (const k in o.icons) if (Array.isArray(o.icons[k]) && typeof o.icons[k][1] === 'string') NAV_ICONS[k] = o.icons[k];
                 _adoptedSet = o.icons; _iconCacheText = raw; _iconState = 2;
             }
-            if (o.glyphs && typeof o.glyphs === 'object') for (const k in o.glyphs) { const g = o.glyphs[k]; if (Array.isArray(g) && typeof g[0] === 'string') _barGlyphs[k] = g; }
+            // The glyphs came from one ov-glyphs.js: a release that redraws one (a new solid twin) is a new hash, so they are
+            // taken again from the new file rather than kept without it. A cache from before this hash was kept is dropped once.
+            if (o.g === GLYPHS_REV && o.glyphs && typeof o.glyphs === 'object') for (const k in o.glyphs) { const g = o.glyphs[k]; if (Array.isArray(g) && typeof g[0] === 'string') _barGlyphs[k] = g; }
         } catch { /* a bad or unavailable cache is ignored and the scripts load as before */ }
     }
-    loadIconCache();
     // "Ask Vibe": the selected text (≤1000) and the page's address (≤400) into a new chat with Vibe.
     function selectedText() { try { const s = root.getSelection(); return s && !s.isCollapsed ? String(s).replace(/\s+/g, ' ').trim().slice(0, 1000) : ''; } catch { return ''; } }
     function askVibeHref(t) {
@@ -238,6 +239,9 @@
     const CRAWLER = (() => { try { const ua = String(navigator.userAgent || ''); return /bot\b|crawler|spider|slurp|google-inspectiontool|googleother|facebookexternalhit|meta-external|duckduckgo-favicons|bingpreview|yandex(?:images|mobile)/i.test(ua) && !/cubot/i.test(ua); } catch { return false; } })();
     if (CRAWLER) root.__ovCrawler = true;
     const siblingV = (name) => (CRAWLER && /\.js$/.test(name) ? 'data:text/javascript,' : `${sibling(name)}${SIBLING_REV[name] ? `?v=${SIBLING_REV[name]}` : ''}`);
+    // Here, not right under SIBLING_REV: a release rewrites that line, and two lines beside it conflicted with every one.
+    const GLYPHS_REV = SIBLING_REV['ov-glyphs.js'] || 'dev';
+    loadIconCache();
 
     // ov-tip.js loads at the first hover over a tooltip's owner.
     function tipWait() {
