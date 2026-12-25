@@ -176,9 +176,9 @@ const ROW = `Array.from(document.querySelectorAll('.ovs-starttabs .ovs-tab')).ma
         }
         const waitBadge = async (p) => { const until = Date.now() + 5000; while (Date.now() < until) { if (await p.evaluate("!!document.querySelector('.ovs-starttabs [data-tab=feed] .ovs-tabnew')")) return true; await wait(60); } return false; };
         assert.ok(await waitBadge(pages[1]), 'tab 2 starts with a Feed count');
-        await pages[0].evaluate("document.querySelector('.ovs-starttabs [data-tab=feed]').click()"); await wait(250);
-        const cleared = await pages[1].evaluate("!document.querySelector('.ovs-starttabs [data-tab=feed] .ovs-tabnew')");
-        assert.equal(cleared, true, 'seeing Feed in tab 1 clears its count in tab 2');
+        await pages[0].evaluate("document.querySelector('.ovs-starttabs [data-tab=feed]').click()");
+        // The look travels tab 1 → localStorage → tab 2's storage event; a slow runner can take longer than a fixed sleep.
+        await eventually(async () => assert.equal(await pages[1].evaluate("!document.querySelector('.ovs-starttabs [data-tab=feed] .ovs-tabnew')"), true, 'seeing Feed in tab 1 clears its count in tab 2'));
         for (const p of pages) await p.close();
         await sharedContext.dispose();
         console.log('menu-places-chrome: avatar notifications at 390/1280 with no bar bell; Feed seen syncs across tabs; one menu; phone Messages and AI search stay in place');
