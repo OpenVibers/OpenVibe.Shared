@@ -2102,8 +2102,10 @@
             .then((r) => (r.ok ? r.json() : null)).then((j) => (j && Array.isArray(j.items) ? j : null)).catch(() => null)
             .finally(() => clearTimeout(t));
     }
-    // A preview is a video that starts by itself: Calm and Off both leave it to a tap (as does a data saver).
-    const still = () => { try { const m = document.documentElement.getAttribute('data-ov-motion'); return m === 'off' || m === 'reduced' || (!m && matchMedia('(prefers-reduced-motion: reduce)').matches) || !!(navigator.connection && navigator.connection.saveData); } catch { return false; } };
+    // A preview is a video that starts by itself: Calm and Off both leave it to a tap, as does Data: Saver (plan 215;
+    // html[data-ov-data], theme-loader.js) or the browser's data saver unless the person chose Full. The card keeps its
+    // still art and still opens the full video.
+    const still = () => { try { const m = document.documentElement.getAttribute('data-ov-motion'), dt = document.documentElement.getAttribute('data-ov-data'); return dt === 'saver' || m === 'off' || m === 'reduced' || (!m && matchMedia('(prefers-reduced-motion: reduce)').matches) || (dt !== 'full' && !!(navigator.connection && navigator.connection.saveData)); } catch { return false; } };
     const count = (n) => { const v = Number(n) || 0; return v >= 1000 ? `${(v / 1000).toFixed(v >= 10000 ? 0 : 1)}k` : String(v); };
     const replayCount = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 });
     let player = null;   // one IntersectionObserver plays the preview in view and pauses the rest

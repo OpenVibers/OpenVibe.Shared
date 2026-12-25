@@ -1,5 +1,10 @@
 # Changelog
 
+## 4.519.0 — 2026-12-24
+
+- Glyphs: a solid twin for the scales, so Design's Rules tab fills like the others (#1097)
+- Player: keep the saved captions on/off choice on the next video (#1022)
+
 ## 4.518.0 — 2026-12-24
 
 - ov-payments-note: one notice while payments are closed, and the wallet sheet shows it (#1012)
