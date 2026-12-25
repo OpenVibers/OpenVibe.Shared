@@ -1,5 +1,12 @@
 # Changelog
 
+## 4.520.0 — 2026-12-24
+
+- Shared: a Data setting (Auto, Full, Saver) for low bandwidth (#1003)
+- Menu: the Feed count follows a signed-in person across sites and devices (#1000)
+- Dock Actor: say "Your history is paused" when the agent history read is refused for a pause (#1167)
+- Composer Tools: find, run and make your own and public made tools (off by default) (#1168)
+
 ## 4.519.0 — 2026-12-24
 
 - Glyphs: a solid twin for the scales, so Design's Rules tab fills like the others (#1097)
