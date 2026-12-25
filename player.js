@@ -143,8 +143,10 @@
     // rather than captions being turned on for a value nobody chose (AI-MEDIA-01).
     function captionLangStored() {
         try {
-            const raw = localStorage.getItem(CAPTION_LANG_KEY);
-            if (typeof raw !== 'string' || !raw.trim()) return null;
+            const stored = localStorage.getItem(CAPTION_LANG_KEY);
+            // Every check reads the trimmed value: text padded with spaces is still JSON (or Off), never a plain name.
+            const raw = typeof stored === 'string' ? stored.trim() : '';
+            if (!raw) return null;
             if (raw === 'off') return { off: true };
             if (raw[0] === '{') {
                 const v = JSON.parse(raw);
@@ -154,8 +156,8 @@
                 if ((v.lang != null && typeof v.lang !== 'string') || (v.label != null && typeof v.label !== 'string') || (!lang && !label)) return null;
                 return { lang, label };
             }
-            if (/^[["]|^(?:null|undefined|true|false|-?\d+(?:\.\d+)?)$/.test(raw.trim())) return null;
-            return { lang: raw.trim() }; // a plain name
+            if (/^[["]|^(?:null|undefined|true|false|-?\d+(?:\.\d+)?)$/.test(raw)) return null;
+            return { lang: raw }; // a plain name
         } catch { return null; }
     }
     function storeCaptionLang(v) {

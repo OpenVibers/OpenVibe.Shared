@@ -165,7 +165,9 @@ const nextVideo = (h, src, tracks, next) => {
 
     // player-caplang::invalid-saved-choice-keeps-default: an empty, malformed or wrong-type saved value is no choice.
     // The tracks keep their defaults: nothing is turned on, and a default track is not switched or hidden.
-    for (const raw of ['', '   ', '{}', '{"lang":5}', '{"lang":["es"]}', '{"label":{"x":1}}', '{"lang":"","label":""}', '{"lang":"es","label":7}', '[]', '["es"]', '"es"', 'null', '123', 'true']) {
+    for (const raw of ['', '   ', '{}', '{"lang":5}', '{"lang":["es"]}', '{"label":{"x":1}}', '{"lang":"","label":""}', '{"lang":"es","label":7}', '[]', '["es"]', '"es"', 'null', '123', 'true',
+        // The same, padded: leading (and trailing) space must not turn a malformed value into a plain name.
+        ' {}', '  {"lang":5}', '\n{"lang":["es"]}', '\t{"label":{"x":1}} ', ' {"lang":"","label":""}', ' {"lang":"es","label":7}', ' []', ' ["es"]', ' "es"', ' null', ' 123', ' true', ' {bad']) {
         store['ov-player-caption-lang'] = raw;
         const dEn = capTrack('en'), dEs = capTrack('es');
         dEn.mode = 'showing'; // the video's default track
@@ -178,6 +180,16 @@ const nextVideo = (h, src, tracks, next) => {
         assert.ok(nEn.mode === 'hidden' && nEs.mode === 'hidden', `invalid saved choice ${JSON.stringify(raw)} turns no captions on`);
         assert.strictEqual(store['ov-player-caption-lang'], raw, 'the stored value is left as it was');
     }
+    store['ov-player-caption-lang'] = ' off '; // a padded Off is still Off, never a language named "off"
+    const pOffEn = capTrack('en'), pOffEs = capTrack('es');
+    pOffEn.mode = 'showing';
+    makeVideo([pOffEn, pOffEs]);
+    assert.ok(pOffEn.mode === 'hidden' && pOffEs.mode === 'hidden', 'a padded saved Off hides the tracks');
+    store['ov-player-caption-lang'] = ` ${JSON.stringify({ lang: 'es', label: '' })}\n`;
+    const pEn = capTrack('en'), pEs = capTrack('es');
+    pEn.mode = 'showing';
+    makeVideo([pEn, pEs]);
+    assert.ok(pEs.mode === 'showing' && pEn.mode === 'hidden', 'a padded valid saved language still applies');
     store['ov-player-caption-lang'] = JSON.stringify({ lang: 'es', label: '' });
     const vEn = capTrack('en'), vEs = capTrack('es');
     vEn.mode = 'showing';

@@ -259,5 +259,18 @@ const menuItem = (h, text) => [...h.root.querySelectorAll('.ov-player-capitem')]
         mount(pg3, [en3, fr3]);
         assert.ok(en3.mode === 'hidden' && fr3.mode === 'hidden', 'a synced language without a set On turns no track on');
     }
+    // The twin read: OVPlayerPrefs is on the page but holds no caption choice, so the per-site key decides. A malformed
+    // value there, padded with space, is no choice: no track is turned on, and a default track is left as it was.
+    for (const raw of [' {}', '  {"lang":5}', ' ["es"]', ' null', ' {bad']) {
+        const pg = page({ [LEGACY]: raw, [PREFS]: synced({ volume: 0.5 }) });
+        const en = capTrack('en'), es = capTrack('es');
+        const h = mount(pg, [en, es]);
+        h.fireTracks('change');
+        assert.ok(en.mode === 'hidden' && es.mode === 'hidden', `padded malformed ${JSON.stringify(raw)} with player-prefs turns no captions on`);
+        const pg2 = page({ [LEGACY]: raw, [PREFS]: synced({ volume: 0.5 }) });
+        const en2 = capTrack('en', '', 'showing'), es2 = capTrack('es');
+        mount(pg2, [en2, es2]);
+        assert.ok(en2.mode === 'showing' && es2.mode === 'hidden', `padded malformed ${JSON.stringify(raw)} with player-prefs keeps the default track`);
+    }
     console.log('player-caplang-prefs: captions on/off and language through OVPlayerPrefs, synced first, local fallback');
 })().catch((e) => { console.error(e); process.exit(1); });
