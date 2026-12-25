@@ -111,9 +111,9 @@ const server = http.createServer((req, res) => {
         await until(p, `${label} === 'Select all' && document.querySelectorAll('#host .openvibe-notif-item').length > 0 && !document.querySelector('#host [data-role=list] > .openvibe-nv-more:first-child')`, 'a new view disarms');
         await wait(200);
         await p.evaluate(pressAll);
-        await wait(300);
+        await until(p, `${label} === 'Delete everything'`, 'it only picked the tab’s notices');
+        await wait(300);   // a DELETE that press had sent would have reached the stub by now
         assert.ok(!calls.includes('DELETE all'), 'a press after the view changed does not delete');
-        assert.strictEqual(await p.evaluate(label), 'Delete everything', 'it only picked the tab’s notices');
         // Back to All: the third press there deletes the account’s notices.
         await p.evaluate("document.querySelector('#host [data-tab=all]').click(), 1");
         await until(p, `${label} === 'Select all'`, 'All again');
