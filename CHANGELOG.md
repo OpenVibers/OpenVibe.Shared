@@ -1,5 +1,43 @@
 # Changelog
 
+## 4.517.0 — 2026-12-24
+
+- agent-session: a busy picture is a calm loading spot, not a skipped tile (#1042)
+- Ask your agent keeps the agent you picked: a Chrome test (plan card 122) (#1041)
+- Test ring icons on a touch screen after sticky hover and a finger scroll (#1045)
+- Menu: a look at the Feed on another device clears an open menu's count live (#1036)
+- Share sheet: a service can give its own words for a choice (Wiki's private pages) (#1049)
+
+## 4.516.0 — 2026-12-24
+
+- config: contracts' problem titles and request/trace ids on admin errors (#1057)
+
+## 4.515.0 — 2026-12-24
+
+- Pricing block: optional section on self-hosting, the licence, and download or delete (#1060)
+- Kit: the fold's arrow carries its own 20 px size (#1078)
+- Offer card: the offer's own terms and its source, each on its own line (#1079)
+- Size budgets: one table and a release preflight that says "raise by N" (#1090)
+- Ghost cursor: play only while seen, once under Calm, never under Off (#1058)
+- Dock: show your one unread session report and drop it once you follow it (#1077)
+- Dock Code tab: a finished task links its session report (#1063)
+
+## 4.514.0 — 2026-12-24
+
+- Menu: a tap while the phone menu opens reaches the tab under it (#1094)
+- Link picker: show places the site offers, such as a shared node with its free minutes left (#1107)
+- Ghost cursor: "Show me" plays a still demo on request, and says why it is still (#1129)
+- Frame names: one record of the Frame's names and its old aliases, held by a test (#1083)
+- Run every script CI fetches from Shared through stdin, not only two (plan 360) (#1089)
+- Ask your agent: an unsent question keeps the agent and page it named (plan 122) (#1095)
+- Menu search: this site's own suggestions and results first (#1084)
+
+## 4.513.0 — 2026-12-24
+
+- Menu: Saved in the menu's own You list (#1037)
+- Action Center: one stage order across Actor, Codes and AI (plan 61) (#1105)
+- Player: store captions on/off and language through OVPlayerPrefs (#1091)
+
 ## 4.512.0 — 2026-12-24
 
 - ov-terms: count term link clicks from the page's script tag, off by default (#1066)

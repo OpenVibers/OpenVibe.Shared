@@ -63,6 +63,29 @@ OVShare.fromButton(button);                                                     
   A site's analytics may count these.
 - `ov-share:change` `{ kind, id, state }` after a save, a transfer or an answer.
 
+## A service's own words
+
+When a service's rules let more people open a thing than the sheet's words say, its `describe(ref)` (openvibe-sdk/share's
+router) adds `audience_words`, and the sheet says those instead. For example, a Wiki page set to "private" is also read
+by everyone with a role in that wiki, so "Only me" would be wrong there:
+
+```js
+audience_words: { private: { label: 'Wiki roles', title: 'You and this wiki’s roles',
+    desc: 'You and everyone with a role in this wiki can read it.',
+    link: 'Only you and this wiki’s roles can open this link.' } }
+```
+
+- `label` goes on the choice (16 characters at most, so it fits a phone).
+- `title` names the choice in the line under it, in its hint and in "saving removes the people below".
+- `desc` says who can open it.
+- `link` is the line under the link.
+
+Each field is optional plain text, never markup. A field over its limit (`title` 48, `desc` and `link` 200) is cut to
+it with an ellipsis. Once a service gives any usable field for a choice, none of the sheet's own words for that choice is
+shown, so "Only me" never stands beside words that let more people in: a missing name takes the other one (or the
+choice's own name, `Private`), and a missing `desc` or `link` line is left out. A choice with no usable field keeps the
+sheet's words. The words only describe access. The service still decides who can open the thing.
+
 ## Locked items (Locker)
 
 A locked item carries the lock's kind in the share API's answer (`lock: people | password | link`) and the sheet draws a

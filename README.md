@@ -5,7 +5,7 @@
 **Docs:** https://openvibe.services · **For AI:** https://openvibe.network/llms.txt
 **Install and test:** `npm ci && npm test`
 
-**Status:** alpha, v4.512.0 (every release is a tag; see [CHANGELOG.md](CHANGELOG.md)). Every deployed
+**Status:** alpha, v4.517.0 (every release is a tag; see [CHANGELOG.md](CHANGELOG.md)). Every deployed
 consumer installs a tagged release and none keeps a vendored copy
 ([docs/migration-plan.md](docs/migration-plan.md) is done); each repository's `package.json` names
 the tag it pins.
@@ -442,7 +442,9 @@ config.adminRoutes([settings, other], {
 | `DELETE /api/admin/config/:namespace/secrets/:key` `{ reason }` | the empty marker; a new revision without the key |
 | `POST /api/admin/config/:namespace/test/:key` | `{ ok, message }`: the service's `test` hook tried the stored value; 409 `config.not_set` when the key has no value, 404 `config.test_not_available` when there is no tester or it answers null for that key |
 
-Errors are `application/problem+json` (`errors.problem@1`). Mount it after a JSON body parser, or
+Errors are `application/problem+json` (`errors.problem@1`) with openvibe-contracts' status titles, `Cache-Control:
+no-store`, and `request_id`/`trace_id` from `req.ov` when openvibe-contracts' request middleware ran first. Mount it
+after a JSON body parser, or
 let it read the body itself. A normal POST cannot write a secret-class value: the two `/secrets`
 routes are the only write path, and they answer a marker, never the value.
 
@@ -940,7 +942,10 @@ New in 4.190: `ov-drop.js` is the one dropdown (`OVDrop.open(anchor, items,
   gain or spend at an element (inside a dialog too), `.count(el, from, to,
   format)` counts a number, `data-purse="coins|vibes|balance"` gives a holder
   the currency's colour as `--pc`. `machines.js` is the one picker of a person's
-  Link computers (`[data-ov-machines]` or `OpenVibeMachines.mount`). `OVUpload`
+  Link computers (`[data-ov-machines]` or `OpenVibeMachines.mount`); `data-offers`
+  (or `options.offers`, `setOffers`) adds places the site offers after them, such
+  as a shared node with its free minutes left: `{ id, name, sub, badge, held }`,
+  where a held one is shown but cannot be chosen. `OVUpload`
   takes `checkDuplicate(file, sha256)` and tells a person they already have a
   file. The footer strip reads `/api/frame/online`.
   The balances (4.189): one pill, `#openvibe-chips-all`, at every width, with
@@ -1149,6 +1154,8 @@ One Share sheet on every site (plan track Q): a sheet from the bottom on a phone
   Hacker News and LINE; a QR code made on the device; Start at 1:23; embed code.
 - **Who can open it, for the owner:** Everyone, Anyone with the link, Specific people by @name (Can view or Can edit,
   with an end date) and Only me; access requests; transfer of ownership with the recipient's say-so.
+  A service whose rules let more people in (a private Wiki page is read by the wiki's roles) sends its own words for a
+  choice in `audience_words`.
 
 Put `<button data-ov-share-sheet data-title="…">Share</button>` on a page: the navbar loads the sheet on the first
 press. Add `data-kind` and `data-id` where the service mounts `openvibe-sdk/share`'s router. See
@@ -1204,14 +1211,16 @@ npm ci
 npm test                         # every test/*.test.js (fnm exec --using=22.22.1 npm test)
 npm test -- navbar               # only matching files
 npm run size                     # raw + brotli (q11) size of every browser file
+npm run size -- --budgets        # every brotli budget at once, "raise by N" when one is over
 node scripts/build-navbar-icons.js   # the bar's icons and the ring solids, from glyphs.js
 node scripts/build-theme-loader.js
 ```
 
 Tests are plain Node with stubbed browser globals. Some tests guard the release:
 
-- **navbar.js size budget**: 29 KB brotli (`test/nav-icons.test.js`). release-watch.js and
-  release-update.js: 5 KB and 3.5 KB (`test/release-update.test.js`).
+- **Size budgets**: the brotli budgets of navbar.js, dock.js, the bell's files, release-watch.js,
+  release-update.js, web-runtime.js and ov-app-row.js/.css are one table, `scripts/size-budgets.js`, read by their tests
+  and checked together by `npm run size -- --budgets` before a release.
 - **Releases (ADR-016)**: the manifest validates against the installed openvibe-contracts (and
   the 1.1.0 schema), in-place updates are transactional and never replace a region in use, the
   reload rules hold, and the mixed-version matrix runs against real servers
@@ -1263,6 +1272,29 @@ tag's tree either way.
   its own directory, a versioned navbar always gets the icons of its own release.
 - A new browser file is added to `files.js` in the same release, so sites that serve from
   `node_modules` pick it up.
+
+### Frame names and old aliases
+
+The navbar, footer, menu, "shipped" views and themes every site sits in are **the OpenVibe Frame**. Every layer
+uses that name; `require('openvibe-shared/frame').NAMES` lists them for code:
+
+| Layer | Name |
+|---|---|
+| Server module | `openvibe-shared/frame` |
+| Browser global (navbar.js and footer.js share it) | `window.OpenVibeFrame` |
+| Saved in the browser (localStorage) | `ov_frame_v2` |
+| Network API | `https://openvibe.network/api/frame` |
+| SDK | `openvibe-sdk/frame` |
+
+An old name stays only as a compatibility alias listed here and in `NAMES.aliases`, never in new code:
+
+| Old name | Use instead | Kept by | Why | Goes |
+|---|---|---|---|---|
+| `window.OpenVibeChrome` | `window.OpenVibeFrame` | Shared | a navbar or footer older than 1.11.0 can share a page with this release | 5.0.0 |
+| `/api/chrome` | `/api/frame` | Network | copies of Shared older than 1.11.0 still ask it | when Network retires it |
+| `openvibe-shared/chrome-ssr` | `openvibe-shared/frame` | (removed) | removed in 2.0.0; never bring it back | gone |
+
+`test/frame-names.test.js` fails on any of these old names elsewhere in the package.
 
 **Term card: `OVTermcard` (browser).** `ov-termcard.js` beside `ov-termcard.css` gives a shared linker term link (`a.ov-term`) its hover/focus card: the term's name and line, its site chip, Read more and Ask Vibe about this. The navbar loads it lazily where a term link is present. The browser global `OVTermcard` exposes `scan`, `show`, `hide`, `termOf`, `siteOf` and `vibeUrl`; links are text-only and https or same-site. Both files are served at `/shared/ov-termcard.js` and `/shared/ov-termcard.css`, and the script is exported as `openvibe-shared/ov-termcard`.
 
@@ -1339,7 +1371,7 @@ vendored or rsynced from Network.
 ## Depends on
 
 - `jsonwebtoken` (the only runtime dependency, for `auth-client`)
-- OpenVibe.Contracts (the release manifest contract; `openvibe-contracts` v0.493.0 is a devDependency
+- OpenVibe.Contracts (the release manifest contract; `openvibe-contracts` v0.496.0 is a devDependency
   the tests validate against)
 - in the browser, at run time: OpenVibe.Network (sessions, notifications and realtime tickets, the
   changelog feed) and OpenVibe.Events (the realtime stream for the notification bell)
@@ -1391,8 +1423,8 @@ Part of the [OpenVibe network](https://openvibe.network). Built in the open by [
 The Locker browser core and the arrange core are generated from the pinned SDK release (`node scripts/build-locker-core.js`, `node scripts/build-arrange-core.js`); after an SDK pin bump, run both and commit the result.
 
 <!-- versions:start -->
-- openvibe-contracts: v0.493.0
-- openvibe-sdk: v0.243.0
+- openvibe-contracts: v0.496.0
+- openvibe-sdk: v0.246.0
 <!-- versions:end -->
 
 ### Optional test-result reuse
