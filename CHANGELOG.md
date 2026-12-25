@@ -1,5 +1,9 @@
 # Changelog
 
+## 4.524.0 — 2026-12-25
+
+- feed-source: say when a list is whole (#992)
+
 ## 4.523.0 — 2026-12-25
 
 - Run views: show a sub-agent's own state from agents.step@1 child (#1096)
