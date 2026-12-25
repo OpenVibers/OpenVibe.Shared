@@ -64,8 +64,9 @@ const server = http.createServer((req, res) => {
     const browser = await h.launch({ tmpDir, args: ['--no-proxy-server', '--host-resolver-rules=MAP openvibe.video 127.0.0.1, MAP openvibe.live 127.0.0.1, MAP openvibe.tv 127.0.0.1, MAP elsewhere.test 127.0.0.1'] });
     try {
         const page = await h.openPage(browser, await browser.newContext(), { width: 1280, height: 800 });
-        const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-        const until = async (expr, ms = 6000) => { const end = Date.now() + ms; while (Date.now() < end) { let v = false; try { v = await page.evaluate(expr); } catch { v = false; } if (v) return v; await wait(60); } return false; };
+        // Until expr is true on pg (or false after ms): browser-harness's eventually(), never a fixed sleep before a check.
+        const poll = (pg, expr, ms = 6000) => h.eventually(async () => { const v = await pg.evaluate(expr); if (!v) throw new Error(`not yet: ${expr}`); return v; }, { timeout: ms, every: 60 }).catch(() => false);
+        const until = (expr, ms) => poll(page, expr, ms);
         // A page has decided: it is loaded and mini.js has read its record (resume() draws synchronously), so what is not
         // there now is not coming.
         const settled = async (expr) => { assert.ok(await until(`document.readyState === 'complete' && !!window.OpenVibeMini`), 'the page has loaded'); return page.evaluate(expr); };
@@ -155,7 +156,7 @@ const server = http.createServer((req, res) => {
         await phone.goto(`${L}/`, { maxMs: 6000 });
         await phone.evaluate(`(() => { HTMLMediaElement.prototype.play = function () { return Promise.reject(new DOMException('not allowed', 'NotAllowedError')); };
             OpenVibeMini.open({ page: '${V}/watch', src: '${V}/clip.webm', title: 'The harbour at night', by: 'Kim', t: 1, playing: true, from: 'openvibe.video', pub: true }); })()`);
-        const untilP = async (expr) => { const end = Date.now() + 6000; while (Date.now() < end) { let v = false; try { v = await phone.evaluate(expr); } catch { v = false; } if (v) return v; await wait(60); } return false; };
+        const untilP = (expr) => poll(phone, expr);
         assert.ok(await untilP(`!!document.querySelector('.ovmini .ovfu-title') && document.querySelector('.ovmini .ovfu-title').textContent === 'Press play to go on'`), 'the browser would not start it: it says so');
         assert.match(await phone.evaluate(`document.querySelector('.ovmini').getAttribute('aria-label')`), /^From OpenVibe\.Video: The harbour at night by Kim\. Press play to go on\.$/);
         assert.ok(await untilP(`document.querySelector('.ovmini').getAnimations().every((a) => a.playState === 'finished')`), 'its entrance is over: it is measured where it rests');
@@ -166,7 +167,7 @@ const server = http.createServer((req, res) => {
             const at0 = `${width}px ${theme}`;
             const pg = await h.openPage(browser, await browser.newContext(), { width, height: 800 });
             await pg.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme === 'paper' ? 'light' : 'dark' }] });
-            const on = async (expr, ms = 6000) => { const end = Date.now() + ms; while (Date.now() < end) { let v = false; try { v = await pg.evaluate(expr); } catch { v = false; } if (v) return v; await wait(60); } return false; };
+            const on = (expr, ms) => poll(pg, expr, ms);
             const MV = `document.querySelector('.ovmini video')`;
             const loaded = (host) => on(`location.host === '${host}:${port}' && document.readyState === 'complete' && !!window.OpenVibeMini`);
             // A plain click on a link to href (a link the page has, made here).
