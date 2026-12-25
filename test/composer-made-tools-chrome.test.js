@@ -84,9 +84,10 @@ window.__tok = ${JSON.stringify(tok(A))}; window.OpenVibeNavbar = { token: () =>
         {
             const { page, until } = await open('');
             assert.ok(await until(`${rows}.length === 1`), 'the catalogue');
+            // The Make row is drawn with the finder, before the catalogue: it is there now or never.
+            assert.equal(await page.evaluate(`!!document.querySelector('#c1 .ovc-tools-make')`), false, 'no Make row while it is off');
             await wait(300);
             assert.equal(log.filter((l) => l.path.includes('made-tools')).length, 0, 'nothing asked of made tools while it is off');
-            assert.equal(await page.evaluate(`!!document.querySelector('#c1 .ovc-tools-make')`), false, 'no Make row while it is off');
             await page.close();
         }
 
@@ -108,7 +109,7 @@ window.__tok = ${JSON.stringify(tok(A))}; window.OpenVibeNavbar = { token: () =>
         const mineAsk = log.find((l) => l.path === '/api/v1/made-tools?mine=1');
         assert.deepEqual([mineAsk.who, mineAsk.cookie], [A, null], 'your list, with your token, no cookie');
         const size = (width) => page.send('Emulation.setDeviceMetricsOverride', { width, height: 860, deviceScaleFactor: 1, mobile: width < 600 });
-        for (const w of [390, 1280]) { await size(w); await wait(100); assert.equal(await page.evaluate('document.documentElement.scrollWidth'), w, `nothing wider than ${w} px`); }
+        for (const w of [390, 1280]) { await size(w); await h.eventually(async () => assert.equal(await page.evaluate('document.documentElement.scrollWidth'), w, `nothing wider than ${w} px`)); }
         await size(390);
 
         // A search: yours that fit, public made tools from others, the catalogue.
@@ -123,7 +124,7 @@ window.__tok = ${JSON.stringify(tok(A))}; window.OpenVibeNavbar = { token: () =>
         assert.match(await page.evaluate(`document.querySelector('#c1 .ovc-tools-page').href`), new RegExp(`/make#${MINE.id}$`));
 
         // Run; while it is out, Back, the same tool again and Run: no second run, so no second charge.
-        await page.evaluate(`document.querySelector('#c1 .ovc-tools-go').click()`);
+        await page.evaluate(`(() => { window.__go1 = document.querySelector('#c1 .ovc-tools-go'); window.__go1.click(); })()`);
         for (let i = 0; i < 100 && !held.length; i++) await wait(30);
         const run = log.find((l) => l.path.endsWith('/run'));
         assert.deepEqual([run.who, run.cookie, run.body], [A, null, { input: { text: 'a long story about a cat' } }], 'run as you, with your token and input, no cookie');
@@ -138,7 +139,8 @@ window.__tok = ${JSON.stringify(tok(A))}; window.OpenVibeNavbar = { token: () =>
 
         // The answer comes after you moved on: kept, and shown when you open the tool again.
         held.shift()();
-        await wait(300);
+        // The first run's own button says Run again only once that run is over, so its answer has been handled.
+        assert.ok(await until(`window.__go1.textContent === 'Run'`), 'the first run is over');
         assert.equal(await page.evaluate(`!!document.querySelector('#c1 .ovc-tools-out')`), false, 'a late answer does not jump into the view you are in');
         await page.evaluate(`document.querySelector('#c1 .ovc-tools-back').click()`);
         assert.ok(await until(`${rows}.length >= 1`));
