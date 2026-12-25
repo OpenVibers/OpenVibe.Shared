@@ -1,5 +1,9 @@
 # Changelog
 
+## 4.522.0 — 2026-12-25
+
+- Main is red: menu-places-chrome gives both tabs one changelog (#1173)
+
 ## 4.521.0 — 2026-12-25
 
 - Alerts: Delete all in Unread, a tab or a search removes only that view's notices (#1170)
