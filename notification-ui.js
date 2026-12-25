@@ -1305,6 +1305,9 @@
         return cut ? rows.filter((r) => !(cut.compareDocumentPosition(r) & 4)) : rows;   // 4: r follows the line
     }
     const rowIds = (rows) => rows.flatMap((r) => (r.dataset.ids || r.dataset.id || '').split(',').filter(Boolean));
+    /** The notices a narrowed Delete all removes: the view's rows, less any read one from the Earlier window that an in-place
+     *  refresh folded into an unread row above the line (same title within minutes: one row "×2", one of them read). */
+    const viewIds = (v, rows) => rowIds(rows).filter((id) => !(v.unread && v.earlierIds && v.earlierIds.has(id)));
     async function dismissIds(ids) {
         for (let i = 0; i < ids.length; i += 6) {
             await Promise.all(ids.slice(i, i + 6).map((id) => apiJson(`/api/notifications/${encodeURIComponent(id)}/dismiss`, { method: 'POST' }).catch(() => null)));
@@ -1328,7 +1331,7 @@
         const all = bar.querySelector('[data-e="all"]');
         // 12-24: the armed label says what the third press removes: the account's total only in the plain All view, else
         // the notices of this view (Unread, a tab, a search), which is all it removes there.
-        const k = narrowed(v) ? rowIds(rows).length : 0;
+        const k = narrowed(v) ? viewIds(v, rows).length : 0;
         all.textContent = every ? (v.allArmed ? (narrowed(v) ? (v.hasMore ? `Delete these ${k}` : `Delete all ${k}`) : `Delete all ${v.total || ''}`.trim()) : 'Delete everything') : 'Select all';
         all.classList.toggle('is-danger', every && !!v.allArmed);
         bar.querySelector('[data-e="read"]').disabled = !n;
@@ -1356,7 +1359,7 @@
             button.disabled = true;
             if (narrowed(v)) {
                 mine.forEach((r) => r.classList.add('is-going'));
-                await dismissIds(rowIds(mine));
+                await dismissIds(viewIds(v, mine));
             } else {
                 try { await apiJson('/api/notifications', { method: 'DELETE' }); } catch { /* reload says what is left */ }
             }
@@ -1387,7 +1390,7 @@
         v.viewKey = key;
         loadTabCounts();
         if (v.fade) setTimeout(v.fade, 0);
-        v.loading = true; v.offset = 0; v.items = []; v.ids = new Set(); v.hasMore = false; v.total = null; v.lastDay = null;
+        v.loading = true; v.offset = 0; v.items = []; v.ids = new Set(); v.earlierIds = new Set(); v.hasMore = false; v.total = null; v.lastDay = null;
         v.earlier = v.unread ? { offset: 0, hasMore: true, total: null, started: false } : null;
         if (v.io) { v.io.disconnect(); v.io = null; }
         const list = v.root.querySelector('[data-role="list"]');
@@ -1418,7 +1421,7 @@
             const data = await fetchPage(v, earlier ? v.earlier.offset : v.offset, { earlier });
             if (seq !== v.seq) return;
             const fresh = (data.notifications || []).filter(n => !v.ids.has(String(n.id)) && (!earlier || isRead(n)));
-            fresh.forEach(n => v.ids.add(String(n.id)));
+            fresh.forEach(n => { v.ids.add(String(n.id)); if (earlier) (v.earlierIds || (v.earlierIds = new Set())).add(String(n.id)); });
             v.items = v.items.concat(fresh);
             if (earlier) { v.earlier.offset += (data.notifications || []).length; v.earlier.hasMore = !!data.has_more && (data.notifications || []).length > 0; v.earlier.total = data.total ?? v.earlier.total; }
             else { v.hasMore = !!data.has_more; v.offset += (data.notifications || []).length; v.total = data.total ?? v.total; }
@@ -1614,6 +1617,7 @@
                 v.earlier.started = earlierItems.length > 0;
             }
             v.items = items.concat(earlierItems); v.ids = seen; v.offset = items.length;
+            v.earlierIds = new Set(earlierItems.map((n) => String(n.id)));   // the read ones of the Earlier window, for Delete all
             v.hasMore = fetched.length < want ? false : lastHasMore;
             renderItems(v);
             // renderItems draws rows and day heads; the Earlier seam is loadMore's DOM work,
