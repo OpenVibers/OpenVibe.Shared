@@ -1,5 +1,11 @@
 # Changelog
 
+## 4.518.0 — 2026-12-24
+
+- ov-payments-note: one notice while payments are closed, and the wallet sheet shows it (#1012)
+- Link names: OVLinkNames.prose cases OpenVibe in generated and help copy (#1010)
+- Keep focused fallback navigation visible with Motion Off (#978)
+
 ## 4.517.0 — 2026-12-24
 
 - agent-session: a busy picture is a calm loading spot, not a skipped tile (#1042)
