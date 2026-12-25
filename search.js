@@ -134,14 +134,23 @@
         if (n && !b.querySelector('.ovs-tabdot')) { const badge = document.createElement('b'); badge.className = 'ovs-tabnew'; badge.textContent = n > 9 ? '9+' : String(n); badge.setAttribute('aria-label', `${n} new since you last looked`); (b.querySelector('.ovs-tab-ic') || b).appendChild(badge); }
     }
     let feedChannel;
-    try { if (typeof BroadcastChannel === 'function') { feedChannel = new BroadcastChannel('openvibe-feed-seen'); feedChannel.onmessage = (e) => { const n = Number(e.data && e.data.count) || 0; paintFeedDot(n); paintFeedTabCount(n); }; } } catch { feedChannel = null; }
+    try { if (typeof BroadcastChannel === 'function') { feedChannel = new BroadcastChannel('openvibe-feed-seen'); feedChannel.onmessage = (e) => { const n = feedTold(e.data && e.data.count); paintFeedDot(n); paintFeedTabCount(n); }; } } catch { feedChannel = null; }
     // The count here: none while the Feed tab is open, else the changes this page has read since the last look.
     const feedHere = () => (el && el.classList.contains('is-open') && tab === 'feed' ? 0 : feedNew());
+    // A count another tab told (its message or its stored count), which another tab's copy of the changes made: a page
+    // without the changes shows it; one with them shows none while its Feed tab is open, and never fewer than its own
+    // changes the last look did not show (#1000), so the tab whose message lands last does not decide the count here.
+    const feedTold = (count) => {
+        const n = Number(count) || 0;
+        if (!Array.isArray(changesData)) return n;
+        const own = feedHere();
+        return el && el.classList.contains('is-open') && tab === 'feed' ? 0 : Math.max(n, own);
+    };
     // Another tab's look (its time, which a look on another device sets earlier than now): a page with the changes
     // counts again and tells the tabs without them, which keep what they show until a count arrives (a look here sends
     // its 0 itself; without the changes a past look's count is unknown, never none).
     if (typeof window !== 'undefined') window.addEventListener('storage', (e) => {
-        if (e.key === FEED_COUNT) { paintFeedDot(e.newValue); paintFeedTabCount(e.newValue); }
+        if (e.key === FEED_COUNT) { const n = feedTold(e.newValue); paintFeedDot(n); paintFeedTabCount(n); }
         if (e.key !== FEED_SEEN || !Array.isArray(changesData)) return;
         const n = feedHere(); paintFeedDot(n); paintFeedTabCount(n);
         try { localStorage.setItem(FEED_COUNT, String(n)); } catch { /* */ }
