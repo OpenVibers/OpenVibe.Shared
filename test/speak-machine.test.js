@@ -14,13 +14,13 @@ const vm = require('vm');
 const SRC = fs.readFileSync(path.join(__dirname, '..', 'ov-speak.js'), 'utf8');
 const tick = async (n = 10) => { for (let i = 0; i < n; i++) await new Promise((ok) => setTimeout(ok, 0)); };
 
-function sandbox(saved, frame) {
+function sandbox(saved, frame, { holdDevice = false } = {}) {
     const store = new Map(saved ? [['ov:speak', JSON.stringify(saved)]] : []);
     const asked = [], audios = [], utterances = [];
     const ctx = {
         localStorage: { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)) },
         navigator: { language: 'en-US' },
-        speechSynthesis: { getVoices: () => [], speak(u) { utterances.push(u); setTimeout(() => u.onend && u.onend(), 0); }, cancel() {} },
+        speechSynthesis: { getVoices: () => [], speak(u) { utterances.push(u); if (!holdDevice) setTimeout(() => u.onend && u.onend(), 0); }, cancel() {} },
         SpeechSynthesisUtterance: function (t) { this.text = t; },
         Audio: function (url) { this.url = url; audios.push(this); this.play = () => Promise.resolve(); this.pause = () => {}; },
         URL: { createObjectURL: () => `blob:${asked.length}`, revokeObjectURL() {} },
@@ -113,6 +113,45 @@ const frame = (call) => (call.method === 'GET' ? answer(200, yes) : answer(200, 
     await tick();
     assert.strictEqual(t.asked.length, sent, 'and nothing more is sent, to the computer or to the paid voices');
     assert.strictEqual(t.audios.length, 1, 'and nothing more plays');
+
+    // Stopped, or another voice chosen, while a piece is still on its way: when it comes back late, no further piece is
+    // sent, neither to the paid voice nor to the computer left behind.
+    const long = `${'One sentence that goes on for a while. '.repeat(6)}${'Then more that goes on for a while. '.repeat(6)}${'And the last part of it. '.repeat(9)}`;
+    for (const [engine, leave, url] of [['openvibe', (S) => S.stop(), 'https://frame.test/speech'], ['machine', (S) => S.save({ engine: 'device' }), 'https://frame.test/speech/machine']]) {
+        const held = [];
+        t = sandbox({ on: true, engine }, (call) => new Promise((ok) => held.push(() => ok(answer(200, {})))));
+        t.S.configure({ base: 'https://frame.test', machine: true });
+        t.S.say(long);
+        await tick();
+        assert.deepStrictEqual(t.asked.map((c) => c.url), [url], `${engine}: the first piece is asked for`);
+        leave(t.S);
+        held.shift()();
+        await tick();
+        assert.deepStrictEqual(t.asked.map((c) => c.url), [url], `${engine}: a piece that comes back after it was left sends no further piece`);
+        assert.strictEqual(t.audios.length, 0, `${engine}: and it does not play`);
+    }
+
+    // The computer's late failure, after the person chose this device: it is not said, the device's reading stays on
+    // (its Stop still works) and the answers queued for it are all read.
+    {
+        const held = [];
+        t = sandbox({ on: true, engine: 'machine' }, (call) => new Promise((ok) => held.push(() => ok(answer(503, null)))), { holdDevice: true });
+        t.S.configure({ base: 'https://frame.test', machine: true });
+        const errors = []; t.S.on(({ error }) => { if (error) errors.push(error); });
+        t.S.say('First answer.');
+        await tick();
+        t.S.save({ engine: 'device' });
+        t.S.say('Second answer.');
+        t.S.say('Third answer.');
+        await tick();
+        held.shift()();
+        await tick();
+        assert.deepStrictEqual(errors, [], 'the computer left behind is not named as failing');
+        assert.strictEqual(t.S.speaking(), true, 'the device is still reading, so the speaker still stops it');
+        for (let i = 0; i < 2 && t.utterances[i]; i++) { t.utterances[i].onend(); await tick(); }
+        assert.deepStrictEqual(t.utterances.map((u) => u.text), ['Second answer.', 'Third answer.'], 'every answer queued for the device is read');
+        assert.strictEqual(t.asked.length, 1, 'and nothing more goes to the computer');
+    }
 
     console.log('speak-machine: off by default; offered only on a clear yes; one ask at once; an old sign-in\'s answer is none; words to the computer only; a change of voice stops it');
 })().catch((e) => { console.error(e); process.exit(1); });

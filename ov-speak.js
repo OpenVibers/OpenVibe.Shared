@@ -186,7 +186,9 @@
                     let next = parts.length ? fetchVoice(parts[0], p) : null;
                     for (let i = 0; i < parts.length && ticket === stopped; i++) {
                         const url = await next;
-                        next = i + 1 < parts.length ? fetchVoice(parts[i + 1], p) : null;
+                        // Stopped, or another voice chosen, while this piece was on its way: no further piece is sent
+                        // (to the paid voice or to the computer left behind).
+                        next = i + 1 < parts.length && ticket === stopped ? fetchVoice(parts[i + 1], p) : null;
                         await play(url, ticket);
                     }
                     if (next) next.then((u) => URL.revokeObjectURL(u), () => {});
@@ -195,10 +197,12 @@
                 } else throw new Error('This browser cannot read aloud: choose OpenVibe voices');
             }
         } catch (err) {
-            lastError = (err && err.message) || 'Reading aloud stopped';
-            queue.length = 0;
+            // A late failure of a reading already stopped (Stop, Try it, another voice) is not said, and does not empty
+            // the queue the reading after it now owns.
+            if (ticket === stopped) { lastError = (err && err.message) || 'Reading aloud stopped'; queue.length = 0; }
         } finally {
-            busy = false; tell();
+            // stop() already said it ended; a newer reading may be on now, and stays "speaking" (its Stop still works).
+            if (ticket === stopped) { busy = false; tell(); }
         }
     }
 
