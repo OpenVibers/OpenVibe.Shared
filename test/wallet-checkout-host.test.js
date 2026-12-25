@@ -28,4 +28,14 @@ assert.strictEqual(checkoutAllowed('https://checkout.stripe.com/c/pay/x', ['stri
 assert.strictEqual(checkoutAllowed('https://checkout.stripe.com/c/pay/x', []), false, 'no providers allows only Billing');
 assert.strictEqual(checkoutAllowed('https://billing.openvibe.network/checkout', []), true, "with no providers only Billing's host remains");
 
-console.log('wallet checkout host: provider hosts followed, foreign/lookalike/http/credentialed URLs refused, old shape fails closed');
+// The review of #1012 (4): with the provider the person chose, only its hosts count. A Card purchase whose answer points at
+// another listed provider's host is refused; the chosen provider's own host and Billing's still pass.
+assert.strictEqual(checkoutAllowed('https://www.paypal.com/checkoutnow?token=1', providers, 'stripe'), false, "Card chosen: PayPal's host is refused");
+assert.strictEqual(checkoutAllowed('https://checkout.stripe.com/c/pay/x', providers, 'paypal'), false, "PayPal chosen: Stripe's host is refused");
+assert.strictEqual(checkoutAllowed('https://checkout.stripe.com/c/pay/x', providers, 'stripe'), true, "Card chosen: Stripe's host is followed");
+assert.strictEqual(checkoutAllowed('https://www.sandbox.paypal.com/checkoutnow?token=1', providers, 'paypal'), true, "PayPal chosen: PayPal's hosts are followed");
+assert.strictEqual(checkoutAllowed('https://billing.openvibe.network/checkout', providers, 'stripe'), true, "Billing's own host stays allowed");
+assert.strictEqual(checkoutAllowed('https://checkout.stripe.com/c/pay/x', providers, 'crypto'), false, 'a provider Billing did not list allows only Billing');
+assert.strictEqual(checkoutAllowed('https://checkout.stripe.com/c/pay/x', providers, ''), false, 'an empty choice allows only Billing');
+
+console.log('wallet checkout host: provider hosts followed, foreign/lookalike/http/credentialed URLs refused, old shape fails closed, only the chosen provider\'s hosts');

@@ -205,6 +205,7 @@
     "./chat-ai-mark-client": "./chat-ai-mark-client.js",
     "./ov-thread": "./ov-thread.js",
     "./ov-window": "./ov-window.js",
+    "./ov-payments-note": "./ov-payments-note.js",
     "./agent-sheet": "./agent-sheet.js",
     "./ov-float": "./ov-float.js",
     "./ov-float-ui": "./ov-float-ui.js",
