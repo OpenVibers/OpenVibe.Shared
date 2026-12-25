@@ -1,5 +1,13 @@
 # Changelog
 
+## 4.517.0 — 2026-12-24
+
+- agent-session: a busy picture is a calm loading spot, not a skipped tile (#1042)
+- Ask your agent keeps the agent you picked: a Chrome test (plan card 122) (#1041)
+- Test ring icons on a touch screen after sticky hover and a finger scroll (#1045)
+- Menu: a look at the Feed on another device clears an open menu's count live (#1036)
+- Share sheet: a service can give its own words for a choice (Wiki's private pages) (#1049)
+
 ## 4.516.0 — 2026-12-24
 
 - config: contracts' problem titles and request/trace ids on admin errors (#1057)
