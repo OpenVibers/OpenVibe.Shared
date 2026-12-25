@@ -138,17 +138,70 @@
     function storeDescriptions(on) {
         try { localStorage.setItem(DESCRIPTIONS_KEY, on ? 'on' : 'off'); } catch { /* private window */ }
     }
+    // The saved choice is Off, a { lang, label } of strings, or a plain name (a track without language or label, and the
+    // legacy value). Anything else (empty, '{}', wrong types, other JSON) is no choice: the tracks keep their defaults
+    // rather than captions being turned on for a value nobody chose (AI-MEDIA-01).
     function captionLangStored() {
         try {
-            const raw = localStorage.getItem(CAPTION_LANG_KEY);
+            const stored = localStorage.getItem(CAPTION_LANG_KEY);
+            // Every check reads the trimmed value: text padded with spaces is still JSON (or Off), never a plain name.
+            const raw = typeof stored === 'string' ? stored.trim() : '';
             if (!raw) return null;
             if (raw === 'off') return { off: true };
-            if (raw[0] === '{') { const v = JSON.parse(raw); return v && typeof v === 'object' ? v : null; }
-            return { lang: raw }; // legacy plain-language value
+            if (raw[0] === '{') {
+                const v = JSON.parse(raw);
+                if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+                if (v.off === true) return { off: true };
+                const lang = typeof v.lang === 'string' ? v.lang.trim() : '', label = typeof v.label === 'string' ? v.label.trim() : '';
+                if ((v.lang != null && typeof v.lang !== 'string') || (v.label != null && typeof v.label !== 'string') || (!lang && !label)) return null;
+                return { lang, label };
+            }
+            if (/^[["]|^(?:null|undefined|true|false|-?\d+(?:\.\d+)?)$/.test(raw)) return null;
+            return { lang: raw }; // a plain name
         } catch { return null; }
     }
     function storeCaptionLang(v) {
         try { localStorage.setItem(CAPTION_LANG_KEY, typeof v === 'string' ? v : JSON.stringify(v)); } catch { /* private window */ }
+        storeCaptionPrefs(v);
+    }
+    // The one set of player choices (OVPlayerPrefs, player-prefs.js) when the page has loaded it: captions on/off and
+    // the language are stored there too, so a signed-in viewer's choice follows them to the other sites, as the Live
+    // overlay's already does (AI-MEDIA-01). This file never loads it: without it, the per-site key above is the only store.
+    const playerPrefs = () => { const p = window.OVPlayerPrefs; return p && typeof p.get === 'function' && typeof p.set === 'function' ? p : null; };
+    function storeCaptionPrefs(v) {
+        const P = playerPrefs();
+        if (!P) return;
+        try {
+            if (v === 'off') { P.set('captions', false); return; }
+            const lang = v && typeof v === 'object' && typeof v.lang === 'string' ? v.lang.toLowerCase() : '';
+            // A track with no usable language code (a label only) clears the synced language: the label stays in the
+            // per-site key, which the read below falls back to.
+            if (!lang || P.set('captionLang', lang) !== lang) P.set('captionLang', 'auto');
+            P.set('captions', true);
+        } catch { /* the per-site key still holds the choice */ }
+    }
+    /** The saved caption choice: a captions/captionLang the viewer set through OVPlayerPrefs (on any site) beats this
+     *  site's older per-site copy; with neither set there, or no OVPlayerPrefs, the per-site key decides as before. */
+    function captionChoiceStored() {
+        const legacy = captionLangStored();
+        const P = playerPrefs();
+        if (!P) return legacy;
+        try {
+            const set = P._state ? P._state().v : null;
+            if (!set || !('captions' in set || 'captionLang' in set)) return legacy;
+            const caps = P.get('captions');
+            if (caps === false) return { off: true };
+            // An On the viewer set there (not the default) is kept even when no track has its language, or it names
+            // none ('auto'): an older per-site Off must not leave this player dark (`on` → the nearest track).
+            const on = 'captions' in set && caps === true;
+            const lang = P.get('captionLang');
+            if (typeof lang === 'string' && lang && lang !== 'auto') {
+                const label = legacy && !legacy.off && typeof legacy.lang === 'string' && legacy.lang.toLowerCase() === lang ? legacy.label : '';
+                return { lang, label: label || '', on };
+            }
+            if (legacy && !legacy.off) return on ? { ...legacy, on } : legacy;
+            return on ? { on } : null;
+        } catch { return legacy; }
     }
     function captionLangName(lang) {
         if (typeof lang !== 'string' || !/^[a-z]{2,3}(-[A-Za-z0-9]+)*$/.test(lang)) return lang || '';
@@ -331,7 +384,7 @@
      */
     function glow(root, video) {
         const reduce = document.documentElement.getAttribute('data-ov-motion') === 'off';   // a slow colour fade moves nothing: Calm keeps it
-        const saver = typeof navigator !== 'undefined' && navigator.connection && navigator.connection.saveData;
+        const saver = dataSaver(typeof navigator !== 'undefined' && navigator.connection);
         const probe = document.createElement('canvas');
         if (reduce || saver || typeof probe.getContext !== 'function' || !probe.getContext('2d')) return null;
         const wrap = el('div', 'ov-player-ambient', { 'aria-hidden': 'true' });
@@ -374,8 +427,13 @@
     const nav = typeof navigator === 'undefined' ? {} : navigator;
     let battery = null;
     if (nav.getBattery) Promise.resolve().then(() => nav.getBattery()).then((b) => { battery = b; }).catch(() => {});
+    // The person's Data choice (html[data-ov-data], theme-loader.js; plan 215): Saver acts as Save-Data, Full ignores it.
+    function dataSaver(connection) {
+        const pick = typeof document !== 'undefined' && document.documentElement ? document.documentElement.getAttribute('data-ov-data') : '';
+        return pick === 'saver' || (pick !== 'full' && !!(connection && connection.saveData));
+    }
     function playbackPolicy(connection = nav.connection || {}, power = battery) {
-        const slow = connection.saveData || /^(slow-)?2g$/.test(connection.effectiveType || '');
+        const slow = dataSaver(connection) || /^(slow-)?2g$/.test(connection.effectiveType || '');
         const limited = slow || connection.effectiveType === '3g';
         const lowBattery = !!power && !power.charging && power.level <= 0.2;
         return {
@@ -396,6 +454,9 @@
         }
         const { gapRetryMs = 1500, ...hlsOptions } = options;
         const hls = new Hls({ ...hlsOptions, ...policy.hls, autoStartLoad: policy.preload === 'auto' });
+        // The stream this video plays: hls.js gives the <video> a new blob: URL on every attach and recovery, so the
+        // caption choice tells videos apart by this instead (the same stream is the same video).
+        video._ovHlsSource = url;
         let loading = policy.preload === 'auto';
         const start = () => { if (!loading) { loading = true; hls.startLoad(); } };
         const update = () => {
@@ -454,6 +515,7 @@
             attachHls(video, Hls, url, options);
         };
         hls.on(Hls.Events.DESTROYING, () => {
+            if (video._ovHlsSource === url) video._ovHlsSource = null;
             disposed = true; if (netTimer) { clearTimeout(netTimer); netTimer = null; } video.removeEventListener('play', start); video.removeEventListener('playing', resetRetries);
             if (nav.connection && nav.connection.removeEventListener) nav.connection.removeEventListener('change', update);
             if (power) { power.removeEventListener('levelchange', update); power.removeEventListener('chargingchange', update); }
@@ -782,14 +844,39 @@
         // translations), CC opens a small sheet instead of a blind toggle; the
         // choice is remembered per viewer and applied to every player.
         let capMenu = null;
-        let captionUserPicked = false; // once the viewer chooses in THIS player, saved prefs never override
+        // A choice made in THIS player holds for the video it was made on, and saved prefs never override it there, not
+        // even when a late track arrives. The video is its source, not its tracks: a page that moves to its next video in
+        // the same <video> (new source, new or reused tracks) gets the saved choice again, so captions turned off stay
+        // off (and on stay on) from one video to the next; a retry or an HLS recovery (a new blob: URL for the same
+        // stream) is still the same video (AI-MEDIA-01).
+        const captionItemOf = () => {
+            const attr = video.getAttribute('src');
+            const s = String((attr ? video.src || attr : video.currentSrc) || '');
+            return /^blob:/i.test(s) && video._ovHlsSource ? String(video._ovHlsSource) : s;
+        };
+        let captionItem = captionItemOf();
+        let captionPicked = false;
+        /** Notice a new video: the local pick ends and an open menu (the old video's tracks) closes. True when it moved. */
+        function syncCaptionItem() {
+            const next = captionItemOf();
+            // The source can read empty for a moment while it switches; the first source a player gets is no switch.
+            if (!next || next === captionItem) return false;
+            const first = !captionItem;
+            captionItem = next;
+            if (first) return false;
+            captionPicked = false;
+            closeCaptionMenu();
+            return true;
+        }
+        const markCaptionPick = () => { syncCaptionItem(); captionPicked = true; };
         function applyCaptionPreference() {
-            if (captionUserPicked) return;
+            syncCaptionItem();
+            if (captionPicked) return;
             // An attached overlay owns caption state (it hides/shows tracks itself):
             // restoring the saved language here would turn captions back on after
             // the overlay hid them — duplicate captions, or text left visible after Off.
             if (ccBtn.hasAttribute('data-ov-caption-options')) return;
-            const pref = captionLangStored();
+            const pref = captionChoiceStored();
             if (!pref) return;
             const tracks = captionTracks(video);
             if (!tracks.length) return;
@@ -800,7 +887,15 @@
                 || tracks.find((t) => langEq(t))
                 || tracks.find((t) => labelEq(t))
                 || tracks.find((t) => pref.lang && t.label && t.label.toLowerCase() === String(pref.lang).toLowerCase())
-                || null;
+                // Captions are on in a language this video lacks (the next video, or a synced language): they stay on,
+                // with the track already showing, else the nearest one (same base language), else the first, rather
+                // than dropping to off. A language held in OVPlayerPrefs without an On the viewer set there
+                // (`on: false`) turns nothing on.
+                || (pref.on !== false
+                    ? tracks.find((t) => t.mode === 'showing')
+                        || tracks.find((t) => pref.lang && t.language && t.language.toLowerCase().split('-')[0] === String(pref.lang).toLowerCase().split('-')[0])
+                        || tracks[0]
+                    : null);
             if (!match) return;
             for (const t of tracks) t.mode = t === match ? 'showing' : 'hidden';
         }
@@ -810,27 +905,34 @@
         }
         function openCaptionMenu() {
             closeCaptionMenu();
+            syncCaptionItem();
             const tracks = captionTracks(video);
-            capMenu = el('div', 'ov-player-capmenu', { role: 'menu', 'aria-label': 'Caption language' });
+            const menu = capMenu = el('div', 'ov-player-capmenu', { role: 'menu', 'aria-label': 'Caption language' });
             const item = (label, active, pick) => {
                 const b = el('button', 'ov-player-capitem', { type: 'button', role: 'menuitemradio', 'aria-checked': active ? 'true' : 'false' });
                 const check = el('span', 'ov-player-capcheck'); check.textContent = active ? '\u2713' : '';
                 const text = el('span'); text.textContent = label;
                 b.append(check, text);
-                b.addEventListener('click', () => { pick(); closeCaptionMenu(); paintCaptions(); ccBtn.focus(); });
+                b.addEventListener('click', () => {
+                    // Only the open menu of the current video acts: a menu left from the previous video chooses nothing.
+                    syncCaptionItem();
+                    if (capMenu !== menu) return;
+                    pick(); closeCaptionMenu(); paintCaptions(); ccBtn.focus();
+                });
                 return b;
             };
             const showing = tracks.find((t) => t.mode === 'showing') || null;
-            capMenu.appendChild(item('Off', !showing, () => { captionUserPicked = true; for (const t of tracks) t.mode = 'hidden'; storeCaptionLang('off'); }));
+            // A pick sets every caption track the video has now, a late one included.
+            menu.appendChild(item('Off', !showing, () => { markCaptionPick(); for (const t of captionTracks(video)) t.mode = 'hidden'; storeCaptionLang('off'); }));
             for (const t of tracks) {
-                capMenu.appendChild(item(captionLabel(t), t === showing, () => {
-                    captionUserPicked = true;
-                    for (const o of tracks) o.mode = o === t ? 'showing' : 'hidden';
+                menu.appendChild(item(captionLabel(t), t === showing, () => {
+                    markCaptionPick();
+                    for (const o of captionTracks(video)) o.mode = o === t ? 'showing' : 'hidden';
                     storeCaptionLang(t.language || t.label ? { lang: t.language || '', label: t.label || '' } : captionLabel(t));
                 }));
             }
-            capMenu.appendChild(item('Close', false, () => {}));
-            root.appendChild(capMenu);
+            menu.appendChild(item('Close', false, () => {}));
+            root.appendChild(menu);
             ccBtn.setAttribute('aria-expanded', 'true');
             // Short player: above the controls there is not room for one full
             // option, so anchor from the top instead of squeezing (390x78 left a
@@ -980,10 +1082,11 @@
             /** Sound on, at the remembered level (full when that was zero). */
             unmute() { pageMuted = false; if (video.volume === 0) video.volume = 1; video.muted = false; store(video); show(ICON.volume, `${Math.round(video.volume * 100)}%`); },
             toggleCaptions() {
+                syncCaptionItem();
                 const tracks = captionTracks(video);
                 if (tracks.length > 1) { if (capMenu) closeCaptionMenu(); else openCaptionMenu(); return; }
                 const t = tracks[0]; if (t) {
-                    captionUserPicked = true;
+                    markCaptionPick();
                     t.mode = t.mode === 'showing' ? 'hidden' : 'showing';
                     if (t.mode === 'showing') storeCaptionLang(t.language || t.label ? { lang: t.language || '', label: t.label || '' } : captionLabel(t));
                     else storeCaptionLang('off');
@@ -1291,6 +1394,17 @@
             video.textTracks.addEventListener('addtrack', onTracks);
             video.textTracks.addEventListener('change', onTracks);
         }
+        // The next video in this <video>: the saved choice applies to it (and its tracks, new or reused) at once.
+        for (const e of ['emptied', 'loadstart', 'loadedmetadata']) video.addEventListener(e, () => { if (syncCaptionItem()) { applyCaptionPreference(); paintCaptions(); } });
+        // A caption choice that lands later (the account's, pulled after the first frame; another player or tab) applies
+        // here until the viewer chooses in this player; a player that has left the page stops listening.
+        const onCaptionPrefs = (e) => {
+            if (!video.isConnected) { window.removeEventListener('ov-player-prefs', onCaptionPrefs); return; }
+            const k = e && e.detail && e.detail.key;
+            if (k !== 'captions' && k !== 'captionLang') return;
+            applyCaptionPreference(); paintCaptions();
+        };
+        window.addEventListener('ov-player-prefs', onCaptionPrefs);
         document.addEventListener('fullscreenchange', paintFull);
         document.addEventListener('webkitfullscreenchange', paintFull);
 

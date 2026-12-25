@@ -11,8 +11,9 @@
 //                                                             openvibe.network itself)
 // Writes POST <apiBase>/api/v1/me/actions/:service/:id/approve|decline
 //
-// Five tabs: Running (live: re-read every 15 s while open and something runs), Waiting for you (approve or decline
-// here), Scheduled, Done (a receipt: cost, steps, the page), Failed (why, and open it to try again). A service that did
+// Five tabs, in Actor's stage order (plan 61): Waiting for you (approve or decline here), Running (live: re-read every
+// 15 s while open and something runs), Failed (why, and open it to try again), Scheduled, Done (a receipt: cost, steps,
+// the page). It opens on the first of them with something in it. A service that did
 // not answer is named under the tabs; the rest still show. Desktop: a 420 px popover under the bar. Phones: a full-height
 // sheet with a handle (drag down, ×, or a tap outside closes it). Opaque, on the theme's raised surface, and while it is
 // open toasts wait (aria-modal: notification-ui.js holds them).
@@ -36,7 +37,8 @@
 
     if (typeof document === 'undefined' || root.OpenVibeActionCenter) return;
 
-    const BUCKETS = [['running', 'Running'], ['waiting', 'Waiting for you'], ['scheduled', 'Scheduled'], ['done', 'Done'], ['failed', 'Failed']];
+    // Plan 61: Actor's stage order (OpenVibe.Actor server/actions/items.js STAGE_ORDER), as the Dock's one list reads.
+    const BUCKETS = [['waiting', 'Waiting for you'], ['running', 'Running'], ['failed', 'Failed'], ['scheduled', 'Scheduled'], ['done', 'Done']];
     const SHORT = { running: 'Running', waiting: 'Waiting', scheduled: 'Scheduled', done: 'Done', failed: 'Failed' };
     const EMPTY = {
         running: ['Nothing running', 'When an agent is working for you, its steps show here as they happen.'],
@@ -48,6 +50,7 @@
     const SERVICE = { actor: 'Actor', codes: 'Codes', ai: 'AI', network: 'Network', run: 'Run' };
     /** The counts a person can check (AL12): a badge is the length of the list under it, never a number counted apart. */
     const countsOf = (doc) => Object.fromEntries(BUCKETS.map(([id]) => [id, doc && doc.buckets && Array.isArray(doc.buckets[id]) ? doc.buckets[id].length : 0]));
+    const missingOf = (doc) => Object.entries((doc && doc.sources) || {}).filter(([, s]) => s === 'timeout' || s === 'unavailable').map(([k]) => k);
     const REFRESH_MS = 15000;
     const svg = (p) => `<svg viewBox="0 0 24 24" aria-hidden="true">${p}</svg>`;
     const G = {
@@ -64,6 +67,9 @@
     const TONE = { running: 'var(--accent, #3b82f6)', waiting: 'var(--warning, #f5a524)', scheduled: 'var(--text-secondary, #a0a0ab)', done: 'var(--success, #30a46c)', failed: 'var(--live-red, #e5484d)' };
 
     let el = null, opts = null, data = null, tab = null, timer = null, loading = false, seq = 0;
+    // The tab is settled once the person picks one, or once a whole answer picked it: an error or a partial answer (a
+    // service that did not answer) never makes "nothing there" the final pick (plan 61).
+    let settled = false;
     /** A site's Dock passes no scopes (full behaviour); the extension passes its read-only set. */
     const canDecide = (o = opts) => !Array.isArray(o && o.scopes) || o.scopes.includes('actions.decide');
 
@@ -110,7 +116,7 @@
             <div class="ovac-foot"><span data-role="when"></span><a href="https://openvibe.actor/">Give an agent a task<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" width="14" height="14" style="margin-left:5px;vertical-align:-2px"><path d="M3.2 12h16.7M13.7 5.7l6.3 6.3l-6.3 6.3"/></svg></a></div>`;
         document.body.appendChild(el);
         const tabs = [...el.querySelectorAll('[role="tab"]')];
-        const pick = (b, focus) => { setTab(b.dataset.tab); if (focus) b.focus(); };
+        const pick = (b, focus) => { settled = true; setTab(b.dataset.tab); if (focus) b.focus(); };
         tabs.forEach((b) => b.addEventListener('click', () => pick(b)));
         el.querySelector('.ovac-tabs').addEventListener('keydown', (e) => {
             const i = tabs.indexOf(document.activeElement); if (i < 0) return;
@@ -179,7 +185,7 @@
             span.textContent = n ? (n > 99 ? '99+' : String(n)) : '';
             span.parentNode.setAttribute('aria-label', n ? `${SHORT[id]}, ${n}` : SHORT[id]);
         }
-        const missing = Object.entries(data.sources || {}).filter(([, s]) => s === 'timeout' || s === 'unavailable').map(([k]) => SERVICE[k] || k);
+        const missing = missingOf(data).map((k) => SERVICE[k] || k);
         note.hidden = !missing.length;
         note.textContent = missing.length ? `${missing.join(' and ')} did not answer, so some items may be missing. Refresh to try again.` : '';
         const items = data.buckets[tab] || [];
@@ -202,8 +208,12 @@
             const doc = await api('/api/v1/me/actions');
             if (my !== seq) return;
             data = doc;
-            // First open: the tab with something in it, waiting first.
-            if (!tab) tab = ['waiting', 'running', 'scheduled', 'done', 'failed'].find((b) => (countsOf(doc)[b] || 0) > 0) || 'running';
+            // First open: the first tab, in stage order, with something in it. Picked again on the next answer while the
+            // person has not picked one and no whole answer has come yet.
+            if (!settled) {
+                tab = (BUCKETS.find(([b]) => (countsOf(doc)[b] || 0) > 0) || ['running'])[0];
+                settled = !doc.partial && !missingOf(doc).length;
+            }
             setTab(tab);
         } catch (e) {
             if (my !== seq) return;

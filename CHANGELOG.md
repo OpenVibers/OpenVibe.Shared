@@ -1,5 +1,123 @@
 # Changelog
 
+## 4.523.0 — 2026-12-25
+
+- Run views: show a sub-agent's own state from agents.step@1 child (#1096)
+
+## 4.522.0 — 2026-12-25
+
+- Main is red: menu-places-chrome gives both tabs one changelog (#1173)
+
+## 4.521.0 — 2026-12-25
+
+- Alerts: Delete all in Unread, a tab or a search removes only that view's notices (#1170)
+
+## 4.520.0 — 2026-12-24
+
+- Shared: a Data setting (Auto, Full, Saver) for low bandwidth (#1003)
+- Menu: the Feed count follows a signed-in person across sites and devices (#1000)
+- Dock Actor: say "Your history is paused" when the agent history read is refused for a pause (#1167)
+- Composer Tools: find, run and make your own and public made tools (off by default) (#1168)
+
+## 4.519.0 — 2026-12-24
+
+- Glyphs: a solid twin for the scales, so Design's Rules tab fills like the others (#1097)
+- Player: keep the saved captions on/off choice on the next video (#1022)
+
+## 4.518.0 — 2026-12-24
+
+- ov-payments-note: one notice while payments are closed, and the wallet sheet shows it (#1012)
+- Link names: OVLinkNames.prose cases OpenVibe in generated and help copy (#1010)
+- Keep focused fallback navigation visible with Motion Off (#978)
+
+## 4.517.0 — 2026-12-24
+
+- agent-session: a busy picture is a calm loading spot, not a skipped tile (#1042)
+- Ask your agent keeps the agent you picked: a Chrome test (plan card 122) (#1041)
+- Test ring icons on a touch screen after sticky hover and a finger scroll (#1045)
+- Menu: a look at the Feed on another device clears an open menu's count live (#1036)
+- Share sheet: a service can give its own words for a choice (Wiki's private pages) (#1049)
+
+## 4.516.0 — 2026-12-24
+
+- config: contracts' problem titles and request/trace ids on admin errors (#1057)
+
+## 4.515.0 — 2026-12-24
+
+- Pricing block: optional section on self-hosting, the licence, and download or delete (#1060)
+- Kit: the fold's arrow carries its own 20 px size (#1078)
+- Offer card: the offer's own terms and its source, each on its own line (#1079)
+- Size budgets: one table and a release preflight that says "raise by N" (#1090)
+- Ghost cursor: play only while seen, once under Calm, never under Off (#1058)
+- Dock: show your one unread session report and drop it once you follow it (#1077)
+- Dock Code tab: a finished task links its session report (#1063)
+
+## 4.514.0 — 2026-12-24
+
+- Menu: a tap while the phone menu opens reaches the tab under it (#1094)
+- Link picker: show places the site offers, such as a shared node with its free minutes left (#1107)
+- Ghost cursor: "Show me" plays a still demo on request, and says why it is still (#1129)
+- Frame names: one record of the Frame's names and its old aliases, held by a test (#1083)
+- Run every script CI fetches from Shared through stdin, not only two (plan 360) (#1089)
+- Ask your agent: an unsent question keeps the agent and page it named (plan 122) (#1095)
+- Menu search: this site's own suggestions and results first (#1084)
+
+## 4.513.0 — 2026-12-24
+
+- Menu: Saved in the menu's own You list (#1037)
+- Action Center: one stage order across Actor, Codes and AI (plan 61) (#1105)
+- Player: store captions on/off and language through OVPlayerPrefs (#1091)
+
+## 4.512.0 — 2026-12-24
+
+- ov-terms: count term link clicks from the page's script tag, off by default (#1066)
+- Dock agent: a failed control says so on the panel, not only in a tooltip (#1071)
+- Shared feed composer: one compact row that expands when tapped (polish F1) (#931)
+- Legal: carry over what only OpenVibe.Live's own pages still said (#1154)
+
+## 4.511.0 — 2026-12-24
+
+- Home: make and name your own app groups by drag or keys (#1005)
+- ov-find: the one find box and result card for every site (plan-find-1221 step 7) (#1088)
+- Privacy (streaming): carry over the three facts only Live's own page said (#1151)
+- Capture: Firefox screen recordings reach review (no sound codec for a soundless video) (#999)
+
+## 4.510.0 — 2026-12-24
+
+- ov-terms: click beacon for aggregate term counts (link graph piece 7) (#916)
+
+## 4.509.0 — 2026-12-24
+
+- Privacy: the Server logs row says how long production keeps them (#1142)
+- Agent layer: a site sets its own Content-Signal per page (#1145)
+
+## 4.508.0 — 2026-12-24
+
+- llms-full and agent search: honour a page's train: false (#1143)
+- Agent layer: the no-training signals for a page's authors, from the SDK reader (#1144)
+- Shared: the hover/focus term card for the shared linker's links (#921)
+- Keep Auto on model-picker save instead of pinning its catalog estimate (#805)
+
+## 4.507.0 — 2026-12-24
+
+- Terms: what's generally fine, and the AI training switch (#1147)
+
+## 4.506.0 — 2026-12-24
+
+- Legal: a ticket on OpenVibe.Help needs no account (#1133)
+- Agent layer: a page sets the no-training signals per person (#1134)
+- Dock: a DM that comes while the page is hidden is read only once it is shown (#1074)
+- How it works: the AI companies, from OpenVibe.AI's one list (#1135)
+- Terms linker: one shared server-side registry linker for all sites (#993)
+- Guest ask: carry Network's quota receipt, and tell a refusal and an empty reply from an answer (#1062)
+- Chat embed: focus never strands behind the frame and returns to its opener (#990)
+- Shared mini-player: chat opens Chat's channel embed, never Live's page (M8-PIPCHAT) (#933)
+
+## 4.505.0 — 2026-12-23
+
+- Titles made by hand come alive on a post's own page (#1120)
+- Test: the closing link is measured in its own card (#1137)
+
 ## 4.504.0 — 2026-12-23
 
 - How it works: our toughest reader, what was said and what came back (#1131)

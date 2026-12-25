@@ -13,7 +13,8 @@
 //        GET /api/notifications/unread-count, /unread-by-tab (the counts on the bell's tabs)
 // Realtime (init({ realtime: true }), off by default): notification-live.js, loaded from beside this file, hears the
 //        person's network.notification.created over OpenVibe.Events with a ticket from POST /api/v1/realtime/ticket;
-//        each event or gap re-reads the count. Polling stays: every 15 s without a stream, every 2 min with one.
+//        each event or gap re-reads the count; the person's network.feed.seen (a look at the Feed on any device) is
+//        passed on as the document event openvibe-feed-seen { seen_at } for the menu. Polling stays: every 15 s without a stream, every 2 min with one.
 // Writes: POST /:id/read, /read-batch, /read-all, /:id/dismiss, /api/push/{subscribe,unsubscribe}
 // Keyed notices (M28): a server-updated row carries notif_key, count, first_at/last_at and state;
 //        the row shows its sightings count and last update, a resolved one reads settled, and its menu
@@ -1295,6 +1296,23 @@
         v.editBar = bar;
         return bar;
     }
+    /** Unread on, a tab other than All, or a search: the list is part of the account, not all of it. */
+    const narrowed = (v) => !!(v.unread || (v.tab && v.tab !== 'all') || v.q);
+    /** The rows of the view itself: with Unread on, the read ones under the Earlier line (or "all caught up") are not. */
+    function viewRows(v) {
+        const rows = [...v.root.querySelectorAll('.openvibe-notif-item')];
+        const cut = v.unread && v.root.querySelector('[data-role="list"] .openvibe-nv-earlier, [data-role="list"] .ovn-caught');
+        return cut ? rows.filter((r) => !(cut.compareDocumentPosition(r) & 4)) : rows;   // 4: r follows the line
+    }
+    const rowIds = (rows) => rows.flatMap((r) => (r.dataset.ids || r.dataset.id || '').split(',').filter(Boolean));
+    /** The notices a narrowed Delete all removes: the view's rows, less any read one from the Earlier window that an in-place
+     *  refresh folded into an unread row above the line (same title within minutes: one row "×2", one of them read). */
+    const viewIds = (v, rows) => rowIds(rows).filter((id) => !(v.unread && v.earlierIds && v.earlierIds.has(id)));
+    async function dismissIds(ids) {
+        for (let i = 0; i < ids.length; i += 6) {
+            await Promise.all(ids.slice(i, i + 6).map((id) => apiJson(`/api/notifications/${encodeURIComponent(id)}/dismiss`, { method: 'POST' }).catch(() => null)));
+        }
+    }
     function pickedIds(v) { return [...v.picked].flatMap((id) => { const row = v.root.querySelector(`.openvibe-notif-item[data-id="${CSS.escape(String(id))}"]`); return ((row && row.dataset.ids) || String(id)).split(',').filter(Boolean); }); }
     function paintEdit(v) {
         const bar = editBar(v);
@@ -1307,11 +1325,15 @@
             else { row.removeAttribute('role'); row.removeAttribute('aria-checked'); }
         });
         const n = v.picked.size;
-        const rows = v.root.querySelectorAll('.openvibe-notif-item').length;
+        const rows = viewRows(v);
+        const every = rows.length > 0 && rows.every((r) => v.picked.has(r.dataset.id));
         bar.querySelector('.ovn-ebar-n').textContent = n ? `${n} selected` : 'Tap notices to pick them';
         const all = bar.querySelector('[data-e="all"]');
-        all.textContent = rows && n >= rows ? (v.allArmed ? `Delete all ${v.total || ''}`.trim() : 'Delete everything') : 'Select all';
-        all.classList.toggle('is-danger', rows > 0 && n >= rows && !!v.allArmed);
+        // 12-24: the armed label says what the third press removes: the account's total only in the plain All view, else
+        // the notices of this view (Unread, a tab, a search), which is all it removes there.
+        const k = narrowed(v) ? viewIds(v, rows).length : 0;
+        all.textContent = every ? (v.allArmed ? (narrowed(v) ? (v.hasMore ? `Delete these ${k}` : `Delete all ${k}`) : `Delete all ${v.total || ''}`.trim()) : 'Delete everything') : 'Select all';
+        all.classList.toggle('is-danger', every && !!v.allArmed);
         bar.querySelector('[data-e="read"]').disabled = !n;
         bar.querySelector('[data-e="del"]').disabled = !n;
     }
@@ -1328,11 +1350,20 @@
     async function editAct(v, what, button) {
         const rows = [...v.root.querySelectorAll('.openvibe-notif-item')];
         if (what === 'all') {
-            if (v.picked.size < rows.length) { rows.forEach((r) => v.picked.add(r.dataset.id)); v.allArmed = false; return paintEdit(v); }
-            // Everything picked: a second press arms "Delete all", a third deletes every notice on the account.
+            const mine = viewRows(v);
+            if (!mine.length) return;
+            if (!mine.every((r) => v.picked.has(r.dataset.id))) { mine.forEach((r) => v.picked.add(r.dataset.id)); v.allArmed = false; return paintEdit(v); }
+            // Everything picked: a second press arms "Delete all", a third deletes them. Only the plain All view deletes
+            // every notice on the account; Unread, a tab or a search dismisses the notices it shows, one by one (12-24).
             if (!v.allArmed) { v.allArmed = true; return paintEdit(v); }
             button.disabled = true;
-            try { await apiJson('/api/notifications', { method: 'DELETE' }); } catch { /* reload says what is left */ }
+            if (narrowed(v)) {
+                mine.forEach((r) => r.classList.add('is-going'));
+                await dismissIds(viewIds(v, mine));
+            } else {
+                try { await apiJson('/api/notifications', { method: 'DELETE' }); } catch { /* reload says what is left */ }
+            }
+            button.disabled = false;   // Edit can be opened again on this list
             setEditing(v, false); return reload(v);
         }
         const ids = pickedIds(v);
@@ -1345,18 +1376,21 @@
         }
         // Delete: each picked notice dismissed on the account (six at a time); the rows fold away as they go.
         rows.filter((r) => v.picked.has(r.dataset.id)).forEach((r) => r.classList.add('is-going'));
-        for (let i = 0; i < ids.length; i += 6) {
-            await Promise.all(ids.slice(i, i + 6).map((id) => apiJson(`/api/notifications/${encodeURIComponent(id)}/dismiss`, { method: 'POST' }).catch(() => null)));
-        }
+        await dismissIds(ids);
         v.picked = new Set();
         setTimeout(() => { reload(v).then(() => paintEdit(v)); }, 240);
     }
 
     async function reload(v) {
         const seq = ++v.seq;
+        // A list loaded afresh is never armed (an account switch reloads it too); Unread, the tab or the search changed:
+        // the picks belonged to the old list as well.
+        const key = `${v.unread ? 1 : 0}|${v.tab}|${v.q}`, moved = v.viewKey !== undefined && v.viewKey !== key;
+        if (v.allArmed || (moved && v.picked && v.picked.size)) { if (moved) v.picked = new Set(); v.allArmed = false; if (v.editBar) paintEdit(v); }
+        v.viewKey = key;
         loadTabCounts();
         if (v.fade) setTimeout(v.fade, 0);
-        v.loading = true; v.offset = 0; v.items = []; v.ids = new Set(); v.hasMore = false; v.total = null; v.lastDay = null;
+        v.loading = true; v.offset = 0; v.items = []; v.ids = new Set(); v.earlierIds = new Set(); v.hasMore = false; v.total = null; v.lastDay = null;
         v.earlier = v.unread ? { offset: 0, hasMore: true, total: null, started: false } : null;
         if (v.io) { v.io.disconnect(); v.io = null; }
         const list = v.root.querySelector('[data-role="list"]');
@@ -1372,6 +1406,7 @@
             }
             if (typeof v.onCount === 'function') { try { v.onCount(v.total); } catch { /* */ } }
             renderItems(v);
+            if (v.editing) paintEdit(v);
         } catch (e) {
             if (seq !== v.seq) return;
             list.innerHTML = `<div class="openvibe-nv-empty"><svg viewBox="0 0 24 24" aria-hidden="true">${ICON.empty}</svg><b>${e.status === 401 ? 'Sign in to see your notifications' : 'Could not load notifications'}</b>${e.status === 401 ? '' : 'Check your connection and try again.'}</div>`;
@@ -1386,7 +1421,7 @@
             const data = await fetchPage(v, earlier ? v.earlier.offset : v.offset, { earlier });
             if (seq !== v.seq) return;
             const fresh = (data.notifications || []).filter(n => !v.ids.has(String(n.id)) && (!earlier || isRead(n)));
-            fresh.forEach(n => v.ids.add(String(n.id)));
+            fresh.forEach(n => { v.ids.add(String(n.id)); if (earlier) (v.earlierIds || (v.earlierIds = new Set())).add(String(n.id)); });
             v.items = v.items.concat(fresh);
             if (earlier) { v.earlier.offset += (data.notifications || []).length; v.earlier.hasMore = !!data.has_more && (data.notifications || []).length > 0; v.earlier.total = data.total ?? v.earlier.total; }
             else { v.hasMore = !!data.has_more; v.offset += (data.notifications || []).length; v.total = data.total ?? v.total; }
@@ -1582,6 +1617,7 @@
                 v.earlier.started = earlierItems.length > 0;
             }
             v.items = items.concat(earlierItems); v.ids = seen; v.offset = items.length;
+            v.earlierIds = new Set(earlierItems.map((n) => String(n.id)));   // the read ones of the Earlier window, for Delete all
             v.hasMore = fetched.length < want ? false : lastHasMore;
             renderItems(v);
             // renderItems draws rows and day heads; the Earlier seam is loadMore's DOM work,
@@ -1665,7 +1701,7 @@
     function stopPolling() { if (_pollTimer) clearInterval(_pollTimer); _pollTimer = null; }
 
     // notification-live.js's content hash (scripts/sibling-revs.js writes it), so a release gives it a new URL.
-    const NOTIFY_REV = { 'notification-live.js': 'cd2d64cc77d0', 'notification-ui.css': '60e97959275d' };
+    const NOTIFY_REV = { 'notification-live.js': 'cf3ce6e24eb2', 'notification-ui.css': '60e97959275d' };
     // ── Realtime (notification-live.js) ─────────────────────
     function liveOpen() { return !!(_live && _live.state().state === 'open'); }
     /** One re-read for a burst of events (a go-live fan-out, a replay after a reconnect); a gap re-reads open lists too. */
@@ -1705,6 +1741,12 @@
                 ticketUrl: `${_config.apiBase}/api/v1/realtime/ticket`,
                 token: () => tokenValue(),
                 credentials: isCrossOrigin() ? 'omit' : 'include',
+                // The menu's Feed count (search.js): a look at the Feed on another device clears it here too.
+                topics: ['network.feed.seen'],
+                onEvent: (ev) => {
+                    if (ev.event_type !== 'network.feed.seen' || !ev.payload || typeof ev.payload.seen_at !== 'string') return;
+                    try { document.dispatchEvent(new CustomEvent('openvibe-feed-seen', { detail: { seen_at: ev.payload.seen_at } })); } catch { /* */ }
+                },
                 onNotification: () => soon(false),
                 onGap: () => soon(true),
             });

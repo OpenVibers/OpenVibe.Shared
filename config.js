@@ -14,13 +14,24 @@ function createConfigStore(opts = {}) {
 
 // ── /api/admin/config ───────────────────────────────────────────
 
-const TITLES = { 400: 'Bad Request', 403: 'Forbidden', 404: 'Not Found', 409: 'Conflict', 413: 'Payload Too Large', 422: 'Unprocessable Content', 500: 'Internal Server Error' };
+// openvibe-contracts' http.problem() titles (a devDependency here, so the table is kept equal by test/config-problem.test.js).
+const TITLES = { 400: 'Bad Request', 401: 'Unauthorized', 403: 'Forbidden', 404: 'Not Found', 409: 'Conflict', 413: 'Payload Too Large', 422: 'Unprocessable Content', 429: 'Too Many Requests', 500: 'Internal Server Error', 502: 'Bad Gateway', 503: 'Service Unavailable' };
+const REQUEST_ID_RE = /^[A-Za-z0-9._-]{8,128}$/;
+const TRACE_ID_RE = /^[0-9a-f]{32}$/;
 
-/** RFC 9457 body (errors.problem@1), with the legacy { error } field like openvibe-contracts' http.problem(). */
-function problem(status, code, { detail, errors } = {}) {
+/**
+ * RFC 9457 body (errors.problem@1), with the legacy { error } field like openvibe-contracts' http.problem().
+ * ctx is the request context openvibe-contracts' middleware puts on req.ov ({ requestId, traceId }): each id that
+ * has the contract's shape is copied as request_id / trace_id, so an operator can find the request in the logs.
+ */
+function problem(status, code, { detail, errors, ctx } = {}) {
     const body = { type: `https://openvibe.network/problems/${code}`, title: TITLES[status] || 'Error', status, code };
     if (detail) body.detail = detail;
     if (errors && errors.length) body.errors = errors;
+    if (ctx && typeof ctx === 'object') {
+        if (typeof ctx.requestId === 'string' && REQUEST_ID_RE.test(ctx.requestId)) body.request_id = ctx.requestId;
+        if (typeof ctx.traceId === 'string' && TRACE_ID_RE.test(ctx.traceId)) body.trace_id = ctx.traceId;
+    }
     body.error = detail || body.title;
     return body;
 }
@@ -244,19 +255,20 @@ function adminRoutes(stores, o = {}) {
         },
     };
 
-    function fail(res, err) {
+    function fail(req, res, err) {
         if (res.headersSent) return;
-        if (err instanceof ConfigError) return sendProblem(res, err.status, err.code, { detail: err.message, errors: err.errors });
+        const ctx = req && req.ov;
+        if (err instanceof ConfigError) return sendProblem(res, err.status, err.code, { detail: err.message, errors: err.errors, ctx });
         log.error(`[config] admin route failed: ${scrub(errText(err))}`);
-        sendProblem(res, 500, 'config.internal', { detail: 'the configuration request failed' });
+        sendProblem(res, 500, 'config.internal', { detail: 'the configuration request failed', ctx });
     }
     /** requireAdmin first, always; a guard that answers (401/403) ends the request there. */
     function guarded(fn) {
         return (req, res, next) => {
             let i = 0;
             const step = (err) => {
-                if (err) return typeof next === 'function' ? next(err) : fail(res, err);
-                if (i >= guards.length) return Promise.resolve().then(() => fn(req, res)).catch((e) => fail(res, e));
+                if (err) return typeof next === 'function' ? next(err) : fail(req, res, err);
+                if (i >= guards.length) return Promise.resolve().then(() => fn(req, res)).catch((e) => fail(req, res, e));
                 const g = guards[i++];
                 try { g(req, res, step); } catch (e) { step(e); }
             };
@@ -295,7 +307,7 @@ function adminRoutes(stores, o = {}) {
             else if (parts.length === 3 && parts[1] === 'secrets' && method === 'delete') m = ['secretDelete', parts[0], parts[2]];
             else if (parts.length === 3 && parts[1] === 'test' && method === 'post') m = ['test', parts[0], parts[2]];
         }
-        if (!m) return typeof next === 'function' ? next() : sendProblem(res, 404, 'config.route_not_found', { detail: 'no such configuration route' });
+        if (!m) return typeof next === 'function' ? next() : sendProblem(res, 404, 'config.route_not_found', { detail: 'no such configuration route', ctx: req.ov });
         let ns = m[1] || '';
         try { ns = decodeURIComponent(ns); } catch { /* keep it as it is */ }
         const params = { ...(req.params || {}), namespace: ns };

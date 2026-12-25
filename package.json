@@ -1,6 +1,6 @@
 {
   "name": "openvibe-shared",
-  "version": "4.504.0",
+  "version": "4.523.0",
   "description": "Shared navbar, footer, themes, icons, legal pages, SEO, auth and analytics for every OpenVibe site",
   "main": "index.js",
   "bin": {
@@ -112,6 +112,7 @@
     "./ov-qr": "./ov-qr.js",
     "./ov-share": "./ov-share.js",
     "./ov-terms": "./ov-terms-server.js",
+    "./ov-terms-linker": "./ov-terms-linker.js",
     "./ov-scroll": "./ov-scroll.js",
     "./ov-view-switch": "./ov-view-switch.js",
     "./ov-chat-embed": "./ov-chat-embed.js",
@@ -130,6 +131,7 @@
     "./ov-feed": "./ov-feed.js",
     "./ov-labels": "./ov-labels.js",
     "./ov-related": "./ov-related.js",
+    "./ov-termcard": "./ov-termcard.js",
     "./ov-look": "./ov-look.js",
     "./ov-fx": "./ov-fx.js",
     "./look-boot": "./look-boot.js",
@@ -149,7 +151,7 @@
     "./serve": "./serve.js",
     "./shell": "./shell.js",
     "./showcase": "./showcase.js",
-    "./devblog": "./devblog.js",
+    "./devblog": "./devblog-server.js",
     "./title-hand": "./title-hand.js",
     "./devblog.css": "./devblog.css",
     "./ov-feed.css": "./ov-feed.css",
@@ -203,6 +205,7 @@
     "./chat-ai-mark-client": "./chat-ai-mark-client.js",
     "./ov-thread": "./ov-thread.js",
     "./ov-window": "./ov-window.js",
+    "./ov-payments-note": "./ov-payments-note.js",
     "./agent-sheet": "./agent-sheet.js",
     "./ov-float": "./ov-float.js",
     "./ov-float-ui": "./ov-float-ui.js",
@@ -227,6 +230,7 @@
     "./ov-ai-choice.js": "./ov-ai-choice.js",
     "./ov-wallet": "./ov-wallet.js",
     "./ov-tv": "./ov-tv.js",
+    "./ov-find": "./ov-find.js",
     "./sw": "./sw.js",
     "./live-value": "./live-value.js",
     "./live-value.js": "./live-value.js"
@@ -247,6 +251,7 @@
     "templates/",
     "CHANGELOG.md",
     "docs/agent-layer.md",
+    "docs/terms-linker.md",
     "docs/vibes-pay.md"
   ],
   "scripts": {
@@ -290,8 +295,8 @@
   "devDependencies": {
     "@electric-sql/pglite": "^0.5.8",
     "express": "^4.22.3",
-    "openvibe-contracts": "https://git.openvibe.codes/api/v1/repos/openvibers/openvibe.contracts/archive/v0.493.0.tar.gz",
-    "openvibe-sdk": "https://git.openvibe.codes/api/v1/repos/openvibers/openvibe.sdk/archive/v0.239.0.tar.gz"
+    "openvibe-contracts": "https://git.openvibe.codes/api/v1/repos/openvibers/openvibe.contracts/archive/v0.498.0.tar.gz",
+    "openvibe-sdk": "https://git.openvibe.codes/api/v1/repos/openvibers/openvibe.sdk/archive/v0.247.0.tar.gz"
   },
   "pinBump": {
     "openvibe-sdk": [

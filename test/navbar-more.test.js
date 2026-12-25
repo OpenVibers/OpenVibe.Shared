@@ -28,7 +28,7 @@ function load() {
     const store = {};
     global.localStorage = { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: (k) => { delete store[k]; } };
     global.sessionStorage = { getItem: () => null, setItem() {}, removeItem() {} };
-    // The Frame's site list (what the launcher and the old strip read), as Network's /api/chrome would give it.
+    // The Frame's site list (what the launcher and the old strip read), as Network's /api/frame would give it.
     global.fetch = async () => ({ ok: true, status: 200, json: async () => ({ nav: [{ id: 'live', name: 'Live', url: 'https://openvibe.live/', icon: 'live' }, { id: 'tools', name: 'Tools', url: 'https://openvibe.tools/', icon: 'tools' }], groups: [] }) });
     delete globalThis.OVFrame;
     delete require.cache[require.resolve(NAVBAR_PATH)];

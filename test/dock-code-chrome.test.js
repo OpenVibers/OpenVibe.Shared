@@ -5,6 +5,8 @@ const serveCss = require('./helpers/serve-css');
 // address is a link only on openvibe.codes; Make or change needs only words (Codes reads the project from them); Ctrl+Enter starts a
 // task with the person's token and the list reads again; Stop stops it; signed out, it says to sign in; when Codes cannot
 // be reached, the box opens openvibe.codes with what was written in it.
+// DESK-04 (plan card 24): a finished task links its session report at openvibe.report/s/codes/<task id>; a running one,
+// a stopped one (Codes writes no report for a task a person stopped) and one whose id is not a plain task id do not.
 const assert = require('node:assert/strict');
 const { eventually } = require('../browser-harness');   // a check retries until the page is there (5 s ceiling)
 const fs = require('node:fs');
@@ -19,6 +21,8 @@ const now = new Date().toISOString();
 let tasks = [
     { id: 't2', title: 'Settings switch', status: 'done', mode: 'repo', repo: 'https://github.com/someone/site.git', url: 'https://evil.example/t2', updated_at: now },
     { id: 't1', title: 'A goal bar for my sub goal', status: 'running', mode: 'create', steps: 12, url: 'https://openvibe.codes/tasks/t1', updated_at: now },
+    { id: '../me?x=1', title: 'An odd id', status: 'failed', mode: 'create', updated_at: now },
+    { id: 't0', title: 'A stopped one', status: 'stopped', mode: 'create', updated_at: now },
 ];
 const seen = [];
 let up = true;
@@ -60,10 +64,13 @@ window.part = OpenVibeDockCode.mount(document.getElementById('part'), { token: (
         const page = await h.openPage(browser, await browser.newContext(), { width: 390, height: 800 });
         await page.goto(base + '/', { maxMs: 5000 });
         const until = async (expr) => { const end = Date.now() + 5000; while (Date.now() < end) { const v = await page.evaluate(expr); if (v) return v; await wait(40); } return false; };
-        const rows = () => page.evaluate(`[...document.querySelectorAll('.ovdc-task')].map((li) => ({ t: li.querySelector('.ovdc-t').textContent, s: li.querySelector('.ovdc-s').textContent, m: li.querySelector('.ovdc-m').textContent, link: li.querySelector('a.ovdc-a') ? li.querySelector('a.ovdc-a').getAttribute('href') : null, stop: !!li.querySelector('.ovdc-stop') }))`);
-        assert.ok(await until(`document.querySelectorAll('.ovdc-task').length === 2`), 'your tasks are listed');
+        const rows = () => page.evaluate(`[...document.querySelectorAll('.ovdc-task')].map((li) => ({ t: li.querySelector('.ovdc-t').textContent, s: li.querySelector('.ovdc-s').textContent, m: li.querySelector('.ovdc-m').textContent, link: li.querySelector('a.ovdc-a') ? li.querySelector('a.ovdc-a').getAttribute('href') : null, stop: !!li.querySelector('.ovdc-stop'), report: li.querySelector('a.ovdc-report') ? li.querySelector('a.ovdc-report').getAttribute('href') : null, wide: li.scrollWidth > li.clientWidth }))`);
+        assert.ok(await until(`document.querySelectorAll('.ovdc-task').length === 4`), 'your tasks are listed');
         let r = await rows();
-        assert.deepEqual(r.map((x) => [x.t, x.s, x.stop]), [['A goal bar for my sub goal', 'Running', true], ['Settings switch', 'Done', false]], 'running first, with its state; Stop only while it runs');
+        assert.deepEqual(r.map((x) => [x.t, x.s, x.stop]), [['A goal bar for my sub goal', 'Running', true], ['Settings switch', 'Done', false], ['An odd id', 'Failed', false], ['A stopped one', 'Stopped', false]], 'running first, with its state; Stop only while it runs');
+        assert.deepEqual(r.map((x) => x.report), [null, 'https://openvibe.report/s/codes/t2', null, null], 'a finished task links its report by its task id; a running one, a stopped one and an odd id do not');
+        assert.equal(await page.evaluate(`document.querySelector('a.ovdc-report').getAttribute('aria-label')`), 'Report: Settings switch', 'the report link says whose report it is');
+        assert.ok(r.every((x) => !x.wide), 'no row scrolls sideways at 390 px');
         assert.match(r[0].m, /12 steps · just now/);
         assert.match(r[1].m, /someone\/site · just now/, 'a repository task names its repository');
         assert.equal(r[0].link, 'https://openvibe.codes/tasks/t1');
@@ -85,7 +92,7 @@ window.part = OpenVibeDockCode.mount(document.getElementById('part'), { token: (
         await page.evaluate(`(() => { const t = document.querySelector('.ovdc-text'); t.value = 'Fix the login redirect in someone/site'; t.dispatchEvent(new Event('input')); })()`);
         assert.equal((await box()).go, false, 'words are enough');
         await page.evaluate(`document.querySelector('.ovdc-text').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true, cancelable: true }))`);
-        assert.ok(await until(`document.querySelectorAll('.ovdc-task').length === 3`), 'the new task is in the list');
+        assert.ok(await until(`document.querySelectorAll('.ovdc-task').length === 5`), 'the new task is in the list');
         const start = seen.find((x) => x.method === 'POST' && x.path === '/api/frame/codes-tasks');
         assert.deepEqual(start.body, { text: 'Fix the login redirect in someone/site', mode: 'make' });
         assert.equal(start.auth, 'Bearer tok_abc');
@@ -105,6 +112,7 @@ window.part = OpenVibeDockCode.mount(document.getElementById('part'), { token: (
         await page.evaluate(`[...document.querySelectorAll('.ovdc-task')].find((li) => li.textContent.includes('goal bar')).querySelector('.ovdc-stop').click()`);
         assert.ok(await until(`[...document.querySelectorAll('.ovdc-task')].some((li) => li.textContent.includes('goal bar') && li.textContent.includes('Stopped'))`), 'Stop stops it');
         assert.ok(seen.some((x) => x.method === 'POST' && x.path === '/api/frame/codes-tasks/t1/stop'));
+        assert.equal((await rows()).find((x) => x.t === 'A goal bar for my sub goal').report, null, 'a task stopped from the Dock links no report: Codes writes none for it, so the link would open Not found');
         await page.close();
 
         // Signed out: a word to sign in, and nothing asked.
@@ -126,7 +134,7 @@ window.part = OpenVibeDockCode.mount(document.getElementById('part'), { token: (
         const went = await (async () => { const end = Date.now() + 5000; while (Date.now() < end) { const v = await down.evaluate('location.pathname + location.search').catch(() => ''); if (v.startsWith('/codes')) return v; await wait(50); } return ''; })();
         assert.equal(went, '/codes/?prompt=A+goal+bar&mode=make', 'it opens Codes with what you wrote');
         await down.close();
-        console.log('dock-code-chrome: tasks (running first, state, repository, Stop), Make or change needs only words, Ctrl+Enter starts one, signed out, Codes unreachable opens Codes with your words');
+        console.log('dock-code-chrome: tasks (running first, state, repository, Stop, a finished one\'s report, none for a stopped one), Make or change needs only words, Ctrl+Enter starts one, signed out, Codes unreachable opens Codes with your words');
     } finally {
         await browser.close();
         server.close();
