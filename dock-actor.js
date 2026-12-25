@@ -172,16 +172,23 @@
                 if (!t) throw new Error('Sign in to read history.');
                 const url = String(o.networkBase || 'https://openvibe.network').replace(/\/+$/, '') + '/api/v1/history/agents/recent?limit=10';
                 const response = await fetch(url, { headers: { accept: 'application/json', authorization: `Bearer ${t}` }, credentials: 'omit' });
-                const result = await response.json().catch(() => ({}));
-                if (response.status === 403) one('Your agent history setting is off. Turn it on in My settings to allow this read.');
-                else if (!response.ok) one('Recent history is unavailable.');
+                const result = await response.json().catch(() => null);
+                if (gone) return;
+                // Network refuses with 403 { error: 'paused' } while the person's history is paused and
+                // { error: 'not_allowed' } while the agent setting is off; a pause is not a setting to turn on. The same
+                // lines as the Companion's copy (OpenVibe.Extensions browser/shared/dock-actor.js).
+                if (response.status === 403 && result && result.error === 'paused') one('Your history is paused. Turn it back on in My settings to allow this read.');
+                else if (response.status === 403) one('Your agent history setting is off. Turn it on in My settings to allow this read.');
+                else if (!response.ok || !result || !Array.isArray(result.items)) one('Recent history is unavailable.');
                 else {
-                    const items = (result.items || []).slice(0, 10);
+                    // A 200 that is not a list is a failure, never "No recent history".
+                    const items = result.items.slice(0, 10);
                     if (!items.length) one('No recent history.');
                     else hist.replaceChildren(...items.map((x) => { const li = h('li'); li.append(h('b', '', String(x.type || '')), d.createTextNode(String(x.title || ''))); return li; }));
                 }
-            } catch { one('Recent history is unavailable.'); }
+            } catch { if (gone) return; one('Recent history is unavailable.'); }
             finally { past.disabled = false; past.classList.remove('is-busy'); }
+            if (gone) return;
             hist.hidden = false; past.setAttribute('aria-expanded', 'true');
         });
 
