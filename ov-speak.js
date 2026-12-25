@@ -4,15 +4,20 @@
  * configured"). A session (ov-session.js: Vibe, Codes, Actor, rooms) reads its agents' new answers when the person turns
  * it on; any page may read any text on demand.
  *
- * Two voices, chosen by the person, kept on this device:
+ * Voices, chosen by the person, kept on this device:
  *   device    this browser's own voices (speechSynthesis): free, at once, and nothing leaves the device
  *   openvibe  OpenVibe's natural voices (Google, Polly) through the Frame's POST /speech, charged by the character to
  *             the person's own AI allowance, then their Balance
+ *   machine   a voice on the person's own computer (their OpenVibe Link: Piper, Kokoro) through the Frame's own
+ *             POST /speech/machine, free (plan 141). Off unless the page asks (configure({ machine: true })), and
+ *             offered only when that computer says it can answer (GET /speech/machine). Its own address, so a Frame
+ *             without it answers 404: never the paid /speech, never another voice in its place.
  *
- *   OpenVibeSpeak.prefs()               → { on, engine: 'device'|'openvibe', voice, rate, volume }
+ *   OpenVibeSpeak.prefs()               → { on, engine: 'device'|'openvibe'|'machine', voice, rate, volume }
  *                                       (volume 0.1–1, 1 by default: how loud the words are, on either voice)
  *   OpenVibeSpeak.save(partial)         → the prefs, saved (and an 'ov-speak-prefs' event on window)
- *   OpenVibeSpeak.configure({ base, headers })   where the Frame is and how to sign a request (for openvibe)
+ *   OpenVibeSpeak.configure({ base, headers, machine })   where the Frame is, how to sign a request, own computer on
+ *   OpenVibeSpeak.machine()             → Promise<{ name, voices } | null>: the person's computer, when it can read
  *   OpenVibeSpeak.say(text, { who })    queue words (markdown, code and links made speakable; `who` read first)
  *   OpenVibeSpeak.stop()                stop and empty the queue
  *   OpenVibeSpeak.speaking()            is it reading now
@@ -37,7 +42,8 @@
         { id: 'gc_news_anchor', name: 'News Anchor', line: 'Steady, American' },
         { id: 'gc_lady_london', name: 'Lady London', line: 'Crisp, British' },
     ];
-    let cfg = { base: null, headers: () => ({}) };
+    let cfg = { base: null, headers: () => ({}), machine: false };
+    const ENGINES = ['device', 'openvibe', 'machine'];
     const queue = [];
     let busy = false, stopped = 0, audio = null, lastError = null;
     const listeners = new Set();
@@ -47,17 +53,45 @@
         try { const p = { ...DEFAULTS, ...JSON.parse(root.localStorage.getItem(KEY) || '{}') }; p.volume = loud(p.volume); return p; } catch { return { ...DEFAULTS }; }
     }
     function save(partial) {
-        const next = { ...prefs(), ...(partial || {}) };
+        const was = prefs();
+        const next = { ...was, ...(partial || {}) };
         next.rate = Math.min(2, Math.max(0.5, Number(next.rate) || 1));
-        next.engine = next.engine === 'openvibe' ? 'openvibe' : 'device';
+        next.engine = ENGINES.includes(next.engine) ? next.engine : 'device';
         next.volume = loud(next.volume);
         try { root.localStorage.setItem(KEY, JSON.stringify(next)); } catch { /* no storage: this page only */ }
-        if (!next.on) stop();
+        // Off, or another voice chosen: what was being read stops, so no word goes on to the voice left behind.
+        if (!next.on || next.engine !== was.engine) stop();
         else if (audio) audio.volume = next.volume; // an OpenVibe voice reading now changes at once
         try { root.dispatchEvent(new CustomEvent('ov-speak-prefs', { detail: next })); } catch { /* old browser */ }
         return next;
     }
-    function configure(o) { cfg = { ...cfg, ...(o || {}) }; }
+    function configure(o) { cfg = { ...cfg, ...(o || {}) }; cfg.machine = cfg.machine === true; }
+    const signed = () => (typeof cfg.headers === 'function' ? cfg.headers() : cfg.headers || {}) || {};
+
+    // The person's own computer, as the Frame says it is now: { name, voices: [{ id, name, line }] } or null. Asked once
+    // at a time; an answer for another Frame or another sign-in (the account changed while it waited) is null, and so is
+    // anything that is not a clear yes (a 404, an error, a malformed answer): the choice then stays hidden.
+    let asking = null;
+    const text = (v, n) => (typeof v === 'string' ? v.trim().slice(0, n) : '');
+    function machineFrom(j) {
+        if (!j || j.ok !== true) return null;
+        const name = text(j.name, 60) || 'Your computer';
+        const voices = (Array.isArray(j.voices) ? j.voices : []).filter((v) => v && text(v.id, 80) && text(v.name, 60)).slice(0, 12)
+            .map((v) => ({ id: text(v.id, 80), name: text(v.name, 60), line: text(v.line, 80) }));
+        return { name, voices };
+    }
+    function machine() {
+        if (!cfg.machine || !cfg.base) return Promise.resolve(null);
+        const key = `${cfg.base}\n${JSON.stringify(signed())}`;
+        if (asking && asking.key === key) return asking.job;
+        const mine = { key };
+        mine.job = fetch(`${cfg.base}/speech/machine`, { credentials: 'omit', cache: 'no-store', headers: { Accept: 'application/json', ...signed() } })
+            .then((r) => (r.ok ? r.json() : null)).then(machineFrom, () => null)
+            .then((m) => (cfg.machine && `${cfg.base}\n${JSON.stringify(signed())}` === key ? m : null))
+            .finally(() => { if (asking === mine) asking = null; });
+        asking = mine;
+        return mine.job;
+    }
     const deviceOk = () => typeof root.speechSynthesis !== 'undefined' && typeof root.SpeechSynthesisUtterance === 'function';
 
     /** Markdown made speakable: code is not read, a link is its words, a bare address is "a link", marks go. */
@@ -111,15 +145,19 @@
         });
     }
     async function fetchVoice(piece, p) {
-        if (!cfg.base) throw new Error('OpenVibe voices need the Frame');
-        const r = await fetch(`${cfg.base}/speech`, {
+        const own = p.engine === 'machine';
+        if (!cfg.base) throw new Error(own ? 'Your computer\'s voice needs the Frame' : 'OpenVibe voices need the Frame');
+        // Checked again before every piece: a page that has not turned it on never sends words to a computer.
+        if (own && !cfg.machine) throw new Error('Your computer\'s voice is not on here: choose another voice');
+        const r = await fetch(`${cfg.base}${own ? '/speech/machine' : '/speech'}`, {
             method: 'POST', credentials: 'omit',
-            headers: { 'Content-Type': 'application/json', Accept: 'audio/mpeg', ...(typeof cfg.headers === 'function' ? cfg.headers() : cfg.headers || {}) },
-            body: JSON.stringify({ text: piece, voice: p.voice && VOICES.some((x) => x.id === p.voice) ? p.voice : VOICES[0].id, speed: p.rate }),
+            headers: { 'Content-Type': 'application/json', Accept: 'audio/mpeg', ...signed() },
+            body: JSON.stringify({ text: piece, voice: own ? text(p.voice, 80) : p.voice && VOICES.some((x) => x.id === p.voice) ? p.voice : VOICES[0].id, speed: p.rate }),
         });
         if (!r.ok) {
             const j = await r.json().catch(() => null);
-            throw new Error((j && (j.error && (j.error.message || j.error))) || (r.status === 402 ? 'Your free AI is used up: OpenVibe voices need your Vibes' : `The voice did not answer (${r.status})`));
+            throw new Error((j && (j.error && (j.error.message || j.error))) || (own ? 'Your computer did not answer: choose another voice'
+                : r.status === 402 ? 'Your free AI is used up: OpenVibe voices need your Vibes' : `The voice did not answer (${r.status})`));
         }
         return URL.createObjectURL(await r.blob());
     }
@@ -143,7 +181,7 @@
                 const { text } = queue.shift();
                 const p = prefs();
                 const parts = pieces(text);
-                if (p.engine === 'openvibe') {
+                if (p.engine === 'openvibe' || p.engine === 'machine') {
                     // The next piece is fetched while this one plays: no gap between sentences.
                     let next = parts.length ? fetchVoice(parts[0], p) : null;
                     for (let i = 0; i < parts.length && ticket === stopped; i++) {
@@ -178,5 +216,5 @@
         if (busy) { busy = false; tell(); }
     }
 
-    root.OpenVibeSpeak = { prefs, save, configure, say, stop, speaking: () => busy, on: (fn) => { listeners.add(fn); return () => listeners.delete(fn); }, deviceVoices, deviceOk, VOICES, speakable, pieces };
+    root.OpenVibeSpeak = { prefs, save, configure, say, stop, speaking: () => busy, on: (fn) => { listeners.add(fn); return () => listeners.delete(fn); }, deviceVoices, machine, deviceOk, VOICES, speakable, pieces };
 })(typeof window !== 'undefined' ? window : globalThis);
