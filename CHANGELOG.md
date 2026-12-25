@@ -1,5 +1,9 @@
 # Changelog
 
+## 4.523.0 — 2026-12-25
+
+- Run views: show a sub-agent's own state from agents.step@1 child (#1096)
+
 ## 4.522.0 — 2026-12-25
 
 - Main is red: menu-places-chrome gives both tabs one changelog (#1173)
