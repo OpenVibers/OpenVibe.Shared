@@ -40,6 +40,10 @@ const PAGES = {
     '/': page('Home'), '/two': page('Two', '/shared/two'), '/slow': page('Slow', '/shared/slow'),
     '/incoming-off': page('Off', '/shared/incoming-off', 'off'),
 };
+// 12-26: six more cold moves, each sheet 300 ms late (inside soft.js's 1000 ms wait). With the opt-in only in soft.css,
+// Chrome revealed about one such page in two before the inserted sheet applied ("ViewTransition opt-in disabled").
+const COLD_MOVES = 6;
+for (let i = 1; i <= COLD_MOVES; i++) PAGES[`/cold-${i}`] = page(`Cold ${i}`, `/shared/cold-${i}`);
 const softJs = fs.readFileSync(path.join(ROOT, 'soft.js'));
 const softCss = fs.readFileSync(path.join(ROOT, 'soft.css'));
 const hits = {};
@@ -48,8 +52,8 @@ const server = http.createServer((req, res) => {
     const u = new URL(req.url, 'http://x');
     hits[u.pathname] = (hits[u.pathname] || 0) + 1;
     if (PAGES[u.pathname]) { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }); return res.end(PAGES[u.pathname]); }
-    if (/^\/shared\/(?:(?:two|slow|incoming-off)\/)?soft\.js$/.test(u.pathname)) { res.writeHead(200, { 'content-type': 'application/javascript' }); return res.end(softJs); }
-    const incoming = /^\/shared\/(two|slow|incoming-off)\/soft\.css$/.exec(u.pathname);
+    if (/^\/shared\/(?:(?:two|slow|incoming-off|cold-\d)\/)?soft\.js$/.test(u.pathname)) { res.writeHead(200, { 'content-type': 'application/javascript' }); return res.end(softJs); }
+    const incoming = /^\/shared\/(two|slow|incoming-off|cold-\d)\/soft\.css$/.exec(u.pathname);
     if (incoming) {
         // Cold incoming opt-in CSS. The outgoing document cannot prime this distinct, no-store path.
         // The cold sheet comes 250 ms late (12-18: 550 ms against soft.js's 1000 ms limit failed about one run in five,
@@ -57,7 +61,10 @@ const server = http.createServer((req, res) => {
         // 12-18: the cold sheet arrives in 60 ms (was 250): soft.js waits VT_CSS_WAIT_MS (1000) for it, and on a loaded hosted
         // runner 250 ms plus the page load ran past that, so the transition was abandoned (Shared #873/#874 red, main flaky).
         // Still cold (no-store, a fresh request); 'slow' (1600 ms) still proves the fallback.
-        return setTimeout(() => { res.writeHead(200, { 'content-type': 'text/css', 'cache-control': 'no-store' }); res.end(softCss); }, incoming[1] === 'slow' ? 1600 : 60);
+        // 12-26: the flake was not the wait. Chrome can reveal the page before the inserted sheet applies, so soft.js now
+        // opts in with an adopted sheet at once; the cold-N pages (300 ms) are the moves that caught it.
+        const late = incoming[1] === 'slow' ? 1600 : incoming[1].startsWith('cold-') ? 300 : 60;
+        return setTimeout(() => { res.writeHead(200, { 'content-type': 'text/css', 'cache-control': 'no-store' }); res.end(softCss); }, late);
     }
     res.writeHead(404); return res.end();
 });
@@ -147,6 +154,19 @@ const server = http.createServer((req, res) => {
         assert.strictEqual(await p.evaluate('window.__softReady'), true, 'the delayed opt-in stylesheet was ready at pagereveal');
         assert.strictEqual(hits['/shared/two/soft.css'], 1, 'the stylesheet was not detached and requested again');
         assert.deepStrictEqual(await p.evaluate('window.__nav'), ['end:page'], 'the mark finished once on the next page');
+
+        // Every move keeps its transition while its look is still on the way, not only the lucky ones.
+        const missed = [];
+        for (let i = 1; i <= COLD_MOVES; i++) {
+            await waitSheet('ov-soft-css');
+            await p.evaluate(`location.assign('/cold-${i}'); 1`);
+            await p.settle({ quietMs: 300, maxMs: 5000 });
+            assert.strictEqual(await p.evaluate('location.pathname'), `/cold-${i}`, `the move reached /cold-${i}`);
+            assert.strictEqual(await p.evaluate(`sessionStorage.getItem('soft-test-outgoing-transition')`), 'yes', `the page before /cold-${i} offered a transition`);
+            if (await p.evaluate('window.__vt') !== 'yes') missed.push(`/cold-${i}`);
+            assert.strictEqual(hits[`/shared/cold-${i}/soft.css`], 1, `/cold-${i} asked for its sheet once`);
+        }
+        assert.deepStrictEqual(missed, [], 'every arriving page whose look came 300 ms late still got its view transition');
 
         // With motion Off on the outgoing page there is no transition into the next one.
         await p.evaluate(`document.documentElement.setAttribute('data-ov-motion','off'); new Promise((r) => setTimeout(r, 50))`);
