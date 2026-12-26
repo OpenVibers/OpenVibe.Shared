@@ -54,7 +54,7 @@ const PRIVACY_1224 = ['2026-12-24', 'December 24, 2026'];
 const TERMS_1224 = ['2026-12-24', 'December 24, 2026'];   // what's generally fine, the AI training switch; no selling, on the record
 // 12-24: the DMCA says where recordings and clips are kept, carried over from OpenVibe.Live's own page.
 const DMCA_1224 = ['2026-12-24', 'December 24, 2026'];
-const KIND_UPDATED = { terms: TERMS_1224, privacy: PRIVACY_1224, dmca: DMCA_1224, refunds: ['2026-12-05', 'December 5, 2026'], contact: ['2026-12-05', 'December 5, 2026'], 'how-it-works': ['2026-12-17', 'December 17, 2026'], stats: ['2026-12-13', 'December 13, 2026'] };
+const KIND_UPDATED = { terms: TERMS_1224, privacy: PRIVACY_1224, dmca: DMCA_1224, refunds: ['2026-12-05', 'December 5, 2026'], contact: ['2026-12-05', 'December 5, 2026'], 'how-it-works': ['2026-12-26', 'December 26, 2026'], stats: ['2026-12-13', 'December 13, 2026'] };
 
 // Network's account hub (public/my.html): #accounts has Download your data and Delete your account, #data the AI & Data
 // switches (Keep what I ask AI; Your data choices, where AI training and the open dataset are off until turned on).
@@ -572,6 +572,18 @@ function foundSomething() {
         + `<span class="ov-how-open-links ov-how-say-to">${SAY_TO.map(([icon, href, label]) => `<a href="${href}"><i class="ov-how-ic" data-ov-icon="${icon}" aria-hidden="true"></i>${label}</a>`).join('')}</span>`
         + `<p class="ov-how-say-end">Loud is fine. Rude is fine. Wrong gets an answer, in public, with links. <a href="${ON_THE_RECORD}">Here’s what that looks like</a>.</p></div>`;
 }
+// 12-26 (the owner: "credit them on how it works … since they did this the right way"): the names "Found something?" promises,
+// newest first, spelled the way each person asked for. A name goes here when the fix is live, never before.
+const THANKS_TITLE = 'Names on the fixes';
+const THANKS = [
+    { name: 'Erlend Røsvik', at: 'Intelliapp AS', site: 'https://estr.no/en', date: ['2026-12-26', 'December 26, 2026'], where: 'OpenVibe.Zone',
+        what: 'Someone who left a project could still open the details page of the storage zones they had made there, and share that page on. Never the files inside. Erlend’s team found it in the code, proved it in their own lab, and wrote to us first, with the steps and an idea for the fix. Fixed the same day. Nobody was affected.',
+        links: [['https://openvibe.blog/@openvibe/somebody-found-a-real-one', 'The story'], ['https://github.com/OpenVibers/OpenVibe.Zone/pull/483', 'The fix']] },
+];
+function thanks() {
+    return P('People who found something real and told us first.')
+        + `<ul class="ov-how-open ov-how-thanks">${THANKS.map((t) => `<li><span class="ov-how-tile"><i data-ov-icon="star" aria-hidden="true"></i></span><span class="ov-how-open-txt"><b>${esc(t.name)}</b><small>${esc(t.at)} · ${esc(t.where)} · <time datetime="${t.date[0]}">${t.date[1]}</time></small><span>${t.what}</span><span class="ov-how-open-links">${[...t.links, [t.site, t.at]].map(([href, label]) => `<a href="${esc(href)}">${esc(label)}</a>`).join('')}</span></span></li>`).join('')}</ul>`;
+}
 // 12-23 (the owner: "He spent two days reading my docs out loud. Now he's in them." "double down on this"): what one critic
 // typed in public, beside what came back, each chat quote linked to its line in the public chat log. The posts come from
 // the blog (recordPosts), names included; this code names nobody.
@@ -591,7 +603,7 @@ function onTheRecord(site) {
         + `<p class="ov-how-said-more"><b>What was said, and what came back:</b></p>`
         + `<ol class="ov-how-said">${SAID.map(([said, ref, who, back, plain, link]) => `<li><div class="ov-how-said-q"><small>${ref ? 'Typed in a public chat' : 'Typed to Grok, live on stream'}</small><b>${said}</b>${ref ? `<a href="${LOG}${ref}">See the line</a>` : ''}</div>`
             + `<div class="ov-how-said-a"><small>${who}</small><b>${back}</b><span>${plain}</span>${link ? `<a href="${link[0]}">${link[1]}</a>` : ''}</div></li>`).join('')}</ol>`
-        + '<p class="ov-how-say-end">Found something real? <a href="#found">Say so</a>, and your name goes on the fix instead.</p>';
+        + '<p class="ov-how-say-end">Found something real? <a href="#found">Say so</a>, and your name goes <a href="#thanks">on the fix</a> instead.</p>';
 }
 function whyOpen(site) {
     // A row cites this site's own privacy section only when that section says what the row says: the shared policy
@@ -689,6 +701,7 @@ function howItWorks(site = {}) {
     // Their own anchors, like #where, so every numbered one after them stays where readers linked it.
     S.push([OPEN_TITLE, whyOpen(site), 'why-open']);
     S.push([FOUND_TITLE, foundSomething(), 'found']);
+    S.push([THANKS_TITLE, thanks(), 'thanks']);
     S.push(['Money', P(
         'Watching, chatting and most tools are free. Some things cost real money to run, like AI models and rented graphics cards. Some paid features use credits (Vibes).')]);
     // 12-23: a ticket needs no account (OpenVibe.Help#536, "Send it without an account" on /tickets/new, a private link
@@ -757,7 +770,7 @@ ${d.sections.map(([h, html], i) => `<section><h2 id="${ids[i]}">${how ? `<span c
 
 const HOW_ICONS = { 'At a glance': 'map', [WHERE_TITLE]: 'members', 'Seven things to know': 'list', 'What a page does on your device': 'play', 'Where OpenVibe runs': 'server',
     'OpenVibe Link: your computers, working for you': 'computer', 'Common questions': 'help',
-    'Everything is open': 'code', [OPEN_TITLE]: 'shield', [FOUND_TITLE]: 'bug', [RECORD_TITLE]: 'megaphone', 'Money': 'coin', 'Questions': 'chat' };
+    'Everything is open': 'code', [OPEN_TITLE]: 'shield', [FOUND_TITLE]: 'bug', [THANKS_TITLE]: 'star', [RECORD_TITLE]: 'megaphone', 'Money': 'coin', 'Questions': 'chat' };
 /** The four promises at the top of How OpenVibe works (12-17: the owner asked for it to read positive, with icons). */
 const HOW_PILLARS = [
     ['globe', 'Just watch, chat and play', 'Visiting a site never uses your computer for anyone else. A page runs in your tab, like any website.'],
@@ -895,7 +908,8 @@ const CSS = `*{box-sizing:border-box}body{margin:0;background:var(--bg-primary,#
 .ov-how-say{margin:12px 0;padding:16px 18px;border:1px solid color-mix(in srgb,var(--accent,#60a5fa) 40%,var(--border,rgba(255,255,255,.1)));border-radius:16px;background:color-mix(in srgb,var(--accent,#60a5fa) 7%,var(--bg-secondary,#111826));line-height:1.75}
 .ov-how-say p{margin:0}.ov-how-say-to{margin:12px 0}.ov-legal .ov-how-say .ov-how-say-end{margin:0}.ov-legal .ov-how-say-end{margin:12px 0;color:var(--text-primary,#e6edf7);font-weight:600}
 .ov-how-say-end a{display:inline-flex;align-items:center;min-height:44px;white-space:nowrap}
-@media (min-width:761px){.ov-how-open{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.ov-how-thanks b{font-size:18px}.ov-how-thanks small{color:var(--text-muted,#7d8aa0);font-size:13px}.ov-how-thanks time{white-space:nowrap}
+@media (min-width:761px){.ov-how-open:not(.ov-how-thanks){grid-template-columns:repeat(2,minmax(0,1fr))}}
 .ov-how-ai{list-style:none;margin:12px 0;padding:0;display:grid;gap:10px}
 .ov-how-ai>li{display:grid;align-content:start;justify-items:start;gap:4px;min-width:0;margin:0;padding:12px 14px;border:1px solid var(--border,rgba(255,255,255,.1));border-radius:14px;background:var(--bg-secondary,#111826);font-size:14.5px;line-height:1.5;overflow-wrap:anywhere}
 .ov-how-ai b{font-size:15.5px;color:var(--text-primary,#e6edf7)}.ov-how-ai small{font-size:13px;color:var(--text-muted,#7d8aa0)}.ov-how-ai .ov-how-open-links{margin-top:2px}
