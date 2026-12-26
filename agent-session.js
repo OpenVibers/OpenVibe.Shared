@@ -542,7 +542,7 @@
     // ── Styles: agent-session.css, from beside this script (theme tokens; light and dark) ─────────────────
     const SELF_SRC = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function styles() {
-        if (typeof document === 'undefined' || document.getElementById('openvibe-agent-session-styles') || document.querySelector('link[href*="agent-session.css"]')) return;
+        if (typeof document === 'undefined' || document.getElementById('openvibe-agent-session-styles') || document.querySelector('link[rel="stylesheet"][href*="agent-session.css"]')) return;
         const m = /^(https?:\/\/[^?#]*\/)agent-session\.js(?:[?#]|$)/.exec(SELF_SRC);
         const link = document.createElement('link');
         link.id = 'openvibe-agent-session-styles';

@@ -255,8 +255,9 @@
         + 'ov-connectors:ovcx-*;ov-drop:ovdrop*;ov-embeds:ove-*;ov-emotes:ovem*;ov-face:ovface*;ov-forms:ov-sel ov-sel-*;ov-harness:ovhr*;ov-home:ovh ovfd ovfd-*;ov-icon-picker:ovip*;'
         + 'ov-linkcard:ovlc*;ov-look:ovlk*;ov-metrics:ovm-tiles ovm-table ovm-bars;ov-picker:ovp ovp-veil;ov-related:ovrl*;ov-run:ovr ovr-*;ov-save:ov-save*;ov-searchbox:ovsb*;ov-session:ovse*;'
         + 'ov-share:ov-share*;ov-stage:ovst*;ov-tabs:ovtb*;ov-timeline:ovtl*;ov-tip:ovtip*;ov-trending:ovt-dive ovt-line ovt-chips;ov-user:ovu ovu-*;ov-view-switch:ov-view-switch ov-vs-*;'
-        + 'ov-views:ov-view-*;ov-wallet:ov-wallet*;ov-window:ovw ovw-*;overlay:ovo-*;presence:ovp-wrap ovp-pop;search:ovs;shipped:ov-shipped ov-shipped-*;tooltip:ovtip*;ui:ovui-*;'
-        + 'user-card:openvibe-usercard*;vibes-pay:ov-vibes-*';
+        + 'ov-views:ov-view-count ov-view-sheet;ov-wallet:ov-wallet*;ov-window:ovw ovw-*;overlay:ovo-*;presence:ovp-wrap ovp-pop;search:ovs;shipped:ov-shipped ov-shipped-*;tooltip:ovtip*;ui:ovui-*;'
+        + 'user-card:openvibe-usercard*;vibes-pay:ov-vibes-*;agent-session:ovas-*;ov-feed:ovfeed-item ovfeed-empty;ov-find:ovfn ovfn-*;ov-locker:ovl-sheet ovl-card ovl-meter;'
+        + 'ov-payments-note:ov-paynote;ov-upload:ov-upload ov-progress;player:ov-player';
     const LOOK_WAIT_MS = 4000;
     function coverLateLooks() {
         if (CRAWLER || root.__ovLateLooks || typeof MutationObserver !== 'function' || !document.head) return;
@@ -267,7 +268,8 @@
         // What the server drew is dressed by the page's own first styles and is on screen already: it never goes away again.
         const born = new WeakSet(), OURS = '[class*="ov"],[class*="openvibe-"]', note = () => { for (const el of document.querySelectorAll(OURS)) born.add(el); };
         note(); if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', note, { once: true });
-        const nameOf = (u) => { const m = /\/([\w-]+)\.(css|js)(?:[?#]|$)/.exec(u || ''); return m ? m[1] : ''; };
+        const home = new URL(sibling(''), document.baseURI).href;
+        const nameOf = (u) => { const m = /\/([\w-]+)\.(css|js)(?:[?#]|$)/.exec(u || ''); return m && (u.startsWith(home) || /\/shared\//.test(u)) ? m[1] : ''; };   // a site's own search.css is not ours
         const held = new Map();
         const draw = () => { try { sheet.replaceSync(held.size ? `:is(${[...held.values()].join(',')}):not([data-ov-born],[data-ov-born] *){opacity:0!important;pointer-events:none!important}` : ''); } catch { /* seen a moment early */ } };
         const cover = (l) => {
@@ -283,7 +285,7 @@
         // A script of ours begins to load (or is fetched ahead): so does its look, by the address the script will link.
         const along = (el, ahead) => {
             const css = `${nameOf(el.src || el.href)}.css`;
-            if (!SIBLING_REV[css] || !looks[css.slice(0, -4)] || !(el.src || el.href).startsWith(new URL(sibling(''), document.baseURI).href)) return;
+            if (!SIBLING_REV[css] || !looks[css.slice(0, -4)] || !(el.src || el.href).startsWith(home)) return;
             const href = siblingV(css), abs = new URL(href, document.baseURI).href;
             for (const x of document.querySelectorAll('link[href]')) if (x.href === abs) return;
             const l = document.createElement('link'); l.rel = ahead ? 'prefetch' : 'preload'; l.as = 'style'; l.href = href; document.head.appendChild(l);
@@ -469,7 +471,7 @@
     // 4.230.0: the look of every field and button is in ov-forms.css, so a page with any text field, text area or button
     // gets the stylesheet once it settles; the select kit's script still waits for a select, a box or a file input.
     function formsCss() {
-        if (document.documentElement.getAttribute('data-ov-forms') === 'off' || document.querySelector('link[href*="ov-forms.css"]')) return;
+        if (document.documentElement.getAttribute('data-ov-forms') === 'off' || document.querySelector('link[rel="stylesheet"][href*="ov-forms.css"]')) return;
         if (!document.querySelector(FORM_CONTROLS + ',input,textarea,button')) return;
         try { const ln = document.createElement('link'); ln.rel = 'stylesheet'; ln.href = siblingV('ov-forms.css'); document.head.appendChild(ln); } catch { /* */ }
     }
@@ -483,7 +485,7 @@
         const one = Array.prototype.find.call(document.querySelectorAll('input[type="color"]'), (i) => !i.closest('[data-ov-native]'));
         if (!one) return false;
         try {
-            if (!document.querySelector('link[href*="ov-color-picker.css"]')) {
+            if (!document.querySelector('link[rel="stylesheet"][href*="ov-color-picker.css"]')) {
                 const ln = document.createElement('link'); ln.rel = 'stylesheet'; ln.href = siblingV('ov-color-picker.css'); document.head.appendChild(ln);
             }
             const sc = document.createElement('script'); sc.id = 'ov-color-loader'; sc.src = siblingV('ov-color-picker.js'); sc.async = true; document.head.appendChild(sc);
@@ -497,7 +499,7 @@
         formsCss();
         if (!drawn && !formsWanted()) return false;
         try {
-            if (!document.querySelector('link[href*="ov-forms.css"]')) {
+            if (!document.querySelector('link[rel="stylesheet"][href*="ov-forms.css"]')) {
                 const ln = document.createElement('link'); ln.rel = 'stylesheet'; ln.href = siblingV('ov-forms.css'); document.head.appendChild(ln);
             }
             const sc = document.createElement('script'); sc.id = 'ov-forms-loader'; sc.src = siblingV('ov-forms.js'); sc.async = true; document.head.appendChild(sc);
@@ -602,7 +604,7 @@
         e.preventDefault();
         if (document.getElementById('ov-share-loader')) return;
         try {
-            if (!document.querySelector('link[href*="ov-share.css"]')) {
+            if (!document.querySelector('link[rel="stylesheet"][href*="ov-share.css"]')) {
                 const ln = document.createElement('link'); ln.rel = 'stylesheet'; ln.href = siblingV('ov-share.css'); document.head.appendChild(ln);
             }
             const sc = document.createElement('script'); sc.id = 'ov-share-loader'; sc.src = siblingV('ov-share.js'); sc.async = true;

@@ -63,7 +63,7 @@
         return (me && me.src ? me.src : '/shared/ov-locker.js').replace(/ov-locker\.js(\?[^#]*)?.*$/, `${name}$1`);
     }
     function stylesheet() {
-        if (doc.querySelector('link[href*="ov-locker.css"]')) return;
+        if (doc.querySelector('link[rel="stylesheet"][href*="ov-locker.css"]')) return;
         doc.head.appendChild(el('link', null, { rel: 'stylesheet', href: beside('ov-locker.css') }));
     }
     stylesheet();

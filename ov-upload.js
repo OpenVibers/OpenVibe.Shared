@@ -304,7 +304,7 @@
     var SELF = typeof document !== 'undefined' && document.currentScript ? document.currentScript.src : '';
     /** The meter's look, linked from beside this file once (as ov-share.js does) unless the page already has it. */
     function styled() {
-        if (!SELF || document.querySelector('link[href*="ov-upload.css"]')) return;
+        if (!SELF || document.querySelector('link[rel="stylesheet"][href*="ov-upload.css"]')) return;
         var ln = document.createElement('link');
         ln.rel = 'stylesheet'; ln.href = SELF.replace(/ov-upload\.js(\?[^#]*)?.*$/, 'ov-upload.css$1');
         document.head.appendChild(ln);

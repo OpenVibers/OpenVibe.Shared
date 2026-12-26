@@ -23,6 +23,8 @@ const server = http.createServer((req, res) => {
     const u = new URL(req.url, 'http://x'), m = /^\/shared\/([a-z0-9-]+\.(js|css))$/.exec(u.pathname);
     asked.push(u.pathname);
     if (u.pathname === '/') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(page); }
+    // navbar.js as a release writes it: these looks have an address of their own (scripts/sibling-revs.js), so they are fetched along with their script.
+    if (u.pathname === '/shared/navbar.js') { res.writeHead(200, { 'content-type': 'application/javascript; charset=utf-8' }); return res.end(fs.readFileSync(path.join(ROOT, 'navbar.js'), 'utf8').replace('const SIBLING_REV = {', "const SIBLING_REV = { 'ov-picker.css': 'aaaa', 'ov-share.css': 'bbbb', 'ov-forms.css': 'cccc',")); }
     if (u.pathname === '/shared/ov-look.css') return void setTimeout(() => { res.writeHead(500); res.end(); }, 300);   // a look that fails
     if (u.pathname === '/shared/ov-stage.css') return undefined;                                                    // one that never answers
     if (m && fs.existsSync(path.join(ROOT, m[1]))) {
@@ -65,6 +67,16 @@ const server = http.createServer((req, res) => {
         assert.strictEqual(await p.evaluate(`seen('.ovse')`), 1, 'and it is seen once the look is here');
         assert.ok(await p.evaluate(`document.querySelector('.ovse-actor') === null || document.querySelector('.ovse-actor').getBoundingClientRect().height < 160`), 'as it is meant to look');
         if (SHOTS) { await pause(900); await shot('late-looks-ready.png'); }
+
+        // A script brings its look along (asked for with the script, before it runs), and the piece still links and wears it: a
+        // look that is only on its way is not one that is worn (ov-share.js and ov-forms.js took one for the other).
+        for (const [js, css] of [['ov-share.js', 'ov-share.css'], ['ov-forms.js', 'ov-forms.css'], ['ov-picker.js', 'ov-picker.css']]) {
+            const early = await p.evaluate(`new Promise((ok) => { document.querySelectorAll('link[href*="${css}"]').forEach((l) => l.remove()); const s = document.createElement('script'); s.src = '/shared/${js}?again'; document.head.appendChild(s);
+                Promise.resolve().then(() => ok([...document.querySelectorAll('link[rel="preload"][as="style"][href*="${css}"]')].length)); })`);
+            assert.strictEqual(early, 1, `${css} is asked for together with ${js}`);
+            if (css === 'ov-picker.css') continue;   // linked when a picker opens
+            await h.eventually(async () => assert.ok(await p.evaluate(`[...document.styleSheets].some((x) => (x.href || '').includes('${css}'))`), `${css} is worn, not only fetched`), { timeout: 6000 });
+        }
 
         // What the server drew stays on screen while the same piece's look loads; a new one of its kind waits.
         const kept = await p.evaluate(`new Promise((ok) => { const a = document.createElement('div'); a.className = 'ovrl-new'; a.textContent = 'New'; document.body.appendChild(a);

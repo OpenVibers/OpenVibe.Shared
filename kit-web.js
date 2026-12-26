@@ -531,7 +531,7 @@
                 if (root.OVShare) { sheet(); return; }
                 if (SHARE_SRC && !a.dataset.ovkShareTried) {
                     a.dataset.ovkShareTried = '1';
-                    if (!document.querySelector('link[href*="ov-share.css"]')) { const ln = document.createElement('link'); ln.rel = 'stylesheet'; ln.href = SHARE_SRC.replace('ov-share.js', 'ov-share.css'); document.head.appendChild(ln); }
+                    if (!document.querySelector('link[rel="stylesheet"][href*="ov-share.css"]')) { const ln = document.createElement('link'); ln.rel = 'stylesheet'; ln.href = SHARE_SRC.replace('ov-share.js', 'ov-share.css'); document.head.appendChild(ln); }
                     const sc = document.createElement('script'); sc.src = SHARE_SRC; sc.async = true;
                     sc.onload = () => { if (root.OVShare) sheet(); else a.click(); };
                     sc.onerror = () => a.click();
