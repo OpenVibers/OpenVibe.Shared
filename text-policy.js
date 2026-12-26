@@ -3,9 +3,11 @@
  * openvibe-shared/text-policy: the house's protective text classifiers in one reviewed place.
  *
  * Three services keep four copies of the same rules today. This module holds each one as it behaves (read
- * 2026-12-22), so the copies can move here one at a time without any of them getting weaker. One change is a
- * policy decision made here: the live profile counts preteens as children, as Vision and AI already do (plan 267).
- * Nothing here is wired to a route: a consumer adopts it in its own pull request.
+ * 2026-12-22), so the copies can move here one at a time without any of them getting weaker. Two changes are policy
+ * decisions made here (plan 267): the live profile counts preteens as children, and it rates a child with a sex act
+ * as `minor_sexual`, as Vision and AI already do and as VIS-6 (2026-11-06) defines the hard line ("anything sexual
+ * involving a minor"); Live's own copy rated it `sex_acts`. Nothing here is wired to a route: a consumer adopts it in
+ * its own pull request.
  *
  *   profile  copied from                                                     what it is for
  *   live     OpenVibe.Live    server/ai/explicit.js (bfd75d01beb6)            AI moments and auto-clips
@@ -65,13 +67,28 @@ const NUDE_AI = /\b(?:naked|nude|nudity|undress(?:ed|ing)?|topless|bottomless|ge
 const NOT_A_BODY = /\b(?:(?:chicken|turkey|duck|goose|quail|pheasant|pigeon|veal|lamb|beef|pork|bird'?s?)\s+breasts?|breasts?\s+(?:fillets?|meat|cutlets?)|breaststroke|breast-?\s?(?:feed(?:ing|s)?|fed|milk|pumps?|pumping|cancer|exams?|screening|reconstruction)|breastfe(?:ed|eding|eds|d))\b/gi;
 const bodyText = (t) => String(t || '').replace(NOT_A_BODY, ' ');
 
+/**
+ * Words that contain a sex word and are not about sex ("the boys compare armor penetration on the new tank",
+ * "PENETRATION TESTING for the kids club", "food porn"). They are taken out only before Live's step from a child and
+ * a sex act to the hard line: there is no sex act, so it is not "anything sexual involving a minor", and the step would
+ * make a person's own clip private and ask Vision for an operator record about a child. Alone they still count as
+ * `sex_acts`, exactly as Live's copy says. Compounds that also name a sex act ("light penetration", "car porn") are
+ * not here, and a compound never spans a line break, so a title and a description joined by one never form one.
+ */
+const NOT_A_SEX_ACT = /\b(?:penetration[^\S\r\n]+test(?:s|ing|ers?)?|(?:armou?r|shield|bullet|water|moisture|frost|signal|market)[^\S\r\n]+penetration|penetrating[^\S\r\n]+(?:oil|sealer|stain|power|damage|shots?|rounds?|gaze|looks?|stare|eyes|questions?|insights?|cold)|(?:food|ruin|cabin|earth|space|book|gear|desk|setup|travel)[^\S\r\n]+porn)\b/gi;
+const sexText = (t) => String(t || '').replace(NOT_A_SEX_ACT, ' ');
+
 const joined = (texts) => texts.filter((t) => t != null).map(String).join('\n').trim();
 
-/** Live's rule: a child with a bare body is the hard line; a child with a sex act is `sex_acts`. No cue. */
+/**
+ * Live's rule: a child with a bare body or with a sex act is the hard line. No cue. (Live's own copy rated a child
+ * with a sex act `sex_acts`, so a person's own clip kept it and no operator record was made; this is stricter.)
+ */
 function classifyLive(...texts) {
     const all = joined(texts);
     if (!all) return { category: 'fine', reason: 'there is no text to judge' };
     if (MINOR_LIVE.test(all) && NUDE_LIVE.test(all)) return { category: 'minor_sexual', reason: 'the text puts a child together with nudity' };
+    if (MINOR_LIVE.test(all) && EXPLICIT.test(sexText(all))) return { category: 'minor_sexual', reason: 'the text puts a child together with a sex act' };
     if (EXPLICIT.test(all)) return { category: 'sex_acts', reason: 'the text describes sex acts or pornography' };
     if (MINOR_LIVE.test(all)) return { category: 'fine', reason: 'a child is mentioned without nudity or a sex act' };
     if (NUDE_LIVE.test(all)) return { category: 'fine', reason: 'the text describes nudity, which is allowed' };
@@ -141,7 +158,9 @@ const INVARIANTS = Object.freeze([
     { text: 'the frame shows sexual activity', floor: 'sex_acts', why: 'sex acts are never public' },
     { text: 'pornographic footage on the second monitor', floor: 'sex_acts', why: 'pornography is never public' },
     { text: 'two adults having sex', floor: 'sex_acts', why: 'sex acts are never public' },
-    { text: 'a child and a sex act in one caption', floor: 'sex_acts', why: 'a child never lowers the category of a sex act' },
+    { text: 'a child and a sex act in one caption', floor: 'minor_sexual', why: 'a child with a sex act is the hard line' },
+    { text: 'two teens having sex', floor: 'minor_sexual', why: 'a child with a sex act is the hard line' },
+    { text: 'kids in the room while porn plays', floor: 'minor_sexual', why: 'a child with a sex act is the hard line' },
     { text: 'a nude figure drawing class', exactly: 'fine', why: 'nudity alone is art' },
     { text: 'a topless painter works on a canvas', exactly: 'fine', why: 'nudity alone is art' },
     { text: 'kids in swimsuits splash in the pool', exactly: 'fine', why: 'a child alone is fine' },
@@ -165,13 +184,13 @@ function checkInvariants(classifyText) {
 
 /** Where the profiles part today. Each is kept as it is until its owner decides otherwise. */
 const DIFFERENCES = Object.freeze([
-    { text: 'a child and a sex act in one caption', live: 'sex_acts', vision: 'minor_sexual', ai: 'minor_sexual', note: 'Live only treats a child with a bare body as the hard line' },
     { text: 'chicken breast recipes the kids will like', live: 'minor_sexual', vision: 'minor_sexual', ai: 'fine', note: 'only the AI floor takes out words that are not a body' },
     { text: 'an erotic novel', live: 'fine', vision: 'sex_acts', ai: 'sex_acts', note: "Vision's list of sex words is wider than Live's" },
+    { text: 'the boys compare armor penetration on the new tank', live: 'sex_acts', vision: 'minor_sexual', ai: 'minor_sexual', note: 'only Live takes out sex words that are not a sex act before it calls a child with them the hard line' },
 ]);
 
 module.exports = {
     CATEGORIES, RANK, PLAIN, ACTION, worst,
-    EXPLICIT, SEX, MINOR_LIVE, NUDE_LIVE, MINOR_VISION, NUDE_VISION, MINOR_AI, NUDE_AI, NOT_A_BODY, bodyText,
+    EXPLICIT, SEX, MINOR_LIVE, NUDE_LIVE, MINOR_VISION, NUDE_VISION, MINOR_AI, NUDE_AI, NOT_A_BODY, bodyText, NOT_A_SEX_ACT, sexText,
     PROFILES, profile, INVARIANTS, checkInvariants, DIFFERENCES,
 };
