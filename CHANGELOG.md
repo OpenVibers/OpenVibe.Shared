@@ -1,5 +1,9 @@
 # Changelog
 
+## 4.533.0 — 2026-12-26
+
+- Main is red: soft.js opts in to view transitions at once, not when soft.css lands (#1199)
+
 ## 4.532.0 — 2026-12-26
 
 - A page says what it shows, and its view counts on every way in (#1196)
