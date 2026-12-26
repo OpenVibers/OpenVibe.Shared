@@ -241,6 +241,61 @@
     const siblingV = (name) => (CRAWLER && /\.js$/.test(name) ? 'data:text/javascript,' : `${sibling(name)}${SIBLING_REV[name] ? `?v=${SIBLING_REV[name]}` : ''}`);
     // Here, not right under SIBLING_REV: a release rewrites that line, and two lines beside it conflicted with every one.
     const GLYPHS_REV = SIBLING_REV['ov-glyphs.js'] || 'dev';
+
+    // ── Nothing is seen before its look (12-25) ──────────────
+    // Each piece links its own stylesheet when its script starts and draws itself in the same breath. With the script already
+    // here (the menu's Vibe is fetched ahead) and the stylesheet still on its way, a phone showed raw buttons and glyphs as
+    // wide as the screen for a moment on every tab. So while such a stylesheet loads, what it dresses is laid out but not
+    // seen, for four seconds at most; and its request starts with its script's, not after it.
+    // file: the classes of its outer boxes (a * takes every class that begins so). test/late-looks.test.js holds the list to the files.
+    const LATE_LOOKS = 'account-switcher:openvibe-switcher-*;action-center:ovac*;agent-sheet:ovas ovas-*;appbar:ovnav-appbar;dock:ovdk ovdk-*;dock-actor:ovdac*;dock-agent:ovda ovda-*;'
+        + 'dock-card:ovdk-card*;dock-code:ovdc*;dock-mount:ovdk-inline*;dock-runs:ovdk-overview ovdk-run*;dock-share:ovdk-share*;dock-timeline:ovdt*;dock-timer:ovdk-timer* ovdk-tmenu;'
+        + 'dock-vibe:ovdk-vibe*;footer:ovf-*;island:ov-island;machines:ovmc*;mini:ovmini*;notification-ui:openvibe-notif-* openvibe-toast*;ov-agent:ovag-*;ov-arrange:ov-arrange-bar ov-arrange-sheet;'
+        + 'ov-audio:ov-audio*;ov-canvas:ovc-table ovc-chart ovc-check;ov-chat-cards:ovcc*;ov-chat-embed:ov-chat-embed-*;ov-color-picker:ovcp ovcp-*;ov-combo:ovcombo*;ov-composer:ovc ovc-pop;'
+        + 'ov-connectors:ovcx-*;ov-drop:ovdrop*;ov-embeds:ove-*;ov-emotes:ovem*;ov-face:ovface*;ov-forms:ov-sel ov-sel-*;ov-harness:ovhr*;ov-home:ovh ovfd ovfd-*;ov-icon-picker:ovip*;'
+        + 'ov-linkcard:ovlc*;ov-look:ovlk*;ov-metrics:ovm-tiles ovm-table ovm-bars;ov-picker:ovp ovp-veil;ov-related:ovrl*;ov-run:ovr ovr-*;ov-save:ov-save*;ov-searchbox:ovsb*;ov-session:ovse*;'
+        + 'ov-share:ov-share*;ov-stage:ovst*;ov-tabs:ovtb*;ov-timeline:ovtl*;ov-tip:ovtip*;ov-trending:ovt-dive ovt-line ovt-chips;ov-user:ovu ovu-*;ov-view-switch:ov-view-switch ov-vs-*;'
+        + 'ov-views:ov-view-*;ov-wallet:ov-wallet*;ov-window:ovw ovw-*;overlay:ovo-*;presence:ovp-wrap ovp-pop;search:ovs;shipped:ov-shipped ov-shipped-*;tooltip:ovtip*;ui:ovui-*;'
+        + 'user-card:openvibe-usercard*;vibes-pay:ov-vibes-*';
+    const LOOK_WAIT_MS = 4000;
+    function coverLateLooks() {
+        if (CRAWLER || root.__ovLateLooks || typeof MutationObserver !== 'function' || !document.head) return;
+        let sheet;
+        try { sheet = new CSSStyleSheet(); document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet]; } catch { return; }   // an old browser: as before
+        root.__ovLateLooks = true;
+        const looks = Object.fromEntries(LATE_LOOKS.split(';').map((e) => { const [n, c] = e.split(':'); return [n, c.split(' ').map((k) => (k.endsWith('*') ? `[class^="${k.slice(0, -1)}"],[class*=" ${k.slice(0, -1)}"]` : `.${k}`)).join(',')]; }));
+        // What the server drew is dressed by the page's own first styles and is on screen already: it never goes away again.
+        const born = new WeakSet(), OURS = '[class*="ov"],[class*="openvibe-"]', note = () => { for (const el of document.querySelectorAll(OURS)) born.add(el); };
+        note(); if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', note, { once: true });
+        const nameOf = (u) => { const m = /\/([\w-]+)\.(css|js)(?:[?#]|$)/.exec(u || ''); return m ? m[1] : ''; };
+        const held = new Map();
+        const draw = () => { try { sheet.replaceSync(held.size ? `:is(${[...held.values()].join(',')}):not([data-ov-born],[data-ov-born] *){opacity:0!important;pointer-events:none!important}` : ''); } catch { /* seen a moment early */ } };
+        const cover = (l) => {
+            const name = nameOf(l.href), what = looks[name];
+            if (!what || l.sheet || held.has(l) || l.media === 'print') return;
+            // The same look is here from the page's own tag: there is nothing to wait for.
+            for (const x of document.querySelectorAll('link[rel="stylesheet"]')) if (x !== l && x.sheet && x.media !== 'print' && nameOf(x.href) === name) return;
+            for (const el of document.querySelectorAll(what)) if (born.has(el)) el.setAttribute('data-ov-born', '');
+            const done = () => { if (held.delete(l)) draw(); };
+            l.addEventListener('load', done, { once: true }); l.addEventListener('error', done, { once: true }); setTimeout(done, LOOK_WAIT_MS);
+            held.set(l, what); draw();
+        };
+        // A script of ours begins to load (or is fetched ahead): so does its look, by the address the script will link.
+        const along = (el, ahead) => {
+            const css = `${nameOf(el.src || el.href)}.css`;
+            if (!SIBLING_REV[css] || !looks[css.slice(0, -4)] || !(el.src || el.href).startsWith(new URL(sibling(''), document.baseURI).href)) return;
+            const href = siblingV(css), abs = new URL(href, document.baseURI).href;
+            for (const x of document.querySelectorAll('link[href]')) if (x.href === abs) return;
+            const l = document.createElement('link'); l.rel = ahead ? 'prefetch' : 'preload'; l.as = 'style'; l.href = href; document.head.appendChild(l);
+        };
+        const met = (el) => {
+            if (el.nodeName === 'LINK') { if (el.rel === 'stylesheet') cover(el); else if (el.rel === 'prefetch' && el.as === 'script') along(el, true); }
+            else if (el.nodeName === 'SCRIPT' && el.src) along(el, false);
+        };
+        new MutationObserver((list) => { for (const m of list) for (const el of m.addedNodes) { try { met(el); } catch { /* the piece itself still works */ } } }).observe(document.head, { childList: true });
+        document.querySelectorAll('head link[rel="stylesheet"]').forEach(cover);
+    }
+    coverLateLooks();
     loadIconCache();
 
     // ov-tip.js loads at the first hover over a tooltip's owner.
