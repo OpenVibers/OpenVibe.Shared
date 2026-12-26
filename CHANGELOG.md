@@ -1,5 +1,9 @@
 # Changelog
 
+## 4.527.0 — 2026-12-25
+
+- Agent sheet: edit and forget Memory notes, take back Access (#1080)
+
 ## 4.526.0 — 2026-12-25
 
 - text-policy: the live profile rates a child with a sex act as minor_sexual (owner's policy call) (#1055)
