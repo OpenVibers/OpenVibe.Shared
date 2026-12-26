@@ -98,7 +98,7 @@
             .openvibe-navbar .openvibe-navbar-brand button.flame:focus-visible { outline: 2px solid var(--accent, #3b82f6); outline-offset: 1px; }
             [data-ov-scroll-focus]:focus-visible { outline: 2px solid var(--accent, #3b82f6); outline-offset: 2px; }
             .openvibe-navbar .openvibe-navbar-brand { gap: 6px; padding: 2px; border-radius: 12px; margin-right: 0; }
-            .openvibe-navbar .openvibe-navbar-brand .flame { display: inline-grid; place-items: center; width: auto; min-width: 30px; height: 34px; padding: 0 4px; box-sizing: border-box; border-radius: 9px; transition: background .15s; }
+            .openvibe-navbar .openvibe-navbar-brand .flame { display: inline-grid; place-items: center; width: 44px; min-width: 44px; height: 44px; padding: 0; box-sizing: border-box; border-radius: 9px; transition: background .15s; }
             .openvibe-navbar .openvibe-navbar-brand .flame:hover { background: var(--accent-glow, rgba(59,130,246,.14)); }
             .openvibe-navbar .openvibe-navbar-brand .name { align-items: center; gap: 0; font-family: 'OV Brand', Nunito, 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; font-size: 19px; letter-spacing: -.25px; }
             .openvibe-navbar .openvibe-navbar-brand .name a { padding: 3px 1px; border-radius: 6px; transition: color .15s, background .15s; }
@@ -112,7 +112,7 @@
             .openvibe-navbar .openvibe-navbar-brand .name a.has-drop[aria-expanded="true"] { --ovn-t: color-mix(in srgb, var(--accent, #3b82f6) 17%, transparent); background: var(--ovn-t); box-shadow: 0 0 0 6px var(--ovn-t), 0 0 0 7px color-mix(in srgb, var(--accent, #3b82f6) 32%, transparent); }
             .openvibe-navbar .openvibe-navbar-brand .name a.has-drop[aria-expanded="true"]::after { transform: translateY(2px) rotate(225deg); }
             .openvibe-navbar .openvibe-navbar-brand.has-sub .name a.b-core, .openvibe-navbar .openvibe-navbar-brand.has-sub .name a.b-tld { color: var(--ovn-core); font-weight: 700; }
-            .openvibe-navbar .ovnav-brand { all: unset; box-sizing: border-box; position: relative; display: inline-flex; align-items: center; gap: 10px; min-width: 0; height: 40px; padding: 0 12px 0 4px; border-radius: 12px; cursor: pointer; color: inherit; transition: background-color .15s, box-shadow .26s cubic-bezier(.2,1.4,.3,1); }
+            .openvibe-navbar .ovnav-brand { all: unset; box-sizing: border-box; position: relative; display: inline-flex; align-items: center; gap: 10px; min-width: 0; height: 44px; padding: 0 12px 0 4px; border-radius: 12px; cursor: pointer; color: inherit; transition: background-color .15s, box-shadow .26s cubic-bezier(.2,1.4,.3,1); }
             .openvibe-navbar .ovnav-brand::before { content: ""; position: absolute; inset: -3px 0; }
             .openvibe-navbar .ovnav-brand::after { content: ""; flex: none; width: 6px; height: 6px; margin: 0 0 3px 2px; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg); opacity: .6; transition: transform .2s; }
             .openvibe-navbar .ovnav-brand:hover { background: color-mix(in srgb, var(--accent, #3b82f6) 10%, transparent); }
@@ -183,7 +183,7 @@
             .openvibe-navbar .ovnav-dd.is-dismissed .ovnav-dd-menu { display: none; }
             @keyframes ovnav-dd-in { from { opacity: 0; transform: translateY(calc(-6px * var(--ov-move, 1))) scale(.98); } to { opacity: 1; transform: none; } }
             html[data-ov-motion=off] .openvibe-navbar .ovnav-dd-menu { animation: none; }
-            .openvibe-navbar .ovnav-chip { all: unset; box-sizing: border-box; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 11px; border-radius: 999px; font: 700 13px/1 inherit; color: var(--chip-c, var(--text-primary, #e6edf7)); background: color-mix(in srgb, var(--chip-c, var(--accent, #3b82f6)) 12%, transparent); border: 1px solid color-mix(in srgb, var(--chip-c, var(--accent, #3b82f6)) 38%, transparent); font-variant-numeric: tabular-nums; }
+            .openvibe-navbar .ovnav-chip { all: unset; box-sizing: border-box; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 11px; border-radius: 999px; font: 700 13px/1 inherit; color: var(--chip-c, var(--text-primary, #e6edf7)); background: color-mix(in srgb, var(--chip-c, var(--accent, #3b82f6)) 12%, transparent); border: 1px solid color-mix(in srgb, var(--chip-c, var(--accent, #3b82f6)) 38%, transparent); font-variant-numeric: tabular-nums; }
             /* all: unset took the focus ring too (4.388.0; UI note #445, Codex's light-theme walk of 12-09: Tab reached Your
                balances with no indicator, focused and blurred pixel-identical). */
             .openvibe-navbar .ovnav-chip:focus-visible { outline: 2px solid var(--accent, #3b82f6); outline-offset: 2px; }
@@ -203,13 +203,13 @@
             .openvibe-navbar-dropdown-header a.ud-me { color: inherit; text-decoration: none; display: block; line-height: 0; }
             .openvibe-navbar-dropdown-header a.name.ud-me { line-height: inherit; display: block; }
             .openvibe-navbar-dropdown-header a.name.ud-me:hover, .openvibe-navbar-dropdown-header a.name.ud-me:focus-visible { text-decoration: underline; }
-            .openvibe-navbar-dropdown .ovnav-chip--menu { all: unset; box-sizing: border-box; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; border-radius: 999px; font: 700 12px/1.2 inherit; color: var(--chip-c, #fbbf24); background: color-mix(in srgb, var(--chip-c, #fbbf24) 12%, transparent); border: 1px solid color-mix(in srgb, var(--chip-c, #fbbf24) 34%, transparent); }
+            .openvibe-navbar-dropdown .ovnav-chip--menu { all: unset; box-sizing: border-box; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; min-height: 44px; padding: 3px 10px; border-radius: 999px; font: 700 12px/1.2 inherit; color: var(--chip-c, #fbbf24); background: color-mix(in srgb, var(--chip-c, #fbbf24) 12%, transparent); border: 1px solid color-mix(in srgb, var(--chip-c, #fbbf24) 34%, transparent); }
             /* 4.119.0: the featured link's phone button */
-            .openvibe-navbar .ovnav-featured-phone { all: unset; box-sizing: border-box; position: relative; cursor: pointer; display: none; width: 38px; height: 38px; border-radius: 999px; align-items: center; justify-content: center; flex: none; color: var(--accent-light, #60a5fa); background: color-mix(in srgb, var(--accent, #3b82f6) 14%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent, #3b82f6) 35%, transparent); }
+            .openvibe-navbar .ovnav-featured-phone { all: unset; box-sizing: border-box; position: relative; cursor: pointer; display: none; width: 44px; height: 44px; border-radius: 999px; align-items: center; justify-content: center; flex: none; color: var(--accent-light, #60a5fa); background: color-mix(in srgb, var(--accent, #3b82f6) 14%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent, #3b82f6) 35%, transparent); }
             .openvibe-navbar .ovnav-featured-phone::after { content: ''; position: absolute; inset: -5px; }
             .openvibe-navbar .ovnav-featured-phone :is(.ovnav-ic),.openvibe-navbar .ovnav-featured-phone :is(svg),.openvibe-navbar .ovnav-featured-phone :is(i) { width: 17px; height: 17px; font-size: 16px; }
             .openvibe-navbar .ovnav-featured-phone:focus-visible { outline: 2px solid var(--accent-light, #60a5fa); outline-offset: 2px; }
-            .openvibe-navbar .ovnav-burger { all: unset; box-sizing: border-box; position: relative; cursor: pointer; display: none; width: 38px; height: 38px; border-radius: 11px; flex-direction: column; align-items: center; justify-content: center; gap: 4px; flex: none; }
+            .openvibe-navbar .ovnav-burger { all: unset; box-sizing: border-box; position: relative; cursor: pointer; display: none; width: 44px; height: 44px; border-radius: 11px; flex-direction: column; align-items: center; justify-content: center; gap: 4px; flex: none; }
             .openvibe-navbar .ovnav-burger span { display: block; width: 18px; height: 2px; border-radius: 2px; background: currentColor; transition: transform .2s, opacity .2s; }
             .openvibe-navbar .ovnav-burger[aria-expanded="true"] span:nth-child(1) { transform: translateY(6px) rotate(45deg); }
             .openvibe-navbar .ovnav-burger[aria-expanded="true"] span:nth-child(2) { opacity: 0; }
@@ -301,15 +301,15 @@
             /* Both balances on every phone (the owner, 2026-10-28: "you can only see one… use the full space"): the pill
                tightens instead of folding to one. */
             @media (max-width: 400px) { .openvibe-navbar .openvibe-navbar-right { gap: 1px; } .openvibe-navbar .openvibe-navbar-brand { gap: 4px; }
-                .openvibe-navbar { padding-left: 8px; padding-right: 6px; gap: 2px; } .openvibe-navbar .ovnav-burger { width: 34px; } .openvibe-navbar .ovnav-featured-phone { width: 34px; height: 34px; } .openvibe-navbar .openvibe-navbar-avatar { width: 32px; height: 32px; box-sizing: border-box; }
-                .openvibe-navbar .openvibe-navbar-brand .name { font-size: 16.5px; letter-spacing: -.25px; } .openvibe-navbar .openvibe-navbar-brand .flame { min-width: 28px; height: 28px; padding: 0 2px; } .openvibe-navbar .openvibe-navbar-brand .flame .ov-mark { width: 34px !important; } }
+                .openvibe-navbar { padding-left: 8px; padding-right: 6px; gap: 2px; } .openvibe-navbar .ovnav-burger { width: 44px; height: 44px; } .openvibe-navbar .ovnav-featured-phone { width: 44px; height: 44px; } .openvibe-navbar .openvibe-navbar-avatar { width: 44px; height: 44px; box-sizing: border-box; }
+                .openvibe-navbar .openvibe-navbar-brand .name { font-size: 16.5px; letter-spacing: -.25px; } .openvibe-navbar .openvibe-navbar-brand .flame { width: 44px; min-width: 44px; height: 44px; padding: 0; } .openvibe-navbar .openvibe-navbar-brand .flame .ov-mark { width: 34px !important; } }
             /* Under 350px the mark alone names the site, so both balances keep their icons (a number alone says nothing). */
             @media (max-width: 350px) { .openvibe-navbar .openvibe-navbar-brand .name { display: none; } }
             /* The site's name reads whole on a signed-in phone (the owner, 2026-11-02: "the label or the branding of the
                website you're on seems to get cut off", openvibe.live showing "Li…" beside 161k | 400, the messages, the bell
                and the picture). Up to 480px the two balances stack in one pill, each with its icon (both still show, as asked
                on 10-28): the pill is about 53px instead of 90-103px, and the name has that room. */
-            .openvibe-navbar-brand .flame { font-size: 18px; text-decoration: none; color: var(--accent, #3b82f6); display: inline-grid; place-items: center; width: 28px; height: 28px; flex: none; }
+            .openvibe-navbar-brand .flame { font-size: 18px; text-decoration: none; color: var(--accent, #3b82f6); display: inline-grid; place-items: center; width: 44px; height: 44px; flex: none; }
             .openvibe-navbar-brand .name { display: inline-flex; align-items: baseline; font-size: 15px; font-weight: 700; letter-spacing: -.3px; white-space: nowrap; line-height: 1; }
             /* Segments: subdomain · OpenVibe · TLD. The part that names *this* site is the loud one. */
             .openvibe-navbar-brand .b-sub { color: var(--text-primary, #e0e0e0); }
@@ -469,7 +469,7 @@
             .openvibe-navbar .ovnav-orb.ovnav-burger::after { inset: -6px -4px -6px -10px; }
             .openvibe-navbar .ovnav-orb.ovnav-burger:hover, .openvibe-navbar .ovnav-orb.ovnav-burger[aria-expanded="true"] { background: none; }
             @media (max-width: 860px) { .openvibe-navbar .ovnav-orb.ovnav-burger { display: inline-grid; } }
-            @media (max-width: 400px) { .openvibe-navbar .ovnav-orb { width: 28px; height: 32px; } }
+            @media (max-width: 400px) { .openvibe-navbar .ovnav-orb { width: 44px; height: 44px; } }
             /* Messages (4.25.0; the owner, 2026-10-28: the floating DM button was "buggy as hell on mobile… app style"): a
                site that has messages puts them in the bar beside the bell, with the unread count, instead of a bubble
                over the page. */
@@ -481,7 +481,7 @@
             html[data-ov-icons=solid] .ovnav-ovg.has-s > .ovg-s, .ovnav-ab.is-here .ovnav-ovg.has-s > .ovg-s { display: inline; }
 
             .openvibe-navbar-avatar {
-                width: 32px; height: 32px; border-radius: 50%; cursor: pointer;
+                width: 44px; height: 44px; border-radius: 50%; cursor: pointer;
                 border: 2px solid var(--border, #333340); transition: border-color .2s;
                 object-fit: cover;
             }
@@ -523,17 +523,20 @@
                every control at the bar's right, 36 px (34 px on a phone under 400 px): Sign In, the orb, messages, the
                picture, the balances and a featured link. The orb draws its dots at 26 px (24) so it reads as large as
                Sign In beside it; Sign In's corners follow the orb's. */
-            .openvibe-navbar .ovnav-orb { width: 36px; height: 36px; }
-            .openvibe-navbar .ovnav-orb svg { width: 26px; height: 26px; }
-            .openvibe-navbar .ovnav-featured-phone { width: 36px; height: 36px; }
-            .openvibe-navbar .openvibe-navbar-avatar { width: 36px; height: 36px; box-sizing: border-box; }
-            .openvibe-navbar .ovnav-chip { height: 36px; }
-            .openvibe-navbar .openvibe-navbar-login { box-sizing: border-box; width: 36px; height: 36px; padding: 0; border-radius: 50%; }
+            .openvibe-navbar .ovnav-orb { width: 44px; height: 44px; }
+            .openvibe-navbar .ovnav-orb svg { width: 28px; height: 28px; }
+            .openvibe-navbar .ovnav-featured-phone { width: 44px; height: 44px; }
+            .openvibe-navbar .openvibe-navbar-avatar { width: 44px; height: 44px; box-sizing: border-box; }
+            /* The picture is the account's target: a site's own size for it (Live's .openvibe-navbar.navbar
+               .openvibe-navbar-avatar at 36 px) never makes it smaller than a finger (PR #935's review). */
+            .openvibe-navbar .ovnav-avatar-wrap > .openvibe-navbar-avatar.openvibe-navbar-avatar { width: 44px; height: 44px; box-sizing: border-box; }
+            .openvibe-navbar .ovnav-chip { min-height: 44px; }
+            .openvibe-navbar .openvibe-navbar-login { box-sizing: border-box; width: 44px; height: 44px; min-height: 44px; padding: 0; border-radius: 50%; }
             @media (max-width: 400px) {
-                .openvibe-navbar .ovnav-orb, .openvibe-navbar .ovnav-featured-phone, .openvibe-navbar .openvibe-navbar-avatar { width: 34px; height: 34px; }
-                .openvibe-navbar .ovnav-orb svg { width: 24px; height: 24px; }
-                .openvibe-navbar .ovnav-chip, .openvibe-navbar .openvibe-navbar-login { height: 34px; }
-                .openvibe-navbar .openvibe-navbar-login { width: 34px; }
+                .openvibe-navbar .ovnav-orb, .openvibe-navbar .ovnav-featured-phone, .openvibe-navbar .openvibe-navbar-avatar { width: 44px; height: 44px; }
+                .openvibe-navbar .ovnav-orb svg { width: 28px; height: 28px; }
+                .openvibe-navbar .ovnav-chip { min-height: 44px; } .openvibe-navbar .openvibe-navbar-login { min-height: 44px; }
+                .openvibe-navbar .openvibe-navbar-login { width: 44px; }
             }
 
             /* The account's block (4.188.0): not a popup. It rests in the bar out of sight and is a block of the menu's

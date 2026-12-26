@@ -10,7 +10,35 @@ const h = require('../browser-harness');
 const { BUILTIN_THEMES } = require('../builtin-themes');
 
 const root = process.env.OV_FIRST_PAINT_ROOT || path.join(__dirname, '..');
-const frame = require(path.join(root, 'frame'));
+// navbar.js and frame.js as a release writes them. The hashes they load and preload navbar.css and ov-mark.css by
+// (navbar.js's SIBLING_REV, frame.js's FRAME_CSS_REV) are written by the release (node scripts/sibling-revs.js), never by
+// a pull request (#1056), so between two releases both name the last tag's sheets while serve.url names the current
+// ones. Only a tag is ever served: here both files carry the lines that tag would, so the preload and the loader are
+// checked against the sheets under test.
+const siblingRevs = require(path.join(root, 'scripts', 'sibling-revs'));
+function released(file) {
+    const src = fs.readFileSync(path.join(root, file), 'utf8');
+    if (file === 'navbar.js') {
+        const want = siblingRevs.line(siblingRevs.revs());
+        const out = src.replace(/^ {4}const SIBLING_REV = \{[^\n]*\};$/m, want);
+        assert.ok(out.includes(want), 'navbar.js has the SIBLING_REV line a release rewrites');
+        return out;
+    }
+    const own = siblingRevs.OWN[file];
+    if (!own) return src;
+    const want = siblingRevs.table(own.name, own.files).trimStart();
+    const out = src.replace(new RegExp(`^( *)const ${own.name} = \\{[^\\n]*\\};$`, 'm'), (m, indent) => indent + want);
+    assert.ok(out.includes(want), `${file} has the ${own.name} line a release rewrites`);
+    return out;
+}
+const frame = (() => {
+    const Module = require('node:module');
+    const file = path.join(root, 'frame.js');
+    const m = new Module(file, module);
+    m.filename = file; m.paths = Module._nodeModulePaths(root);
+    m._compile(released('frame.js'), file);
+    return m.exports;
+})();
 const appIcon = require(path.join(root, 'app-icon'));
 const serve = require(path.join(root, 'serve'));
 const cssNames = ['navbar.css', 'ov-mark.css', 'ov-glyphs.css', 'bottom.css', 'appbar.css'];
@@ -79,6 +107,8 @@ ${gated ? '' : `document.addEventListener('DOMContentLoaded', ${mode === 'film' 
 function serverForFixture(delay) {
     const requests = [];
     const compressed = new Map();
+    // Scripts as a release serves them (released(), above); everything else as it is on disk.
+    const body = (file) => (/\.js$/.test(file) ? Buffer.from(released(file)) : fs.readFileSync(path.join(root, file)));
     let cssGate = null;
     const resourceGates = new Map();
     const server = http.createServer((req, res) => {
@@ -109,11 +139,11 @@ function serverForFixture(delay) {
             res.setHeader('content-type', { css: 'text/css', js: 'text/javascript', woff2: 'font/woff2' }[ext]);
             res.setHeader('cache-control', 'public, max-age=3600');
             if (ext !== 'woff2' && req.headers['accept-encoding']?.includes('gzip')) {
-                if (!compressed.has(file)) compressed.set(file, gzipSync(fs.readFileSync(path.join(root, file))));
+                if (!compressed.has(file)) compressed.set(file, gzipSync(body(file)));
                 res.setHeader('content-encoding', 'gzip');
                 return res.end(compressed.get(file));
             }
-            res.end(fs.readFileSync(path.join(root, file)));
+            res.end(body(file));
         };
         requests.push({ file, search: u.search });
         const style = cssNames.includes(file);
