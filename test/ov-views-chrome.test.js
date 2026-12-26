@@ -23,7 +23,7 @@ const files = require('../files');
 assert.ok(files.BROWSER.includes('ov-views.js'), 'every site serves ov-views.js');
 const navbar = fs.readFileSync(path.join(ROOT, 'navbar.js'), 'utf8');
 assert.match(navbar, /'ov-views\.js': '[0-9a-f]{12}'/, 'navbar.js knows its content hash');
-assert.match(navbar, /\{ id: 'ov-views-loader', file: 'ov-views\.js', sel: '\[data-ov-view\],\[data-ov-view-count\]', has: \(\) => root\.OpenVibeViews \}/, 'navbar.js loads it for [data-ov-view] and [data-ov-view-count]');
+assert.match(navbar, /\{ id: 'ov-views-loader', file: 'ov-views\.js', sel: '\[data-ov-view\],\[data-ov-view-count\],\[data-ov-view-open\]', has: \(\) => root\.OpenVibeViews \}/, 'navbar.js loads it for [data-ov-view] and [data-ov-view-count]');
 assert.match(navbar, /attributeFilter: \[[^\]]*'data-ov-view'/, 'and watches for one added later');
 const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
 assert.strictEqual(pkg.exports['./ov-views'], './ov-views.js', 'exported like ov-emotes');
@@ -402,6 +402,18 @@ const HEADERS_OK = (call) => {
         await p.evaluate(`dispatchEvent(new Event('pagehide'))`);   // what waits to be sent goes now
         const seen = await p.evaluate(`window.__calls.filter((c) => !c.counts).map((c) => JSON.stringify(c)).join(' ')`);
         for (const id of ['rowone', 'rowtwo']) assert.strictEqual(seen.split(id).length - 1, 1, `news:brief:${id} is counted once: ${seen.slice(-600)}`);
+        // A page says what it shows with data-ov-view-open: one open per item, also when Boost swaps the page in place, and the page before is stopped.
+        await p.evaluate(`(() => { window.__calls.length = 0; const m = document.createElement('main'); m.id = 'page'; m.setAttribute('data-ov-view-open', 'news:brief:pageone'); m.innerHTML = '<h1>One</h1>'; document.body.appendChild(m); })()`);
+        await sleep(300);
+        await p.evaluate(`document.getElementById('page').replaceWith(document.getElementById('page').cloneNode(true))`);   // drawn again: the same page
+        await sleep(1300);
+        await p.evaluate(`(() => { const m = document.getElementById('page'); m.setAttribute('data-ov-view-open', 'news:brief:pagetwo'); m.innerHTML = '<h1>Two</h1>'; })()`);
+        await sleep(300);
+        await p.evaluate(`document.getElementById('page').remove()`);   // a page that counts nothing
+        await sleep(300);
+        await p.evaluate(`dispatchEvent(new Event('pagehide'))`);
+        const pages = (await p.evaluate(`window.__calls.filter((c) => c.body).flatMap((c) => c.body.events || [])`)).filter((x) => x.how === 'open' && /^page/.test(x.ref.id)).map((x) => `${x.ref.id} ${x.seconds}`);
+        assert.deepStrictEqual(pages, ['pageone 0', 'pageone 1', 'pagetwo 0', 'pagetwo 0'], 'each page once, with its time when it is left, and nothing after');
         console.log('ov-views-chrome: impressions, previews, player heartbeats, open dwell, counts, real sheet, auto-attach, session');
     } finally { await browser.close(); server.close(); fs.rmSync(tmpDir, { recursive: true, force: true }); }
 })().catch((err) => { console.error(err); process.exit(1); });
