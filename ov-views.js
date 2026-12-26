@@ -680,7 +680,7 @@
                 el.removeEventListener('keydown', onKey);
             };
         }
-        cleanups.set(el, { key, clean() {
+        cleanups.set(el, { key, nodes, clean() {
             off();
             for (const n of nodes) if (n.parentNode === el) el.removeChild(n);
             for (const name of Object.keys(wrote)) if (el.getAttribute(name) === wrote[name]) el.removeAttribute(name);
@@ -714,15 +714,19 @@
     }
     /** Drawn by this file and not by the site: only such a number is drawn again when the card's number changes. */
     function draw(el, ref, views) { countEl(el, ref, { views }); cleanups.get(el).auto = true; }
+    /** The site drew this item's number here itself (the creator's own, say) and it still stands: it is left alone. */
+    function siteDrew(el, key) {
+        const there = cleanups.get(el);
+        return !!there && !there.auto && there.key === key && there.nodes.some((n) => n.parentNode === el);
+    }
     /** One place: nothing when it stands for what it stood for; else the old number goes, and the new one is drawn or asked for. */
     function place(el) {
         const w = wanted(el), before = said.get(el), there = cleanups.get(el);
         if ((w ? w.state : undefined) === (before && before.state)) return;
-        // What is drawn there goes, unless the site drew it itself for the item the place stands for now (the creator's own numbers).
-        if (there && (there.auto || (w ? there.key !== w.key : there.key === before.key))) wipe(el);
+        if (w ? !siteDrew(el, w.key) : there && (there.auto || there.key === before.key)) wipe(el);
         if (!w) { said.delete(el); return; }
         said.set(el, w);
-        if (cleanups.has(el)) return;
+        if (cleanups.has(el)) return;   // the site's own
         if (w.given) { draw(el, w.ref, Number(w.given)); return; }
         if (!waiting.has(w.key)) waiting.set(w.key, { ref: w.ref, els: [] });
         waiting.get(w.key).els.push(el);
@@ -741,8 +745,8 @@
             const views = got[key] ? got[key].views : null;
             if (views == null || views === '' || !Number.isFinite(Number(views))) continue;   // not known: nothing, never a 0
             for (const el of x.els) {
-                const now = said.get(el), there = cleanups.get(el);
-                if (now && now.state === `${key}=` && !(there && there.key === key)) draw(el, x.ref, Number(views));   // it still stands for this item, and the site drew none itself
+                const now = said.get(el);
+                if (now && now.state === `${key}=` && !siteDrew(el, key)) draw(el, x.ref, Number(views));   // it still stands for this item
             }
         }
     }
