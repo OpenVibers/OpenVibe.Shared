@@ -417,7 +417,7 @@
         { id: 'ov-labels-loader', file: 'ov-labels.js', sel: '[data-ov-labels]', has: () => root.OVLabels },
         { id: 'ov-gate-loader', file: 'ov-gate.js', sel: '[data-ov-gate]', has: () => root.OVGate },
         { id: 'ov-emotes-loader', file: 'ov-emotes.js', sel: '[data-ov-emotes]', has: () => root.OVEmotes },
-        { id: 'ov-views-loader', file: 'ov-views.js', sel: '[data-ov-view],[data-ov-view-count]', has: () => root.OpenVibeViews },
+        { id: 'ov-views-loader', file: 'ov-views.js', sel: '[data-ov-view],[data-ov-view-count],[data-ov-view-open]', has: () => root.OpenVibeViews },
         { id: 'ov-kitweb-loader', file: 'kit-web.js', sel: KIT_MARKUP, has: () => root.OpenVibeKitWeb || document.querySelector('script[src*="kit-web.js"]') },
         // 4.419.0 (12-12, plan 10r c): an item's relatives on the other sites, where a page marks the place.
         { id: 'ov-related-loader', file: 'ov-related.js', sel: '[data-ov-related]', has: () => root.OVRelated },
@@ -447,7 +447,7 @@
             if (soon) return;
             soon = setTimeout(() => { soon = 0; if (loadAllOnMarkup()) markupWatch.disconnect(); }, 250);
         });
-        markupWatch.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-ov-labels', 'data-ov-gate', 'data-ov-emotes', 'data-ov-view', 'data-ov-view-count'] });
+        markupWatch.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-ov-labels', 'data-ov-gate', 'data-ov-emotes', 'data-ov-view', 'data-ov-view-count', 'data-ov-view-open'] });
     }
     // ov-forms.js and ov-forms.css (4.109.0, the owner 2026-11-03: "a custom system for those select inputs … shared
     // across the network and all websites rather than using default stuff"): OpenVibe's own select and form controls,

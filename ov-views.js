@@ -8,6 +8,9 @@
  *
  *   OpenVibeViews.track(el, ref)             an impression: at least half on screen for 1 continuous second, once per element per page
  *   OpenVibeViews.open(ref)                  a page or room opened: at once (0 s), at 5 s and 60 s of visible time, and on pagehide
+ *                                            of a hidden or closed page; returns stop(), for a page that is left without a load
+ *   <main data-ov-view-open="service:kind:id">  the same by itself, also when the next page comes without a load (Boost, a
+ *                                            page that draws itself): one open per item, stopped when its element is gone
  *   OpenVibeViews.chat(ref)                  a message posted in a chat room: the poster is a chatter, not a lurker
  *   OpenVibeViews.preview(ref, ofSeconds)    a hover or muted preview: { tick(seconds), stop() }; tick adds seconds, sent at 1 s, 10 s and stop
  *   OpenVibeViews.player(videoEl, ref)       a <video>: start on the first play or a replay, 15 s heartbeats of played time only, once more on pause, ended and pagehide
@@ -245,7 +248,7 @@
 
     function open(ref) {
         const r = normRef(ref);
-        if (!r) return;
+        if (!r) return () => {};
         send({ ref: r, how: 'open', seconds: 0 });
         let acc = 0;
         let mark = doc.hidden ? 0 : Date.now();
@@ -288,6 +291,11 @@
         if (typeof doc.addEventListener === 'function') doc.addEventListener('visibilitychange', onVis);
         finalizers.add(onHide);
         arm();
+        return () => {
+            if (!finalizers.has(onHide)) return;   // stopped, or its page is gone
+            onHide();
+            if (typeof root.removeEventListener === 'function') root.removeEventListener('pageshow', onVis);
+        };
     }
 
     // ── a message posted in a chat room: this visit's poster is a chatter, not a lurker (12-16, views in
@@ -751,6 +759,20 @@
         }
     }
 
+    const OPEN = '[data-ov-view-open]', opens = new Map();   // opens: service:kind:id → its stop()
+    let openTimer = 0;
+    /** What the page shows now is open, once each; what it no longer shows is stopped. Boost swaps the page in place, so no load event says it. */
+    function syncOpens() {
+        openTimer = 0;
+        if (typeof doc.querySelectorAll !== 'function') return;
+        const now = new Map();
+        for (const el of doc.querySelectorAll(OPEN)) { const ref = normRef(refOfEl(el, 'data-ov-view-open')); if (ref) now.set(keyOf(ref), ref); }
+        for (const [key, stop] of opens) if (!now.has(key)) { opens.delete(key); stop(); }
+        for (const [key, ref] of now) if (!opens.has(key)) opens.set(key, open(ref));
+    }
+    const holdsOpen = (n) => n.nodeType === 1 && (n.matches(OPEN) || !!n.querySelector(OPEN));
+    const opensChanged = () => { if (!openTimer) openTimer = setTimeout(syncOpens, 0); };   // after the whole swap, so a page drawn again is no second open
+
     const attached = new WeakMap();   // card → the item it counts for
     function refOfEl(el, name = 'data-ov-view') {
         const raw = el.getAttribute && el.getAttribute(name);
@@ -784,14 +806,15 @@
     }
     function watch() {
         attach(doc);
+        syncOpens();
         if (typeof root.MutationObserver !== 'function' || !doc.body) return;
         new root.MutationObserver((records) => {
             for (const rec of records) {
-                if (rec.type === 'attributes') { attach(rec.target); continue; }
-                if (!rec.addedNodes) continue;
-                for (const n of rec.addedNodes) if (n.nodeType === 1) attach(n);
+                if (rec.type === 'attributes') { if (rec.attributeName === 'data-ov-view-open') opensChanged(); else attach(rec.target); continue; }
+                for (const n of rec.removedNodes || []) if (opens.size && holdsOpen(n)) opensChanged();
+                for (const n of rec.addedNodes || []) if (n.nodeType === 1) { attach(n); if (holdsOpen(n)) opensChanged(); }
             }
-        }).observe(doc.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-ov-view', 'data-ov-view-count', 'data-ov-views'] });
+        }).observe(doc.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-ov-view', 'data-ov-view-count', 'data-ov-views', 'data-ov-view-open'] });
     }
     root.OpenVibeViews = { track, open, chat, preview, player, counts, countEl };
     if (doc.readyState === 'loading') doc.addEventListener('DOMContentLoaded', watch, { once: true });
