@@ -90,6 +90,18 @@ const res = (status = 200) => ({ statusCode: status });
     assert.strictEqual(bp.removed, 2, 'only the bot rows older than 7 days (this one and the GPTBot page view of the first day)');
     assert.strictEqual(Number(await db.value("SELECT COUNT(*) FROM analytics_events WHERE service = 'botdays'")), 2);
     await db.query("DELETE FROM analytics_events WHERE service = 'botdays'");
+    // An hour in which every page failed is written: no page views, and its errors.
+    const down = new AnalyticsTrackerPg(db, 'down', { timers: false, now: () => now });
+    now = T0 + 3600000;
+    down.record(req('/', '203.0.113.9'), res(500), '/', 4);
+    down.record(req('/about', '203.0.113.9'), res(503), '/about', 4);
+    await down.flush(); await down.aggregate();
+    for (const table of ['analytics_hourly', 'analytics_daily']) {
+        const x = await db.maybe(`SELECT pageviews, unique_visitors, error_count FROM ${table} WHERE service = 'down'`);
+        assert.deepStrictEqual(x && [x.pageviews, x.unique_visitors, x.error_count].map(Number), [0, 1, 2], table);
+    }
+    await down.destroy();
+    await db.query("DELETE FROM analytics_events WHERE service = 'down'");
     now = T0 + 31 * 86400000;
     const r = await pruneRawEventsPg(db, { days: 30, now: () => now });
     assert.strictEqual(r.removed, 4);

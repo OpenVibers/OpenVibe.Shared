@@ -349,7 +349,7 @@ class AnalyticsTrackerPg extends AnalyticsTrackerCore {
                 COALESCE(SUM(hits) FILTER (WHERE status_class IN ('4xx', '5xx')), 0)::bigint AS errors
             FROM analytics_bot_api_hourly WHERE service = $1 AND hour = $2`, [svc, hourStart]);
         const botHits = Number(botApi && botApi.hits || 0);
-        if (!stats || (Number(stats.pageviews) === 0 && Number(stats.api_calls) === 0 && botHits === 0)) return;
+        if (!stats || (Number(stats.pageviews) === 0 && Number(stats.api_calls) === 0 && Number(stats.error_count) === 0 && botHits === 0)) return;
         const v = await this.db.maybe('SELECT COUNT(*) AS visitors, COALESCE(SUM(authenticated), 0)::bigint AS users FROM analytics_visitor_days WHERE service = $1 AND hour = $2', [svc, hourStart]);
         const prev = (await this.db.maybe('SELECT unique_visitors, unique_users FROM analytics_hourly WHERE service = $1 AND hour = $2', [svc, hourStart])) || {};
         const topPaths = await this.db.many(`SELECT path, COUNT(*) AS cnt FROM analytics_events WHERE service = $1 AND created_at >= $2 AND created_at < $3 AND is_bot = 0
@@ -379,7 +379,7 @@ class AnalyticsTrackerPg extends AnalyticsTrackerCore {
                 COALESCE(SUM(hits) FILTER (WHERE status_class IN ('4xx', '5xx')), 0)::bigint AS errors
             FROM analytics_bot_api_daily WHERE service = $1 AND date = $2`, [svc, date]);
         const botHits = Number(botApi && botApi.hits || 0);
-        if (!stats || (Number(stats.pageviews) === 0 && Number(stats.api_calls) === 0 && botHits === 0)) return;
+        if (!stats || (Number(stats.pageviews) === 0 && Number(stats.api_calls) === 0 && Number(stats.error_count) === 0 && botHits === 0)) return;
         const v = await this.db.maybe(`SELECT COUNT(DISTINCT vhash) AS visitors, COUNT(DISTINCT CASE WHEN authenticated = 1 THEN vhash END) AS users
             FROM analytics_visitor_days WHERE service = $1 AND day = $2`, [svc, date]);
         const prev = (await this.db.maybe('SELECT unique_visitors, unique_users, new_users FROM analytics_daily WHERE service = $1 AND date = $2', [svc, date])) || {};
