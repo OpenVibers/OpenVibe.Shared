@@ -340,6 +340,19 @@ const HEADERS_OK = (call) => {
         await p.evaluate(`(() => { const a = document.createElement('a'); a.setAttribute('data-ov-view', 'news:brief:broken'); a.innerHTML = '<span id="n7" data-ov-view-count></span>'; document.getElementById('cards').appendChild(a); })()`);
         await sleep(300);
         assert.deepStrictEqual(await said(['n7']), [''], 'a number that could not be read is left out, never a 0');
+        // A place that names another item than its card takes that one's number, not the card's and not a 0; a name in capitals is the store's.
+        await p.evaluate(`document.getElementById('cards').insertAdjacentHTML('beforeend', '<a data-ov-view="community:paste:given2" data-ov-views="87"><span id="n8" data-ov-view-count="wiki:page:other"></span></a><span id="n9" data-ov-view-count="Wiki:Page:Start"></span>')`);
+        await sleep(300);
+        assert.deepStrictEqual(await said(['n8', 'n9']), ['1.5k', '1.5k'], 'its own item, and the name as the store has it');
+        // A place that is named later, and one used for another item (a row that is filled again): the old number never stays.
+        await p.evaluate(`(() => { const a = document.createElement('span'); a.id = 'n10'; document.getElementById('cards').appendChild(a); setTimeout(() => a.setAttribute('data-ov-view-count', 'blog:post:late'), 50); })()`);
+        await sleep(400);
+        assert.deepStrictEqual(await said(['n10']), ['1.5k'], 'named after it was there');
+        await p.evaluate(`document.getElementById('n1').closest('a').setAttribute('data-ov-views', '9')`);
+        await p.evaluate(`document.getElementById('n10').setAttribute('data-ov-view-count', 'blog:post:broken')`);
+        assert.deepStrictEqual(await said(['n1', 'n10']), ['9', ''], 'the new number at once; without one, no longer the old');
+        await sleep(300);
+        assert.deepStrictEqual(await said(['n10']), [''], 'and it stays out when it cannot be read');
         console.log('ov-views-chrome: impressions, previews, player heartbeats, open dwell, counts, real sheet, auto-attach, session');
     } finally { await browser.close(); server.close(); fs.rmSync(tmpDir, { recursive: true, force: true }); }
 })().catch((err) => { console.error(err); process.exit(1); });
