@@ -1310,7 +1310,8 @@
             if (speaker) return speaker;
             const S = await need(o, 'ov-speak.js', 'OpenVibeSpeak');
             if (!S) return null;
-            S.configure({ base, headers });
+            // The person's own computer as a voice (plan 141) only where the page turns it on (speakMachine: true).
+            S.configure({ base, headers, machine: o.speakMachine === true });
             S.on(({ speaking, error }) => {
                 speakB.classList.toggle('is-speaking', speaking);
                 speakB.setAttribute('aria-label', speaking ? 'Stop reading aloud' : 'Read aloud');
@@ -1336,9 +1337,13 @@
                 for (const st of fresh) S.say(groupWords(st).text || st.text, { who: state.run && state.run.kind === 'group' && st.author && st.author.name ? st.author.name : '' });
             });
         }
+        const SPEAK_FROM = { device: 'this device\'s voice', openvibe: 'OpenVibe voices', machine: 'your computer\'s voice' };
         function speakSheet() {
             sheet('Read aloud', (b) => {
                 b.classList.add('ovse-speaksheet');
+                // Your own computer is a choice only once it says it can read (asked each time the sheet opens).
+                let mach = null, machAsked = false;
+                speakNow().then((S) => (S && S.machine ? S.machine() : null)).then((m) => { mach = m; machAsked = true; if (b.isConnected) draw(); });
                 const sec = (title, glyph) => { const x = el('section', 'ovse-yai-sec'); const h = el('h3', 'ovse-yai-h'); h.append(svg(glyph), el('span', '', title)); x.append(h); b.append(x); return x; };
                 const chips = (list, value, pick) => {
                     const row = el('div', 'ovse-use-tabs'); row.setAttribute('role', 'group');
@@ -1356,15 +1361,17 @@
                     sw.addEventListener('click', async () => { const S = await speakNow(); if (S) S.save({ on: !pr.on }); else flash('Reading aloud did not load'); draw(); });
                     top.append(sw);
                     const from = sec('Voice from', 'tune');
-                    from.append(chips([['device', 'This device · free'], ['openvibe', 'OpenVibe voices']], pr.engine, async (id) => { const S = await speakNow(); if (S) S.save({ engine: id, voice: '' }); draw(); }));
-                    from.append(el('small', 'ovse-speak-note', pr.engine === 'openvibe' ? 'Natural voices, paid by the character from your free AI, then your Vibes (about 0.002 Vibes an answer).' : 'Your browser\'s own voices: free, and the words never leave this device.'));
+                    from.append(chips([['device', 'This device · free'], ['openvibe', 'OpenVibe voices'], ...(mach ? [['machine', 'My computer · free']] : [])], pr.engine, async (id) => { const S = await speakNow(); if (S) S.save({ engine: id, voice: '' }); draw(); }));
+                    from.append(el('small', 'ovse-speak-note', pr.engine === 'openvibe' ? 'Natural voices, paid by the character from your free AI, then your Vibes (about 0.002 Vibes an answer).'
+                        : pr.engine === 'machine' ? (mach ? `${mach.name} reads them: free, and the words go only to your own computer.` : machAsked ? 'Your computer is not answering: choose another voice.' : 'Asking your computer…')
+                            : 'Your browser\'s own voices: free, and the words never leave this device.'));
                     const vs = sec('Voice', 'members');
                     const list = el('div', 'ovse-use-list');
                     vs.append(list);
                     speakNow().then((S) => {
                         if (!S || !list.isConnected) return;
-                        const voices = pr.engine === 'openvibe' ? S.VOICES : S.deviceVoices().slice(0, 12);
-                        if (!voices.length) { list.append(el('p', 'ovse-note', pr.engine === 'openvibe' ? 'No voices.' : 'This browser has no voices of its own: choose OpenVibe voices.')); return; }
+                        const voices = pr.engine === 'openvibe' ? S.VOICES : pr.engine === 'machine' ? (mach ? mach.voices : []) : S.deviceVoices().slice(0, 12);
+                        if (!voices.length) { list.append(el('p', 'ovse-note', pr.engine === 'openvibe' ? 'No voices.' : pr.engine === 'machine' ? (mach ? 'It reads in its own voice.' : '') : 'This browser has no voices of its own: choose OpenVibe voices.')); return; }
                         const current = pr.voice || (voices[0] && voices[0].id);
                         voices.forEach((v) => {
                             const r = el('button', `ovse-use-row${v.id === current ? ' is-on' : ''}`); r.type = 'button'; r.setAttribute('aria-pressed', String(v.id === current));
@@ -1906,7 +1913,7 @@
                     ? { id: 'unshare', name: 'Stop sharing the replay', line: 'The link stops working; sharing again makes a new one', icon: 'link' }
                     : { id: 'share', name: 'Share a replay', line: 'A link anyone can read, step by step, without signing in', icon: 'link' });
             }
-            rows.push({ id: 'speak', name: 'Read aloud', line: speakPrefs().on ? `On · ${speakPrefs().engine === 'openvibe' ? 'OpenVibe voices' : 'this device\'s voice'}` : 'Hear new answers as they finish', icon: 'speaker' });
+            rows.push({ id: 'speak', name: 'Read aloud', line: speakPrefs().on ? `On · ${SPEAK_FROM[speakPrefs().engine] || SPEAK_FROM.device}` : 'Hear new answers as they finish', icon: 'speaker' });
             if (r) rows.push({ id: 'usage', name: 'Usage', line: useWords(r) || 'Tokens, cost, your limits and coding agents', icon: 'coin' });
             rows.push({ id: 'new', name: 'New session', line: 'Start over with an empty box', icon: 'plus' });
             rows.push({ id: 'sessions', name: 'All your sessions', line: 'Search them, pick one up again', icon: 'chat' });
