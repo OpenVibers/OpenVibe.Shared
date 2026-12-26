@@ -1,5 +1,9 @@
 # Changelog
 
+## 4.529.0 — 2026-12-25
+
+- seo-types: question pages carry their words (accept question/answer qa shapes) (#905)
+
 ## 4.528.0 — 2026-12-25
 
 - Nothing flashes unstyled any more: a piece is seen once its look has arrived (#1187)
