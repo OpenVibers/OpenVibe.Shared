@@ -110,4 +110,19 @@ assert.ok(!item(first, 'Cy').includes('data-ov-subject') && !('subject' in f.cle
 assert.strictEqual((first.match(/data-ov-subject=/g) || []).length, 6, 'exactly the six people with a valid subject are marked');
 assert.ok(!/ovf-who-guests[\s\S]*data-ov-subject/.test(first) && !/Guest[^<]*\/@/.test(first), 'a guest is a number, never a person link');
 
+// 4. The labelled chip (#925) keeps all of this: "on <site>" and the Streaming badge sit beside the subject-marked name,
+// the link is still the stream or the cleaned /@ profile, and the label says the phrase without carrying a subject.
+const labelled = read([
+    { name: 'Bo', username: 'bo', subject: BO, avatar: null, site: 'Chat' },
+    { name: 'Dee', username: 'dee', subject: DEE, live: true, live_url: 'https://openvibe.live/@dee', viewers: 3, viewers_complete: true },
+    { name: 'Hal', username: 'hal', subject: HAL, live: true, live_url: 'http://evil.example/@hal', viewers: 1 },
+]);
+assert.ok(item(labelled, 'Bo').includes(`<span data-ov-subject="${BO}">Bo</span><small class="ovf-who-what">on Chat</small>`), 'a member reads "on <site>" beside their subject-marked name');
+assert.strictEqual(hrefOf(labelled, 'Bo'), 'https://openvibe.network/@bo', 'and links to their /@ page');
+assert.ok(item(labelled, 'Dee').includes(`<span data-ov-subject="${DEE}">Dee</span><em class="ovf-who-live">Streaming</em><small class="ovf-who-what">on Live · 3 watching</small>`), 'someone live wears the Streaming badge beside their subject-marked name');
+assert.strictEqual(hrefOf(labelled, 'Dee'), 'https://openvibe.live/@dee', 'and opens their stream');
+assert.ok(item(labelled, 'Hal').includes(`data-ov-subject="${HAL}"`) && item(labelled, 'Hal').includes('Streaming') && !item(labelled, 'Hal').includes('watching'), 'an unchecked count is not printed, the name stays marked');
+assert.strictEqual(hrefOf(labelled, 'Hal'), 'https://openvibe.network/@hal', 'an unsafe stream link still falls back to the /@ profile');
+assert.ok(!/(?:aria-label|title)="[^"]*usr_/.test(labelled), 'no label carries a subject');
+
 console.log('footer-online-subject: every member links to the /@ page Network answers at the click, through fresh and cached visibility changes and renames; the subject marks the name only; live first; guests stay numbers');

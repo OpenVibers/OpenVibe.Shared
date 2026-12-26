@@ -52,8 +52,15 @@ for (const sel of ['.ovf-pulse-watch', '.ovf-pulse-watch svg', '.ovf-sr', '.ovf-
     assert.ok(rule && FILE_CSS.includes(rule[0].trim()), `footer.css carries ${rule ? rule[0].trim() : sel}`);
 }
 assert.ok(/\n\.ovf-pulse-watch\{[^}]*gap:5px/.test(FILE_CSS), 'the mounted footer spaces the eye 5 px from its count, as the server-rendered one does');
-const rev = /const FOOTER_REV = \{[^}]*'footer\.css': '([0-9a-f]+)'/.exec(SRC);
-assert.ok(rev && rev[1] === hashAsset(FILE_CSS), 'the footer loads footer.css by its current hash: no stale copy from a cache');
+// The hash itself is written by the release (node scripts/sibling-revs.js), never by a pull request: main's rule since
+// 2026-12-22 (#1056, test/sibling-revs.test.js), as overlay-chat-embed-chrome holds CSS_REV. So between two releases a
+// pull request that changes footer.css leaves the older hash, and only a tag is ever served: a release must carry the
+// current one, and every other run checks that footer.css is linked through a hash the release's table rewrites.
+const rev = /const FOOTER_REV = \{[^}]*'footer\.css': '([0-9a-f]{12})'/.exec(SRC);
+assert.ok(rev, 'FOOTER_REV names footer.css with a hash');
+assert.ok(SRC.includes("cssLink('ovf-css', 'footer.css', FOOTER_REV['footer.css'])"), 'the footer links footer.css by FOOTER_REV');
+assert.ok(require('../scripts/sibling-revs').OWN['footer.js'].files.includes('footer.css'), "the release's table rewrites FOOTER_REV['footer.css']");
+if (process.env.OV_RELEASE || /^release-/.test(process.env.GITHUB_HEAD_REF || '')) assert.strictEqual(rev[1], hashAsset(FILE_CSS), 'a release loads footer.css by its current hash: no stale copy from a cache (run node scripts/sibling-revs.js)');
 
 const quiet = f.pulseHTML({ live_now: 0, watching: 0, sites: 0, views_7d: 0 });
 assert.ok(quiet.includes('Nobody live right now · go live'), 'the quiet state is unchanged');
