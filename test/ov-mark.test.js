@@ -363,6 +363,19 @@ function setup({ reduce = false, session = memoryStorage(), start = 1000000, roo
         assert.strictEqual(decor.getAttribute('height'), '0', 'nor height');
         assert.ok([...decor.querySelectorAll('.rp, .nd')].every((e) => e.getAttribute('opacity') === '0'), 'ripples and the dot start unseen');
         assert.ok([...decor.querySelectorAll('.gr, .sh, .sw2')].every((e) => e.getAttribute('display') === 'none'), 'the glint and the season start hidden');
+        // PR #935's review (2): the winter caps move with their letter. The O's cap rides an .og group and the V's caps a
+        // .vg group with the glyph's own transform-origin, so ovmRise/ovmDrop, a hover and the sleep state's
+        // scaleY(.14) / translateY(4px) carry the snow too; the O's cap keeps the V's halo mask, as on the O itself.
+        {
+            const cap = decor.querySelector('.sc'), og = cap && cap.closest('.og'), glyphOg = svg.querySelector('.og');
+            assert.ok(og && og.getAttribute('style') === glyphOg.getAttribute('style'), "the O's snow cap moves with the O (an .og group, the O's origin)");
+            assert.strictEqual(og.parentNode.getAttribute('mask'), glyphOg.parentNode.getAttribute('mask'), "and is cut by the V's halo like the O");
+            const glyphVg = svg.querySelector(':scope > .m > .vg');
+            const vCaps = [...decor.querySelectorAll('.sd')].filter((d) => d.closest('.vg'));
+            assert.strictEqual(vCaps.length, 2, "both of the V's snow caps move with the V");
+            assert.ok(vCaps.every((d) => d.closest('.vg').getAttribute('style') === glyphVg.getAttribute('style')), "with the V's origin");
+            assert.deepStrictEqual(vCaps.map((d) => d.getAttribute('cx')), [...svg.querySelectorAll('.va, .vb')].map((v) => v.getAttribute('d').match(/L([\d.-]+)/)[1]), 'one on each top of the V');
+        }
         assert.ok(!/\.ov-mark stop\{/.test(css), 'only the strokes\' stops take the colour: the glint stays white');
         assert.match(css, /@supports \(color:color-mix\(in srgb,red 50%,blue\)\)/, 'the light and deep tones only where color-mix exists; flat strokes elsewhere');
         assert.match(css, /\.ov-mark\[data-tone\] \.g1,\.ov-mark\[data-tone\] \.g2\{stop-color:var\(--ovm-o\)\}/, 'tones stay flat');
