@@ -1,5 +1,9 @@
 # Changelog
 
+## 4.534.0 — 2026-12-26
+
+- Shared polish: 44px navbar/footer/shipped targets, bigger glyphs, centred mark geometry (#935)
+
 ## 4.533.0 — 2026-12-26
 
 - Main is red: soft.js opts in to view transitions at once, not when soft.css lands (#1199)
