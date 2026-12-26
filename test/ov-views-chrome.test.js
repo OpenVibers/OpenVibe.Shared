@@ -324,7 +324,7 @@ const HEADERS_OK = (call) => {
             window.__calls.length = 0; const real = window.fetch;
             window.fetch = (url, init) => { const u = String(url); if (!u.includes('/views/counts')) return real(url, init); window.__calls.push({ url: u, counts: true });
                 const refs = JSON.parse(new URL(u).searchParams.get('refs')); if (refs.some((x) => x.id === 'broken')) return Promise.reject(new Error('away'));
-                return Promise.resolve({ ok: true, status: 200, json: async () => ({ counts: Object.fromEntries(refs.map((x, i) => [x.service + ':' + x.kind + ':' + x.id, { views: x.id === 'none' ? 0 : 1500 + i }])) }) }); };
+                return Promise.resolve({ ok: true, status: 200, json: async () => ({ counts: Object.fromEntries(refs.map((x, i) => [x.service + ':' + x.kind + ':' + x.id, { views: x.id === 'none' ? 0 : x.id === 'unknown' ? null : 1500 + i }])) }) }); };
             const host = document.createElement('div'); host.id = 'cards'; document.body.appendChild(host);
             host.innerHTML = '<a data-ov-view="community:paste:given" data-ov-views="87"><span id="n1" data-ov-view-count></span></a><a data-ov-view="community:paste:read"><span id="n2" data-ov-view-count></span></a>'
                 + '<a data-ov-view="blog:post:none"><span id="n3" data-ov-view-count></span></a><span id="n4" data-ov-view-count="wiki:page:alone"></span><span id="n5" data-ov-view-count></span>';
@@ -371,6 +371,17 @@ const HEADERS_OK = (call) => {
         await sleep(300);
         assert.deepStrictEqual(await said(['n9', 'n11']), ['A title', 'A title'], 'the page\'s own words stay');
         assert.deepStrictEqual(await p.evaluate(`['n9', 'n11'].map((i) => document.getElementById(i).getAttribute('aria-label'))`), ['A title, by somebody', 'A title, by somebody']);
+        // An answer that knows no number is no 0.
+        await p.evaluate(`document.getElementById('cards').insertAdjacentHTML('beforeend', '<span id="n12" data-ov-view-count="wiki:page:unknown"></span>')`);
+        await sleep(300);
+        assert.deepStrictEqual(await said(['n12']), [''], 'not known: nothing');
+        // A site gave a place the creator's own numbers, then uses it for another item that cannot be read: no old number, no old details on a click.
+        await p.evaluate(`(() => { const e = document.createElement('span'); e.id = 'n13'; e.setAttribute('data-ov-view-count', 'wiki:page:mine'); document.getElementById('cards').appendChild(e); window.OpenVibeViews.countEl(e, { service: 'wiki', kind: 'page', id: 'mine' }, { views: 87, real: { views: 90 } }); })()`);
+        await sleep(300);
+        assert.deepStrictEqual(await p.evaluate(`(() => { const e = document.getElementById('n13'); return [e.textContent, e.getAttribute('role')]; })()`), ['87', 'button'], 'the site\'s own drawing stays when the public number comes');
+        await p.evaluate(`document.getElementById('n13').setAttribute('data-ov-view-count', 'wiki:page:broken')`);
+        await sleep(300);
+        assert.deepStrictEqual(await p.evaluate(`(() => { const e = document.getElementById('n13'), n = document.querySelectorAll('[role=dialog]').length; e.click(); return [e.textContent, e.getAttribute('role'), e.getAttribute('aria-label'), document.querySelectorAll('[role=dialog]').length - n]; })()`), ['', null, null, 0]);
         // A list that uses a card again for another item: that one's impression counts too, the first one's not twice.
         await p.evaluate(`(() => { const a = document.createElement('div'); a.id = 'again'; a.style.cssText = 'position:fixed;top:0;left:0;width:200px;height:80px'; a.setAttribute('data-ov-view', 'news:brief:rowone'); document.body.appendChild(a); })()`);
         await sleep(1400);

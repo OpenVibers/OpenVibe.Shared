@@ -646,8 +646,7 @@
         const r = normRef(ref) || {};
         const key = r.service && r.kind ? `${r.service}:${r.kind}:${r.id}` : '';
         const real = obj.real && typeof obj.real === 'object' ? obj.real : null;
-        const old = cleanups.get(el);
-        if (old) { old(); cleanups.delete(el); }
+        wipe(el);
         el.textContent = '';
         if (el.classList) el.classList.add('ov-view-count');
         el.appendChild(eyeIcon());
@@ -655,11 +654,15 @@
         num.className = 'ov-view-num';
         num.textContent = fmtCount(obj.views);
         el.appendChild(num);
-        el.setAttribute('aria-label', `${fmtCount(obj.views)} views`);
+        const wrote = { 'aria-label': `${fmtCount(obj.views)} views` };
+        el.setAttribute('aria-label', wrote['aria-label']);
+        const nodes = [...el.childNodes];
+        let off = () => {};
         if (real) {
-            if (!el.getAttribute('role')) el.setAttribute('role', 'button');
-            if (!el.getAttribute('tabindex')) el.setAttribute('tabindex', '0');
-            el.setAttribute('aria-haspopup', 'dialog');
+            if (!el.getAttribute('role')) wrote.role = 'button';
+            if (!el.getAttribute('tabindex')) wrote.tabindex = '0';
+            wrote['aria-haspopup'] = 'dialog';
+            for (const name of Object.keys(wrote)) el.setAttribute(name, wrote[name]);
             const onClick = (e) => {
                 if (e && e.preventDefault) e.preventDefault();
                 showSheet(el, obj, key);
@@ -672,14 +675,24 @@
             };
             el.addEventListener('click', onClick);
             el.addEventListener('keydown', onKey);
-            cleanups.set(el, () => {
+            off = () => {
                 el.removeEventListener('click', onClick);
                 el.removeEventListener('keydown', onKey);
-            });
-        } else {
-            el.removeAttribute('aria-haspopup');
+            };
         }
+        cleanups.set(el, () => {
+            off();
+            for (const n of nodes) if (n.parentNode === el) el.removeChild(n);
+            for (const name of Object.keys(wrote)) if (el.getAttribute(name) === wrote[name]) el.removeAttribute(name);
+        });
         return el;
+    }
+    /** Takes out what countEl drew here (the number, its label, its click) and nothing else: the page may have written its own words in the same place already. */
+    function wipe(el) {
+        const clean = cleanups.get(el);
+        if (!clean) return;
+        cleanups.delete(el);
+        clean();
     }
 
     // ── auto-attach: [data-ov-view="service:kind:id"], now and when added later ────────────────────
@@ -699,19 +712,6 @@
         given = /^\d+$/.test(given || '') ? given : '';
         return { ref, given, state: `${keyOf(ref)}=${given}` };
     }
-    const drawn = new WeakMap();   // place → what was drawn in it: its nodes and its label
-    function draw(el, ref, views) {
-        countEl(el, ref, { views });
-        drawn.set(el, { nodes: [...el.childNodes], label: el.getAttribute('aria-label') });
-    }
-    /** Takes out what was drawn here and nothing else: the page may have written its own words in the same place already. */
-    function wipe(el) {
-        const d = drawn.get(el);
-        if (!d) return;
-        drawn.delete(el);
-        for (const n of d.nodes) if (n.parentNode === el) el.removeChild(n);
-        if (el.getAttribute('aria-label') === d.label) el.removeAttribute('aria-label');
-    }
     /** One place: nothing when it stands for what it stood for; else the old number goes, and the new one is drawn or asked for. */
     function place(el) {
         const w = wanted(el), before = said.get(el);
@@ -719,7 +719,7 @@
         if (before !== undefined) wipe(el);
         if (!w) { said.delete(el); return; }
         said.set(el, w.state);
-        if (w.given) { draw(el, w.ref, Number(w.given)); return; }
+        if (w.given) { countEl(el, w.ref, { views: Number(w.given) }); return; }
         const key = keyOf(w.ref);
         if (!waiting.has(key)) waiting.set(key, { ref: w.ref, els: [] });
         waiting.get(key).els.push(el);
@@ -735,8 +735,9 @@
         const asked = new Map(waiting); waiting.clear();
         const got = await counts([...asked.values()].map((x) => x.ref));
         for (const [key, x] of asked) {
-            if (!got[key] || !Number.isFinite(Number(got[key].views))) continue;
-            for (const el of x.els) if (said.get(el) === `${key}=`) draw(el, x.ref, Number(got[key].views));   // not one that stands for something else by now
+            const views = got[key] ? got[key].views : null;
+            if (views == null || views === '' || !Number.isFinite(Number(views))) continue;   // not known: nothing, never a 0
+            for (const el of x.els) if (said.get(el) === `${key}=` && !cleanups.has(el)) countEl(el, x.ref, { views: Number(views) });   // not one that stands for something else by now, or where the site drew its own (the creator's numbers)
         }
     }
 
