@@ -248,7 +248,7 @@
     // wide as the screen for a moment on every tab. So while such a stylesheet loads, what it dresses is laid out but not
     // seen, for four seconds at most; and its request starts with its script's, not after it.
     // file: the classes of its outer boxes (a * takes every class that begins so). test/late-looks.test.js holds the list to the files.
-    const LATE_LOOKS = 'account-switcher:openvibe-switcher-*;action-center:ovac*;agent-sheet:ovas ovas-*;appbar:ovnav-appbar;dock:ovdk ovdk-*;dock-actor:ovdac*;dock-agent:ovda ovda-*;'
+    const LATE_LOOKS = 'account-switcher:openvibe-switcher-*;action-center:ovac*;agent-sheet:ovas-who ovas-tabs ovas-card ovas-wait;appbar:ovnav-appbar;dock:ovdk ovdk-*;dock-actor:ovdac*;dock-agent:ovda ovda-*;'
         + 'dock-card:ovdk-card*;dock-code:ovdc*;dock-mount:ovdk-inline*;dock-runs:ovdk-overview ovdk-run*;dock-share:ovdk-share*;dock-timeline:ovdt*;dock-timer:ovdk-timer* ovdk-tmenu;'
         + 'dock-vibe:ovdk-vibe*;footer:ovf-*;island:ov-island;machines:ovmc*;mini:ovmini*;notification-ui:openvibe-notif-* openvibe-toast*;ov-agent:ovag-*;ov-arrange:ov-arrange-bar ov-arrange-sheet;'
         + 'ov-audio:ov-audio*;ov-canvas:ovc-table ovc-chart ovc-check;ov-chat-cards:ovcc*;ov-chat-embed:ov-chat-embed-*;ov-color-picker:ovcp ovcp-*;ov-combo:ovcombo*;ov-composer:ovc ovc-pop;'
@@ -256,7 +256,7 @@
         + 'ov-linkcard:ovlc*;ov-look:ovlk*;ov-metrics:ovm-tiles ovm-table ovm-bars;ov-picker:ovp ovp-veil;ov-related:ovrl*;ov-run:ovr ovr-*;ov-save:ov-save*;ov-searchbox:ovsb*;ov-session:ovse*;'
         + 'ov-share:ov-share*;ov-stage:ovst*;ov-tabs:ovtb*;ov-timeline:ovtl*;ov-tip:ovtip*;ov-trending:ovt-dive ovt-line ovt-chips;ov-user:ovu ovu-*;ov-view-switch:ov-view-switch ov-vs-*;'
         + 'ov-views:ov-view-count ov-view-sheet;ov-wallet:ov-wallet*;ov-window:ovw ovw-*;overlay:ovo-*;presence:ovp-wrap ovp-pop;search:ovs;shipped:ov-shipped ov-shipped-*;tooltip:ovtip*;ui:ovui-*;'
-        + 'user-card:openvibe-usercard*;vibes-pay:ov-vibes-*;agent-session:ovas-*;ov-feed:ovfeed-item ovfeed-empty;ov-find:ovfn ovfn-*;ov-locker:ovl-sheet ovl-card ovl-meter;'
+        + 'user-card:openvibe-usercard*;vibes-pay:ov-vibes-*;agent-session:ovas-head ovas-bar ovas-feed ovas-files;ov-feed:ovfeed-item ovfeed-empty;ov-find:ovfn ovfn-*;ov-locker:ovl-sheet ovl-card ovl-meter;'
         + 'ov-payments-note:ov-paynote;ov-upload:ov-upload ov-progress;player:ov-player';
     const LOOK_WAIT_MS = 4000;
     function coverLateLooks() {

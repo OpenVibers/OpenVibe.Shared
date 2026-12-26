@@ -41,7 +41,7 @@ for (const [name, classes] of Object.entries(list)) {
     }
 }
 // While one piece waits, another that is already dressed stays: no name on the list takes in a class of another piece's look.
-const TOGETHER = [/^dock/, /^(ov-tip|tooltip)$/, /^(agent-session|agent-sheet)$/, /^(ov-composer|ov-canvas|ov-captions)$/];
+const TOGETHER = [/^dock/, /^(ov-tip|tooltip)$/];   // the dock's parts live inside the dock; the two tips draw the same bubble
 for (const [name, classes] of Object.entries(list)) for (const other of Object.keys(list)) {
     if (other === name || TOGETHER.some((r) => r.test(name) && r.test(other))) continue;
     const theirs = [...new Set([...read(`${other}.css`).replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/(?:^|[},{>\s])\.([a-zA-Z][\w-]*)(?=[^{}]*\{)/g)].map((m) => m[1]))].filter((k) => list[other].some((c) => (c.endsWith('*') ? k.startsWith(c.slice(0, -1)) : k === c)));
