@@ -21,7 +21,7 @@ for (const site of [{ host: 'openvibe.live', name: 'OpenVibe.Live', profile: 'st
     const d = legal.build('how-it-works', site);
     const names = d.sections.map(([h]) => h);
     const at = names.indexOf('Everything is open');
-    assert.deepStrictEqual(names.slice(at, at + 4), ['Everything is open', OPEN, FOUND, 'Money'], `${site.host}: after the open code, before Money`);
+    assert.deepStrictEqual(names.slice(at, at + 5), ['Everything is open', OPEN, FOUND, 'Names on the fixes', 'Money'], `${site.host}: after the open code, before Money`);
     assert.strictEqual(names.filter((h) => h === FOUND || h === OPEN).length, 2, 'each said once');
     const sec = (h) => d.sections.find(([x]) => x === h);
 
@@ -40,6 +40,12 @@ for (const site of [{ host: 'openvibe.live', name: 'OpenVibe.Live', profile: 'st
     assert.ok(found.indexOf(to) > found.indexOf(body) && found.indexOf(to) < found.indexOf(end), 'between the sentence and the closing line');
     assert.ok(end.endsWith('<a href="https://openvibe.blog/@openvibe/series/on-the-record">Here’s what that looks like</a>.'), 'the last words are the link');
     assert.deepStrictEqual(hrefs(end), [['Here’s what that looks like', 'https://openvibe.blog/@openvibe/series/on-the-record']], 'and the only one');
+
+    // Names on the fixes: who told us first, spelled their way, with the story, the fix and their own site.
+    const [, thanks, thanksId] = sec('Names on the fixes');
+    assert.strictEqual(thanksId, 'thanks');
+    assert.match(thanks, /<b>Erlend Røsvik<\/b><small>Intelliapp AS · OpenVibe\.Zone · <time datetime="2026-12-26">December 26, 2026<\/time><\/small>/);
+    assert.deepStrictEqual(hrefs(thanks), [['The story', 'https://openvibe.blog/@openvibe/somebody-found-a-real-one'], ['The fix', 'https://github.com/OpenVibers/OpenVibe.Zone/pull/483'], ['Intelliapp AS', 'https://estr.no/en']]);
 
     // Why it's open: four rows, each with its links.
     const [, open, openId] = sec(OPEN);

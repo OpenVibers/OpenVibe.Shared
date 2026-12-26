@@ -79,7 +79,7 @@ const contrast = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - 
             assert.ok(got.overflow <= 1, `no sideways scroll (${tag}): ${got.overflow}`);
             assert.strictEqual(got.clipped, 0, `nothing cut off (${tag})`);
             assert.deepStrictEqual(got.outside, [], `everything on screen (${tag})`);
-            assert.strictEqual(got.chips.length, 13);
+            assert.strictEqual(got.chips.length, 16);
             for (const c of got.chips) assert.ok(c.h >= 44 && c.w >= 44, `${c.text} is a 44 px target (${tag}): ${Math.round(c.w)}×${Math.round(c.h)}`);
             assert.strictEqual(got.inline.length, 1, 'the closing link stays on one line');
             for (const r of got.inline) {
