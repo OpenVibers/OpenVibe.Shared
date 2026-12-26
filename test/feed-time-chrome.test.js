@@ -115,7 +115,7 @@ const waitFor = async (p, expression) => {
                 // Open the real Shared overlay while the page is still on UTC. The ordinary hover/placement mechanics
                 // are covered separately by ov-tip-chrome (the Feed need not be scrolled to a precise y-coordinate).
                 await p.evaluate(`OVTip.show(document.querySelector('#wall [href="https://example.test/wall"] time'))`);
-                await waitFor(p, 'document.querySelector(".ovtip.is-on")?.firstChild?.textContent.includes("UTC")');
+                await waitFor(p, 'document.querySelector(".ovtip.is-on")?.firstChild?.textContent.includes("UTC") && getComputedStyle(document.querySelector(".ovtip.is-on")).position === "fixed"');   // dressed: before ov-tip.css it is a line at the end of the page
                 const after = await p.evaluate(`(() => {
                     const active = document.querySelector('.ovtip.is-on');
                     OpenVibeThemeLoader.display.set({ tz: 'Asia/Tokyo', clock: '24' }, { local: true });
