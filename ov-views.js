@@ -231,6 +231,14 @@
             }
         }, { threshold: 0.5 });
         io.observe(el);
+        letGo.set(el, () => { sent = true; clearTimeout(timer); timer = 0; pending.delete(restart); io.disconnect(); });
+    }
+    const letGo = new WeakMap();
+    /** The card stands for another item from now on (or for none): its old one counts no further, the next may be tracked. */
+    function untrack(el) {
+        const stop = letGo.get(el);
+        if (stop) stop();
+        letGo.delete(el); seen.delete(el);
     }
 
     // ── a page or room opened: visible time, at 5 s, 60 s and pagehide ─────────────────────────────
@@ -677,37 +685,49 @@
     // ── auto-attach: [data-ov-view="service:kind:id"], now and when added later ────────────────────
 
     const SHOW = '[data-ov-view-count]', SHOW_WAIT_MS = 60;
-    const shown = new WeakSet(), waiting = new Map(), asking = new WeakMap();   // waiting: service:kind:id → { ref, els }; asking: which one a place waits for
+    const said = new WeakMap(), waiting = new Map();   // said: place → what it stands for now ("service:kind:id=given"); waiting: service:kind:id → { ref, els }
     let showTimer = 0;
-    /** Every place on the page that asks for its item's number: from the card at once, or with the others in one read. */
+    const keyOf = (ref) => `${ref.service}:${ref.kind}:${ref.id}`;
+    /** What a place asks for: its own item or its card's, named as the store names it, and the number if the page has it. */
+    function wanted(el) {
+        if (!el.matches(SHOW)) return null;
+        const card = el.closest(SEL), own = refOfEl(el, 'data-ov-view-count');
+        const ref = normRef(own || (card && refOfEl(card)));
+        if (!ref) return null;
+        let given = el.getAttribute('data-ov-views');
+        if (given == null && !own) given = card.getAttribute('data-ov-views');   // the card's number is its own item's, not that of a place naming another
+        given = /^\d+$/.test(given || '') ? given : '';
+        return { ref, given, state: `${keyOf(ref)}=${given}` };
+    }
+    /** One place: nothing when it stands for what it stood for; else the old number goes, and the new one is drawn or asked for. */
+    function place(el) {
+        const w = wanted(el), before = said.get(el);
+        if ((w && w.state) === before) return;
+        if (before !== undefined) { const off = cleanups.get(el); if (off) { off(); cleanups.delete(el); } el.textContent = ''; el.removeAttribute('aria-label'); }
+        if (!w) { said.delete(el); return; }
+        said.set(el, w.state);
+        if (w.given) { countEl(el, w.ref, { views: Number(w.given) }); return; }
+        const key = keyOf(w.ref);
+        if (!waiting.has(key)) waiting.set(key, { ref: w.ref, els: [] });
+        waiting.get(key).els.push(el);
+        if (!showTimer) showTimer = setTimeout(readShown, SHOW_WAIT_MS);
+    }
+    /** Every place in this part of the page that asks for its item's number. */
     function show(scope) {
-        if (!scope || !scope.querySelectorAll) return;
-        const list = scope.nodeType === 1 && scope.matches && scope.matches(SHOW) ? [scope] : [];
-        list.push(...scope.querySelectorAll(SHOW));
-        for (const el of list) {
-            if (shown.has(el)) continue;
-            const card = el.closest ? el.closest(SEL) : null, own = refOfEl(el, 'data-ov-view-count');
-            const ref = normRef(own || (card && refOfEl(card)));   // as the store names it: Wiki:page:x is wiki:page:x
-            if (!ref) continue;
-            shown.add(el);
-            let given = el.getAttribute('data-ov-views');
-            if (given == null && !own && card) given = card.getAttribute('data-ov-views');   // the card's number is its own item's, not that of a place naming another
-            if (/^\d+$/.test(given || '')) { asking.delete(el); countEl(el, ref, { views: Number(given) }); continue; }
-            const key = `${ref.service}:${ref.kind}:${ref.id}`;
-            asking.set(el, key);
-            if (!waiting.has(key)) waiting.set(key, { ref, els: [] });
-            waiting.get(key).els.push(el);
-            if (!showTimer) showTimer = setTimeout(readShown, SHOW_WAIT_MS);
-        }
+        if (scope.nodeType === 1 && (scope.matches(SHOW) || said.has(scope))) place(scope);
+        for (const el of scope.querySelectorAll(SHOW)) place(el);
     }
     async function readShown() {
         showTimer = 0;
         const asked = new Map(waiting); waiting.clear();
         const got = await counts([...asked.values()].map((x) => x.ref));
-        for (const [key, x] of asked) if (got[key] && Number.isFinite(Number(got[key].views))) for (const el of x.els) if (asking.get(el) === key) { asking.delete(el); countEl(el, x.ref, { views: Number(got[key].views) }); }   // named another item meanwhile: that one's answer is on its way
+        for (const [key, x] of asked) {
+            if (!got[key] || !Number.isFinite(Number(got[key].views))) continue;
+            for (const el of x.els) if (said.get(el) === `${key}=`) countEl(el, x.ref, { views: Number(got[key].views) });   // not one that stands for something else by now
+        }
     }
 
-    const attached = new WeakSet();
+    const attached = new WeakMap();   // card → the item it counts for
     function refOfEl(el, name = 'data-ov-view') {
         const raw = el.getAttribute && el.getAttribute(name);
         if (!raw) return null;
@@ -725,14 +745,15 @@
     function attach(scope) {
         if (!scope || !scope.querySelectorAll) return;
         const list = [];
-        if (scope.nodeType === 1 && scope.matches && scope.matches(SEL)) list.push(scope);
+        if (scope.nodeType === 1 && scope.matches && (scope.matches(SEL) || attached.has(scope))) list.push(scope);
         const found = scope.querySelectorAll(SEL);
         for (let i = 0; i < found.length; i++) list.push(found[i]);
         for (const el of list) {
-            if (attached.has(el)) continue;
-            const ref = refOfEl(el);
-            if (!ref) continue;
-            attached.add(el);
+            const ref = refOfEl(el), n = normRef(ref), now = n ? keyOf(n) : '';
+            if ((attached.get(el) || '') === now) continue;
+            if (attached.has(el)) { untrack(el); attached.delete(el); }   // a list uses the card for another item now
+            if (!now) continue;
+            attached.set(el, now);
             track(el, ref);
         }
         show(scope);
@@ -742,19 +763,12 @@
         if (typeof root.MutationObserver !== 'function' || !doc.body) return;
         new root.MutationObserver((records) => {
             for (const rec of records) {
-                if (rec.type === 'attributes') { again(rec.target); continue; }
+                if (rec.type === 'attributes') { attach(rec.target); continue; }
                 if (!rec.addedNodes) continue;
                 for (const n of rec.addedNodes) if (n.nodeType === 1) attach(n);
             }
         }).observe(doc.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-ov-view', 'data-ov-view-count', 'data-ov-views'] });
     }
-    /** A place or its card that got its name or number later, or is used for another item now: its old number goes and it asks again. */
-    function again(el) {
-        const places = el.matches && el.matches(SHOW) ? [el] : [...(el.querySelectorAll ? el.querySelectorAll(SHOW) : [])].filter((p) => p.closest(SEL) === el);
-        for (const p of places) { shown.delete(p); asking.delete(p); if (p.classList.contains('ov-view-count')) { p.textContent = ''; p.removeAttribute('aria-label'); } }
-        attach(el);
-    }
-
     root.OpenVibeViews = { track, open, chat, preview, player, counts, countEl };
     if (doc.readyState === 'loading') doc.addEventListener('DOMContentLoaded', watch, { once: true });
     else watch();

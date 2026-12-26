@@ -353,6 +353,25 @@ const HEADERS_OK = (call) => {
         assert.deepStrictEqual(await said(['n1', 'n10']), ['9', ''], 'the new number at once; without one, no longer the old');
         await sleep(300);
         assert.deepStrictEqual(await said(['n10']), [''], 'and it stays out when it cannot be read');
+        // The card's own number changes: a place in it that names another item keeps its number and asks nothing again.
+        const asks = () => p.evaluate('window.__calls.filter((c) => c.counts).length');
+        const before = await asks();
+        await p.evaluate(`document.getElementById('n8').closest('a').setAttribute('data-ov-views', '88')`);
+        await sleep(200);
+        assert.deepStrictEqual([await said(['n8']), await asks()], [['1.5k'], before], 'the other item\'s number stays');
+        // A place moved to another card says that one's; one that asks no longer says nothing.
+        await p.evaluate(`(() => { const b = document.createElement('a'); b.id = 'b'; b.setAttribute('data-ov-view', 'community:paste:b'); b.setAttribute('data-ov-views', '12'); document.getElementById('cards').appendChild(b); b.appendChild(document.getElementById('n2')); document.getElementById('n4').removeAttribute('data-ov-view-count'); })()`);
+        await sleep(200);
+        assert.deepStrictEqual(await said(['n2', 'n4']), ['12', ''], 'moved to card b, and asked no longer');
+        assert.strictEqual(await p.evaluate(`document.getElementById('n4').hasAttribute('aria-label')`), false);
+        // A list that uses a card again for another item: that one's impression counts too, the first one's not twice.
+        await p.evaluate(`(() => { const a = document.createElement('div'); a.id = 'again'; a.style.cssText = 'position:fixed;top:0;left:0;width:200px;height:80px'; a.setAttribute('data-ov-view', 'news:brief:rowone'); document.body.appendChild(a); })()`);
+        await sleep(1400);
+        await p.evaluate(`document.getElementById('again').setAttribute('data-ov-view', 'news:brief:rowtwo')`);
+        await sleep(1400);
+        await p.evaluate(`dispatchEvent(new Event('pagehide'))`);   // what waits to be sent goes now
+        const seen = await p.evaluate(`window.__calls.filter((c) => !c.counts).map((c) => JSON.stringify(c)).join(' ')`);
+        for (const id of ['rowone', 'rowtwo']) assert.strictEqual(seen.split(id).length - 1, 1, `news:brief:${id} is counted once: ${seen.slice(-600)}`);
         console.log('ov-views-chrome: impressions, previews, player heartbeats, open dwell, counts, real sheet, auto-attach, session');
     } finally { await browser.close(); server.close(); fs.rmSync(tmpDir, { recursive: true, force: true }); }
 })().catch((err) => { console.error(err); process.exit(1); });
