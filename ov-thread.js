@@ -44,7 +44,7 @@
         loadPlayer.on = true;
         var m = /^(https?:\/\/[^?#]*\/)ov-thread(?:\.[0-9a-f]{6,})?\.js(?:[?#]|$)/.exec(selfSrc);
         var base = m ? m[1] : 'https://openvibe.network/shared/';
-        if (!document.querySelector('link[href*="player.css"]')) {
+        if (!document.querySelector('link[rel="stylesheet"][href*="player.css"]')) {
             var l = document.createElement('link');
             l.rel = 'stylesheet';
             l.href = base + 'player.css' + (THREAD_REV['player.css'] ? '?v=' + THREAD_REV['player.css'] : '');

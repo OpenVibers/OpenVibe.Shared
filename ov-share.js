@@ -192,7 +192,7 @@
 
     // The look, once, from beside this script (a page or the navbar may have linked it already).
     function stylesheet() {
-        if (doc.querySelector('link[href*="ov-share.css"]')) return;
+        if (doc.querySelector('link[rel="stylesheet"][href*="ov-share.css"]')) return;
         const me = doc.currentScript || doc.querySelector('script[src*="ov-share.js"]');
         const src = me && me.src ? me.src : '/shared/ov-share.js';
         doc.head.appendChild(el('link', null, { rel: 'stylesheet', href: src.replace(/ov-share\.js(\?[^#]*)?.*$/, 'ov-share.css$1') }));

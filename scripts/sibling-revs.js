@@ -60,6 +60,9 @@ const FILES = ['ov-upload.js', 'link-names.js', 'ov-related.js', 'ov-termcard.js
     'guide.js', 'ov-picker.js', 'ov-speak.js',
     // Plan 178: TV mode, loaded only where a site said tv: true and the browser opted in with ?tv=1.
     'ov-tv.js'];
+// 12-25: the look of each script above (search.css of search.js …): the navbar asks for it together with the script, by the very address
+// the script links a moment later (its CSS_REV is the same hash of the same file).
+FILES.push(...FILES.filter((f) => f.endsWith('.js')).map((f) => f.replace(/\.js$/, '.css')).filter((f) => !FILES.includes(f) && fs.existsSync(path.join(ROOT, f))));
 // The files dock.js and notification-ui.js load from beside themselves: their own tables, in their own files.
 const OWN = { 'player.js': { name: 'CREDENTIALS_REV', files: ['credentials.js'] },
     'theme-loader.js': { name: 'TRY_REV', files: ['theme-try.js', 'theme-loader.css'] }, 'dock.js': { name: 'DOCK_REV', files: ['ov-chat-cards.js', 'ov-tabs.js', 'dock-vibe.js', 'dock-code.js', 'dock-mount.js', 'dock-runs.js', 'ai-marks-client.js', 'action-center.js', 'dock-timeline.js', 'dock-actor.js', 'dock-agent.js', 'dock-timer.js', 'dock-share.js', 'dock-card.js', 'dock-chat-edits.js', 'ov-linkcard.js', 'dock.css', 'ov-chat-embed.js', 'ov-picker.js', 'ov-composer.js'] },
