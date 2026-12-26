@@ -395,7 +395,8 @@ html[data-ov-motion=off] .ovc-v2 .ovc-bar { animation: none; }
 }
 /* Emoji: a small panel above the box, on its left edge and as wide as the box on a phone, its columns filling it (4.420.0,
    the owner's phone of 12-13: "misalign", the panel 9 px in from the box and 70 px short of its right edge). */
-.ovc-emoji { position: absolute; z-index: 41; left: 0; bottom: calc(100% + 8px); box-sizing: border-box; width: min(100%, 380px); display: grid; grid-template-columns: repeat(auto-fill, minmax(40px, 1fr)); justify-items: center; gap: 2px; max-height: 232px; overflow: auto; padding: 8px; border-radius: 16px; border: 1px solid var(--ovt-line, rgba(148, 163, 184, .18)); background: var(--bg-card, #131c2e); box-shadow: 0 18px 50px rgba(0, 0, 0, .35); animation: ovc-in .16s cubic-bezier(.2, .9, .3, 1) both; }
+/* Cells as wide as the 44 px targets, no column gap: eight to a row in the 364 px panel at 390 px (4 px sides). */
+.ovc-emoji { position: absolute; z-index: 41; left: 0; bottom: calc(100% + 8px); box-sizing: border-box; width: min(100%, 380px); display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); justify-items: center; gap: 2px 0; max-height: 232px; overflow: auto; padding: 8px 4px; border-radius: 16px; border: 1px solid var(--ovt-line, rgba(148, 163, 184, .18)); background: var(--bg-card, #131c2e); box-shadow: 0 18px 50px rgba(0, 0, 0, .35); animation: ovc-in .16s cubic-bezier(.2, .9, .3, 1) both; }
 .ovc-emoji[hidden] { display: none; }
 /* GIFs (4.364.0): search KLIPY through OpenVibe.Chat; a pick goes with the message as a picture. */
 .ovc-gif { position: absolute; z-index: 41; left: 8px; right: 8px; bottom: calc(100% + 8px); display: flex; flex-direction: column; gap: 8px; max-height: min(420px, 60vh); padding: 10px; border-radius: 16px; border: 1px solid var(--ovt-line, rgba(148, 163, 184, .18)); background: var(--bg-card, #131c2e); box-shadow: 0 18px 50px rgba(0, 0, 0, .35); animation: ovc-in .16s cubic-bezier(.2, .9, .3, 1) both; }
@@ -451,8 +452,8 @@ textarea.ovc-tools-in { min-height: 64px; padding: 8px 12px; resize: vertical; }
 .ovc-tools-page, .ovc-tools-again { font-size: 13px; color: var(--ovt-accent, var(--accent, #3b82f6)); background: none; border: 0; padding: 8px 4px; cursor: pointer; font-family: inherit; }
 .ovc-tools-out { margin: 0; max-height: 220px; overflow: auto; padding: 10px 12px; border-radius: 12px; background: var(--bg-primary, rgba(0, 0, 0, .2)); font: 12.5px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; word-break: break-word; }
 html[data-ov-motion=off] .ovc-tools-switch, html[data-ov-motion=off] .ovc-tools-switch::after { transition: none; }
-.ovc-emoji button { width: 38px; height: 38px; border: 0; border-radius: 10px; background: none; font-size: 22px; line-height: 1; cursor: pointer; }
-.ovc-emotes { grid-column: 1 / -1; justify-self: stretch; display: grid; grid-template-columns: repeat(auto-fill, minmax(40px, 1fr)); justify-items: center; gap: 2px; padding-bottom: 6px; margin-bottom: 4px; border-bottom: 1px solid color-mix(in srgb, currentColor 12%, transparent); }
+.ovc-emoji button { width: 44px; height: 44px; border: 0; border-radius: 10px; background: none; font-size: 22px; line-height: 1; cursor: pointer; }
+.ovc-emotes { grid-column: 1 / -1; justify-self: stretch; display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); justify-items: center; gap: 2px 0; padding-bottom: 6px; margin-bottom: 4px; border-bottom: 1px solid color-mix(in srgb, currentColor 12%, transparent); }
 .ovc-emotes img { width: 26px; height: 26px; object-fit: contain; display: block; margin: auto; }
 .ovc-emote-set { grid-column: 1 / -1; justify-self: stretch; margin: 6px 4px 0; font-size: .68rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--text-muted, #94a3b8); }
 .ovc-emoji button:hover, .ovc-emoji button:focus-visible { background: color-mix(in srgb, var(--ovt-accent, var(--accent, #3b82f6)) 14%, transparent); }

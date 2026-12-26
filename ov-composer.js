@@ -1185,12 +1185,11 @@
             label: 'Emoji', path: IC.smile,
             run(ctx, button, form) {
                 let panel = form.querySelector('.ovc-emoji');
-                if (panel) { panel.hidden = !panel.hidden; if (!panel.hidden) { fitPanel(panel, button, form); panel.querySelector('button').focus(); } return; }
+                if (panel) { panel.hidden = !panel.hidden; if (!panel.hidden) { if (panel._ovRefreshEmotes) panel._ovRefreshEmotes(); fitPanel(panel, button, form); panel.querySelector('button').focus(); } return; }
                 panel = el('div', 'ovc-emoji'); panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-label', 'Emoji');
                 // OpenVibe's emotes first (plan 2.4): the code goes in as a word, as in chat, and every site that marks
                 // people's words with data-ov-emotes draws it as its picture.
                 const own = el('div', 'ovc-emotes'); own.setAttribute('role', 'group'); own.setAttribute('aria-label', 'OpenVibe emotes');
-                panel.appendChild(own);
                 const emoteBtn = (e) => {
                     const b = el('button'); b.type = 'button'; b.title = e.code; b.setAttribute('aria-label', e.title || e.code);
                     const img = el('img'); img.src = e.url; img.alt = ''; img.width = 26; img.height = 26; img.decoding = 'async'; img.loading = 'lazy';
@@ -1202,30 +1201,65 @@
                     return b;
                 };
                 // 4.455.0: OpenVibe's own, then 7TV, BTTV and FFZ, each under its name (the same emotes on every site).
-                const SET_NAMES = { '7tv': '7TV', bttv: 'BTTV', ffz: 'FFZ' };
-                needEmotes().then((E) => (E && E.sets ? E.sets() : (E ? E.list().then((l) => ({ openvibe: l })) : { openvibe: [] }))).then((all) => {
-                    ((all && all.openvibe) || []).forEach((e) => own.appendChild(emoteBtn(e)));
+                // Every (re)open refetches: rows clear first (signed-out, empty and failed reads leave nothing
+                // stale), a generation guard drops a pending read from an earlier open (account switch), and
+                // the private mine read renders on its own so a stalled one never hides the public sets.
+                const SET_NAMES = { mine: 'My emotes', '7tv': '7TV', bttv: 'BTTV', ffz: 'FFZ' };
+                const SET_ORDER = Object.keys(SET_NAMES);
+                const clearSet = (n) => panel.querySelectorAll(`[data-ov-set="${n}"]`).forEach((x) => x.remove());
+                const insertGroup = (head, box, n) => {
+                    const later = SET_ORDER.slice(SET_ORDER.indexOf(n) + 1);
+                    const laterSel = later.map((x) => `[data-ov-set="${x}"]`).join(',');
+                    const before = (laterSel ? panel.querySelector(laterSel) : null)
+                        || panel.querySelector('.ovc-emoji-btn');
+                    if (before) panel.insertBefore(head, before); else panel.appendChild(head);
+                    panel.insertBefore(box, head.nextSibling);
+                };
+                const renderSet = (n, list) => {
+                    clearSet(n);
+                    if (!list || !list.length) return;
+                    const head = el('p', 'ovc-emote-set', SET_NAMES[n]); head.dataset.ovSet = n;
+                    const box = el('div', 'ovc-emotes'); box.setAttribute('role', 'group'); box.setAttribute('aria-label', `${SET_NAMES[n]} emotes`); box.dataset.ovSet = n;
+                    list.forEach((e) => box.appendChild(emoteBtn(e)));
+                    insertGroup(head, box, n);
+                };
+                // OpenVibe's own row is in the panel only while it has emotes (an empty one took the panel's width as 0 px).
+                const renderBase = (base) => {
+                    own.textContent = '';
+                    ((base && base.openvibe) || []).forEach((e) => own.appendChild(emoteBtn(e)));
                     if (!own.childElementCount) own.remove();
-                    let after = own.isConnected ? own : null;
-                    Object.keys(SET_NAMES).forEach((n) => {
-                        const list = (all && all[n]) || [];
-                        if (!list.length) return;
-                        const head = el('p', 'ovc-emote-set', SET_NAMES[n]);
-                        const box = el('div', 'ovc-emotes'); box.setAttribute('role', 'group'); box.setAttribute('aria-label', `${SET_NAMES[n]} emotes`);
-                        list.forEach((e) => box.appendChild(emoteBtn(e)));
-                        const at = after ? after.nextSibling : panel.firstChild;
-                        panel.insertBefore(head, at); panel.insertBefore(box, head.nextSibling);
-                        after = box;
-                    });
-                }).catch(() => own.remove());
+                    else if (!own.isConnected) panel.prepend(own);
+                    ['7tv', 'bttv', 'ffz'].forEach((n) => renderSet(n, (base && base[n]) || []));
+                };
+                const refreshEmotes = () => {
+                    const gen = (panel._ovGen = (panel._ovGen || 0) + 1);
+                    // A read lands only in the open it was asked for: a closed panel (the menu's account switch closes
+                    // it, being outside) or a later open drops it, so one account's emotes never show for another.
+                    const alive = () => panel._ovGen === gen && panel.isConnected && !panel.hidden;
+                    own.textContent = ''; own.remove();
+                    SET_ORDER.forEach(clearSet);
+                    needEmotes().then((E) => {
+                        if (!alive()) return;
+                        if (E && E.setsBase && E.mine) {
+                            E.setsBase().then((base) => { if (alive()) renderBase(base); }).catch(() => { if (alive()) renderBase({}); });
+                            E.mine().then((list) => { if (alive()) renderSet('mine', list || []); }).catch(() => { if (alive()) renderSet('mine', []); });
+                        } else if (E && E.sets) {
+                            E.sets().then((all) => { if (!alive()) return; renderBase(all || {}); renderSet('mine', (all && all.mine) || []); }).catch(() => { if (alive()) { renderBase({}); renderSet('mine', []); } });
+                        } else if (E) {
+                            E.list().then((l) => { if (alive()) renderBase({ openvibe: l }); }).catch(() => { if (alive()) renderBase({}); });
+                        } else renderBase({});
+                    }).catch(() => { if (alive()) { renderBase({}); renderSet('mine', []); } });
+                };
+                panel._ovRefreshEmotes = refreshEmotes;
                 EMOJI.forEach((e) => {
-                    const b = el('button'); b.type = 'button'; b.textContent = e; b.setAttribute('aria-label', e);
+                    const b = el('button', 'ovc-emoji-btn'); b.type = 'button'; b.textContent = e; b.setAttribute('aria-label', e);
                     b.addEventListener('click', () => { ctx.insert(e); panel.hidden = true; });
                     panel.appendChild(b);
                 });
                 panel.addEventListener('keydown', (e) => { if (e.key === 'Escape') { panel.hidden = true; button.focus(); } });
                 document.addEventListener('pointerdown', (e) => { if (!panel.hidden && !panel.contains(e.target) && !button.contains(e.target)) panel.hidden = true; });
                 form.appendChild(panel);
+                refreshEmotes();
                 fitPanel(panel, button, form);
                 panel.querySelector('button').focus();
             },
