@@ -8,6 +8,8 @@ const serveCss = require('./helpers/serve-css');
 //   - open(): 0 at once and 5 s of visible time; chat(): one how:'chat' event for the room's ref;
 //   - a stable session id in sessionStorage; counts() with the person's token; none under Global Privacy Control;
 //   - countEl draws 1.2k for 1234; with counts.real it is a button and opens the sheet with by_site rows;
+//   - [data-ov-view-count] fills itself: from the card's own number with no request, else all of a page's in one read,
+//     a card added later too; what could not be read stays empty, never 0 (12-25, "add the views feature to everything else");
 //   - auto-attach of [data-ov-view] with data-ov-view-site / -creator; no page errors.
 const assert = require('assert');
 const fs = require('fs');
@@ -21,7 +23,7 @@ const files = require('../files');
 assert.ok(files.BROWSER.includes('ov-views.js'), 'every site serves ov-views.js');
 const navbar = fs.readFileSync(path.join(ROOT, 'navbar.js'), 'utf8');
 assert.match(navbar, /'ov-views\.js': '[0-9a-f]{12}'/, 'navbar.js knows its content hash');
-assert.match(navbar, /\{ id: 'ov-views-loader', file: 'ov-views\.js', sel: '\[data-ov-view\]', has: \(\) => root\.OpenVibeViews \}/, 'navbar.js loads it for [data-ov-view]');
+assert.match(navbar, /\{ id: 'ov-views-loader', file: 'ov-views\.js', sel: '\[data-ov-view\],\[data-ov-view-count\]', has: \(\) => root\.OpenVibeViews \}/, 'navbar.js loads it for [data-ov-view] and [data-ov-view-count]');
 assert.match(navbar, /attributeFilter: \[[^\]]*'data-ov-view'/, 'and watches for one added later');
 const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
 assert.strictEqual(pkg.exports['./ov-views'], './ov-views.js', 'exported like ov-emotes');
@@ -317,6 +319,27 @@ const HEADERS_OK = (call) => {
         assert.strictEqual((await eventsFor('clip', 'imp1', 'impression')).length, 1, 'still one impression for the element');
 
         assert.deepStrictEqual(errors, [], 'no page errors');
+        // A card that asks for its number: given by the server, read with the others, standing alone, added later, unreadable.
+        await p.evaluate(`(() => {
+            window.__calls.length = 0; const real = window.fetch;
+            window.fetch = (url, init) => { const u = String(url); if (!u.includes('/views/counts')) return real(url, init); window.__calls.push({ url: u, counts: true });
+                const refs = JSON.parse(new URL(u).searchParams.get('refs')); if (refs.some((x) => x.id === 'broken')) return Promise.reject(new Error('away'));
+                return Promise.resolve({ ok: true, status: 200, json: async () => ({ counts: Object.fromEntries(refs.map((x, i) => [x.service + ':' + x.kind + ':' + x.id, { views: x.id === 'none' ? 0 : 1500 + i }])) }) }); };
+            const host = document.createElement('div'); host.id = 'cards'; document.body.appendChild(host);
+            host.innerHTML = '<a data-ov-view="community:paste:given" data-ov-views="87"><span id="n1" data-ov-view-count></span></a><a data-ov-view="community:paste:read"><span id="n2" data-ov-view-count></span></a>'
+                + '<a data-ov-view="blog:post:none"><span id="n3" data-ov-view-count></span></a><span id="n4" data-ov-view-count="wiki:page:alone"></span><span id="n5" data-ov-view-count></span>';
+        })()`);
+        await sleep(400);
+        const said = async (ids) => p.evaluate(`${JSON.stringify(ids)}.map((i) => document.getElementById(i).textContent)`);
+        assert.deepStrictEqual(await said(['n1', 'n2', 'n3', 'n4', 'n5']), ['87', '1.5k', '0', '1.5k', ''], 'each card says its number; one that names nothing says nothing');
+        assert.strictEqual(await p.evaluate('window.__calls.filter((c) => c.counts).length'), 1, 'the page asked once for all of them, and not for the one it was given');
+        assert.strictEqual(await p.evaluate(`document.getElementById('n1').getAttribute('aria-label')`), '87 views');
+        await p.evaluate(`(() => { const a = document.createElement('a'); a.setAttribute('data-ov-view', 'news:brief:later'); a.innerHTML = '<span id="n6" data-ov-view-count></span>'; document.getElementById('cards').appendChild(a); })()`);
+        await sleep(300);
+        assert.deepStrictEqual(await said(['n6']), ['1.5k'], 'a card that comes later is filled as well');
+        await p.evaluate(`(() => { const a = document.createElement('a'); a.setAttribute('data-ov-view', 'news:brief:broken'); a.innerHTML = '<span id="n7" data-ov-view-count></span>'; document.getElementById('cards').appendChild(a); })()`);
+        await sleep(300);
+        assert.deepStrictEqual(await said(['n7']), [''], 'a number that could not be read is left out, never a 0');
         console.log('ov-views-chrome: impressions, previews, player heartbeats, open dwell, counts, real sheet, auto-attach, session');
     } finally { await browser.close(); server.close(); fs.rmSync(tmpDir, { recursive: true, force: true }); }
 })().catch((err) => { console.error(err); process.exit(1); });

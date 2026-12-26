@@ -18,6 +18,11 @@
  *   search.openvibe.network → search, openre.stream → openre). Elements with data-ov-view="service:kind:id" (and optional
  *   data-ov-view-site / data-ov-view-creator) attach on their own, now and when added later; the navbar loads this file
  *   for a page that has one (like ov-emotes.js).
+ *
+ *   <span data-ov-view-count></span> inside such a card is filled with the eye and the public number (12-25, the owner:
+ *   "add the views feature to everything else, like pastes and posts"): the card's own data-ov-views="N" when the server
+ *   wrote it, else Media's count, up to 50 cards a call. data-ov-view-count="service:kind:id" stands on its own. A number that could not
+ *   be read is left out, never shown as 0.
  */
 (function (root) {
     'use strict';
@@ -671,9 +676,38 @@
 
     // ── auto-attach: [data-ov-view="service:kind:id"], now and when added later ────────────────────
 
+    const SHOW = '[data-ov-view-count]', SHOW_WAIT_MS = 60;
+    const shown = new WeakSet(), waiting = new Map();   // service:kind:id → { ref, els }
+    let showTimer = 0;
+    /** Every place on the page that asks for its item's number: from the card at once, or with the others in one read. */
+    function show(scope) {
+        if (!scope || !scope.querySelectorAll) return;
+        const list = scope.nodeType === 1 && scope.matches && scope.matches(SHOW) ? [scope] : [];
+        list.push(...scope.querySelectorAll(SHOW));
+        for (const el of list) {
+            if (shown.has(el)) continue;
+            const card = el.closest ? el.closest(SEL) : null;
+            const ref = refOfEl(el, 'data-ov-view-count') || (card && refOfEl(card));
+            if (!ref) continue;
+            shown.add(el);
+            const given = el.getAttribute('data-ov-views') || (card && !el.getAttribute('data-ov-view-count') && card.getAttribute('data-ov-views'));
+            if (given != null && given !== '' && Number.isFinite(Number(given)) && Number(given) >= 0) { countEl(el, ref, { views: Number(given) }); continue; }
+            const key = `${ref.service}:${ref.kind}:${ref.id}`;
+            if (!waiting.has(key)) waiting.set(key, { ref, els: [] });
+            waiting.get(key).els.push(el);
+            if (!showTimer) showTimer = setTimeout(readShown, SHOW_WAIT_MS);
+        }
+    }
+    async function readShown() {
+        showTimer = 0;
+        const asked = new Map(waiting); waiting.clear();
+        const got = await counts([...asked.values()].map((x) => x.ref));
+        for (const [key, x] of asked) if (got[key] && Number.isFinite(Number(got[key].views))) for (const el of x.els) countEl(el, x.ref, { views: Number(got[key].views) });
+    }
+
     const attached = new WeakSet();
-    function refOfEl(el) {
-        const raw = el.getAttribute && el.getAttribute('data-ov-view');
+    function refOfEl(el, name = 'data-ov-view') {
+        const raw = el.getAttribute && el.getAttribute(name);
         if (!raw) return null;
         const s = String(raw);
         const a = s.indexOf(':');
@@ -699,6 +733,7 @@
             attached.add(el);
             track(el, ref);
         }
+        show(scope);
     }
     function watch() {
         attach(doc);
