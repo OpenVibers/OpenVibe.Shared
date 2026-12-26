@@ -1,5 +1,9 @@
 # Changelog
 
+## 4.531.0 — 2026-12-26
+
+- A card that asks for its views gets them: the eye and the number, on any site (#1191)
+
 ## 4.530.0 — 2026-12-26
 
 - Footer who's-here card: say what people are doing and where (#925)
