@@ -382,6 +382,13 @@ const HEADERS_OK = (call) => {
         await p.evaluate(`document.getElementById('n13').setAttribute('data-ov-view-count', 'wiki:page:broken')`);
         await sleep(300);
         assert.deepStrictEqual(await p.evaluate(`(() => { const e = document.getElementById('n13'), n = document.querySelectorAll('[role=dialog]').length; e.click(); return [e.textContent, e.getAttribute('role'), e.getAttribute('aria-label'), document.querySelectorAll('[role=dialog]').length - n]; })()`), ['', null, null, 0]);
+        // The site renames a place and draws the new item's own numbers in one go: they stay. A place drawn for one item that is marked for another says the marked one's.
+        const own = `(id, item, views) => window.OpenVibeViews.countEl(document.getElementById(id), { service: 'wiki', kind: 'page', id: item }, { views, real: { views } })`;
+        await p.evaluate(`(() => { const own = ${own}; document.getElementById('cards').insertAdjacentHTML('beforeend', '<span id="n14" data-ov-view-count="wiki:page:a"></span><span id="n15"></span>'); own('n14', 'a', 5); own('n15', 'a', 5); })()`);
+        await sleep(300);
+        await p.evaluate(`(() => { const own = ${own}; document.getElementById('n14').setAttribute('data-ov-view-count', 'wiki:page:broken'); own('n14', 'broken', 6); document.getElementById('n15').setAttribute('data-ov-view-count', 'wiki:page:b'); })()`);
+        await sleep(300);
+        assert.deepStrictEqual(await p.evaluate(`['n14', 'n15'].map((i) => { const e = document.getElementById(i); return [e.textContent, e.getAttribute('role')]; })`), [['6', 'button'], ['1.5k', null]]);
         // A list that uses a card again for another item: that one's impression counts too, the first one's not twice.
         await p.evaluate(`(() => { const a = document.createElement('div'); a.id = 'again'; a.style.cssText = 'position:fixed;top:0;left:0;width:200px;height:80px'; a.setAttribute('data-ov-view', 'news:brief:rowone'); document.body.appendChild(a); })()`);
         await sleep(1400);

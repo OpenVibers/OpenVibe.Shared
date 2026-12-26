@@ -680,25 +680,25 @@
                 el.removeEventListener('keydown', onKey);
             };
         }
-        cleanups.set(el, () => {
+        cleanups.set(el, { key, clean() {
             off();
             for (const n of nodes) if (n.parentNode === el) el.removeChild(n);
             for (const name of Object.keys(wrote)) if (el.getAttribute(name) === wrote[name]) el.removeAttribute(name);
-        });
+        } });
         return el;
     }
     /** Takes out what countEl drew here (the number, its label, its click) and nothing else: the page may have written its own words in the same place already. */
     function wipe(el) {
-        const clean = cleanups.get(el);
-        if (!clean) return;
+        const was = cleanups.get(el);
+        if (!was) return;
         cleanups.delete(el);
-        clean();
+        was.clean();
     }
 
     // ── auto-attach: [data-ov-view="service:kind:id"], now and when added later ────────────────────
 
     const SHOW = '[data-ov-view-count]', SHOW_WAIT_MS = 60;
-    const said = new WeakMap(), waiting = new Map();   // said: place → what it stands for now ("service:kind:id=given"); waiting: service:kind:id → { ref, els }
+    const said = new WeakMap(), waiting = new Map();   // said: place → what it stands for now (wanted()); waiting: service:kind:id → { ref, els }
     let showTimer = 0;
     const keyOf = (ref) => `${ref.service}:${ref.kind}:${ref.id}`;
     /** What a place asks for: its own item or its card's, named as the store names it, and the number if the page has it. */
@@ -710,19 +710,22 @@
         let given = el.getAttribute('data-ov-views');
         if (given == null && !own) given = card.getAttribute('data-ov-views');   // the card's number is its own item's, not that of a place naming another
         given = /^\d+$/.test(given || '') ? given : '';
-        return { ref, given, state: `${keyOf(ref)}=${given}` };
+        return { ref, given, key: keyOf(ref), state: `${keyOf(ref)}=${given}` };
     }
+    /** Drawn by this file and not by the site: only such a number is drawn again when the card's number changes. */
+    function draw(el, ref, views) { countEl(el, ref, { views }); cleanups.get(el).auto = true; }
     /** One place: nothing when it stands for what it stood for; else the old number goes, and the new one is drawn or asked for. */
     function place(el) {
-        const w = wanted(el), before = said.get(el);
-        if ((w && w.state) === before) return;
-        if (before !== undefined) wipe(el);
+        const w = wanted(el), before = said.get(el), there = cleanups.get(el);
+        if ((w ? w.state : undefined) === (before && before.state)) return;
+        // What is drawn there goes, unless the site drew it itself for the item the place stands for now (the creator's own numbers).
+        if (there && (there.auto || (w ? there.key !== w.key : there.key === before.key))) wipe(el);
         if (!w) { said.delete(el); return; }
-        said.set(el, w.state);
-        if (w.given) { countEl(el, w.ref, { views: Number(w.given) }); return; }
-        const key = keyOf(w.ref);
-        if (!waiting.has(key)) waiting.set(key, { ref: w.ref, els: [] });
-        waiting.get(key).els.push(el);
+        said.set(el, w);
+        if (cleanups.has(el)) return;
+        if (w.given) { draw(el, w.ref, Number(w.given)); return; }
+        if (!waiting.has(w.key)) waiting.set(w.key, { ref: w.ref, els: [] });
+        waiting.get(w.key).els.push(el);
         if (!showTimer) showTimer = setTimeout(readShown, SHOW_WAIT_MS);
     }
     /** Every place in this part of the page that asks for its item's number. */
@@ -737,7 +740,10 @@
         for (const [key, x] of asked) {
             const views = got[key] ? got[key].views : null;
             if (views == null || views === '' || !Number.isFinite(Number(views))) continue;   // not known: nothing, never a 0
-            for (const el of x.els) if (said.get(el) === `${key}=` && !cleanups.has(el)) countEl(el, x.ref, { views: Number(views) });   // not one that stands for something else by now, or where the site drew its own (the creator's numbers)
+            for (const el of x.els) {
+                const now = said.get(el), there = cleanups.get(el);
+                if (now && now.state === `${key}=` && !(there && there.key === key)) draw(el, x.ref, Number(views));   // it still stands for this item, and the site drew none itself
+            }
         }
     }
 
