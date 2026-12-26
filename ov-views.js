@@ -18,6 +18,11 @@
  *   search.openvibe.network → search, openre.stream → openre). Elements with data-ov-view="service:kind:id" (and optional
  *   data-ov-view-site / data-ov-view-creator) attach on their own, now and when added later; the navbar loads this file
  *   for a page that has one (like ov-emotes.js).
+ *
+ *   <span data-ov-view-count></span> inside such a card is filled with the eye and the public number (12-25, the owner:
+ *   "add the views feature to everything else, like pastes and posts"): the card's own data-ov-views="N" when the server
+ *   wrote it, else Media's count, up to 50 cards a call. data-ov-view-count="service:kind:id" stands on its own. A number that could not
+ *   be read is left out, never shown as 0.
  */
 (function (root) {
     'use strict';
@@ -226,6 +231,14 @@
             }
         }, { threshold: 0.5 });
         io.observe(el);
+        letGo.set(el, () => { sent = true; clearTimeout(timer); timer = 0; pending.delete(restart); io.disconnect(); });
+    }
+    const letGo = new WeakMap();
+    /** The card stands for another item from now on (or for none): its old one counts no further, the next may be tracked. */
+    function untrack(el) {
+        const stop = letGo.get(el);
+        if (stop) stop();
+        letGo.delete(el); seen.delete(el);
     }
 
     // ── a page or room opened: visible time, at 5 s, 60 s and pagehide ─────────────────────────────
@@ -633,8 +646,7 @@
         const r = normRef(ref) || {};
         const key = r.service && r.kind ? `${r.service}:${r.kind}:${r.id}` : '';
         const real = obj.real && typeof obj.real === 'object' ? obj.real : null;
-        const old = cleanups.get(el);
-        if (old) { old(); cleanups.delete(el); }
+        wipe(el);
         el.textContent = '';
         if (el.classList) el.classList.add('ov-view-count');
         el.appendChild(eyeIcon());
@@ -642,11 +654,15 @@
         num.className = 'ov-view-num';
         num.textContent = fmtCount(obj.views);
         el.appendChild(num);
-        el.setAttribute('aria-label', `${fmtCount(obj.views)} views`);
+        const wrote = { 'aria-label': `${fmtCount(obj.views)} views` };
+        el.setAttribute('aria-label', wrote['aria-label']);
+        const nodes = [...el.childNodes];
+        let off = () => {};
         if (real) {
-            if (!el.getAttribute('role')) el.setAttribute('role', 'button');
-            if (!el.getAttribute('tabindex')) el.setAttribute('tabindex', '0');
-            el.setAttribute('aria-haspopup', 'dialog');
+            if (!el.getAttribute('role')) wrote.role = 'button';
+            if (!el.getAttribute('tabindex')) wrote.tabindex = '0';
+            wrote['aria-haspopup'] = 'dialog';
+            for (const name of Object.keys(wrote)) el.setAttribute(name, wrote[name]);
             const onClick = (e) => {
                 if (e && e.preventDefault) e.preventDefault();
                 showSheet(el, obj, key);
@@ -659,21 +675,85 @@
             };
             el.addEventListener('click', onClick);
             el.addEventListener('keydown', onKey);
-            cleanups.set(el, () => {
+            off = () => {
                 el.removeEventListener('click', onClick);
                 el.removeEventListener('keydown', onKey);
-            });
-        } else {
-            el.removeAttribute('aria-haspopup');
+            };
         }
+        cleanups.set(el, { key, nodes, clean() {
+            off();
+            for (const n of nodes) if (n.parentNode === el) el.removeChild(n);
+            for (const name of Object.keys(wrote)) if (el.getAttribute(name) === wrote[name]) el.removeAttribute(name);
+        } });
         return el;
+    }
+    /** Takes out what countEl drew here (the number, its label, its click) and nothing else: the page may have written its own words in the same place already. */
+    function wipe(el) {
+        const was = cleanups.get(el);
+        if (!was) return;
+        cleanups.delete(el);
+        was.clean();
     }
 
     // ── auto-attach: [data-ov-view="service:kind:id"], now and when added later ────────────────────
 
-    const attached = new WeakSet();
-    function refOfEl(el) {
-        const raw = el.getAttribute && el.getAttribute('data-ov-view');
+    const SHOW = '[data-ov-view-count]', SHOW_WAIT_MS = 60;
+    const said = new WeakMap(), waiting = new Map();   // said: place → what it stands for now (wanted()); waiting: service:kind:id → { ref, els }
+    let showTimer = 0;
+    const keyOf = (ref) => `${ref.service}:${ref.kind}:${ref.id}`;
+    /** What a place asks for: its own item or its card's, named as the store names it, and the number if the page has it. */
+    function wanted(el) {
+        if (!el.matches(SHOW)) return null;
+        const card = el.closest(SEL), own = refOfEl(el, 'data-ov-view-count');
+        const ref = normRef(own || (card && refOfEl(card)));
+        if (!ref) return null;
+        let given = el.getAttribute('data-ov-views');
+        if (given == null && !own) given = card.getAttribute('data-ov-views');   // the card's number is its own item's, not that of a place naming another
+        given = /^\d+$/.test(given || '') ? given : '';
+        return { ref, given, key: keyOf(ref), state: `${keyOf(ref)}=${given}` };
+    }
+    /** Drawn by this file and not by the site: only such a number is drawn again when the card's number changes. */
+    function draw(el, ref, views) { countEl(el, ref, { views }); cleanups.get(el).auto = true; }
+    /** The site drew this item's number here itself (the creator's own, say) and it still stands: it is left alone. */
+    function siteDrew(el, key) {
+        const there = cleanups.get(el);
+        return !!there && !there.auto && there.key === key && there.nodes.some((n) => n.parentNode === el);
+    }
+    /** One place: nothing when it stands for what it stood for; else the old number goes, and the new one is drawn or asked for. */
+    function place(el) {
+        const w = wanted(el), before = said.get(el), there = cleanups.get(el);
+        if ((w ? w.state : undefined) === (before && before.state)) return;
+        if (w ? !siteDrew(el, w.key) : there && (there.auto || there.key === before.key)) wipe(el);
+        if (!w) { said.delete(el); return; }
+        said.set(el, w);
+        if (cleanups.has(el)) return;   // the site's own
+        if (w.given) { draw(el, w.ref, Number(w.given)); return; }
+        if (!waiting.has(w.key)) waiting.set(w.key, { ref: w.ref, els: [] });
+        waiting.get(w.key).els.push(el);
+        if (!showTimer) showTimer = setTimeout(readShown, SHOW_WAIT_MS);
+    }
+    /** Every place in this part of the page that asks for its item's number. */
+    function show(scope) {
+        if (scope.nodeType === 1 && (scope.matches(SHOW) || said.has(scope))) place(scope);
+        for (const el of scope.querySelectorAll(SHOW)) place(el);
+    }
+    async function readShown() {
+        showTimer = 0;
+        const asked = new Map(waiting); waiting.clear();
+        const got = await counts([...asked.values()].map((x) => x.ref));
+        for (const [key, x] of asked) {
+            const views = got[key] ? got[key].views : null;
+            if (views == null || views === '' || !Number.isFinite(Number(views))) continue;   // not known: nothing, never a 0
+            for (const el of x.els) {
+                const now = said.get(el);
+                if (now && now.state === `${key}=` && !siteDrew(el, key)) draw(el, x.ref, Number(views));   // it still stands for this item
+            }
+        }
+    }
+
+    const attached = new WeakMap();   // card → the item it counts for
+    function refOfEl(el, name = 'data-ov-view') {
+        const raw = el.getAttribute && el.getAttribute(name);
         if (!raw) return null;
         const s = String(raw);
         const a = s.indexOf(':');
@@ -689,28 +769,30 @@
     function attach(scope) {
         if (!scope || !scope.querySelectorAll) return;
         const list = [];
-        if (scope.nodeType === 1 && scope.matches && scope.matches(SEL)) list.push(scope);
+        if (scope.nodeType === 1 && scope.matches && (scope.matches(SEL) || attached.has(scope))) list.push(scope);
         const found = scope.querySelectorAll(SEL);
         for (let i = 0; i < found.length; i++) list.push(found[i]);
         for (const el of list) {
-            if (attached.has(el)) continue;
-            const ref = refOfEl(el);
-            if (!ref) continue;
-            attached.add(el);
+            const ref = refOfEl(el), n = normRef(ref), now = n ? keyOf(n) : '';
+            if ((attached.get(el) || '') === now) continue;
+            if (attached.has(el)) { untrack(el); attached.delete(el); }   // a list uses the card for another item now
+            if (!now) continue;
+            attached.set(el, now);
             track(el, ref);
         }
+        show(scope);
     }
     function watch() {
         attach(doc);
         if (typeof root.MutationObserver !== 'function' || !doc.body) return;
         new root.MutationObserver((records) => {
             for (const rec of records) {
+                if (rec.type === 'attributes') { attach(rec.target); continue; }
                 if (!rec.addedNodes) continue;
                 for (const n of rec.addedNodes) if (n.nodeType === 1) attach(n);
             }
-        }).observe(doc.body, { childList: true, subtree: true });
+        }).observe(doc.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-ov-view', 'data-ov-view-count', 'data-ov-views'] });
     }
-
     root.OpenVibeViews = { track, open, chat, preview, player, counts, countEl };
     if (doc.readyState === 'loading') doc.addEventListener('DOMContentLoaded', watch, { once: true });
     else watch();
