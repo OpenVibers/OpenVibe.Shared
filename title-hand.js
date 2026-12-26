@@ -95,8 +95,62 @@
         '@': [13, 'M9 9.4 Q5 11 4.4 7.4 Q5 4 8.6 5 Q8.4 9.6 10.4 9.4 Q13 8 12 4 Q9.6 -.6 5 .6 Q-.4 3 .6 8.6 Q2.6 14.8 10 13.4'], '$': [9, 'M8.4 3.2 Q6.4 .8 3.6 1.4 Q.4 2.4 1.4 4.8 Q2.4 6.4 5.4 7 Q9.2 8.2 8.4 10.6 Q7.2 13.4 3.4 12.8 Q1.2 12.4 .3 10.8', 'M4.8 -.8 Q4.9 7 4.6 14.8'],
         '*': [7, 'M3.5 1 L3.5 7', 'M.8 2.4 L6.2 5.6', 'M6.2 2.4 L.8 5.6'],
     };
-    const FOLD = { 'À': 'A', 'Á': 'A', 'Â': 'A', 'Ã': 'A', 'Ä': 'A', 'Å': 'A', 'Ç': 'C', 'È': 'E', 'É': 'E', 'Ê': 'E', 'Ë': 'E', 'Ì': 'I', 'Í': 'I', 'Î': 'I', 'Ï': 'I', 'Ñ': 'N', 'Ò': 'O', 'Ó': 'O', 'Ô': 'O', 'Õ': 'O', 'Ö': 'O', 'Ø': 'O', 'Ù': 'U', 'Ú': 'U', 'Û': 'U', 'Ü': 'U', 'Ý': 'Y', '’': "'", '‘': "'", '–': '-', '…': '...', '·': '-', '"': '”' };
-    const fold = (s) => [...String(s == null ? '' : s).replace(/(^|[\s(])"/g, '$1“').toUpperCase()].map((c) => FOLD[c] || c).join('');
+    // Marks are part of a glyph's strokes, not a transliteration or a font. Lower a marked capital's top
+    // (or lift its bottom for a cedilla), keeping the whole letter in the hand's existing 14-unit line.
+    // The base paths above use absolute coordinate pairs, so the transformed base has the same pen shape.
+    const marks = {
+        '\u0300': (x) => [`M${n(x - 1.5)} .4 Q${n(x - .6)} 1.7 ${n(x + 1)} 2.6`],
+        '\u0301': (x) => [`M${n(x - 1)} 2.6 Q${n(x + .3)} 1.7 ${n(x + 1.5)} .4`],
+        '\u0302': (x) => [`M${n(x - 2.1)} 2.6 Q${n(x - 1)} 1 ${n(x)} .4 Q${n(x + 1)} 1.3 ${n(x + 2.1)} 2.6`],
+        '\u0303': (x) => [`M${n(x - 2.3)} 1.8 Q${n(x - 1.2)} -.1 ${n(x)} 1.5 Q${n(x + 1.2)} 3.1 ${n(x + 2.3)} 1.2`],
+        '\u0308': (x) => [`M${n(x - 1.8)} 1.1 L${n(x - 1.7)} 1.4`, `M${n(x + 1.7)} 1.1 L${n(x + 1.8)} 1.4`],
+        '\u030a': (x) => [`M${n(x)} .15 Q${n(x - 1.9)} .1 ${n(x - 1.75)} 1.8 Q${n(x - 1.7)} 3.5 ${n(x)} 3.4 Q${n(x + 1.9)} 3.3 ${n(x + 1.75)} 1.7 Q${n(x + 1.6)} .1 ${n(x)} .15`],
+        '\u0327': (x) => [`M${n(x)} 10.4 Q${n(x - 1.1)} 11.5 ${n(x + .2)} 12 Q${n(x + 2)} 12.9 ${n(x + .6)} 14 Q${n(x - .8)} 14.6 ${n(x - 1.6)} 13.8`],
+    };
+    function marked(g, mark) {
+        // Even the narrow I gets room for two dots: its measured advance is the width of the new letter.
+        const width = Math.max(g[0], 6), dx = (width - g[0]) / 2, under = mark === '\u0327';
+        const top = under ? 0 : 4.9, bottom = under ? 10.6 : 14;
+        const base = g.slice(1).map((p) => {
+            let coord = 0;
+            return p.replace(/-?\d*\.?\d+/g, (v) => ` ${n(coord++ % 2 ? top + +v * (bottom - top) / 14 : +v + dx)}`);
+        });
+        return [width, ...base, ...marks[mark](width / 2)];
+    }
+    const handLetters = new Set();
+    // Precomposed Latin capitals with one of the marks above (and only those); no folding another script.
+    for (const [first, last] of [[0x00c0, 0x024f], [0x1e00, 0x1eff]]) {
+        for (let code = first; code <= last; code++) {
+            const letter = String.fromCharCode(code);
+            if (letter !== letter.toUpperCase()) continue;
+            const parts = [...letter.normalize('NFD')];
+            if (parts.length !== 2 || !/^[A-Z]$/.test(parts[0]) || !marks[parts[1]]) continue;
+            G[letter] = marked(G[parts[0]], parts[1]);
+            handLetters.add(letter);
+        }
+    }
+    // Letters with strokes of their own. All widths are the same units used by inkW and by the pen's advance.
+    Object.assign(G, {
+        'Ø': [G.O[0], ...G.O.slice(1), 'M.7 13.5 Q5.1 7 9.7 .5'],
+        'Æ': [15, 'M.4 14 Q3.5 6.4 7.1 .3 Q7.4 7 7.2 13.8 Q11 14.2 14.6 13.6',
+            'M7.1 .3 Q11 .6 14.4 .2', 'M2.6 8.6 Q6.8 7.8 13.2 8'],
+        'Œ': [15.2, 'M8.3 .3 Q2.5 -.7 .8 4.5 Q-.7 10.3 3.5 13.6 Q5.9 14.5 8.3 13.8',
+            'M14.8 .2 Q11 .6 8.2 .3 Q7.9 7 8.2 13.9 Q11.5 14.2 15 13.6', 'M8.2 7 Q11.4 6.4 13.5 6.7'],
+        'ẞ': [10, 'M1 14 Q.7 7 1 3.4 Q1.3 -.2 5 .4 Q8.7 .2 9 3.4 Q8.9 5.3 5.4 6.7 Q9.8 7.4 9.2 10.9 Q8.6 14.4 4.5 13.7'],
+        'Þ': [9.6, 'M1 .2 Q1.3 7 .9 14', 'M1.1 3.7 Q9.2 2.8 9 7.1 Q8.7 11.1 1.2 10.4'],
+        'Ð': [G.D[0], ...G.D.slice(1), 'M.1 7.1 Q2.3 6.6 4.6 6.9'],
+    });
+    for (const letter of 'ØÆŒẞÞÐ') handLetters.add(letter);
+
+    // Javascript uppercases ß as two S's; use the capital sharp S, a single letter in this hand and the other scenes.
+    const upper = (s) => String(s).replace(/ß/g, 'ẞ').toUpperCase();
+    // Compose supported decomposed marks before trimming or drawing a name; other scripts keep their old behaviour.
+    const composeLetters = (s) => String(s).replace(/[A-Za-z][\u0300\u0301\u0302\u0303\u0308\u030a\u0327]/g, (pair) => {
+        const letter = pair.normalize('NFC');
+        return handLetters.has(upper(letter)) ? letter : pair;
+    });
+    const FOLD = { '’': "'", '‘': "'", '–': '-', '…': '...', '·': '-', '"': '”' };
+    const fold = (s) => [...upper(composeLetters(s == null ? '' : s).replace(/(^|[\s(])"/g, '$1“'))].map((c) => FOLD[c] || c).join('');
     /** Can every letter of this be written by hand? (Another script is drawn by the plain treatments instead.) */
     const writable = (s) => [...fold(s)].every((c) => c === ' ' || c === '|' || G[c]);
     const LEAD = 2.6, SPACE = 6;
@@ -158,7 +212,7 @@
     const tapeOf = (x, y, a, w) => `<g transform="translate(${n(x)} ${n(y)}) rotate(${n(a)})"><path d="M0 0 L${w} 0 L${w - 2} 4 L${w} 8 L${w - 2} 12 L${w} 15 L0 15 L2 11 L0 7 L2 3 Z" fill="#f3ebc2" fill-opacity=".62"/></g>`;
     /** An embossed strip out of a label maker. */
     function strip(text, x, y, h, c, rot, f) {
-        const s = String(text).toUpperCase().slice(0, 30), w = n(s.length * h * 0.56 + h * 0.9);
+        const s = upper(text).slice(0, 30), w = n(s.length * h * 0.56 + h * 0.9);
         return { w, svg: lands(`<g transform="rotate(${n(rot)} ${n(x + w / 2)} ${n(y + h / 2)})" filter="url(#${f}sh)"><rect x="${n(x)}" y="${n(y)}" width="${w}" height="${h}" rx="1.4" fill="${c}"/><rect x="${n(x)}" y="${n(y)}" width="${w}" height="${n(h * 0.3)}" fill="#fff" fill-opacity=".13"/><text x="${n(x + w / 2)}" y="${n(y + h * 0.72)}" text-anchor="middle" textLength="${n(w - h * 0.9)}" font-family="'Courier New','Droid Sans Mono',monospace" font-weight="700" font-size="${n(h * 0.64)}" fill="#fff" stroke="#fff" stroke-width=".35">${esc(s)}</text></g>`, 0.3, 0.1, rot > 0 ? 5 : -5) };
     }
     const STRIPS = ['#b3170f', '#0f766e', '#1d4ed8', '#23252e', '#7c2d92', '#a16207'];
@@ -167,7 +221,7 @@
     const PAPERS = [['#f6f0e2', '#1b1714'], ['#17151a', '#f7f2e8'], ['#c4281c', '#fff4e2'], ['#f2c230', '#1c1608'], ['#ece6d8', '#a3160f'], ['#23407f', '#f5f2ea'], ['#fbf8f1', '#17151a'], ['#2c2a2f', '#f2c230'], ['#7fb8a4', '#10241c'], ['#e7d9bd', '#23407f'], ['#d98a94', '#2a0a16']];
     const FACES = [["'OV Brand','Nunito',sans-serif", 900], ["Georgia,'Noto Serif',serif", 700], ["'Courier New','Droid Sans Mono',monospace", 700], ["Georgia,'Noto Serif',serif", 700, 'italic'], ["Impact,'Arial Narrow','Roboto Condensed',sans-serif", 900], ['system-ui,sans-serif', 800]];
     const cutCW = (c) => (/[IJ1'.,:;!“”’]/.test(c) ? 0.5 : /[MW]/.test(c) ? 1.12 : 0.82);
-    const cutW = (word, size) => [...word].reduce((w, c) => w + (/[“”’'.,:;]/.test(c) ? size * 0.42 : size * cutCW(c.toUpperCase()) + size * 0.045), 0);
+    const cutW = (word, size) => [...word].reduce((w, c) => w + (/[“”’'.,:;]/.test(c) ? size * 0.42 : size * cutCW(upper(c)) + size * 0.045), 0);
     /** One word cut letter by letter out of magazines. */
     function cut(word, x, y, size, r, f, last) {
         let cx = x, out = '';
@@ -177,7 +231,7 @@
                 out += lands(`<text x="${n(cx + w / 2)}" y="${n(y + size * (q ? 1.02 : 0.92))}" text-anchor="middle" font-family="Georgia,'Noto Serif',serif" font-weight="900" font-size="${n(size * (q ? 1.4 : 1.15))}" fill="#c4281c">${esc(ch)}</text>`, 0.3, 0.05, 8);
                 cx += w; continue;
             }
-            const up = ch.toUpperCase(), low = r() < 0.22 && /[A-Z]/.test(up) && !/[IJL]/.test(up), w = size * cutCW(up), h = size * (1.08 + r() * 0.16);
+            const up = upper(ch), low = r() < 0.22 && /[A-Z]/.test(up) && !/[IJL]/.test(up), w = size * cutCW(up), h = size * (1.08 + r() * 0.16);
             let i; do i = Math.floor(r() * PAPERS.length); while (i === last.i); last.i = i;
             const [bg, fg] = PAPERS[i], [fam, wt, st] = FACES[Math.floor(r() * FACES.length)], fs = size * (0.92 + r() * 0.16);
             out += lands(`<g transform="translate(0 ${n(wob(r, size * 0.16))}) rotate(${n(wob(r, 13))} ${n(cx + w / 2)} ${n(y + h / 2)})"><polygon points="${patch(r, cx, y, w, h, size * 0.13)}" fill="${bg}" filter="url(#${f}sh)"/>${r() < 0.24 ? `<path d="M${n(cx + 2)} ${n(y + h * 0.26)}h${n(w - 4)}M${n(cx + 2)} ${n(y + h * 0.52)}h${n(w - 4)}M${n(cx + 2)} ${n(y + h * 0.78)}h${n(w - 4)}" stroke="${fg}" stroke-opacity=".16"/>` : ''}<text x="${n(cx + w / 2)}" y="${n(y + h / 2 + fs * 0.345)}" text-anchor="middle" textLength="${n(w * 0.74)}" lengthAdjust="spacingAndGlyphs" font-family="${fam}" font-weight="${wt}"${st ? ` font-style="${st}"` : ''} font-size="${n(fs)}" fill="${fg}">${esc(low ? ch.toLowerCase() : up)}</text></g>`, 0.34, 0.075, L && L.cues.length % 2 ? 7 : -6);
@@ -216,7 +270,7 @@
         if (w.jab || w.sticky) y = 88; else if (w.gold) y = 46;
         const plate = w.struck || w.gold;
         if (plate) {
-            const t = String(plate).toUpperCase(), tw = Math.min(336, t.length * 46);
+            const t = upper(plate), tw = Math.min(336, t.length * 46);
             s += `<defs><linearGradient id="${f}au" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff3b0"/><stop offset=".3" stop-color="#e2ab2f"/><stop offset=".5" stop-color="#fff0a6"/><stop offset=".72" stop-color="#b87a12"/><stop offset="1" stop-color="#f6d365"/></linearGradient></defs><g transform="translate(0 ${y - 88}) rotate(-2 200 130)"><rect x="14" y="96" width="${tw + 22}" height="62" fill="#1a1620" filter="url(#${f}tn)"/><text x="${n(25 + tw / 2)}" y="149" text-anchor="middle" textLength="${n(tw)}" lengthAdjust="spacingAndGlyphs" font-family="'OV Brand','Nunito',sans-serif" font-weight="900" font-size="64" fill="url(#${f}au)" stroke="#5d3c06">${esc(t)}</text>${w.struck ? `${pen(`M8 134 Q${n(tw * 0.3)} 116 ${n(tw * 0.55)} 130 T${n(tw + 34)} 118`, '#e8261a', 7, `${f}mk`)}${pen(`M${n(tw + 30)} 140 Q${n(tw * 0.7)} 124 ${n(tw * 0.45)} 142 T10 118`, '#e8261a', 7, `${f}mk`)}` : ''}</g>`;
             // struck: the crown slides off; gold: it still sits on the first letter, a little too large
             s += `<g transform="${w.struck ? `translate(${n(tw + 24)} ${y + 4}) rotate(34) scale(1.12)` : `translate(12 ${y - 10}) rotate(-17) scale(1.25)`}"><path d="M0 26 L-3 4 L9 14 L17 -2 L26 13 L38 2 L35 26 Z" fill="#ffd23f" stroke="#1a1408" stroke-width="2.6" stroke-linejoin="round" filter="url(#${f}mk)"/><circle cx="17" cy="-4" r="2.6" fill="#e8261a"/></g>`; y += 82;
@@ -253,7 +307,7 @@
         s += `<path d="M52 13 L56 ${h + 5}" stroke="#e58a8a" stroke-width="1.4"/>${[0.16, 0.5, 0.84].map((q) => `<circle cx="27" cy="${n(q * h)}" r="8" fill="#0d0d10"/>`).join('')}`;
         if (w.name) s += ink(`name: ${w.name}`, 66, 44, fit(`name: ${w.name}`, 220, 12.5), { c: blue, r, wild: 5, w: 1.6 });
         if (w.subject) s += ink(`class: ${w.subject}`, 66, 64, fit(`class: ${w.subject}`, 220, 10.5), { c: '#4a63a8', r, wild: 5, w: 1.4 });
-        const bad = fold(w.wrong || '').replace(/[^A-Z0-9' ]/g, '').trim(); let hit = null;
+        const bad = [...fold(w.wrong || '')].filter((c) => /[A-Z0-9' ]/.test(c) || handLetters.has(c)).join('').trim(); let hit = null;
         b.lines.forEach((l, i) => {
             const y = head + b.cap + 12 + i * lh; s += ink(l, 64, y, b.cap, { c: blue, r, wild: 5, w: b.cap * 0.125 });
             const at = bad ? fold(l).indexOf(bad) : -1; if (at >= 0 && !hit) hit = { x: 64 + (at ? inkW(`${fold(l).slice(0, at)}`, b.cap) + (LEAD + SPACE / 9) * b.cap / 14 : 0), w: inkW(bad, b.cap), y };
@@ -303,7 +357,7 @@
         let s = `<g transform="rotate(${n(-1.6 + wob(r, 1.6))} 200 ${n(h / 2)})"><g filter="url(#${f}sh)"><path d="M67 20 L327 16 L328 ${n(h)}${zig} Z" fill="#fcfbf6"/></g><path d="M69 ${n(h * 0.46)} Q200 ${n(h * 0.46 - 5)} 326 ${n(h * 0.46 + 1)}" fill="none" stroke="#000" stroke-opacity=".08" stroke-width="2"/>`;
         b.lines.forEach((l, i) => { s += ink(l, 198 - inkW(l, b.cap) / 2, 34 + b.cap + i * b.cap * 1.45, b.cap, { c: '#17151a', r, wild: 4, w: b.cap * 0.16 }); });
         s += `<g fill="#26231f" font-size="12.5" ${mono}><text x="198" y="${n(y0 + 12)}" text-anchor="middle" font-size="10">${esc(w.when || 'THANK YOU, COME AGAIN')}</text><path d="M84 ${n(y0 + 20)} H312" stroke="#26231f" stroke-dasharray="4 3"/>`;
-        items.forEach(([t, p], i) => { const y = n(y0 + 38 + i * 21); s += `<text x="84" y="${y}" font-weight="700"${t.length > 23 ? ' textLength="168" lengthAdjust="spacingAndGlyphs"' : ''}>${esc(t.toUpperCase().slice(0, 30))}</text><text x="312" y="${y}" text-anchor="end">${esc((p || '$0.00').slice(0, 8))}</text>`; });
+        items.forEach(([t, p], i) => { const y = n(y0 + 38 + i * 21); s += `<text x="84" y="${y}" font-weight="700"${t.length > 23 ? ' textLength="168" lengthAdjust="spacingAndGlyphs"' : ''}>${esc(upper(t).slice(0, 30))}</text><text x="312" y="${y}" text-anchor="end">${esc((p || '$0.00').slice(0, 8))}</text>`; });
         const ty = y0 + 34 + items.length * 21; s += `<path d="M84 ${n(ty - 6)} H312" stroke="#26231f" stroke-dasharray="4 3"/><text x="84" y="${n(ty + 16)}" font-size="19" font-weight="700">TOTAL</text><text x="312" y="${n(ty + 16)}" text-anchor="end" font-size="19" font-weight="700">${esc(w.total || '$0.00')}</text></g>`;
         let bx = 112; while (bx < 282) { const bw = 1 + Math.floor(r() * 4); s += `<rect x="${bx}" y="${n(ty + 28)}" width="${bw}" height="24" fill="#17151a"/>`; bx += bw + 1 + Math.floor(r() * 3); }
         if (w.aside) { const cap = fit(w.aside, 190, 17), aw = inkW(w.aside, cap), ay = ty + 24; s += `<g transform="rotate(-9 200 ${n(ay)})">${ink(w.aside, 306 - aw, ay + 40, cap, { c: '#d3271b', r, w: cap * 0.15, f: `${f}mk` })}${pen(`M${n(300 - aw)} ${n(ay + 48)} Q${n(306 - aw / 2)} ${n(ay + 42)} 310 ${n(ay + 47)}`, '#d3271b', 2.6, `${f}mk`)}</g>`; }
@@ -325,7 +379,7 @@
     draw(w, r, f) {
         const l = wrap(w.text, 330, 24).slice(0, 3), long = Math.max(...l.map((x) => x.length)), fs = Math.min(54, 560 / Math.max(long, 6)), h = Math.max(210, 116 + l.length * fs * 1.02 + 84);
         let s = `<g filter="url(#${f}sh)"><path d="M8 58 L392 52 L394 ${n(h)} L6 ${n(h + 5)} Z" fill="#c2935b"/><path d="M8 58 L46 22 L356 18 L392 52 Z" fill="#a97b45"/></g><path d="M172 20 L230 19.4 L236 100 L166 101 Z" fill="#e8d7a8" fill-opacity=".75"/><path d="M8 58 L392 52" stroke="#7d5628" stroke-opacity=".6" stroke-width="1.6"/>${[70, 118, 166, 214].map((y) => `<path d="M8 ${y} L392 ${y - 5}" stroke="#7d5628" stroke-opacity=".08" stroke-width="7"/>`).join('')}`;
-        l.forEach((x, i) => { const y = 100 + fs + i * fs * 1.02, tw = Math.min(350, x.length * fs * 0.62); s += `<g transform="rotate(-.8 200 ${n(y)})" filter="url(#${f}ch)"><text x="26" y="${n(y)}" textLength="${n(tw)}" lengthAdjust="spacingAndGlyphs" font-family="'OV Brand','Nunito',sans-serif" font-weight="900" font-size="${n(fs)}" fill="#3a2410">${esc(x.toUpperCase())}</text></g>`; });
+        l.forEach((x, i) => { const y = 100 + fs + i * fs * 1.02, tw = Math.min(350, x.length * fs * 0.62); s += `<g transform="rotate(-.8 200 ${n(y)})" filter="url(#${f}ch)"><text x="26" y="${n(y)}" textLength="${n(tw)}" lengthAdjust="spacingAndGlyphs" font-family="'OV Brand','Nunito',sans-serif" font-weight="900" font-size="${n(fs)}" fill="#3a2410">${esc(upper(x))}</text></g>`; });
         const ly = h - 74; if (w.to || w.from) s += `<g transform="rotate(${n(wob(r, 5))} 110 ${n(ly + 28)})"><g filter="url(#${f}sh)"><rect x="24" y="${n(ly)}" width="176" height="58" rx="2" fill="#fbf9f1"/></g>${w.from ? ink(`from: ${w.from}`, 34, ly + 22, fit(`from: ${w.from}`, 156, 10), { c: '#23407f', r, w: 1.5 }) : ''}${w.to ? ink(`to: ${w.to}`, 34, ly + 45, fit(`to: ${w.to}`, 156, 13), { c: '#1f2430', r, w: 2 }) : ''}</g>`;
         s += `<g transform="translate(330 ${n(ly - 2)})" fill="none" stroke="#3a2410" stroke-width="3" stroke-linejoin="round" filter="url(#${f}ch)"><path d="M10 26 L10 4 M4 11 L10 3 L16 11 M34 26 L34 4 M28 11 L34 3 L40 11 M2 32 L42 32"/></g>`;
         if (w.aside) { const cap = fit(w.aside, 158, 13); s += `<g transform="rotate(-5 300 ${n(ly + 48)})">${ink(w.aside, 378 - inkW(w.aside, cap), ly + 54, cap, { c: '#b3170f', r, w: cap * 0.17, f: `${f}mk` })}</g>`; }
@@ -342,7 +396,7 @@
         let s = '', i = Math.floor(r() * 5), y = 30; const lum = (c) => { const v = parseInt(c.slice(1), 16); return ((v >> 16) * 0.3 + ((v >> 8) & 255) * 0.59 + (v & 255) * 0.11); };
         for (const row of rows) {
             const total = row.reduce((a, g) => a + g[1] - 6, 6), start = Math.max(6, (W - total) / 2 + wob(r, 30)); let sx = Math.min(start, 394 - total); if (sx < 4) sx = 4;
-            for (const [g, gw] of row) { const c = sets[i++ % 5], ty = y + wob(r, 8), pill = r() < 0.45, rx = pill ? fs * 0.62 : 9, dark = lum(c) > 130 ? '#17151a' : '#fbf8f1'; s += lands(`<g transform="rotate(${n(wob(r, 11))} ${n(sx + gw / 2)} ${n(ty + fs * 0.6)})"><g filter="url(#${f}sh)"><rect x="${n(sx - 4)}" y="${n(ty - 4)}" width="${n(gw + 8)}" height="${n(fs * 1.24 + 8)}" rx="${n(rx + 4)}" fill="#fff"/></g><rect x="${n(sx)}" y="${n(ty)}" width="${n(gw)}" height="${n(fs * 1.24)}" rx="${n(rx)}" fill="${c}"/><path d="M${n(sx + rx)} ${n(ty + 4)} H${n(sx + gw - rx)}" stroke="#fff" stroke-opacity=".45" stroke-width="3" stroke-linecap="round"/><text x="${n(sx + gw / 2)}" y="${n(ty + fs * 0.96)}" text-anchor="middle" textLength="${n(gw - fs * 0.6)}" lengthAdjust="spacingAndGlyphs" font-family="'OV Brand','Nunito',sans-serif" font-weight="900" font-size="${n(fs)}" fill="${dark}">${esc(g.toUpperCase())}</text></g>`, 0.36, 0.13, L && L.cues.length % 2 ? 12 : -10); sx += gw - 6; }
+            for (const [g, gw] of row) { const c = sets[i++ % 5], ty = y + wob(r, 8), pill = r() < 0.45, rx = pill ? fs * 0.62 : 9, dark = lum(c) > 130 ? '#17151a' : '#fbf8f1'; s += lands(`<g transform="rotate(${n(wob(r, 11))} ${n(sx + gw / 2)} ${n(ty + fs * 0.6)})"><g filter="url(#${f}sh)"><rect x="${n(sx - 4)}" y="${n(ty - 4)}" width="${n(gw + 8)}" height="${n(fs * 1.24 + 8)}" rx="${n(rx + 4)}" fill="#fff"/></g><rect x="${n(sx)}" y="${n(ty)}" width="${n(gw)}" height="${n(fs * 1.24)}" rx="${n(rx)}" fill="${c}"/><path d="M${n(sx + rx)} ${n(ty + 4)} H${n(sx + gw - rx)}" stroke="#fff" stroke-opacity=".45" stroke-width="3" stroke-linecap="round"/><text x="${n(sx + gw / 2)}" y="${n(ty + fs * 0.96)}" text-anchor="middle" textLength="${n(gw - fs * 0.6)}" lengthAdjust="spacingAndGlyphs" font-family="'OV Brand','Nunito',sans-serif" font-weight="900" font-size="${n(fs)}" fill="${dark}">${esc(upper(g))}</text></g>`, 0.36, 0.13, L && L.cues.length % 2 ? 12 : -10); sx += gw - 6; }
             y += fs * 1.24 + 8;
         }
         if (w.doodle && DOODLES[w.doodle]) s += `<g transform="rotate(8 340 ${n(y + 24)})"><g filter="url(#${f}sh)"><circle cx="344" cy="${n(y + 26)}" r="35" fill="#fff"/></g><circle cx="344" cy="${n(y + 26)}" r="31" fill="${sets[(i + 2) % 5]}"/>${doodle(w.doodle, 321, y + 8, 0.76, 0, lum(sets[(i + 2) % 5]) > 130 ? '#17151a' : '#fbf8f1', '#fff')}</g>`;
@@ -356,7 +410,7 @@
         const sc = S[scene]; if (!sc || !words || typeof words !== 'object' || Array.isArray(words)) return null;
         const out = {};
         for (const [k, rule] of Object.entries(sc.slots)) {
-            const v = String(words[k] == null ? '' : words[k]).replace(/\s+/g, ' ').trim().slice(0, rule.max).trim();
+            const v = composeLetters(words[k] == null ? '' : words[k]).replace(/\s+/g, ' ').trim().slice(0, rule.max).trim();
             if (v && (k !== 'doodle' || DOODLES[v])) out[k] = v;
             // A | is only a line break: a needed line of nothing but breaks has no words to draw (the ransom note had no rows).
             if (rule.needed && (!out[k] || !/[^\s|]/.test(out[k]) || !writable(out[k]))) return null;
