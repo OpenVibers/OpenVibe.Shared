@@ -190,7 +190,7 @@
     let _adoptedSet = null, _iconCacheText = '', _iconCacheDirty = false;
     function storeIconCache() {
         try {
-            const body = JSON.stringify({ v: 1, icons: _adoptedSet, glyphs: _barGlyphs });
+            const body = JSON.stringify({ v: 1, icons: _adoptedSet, glyphs: _barGlyphs, g: GLYPHS_REV });
             if (body !== _iconCacheText) { localStorage.setItem(ICON_CACHE_KEY, body); _iconCacheText = body; }
             _iconCacheDirty = false;
         } catch { /* storage off: the next page loads the set again */ }
@@ -205,10 +205,11 @@
                 for (const k in o.icons) if (Array.isArray(o.icons[k]) && typeof o.icons[k][1] === 'string') NAV_ICONS[k] = o.icons[k];
                 _adoptedSet = o.icons; _iconCacheText = raw; _iconState = 2;
             }
-            if (o.glyphs && typeof o.glyphs === 'object') for (const k in o.glyphs) { const g = o.glyphs[k]; if (Array.isArray(g) && typeof g[0] === 'string') _barGlyphs[k] = g; }
+            // The glyphs came from one ov-glyphs.js: a release that redraws one (a new solid twin) is a new hash, so they are
+            // taken again from the new file rather than kept without it. A cache from before this hash was kept is dropped once.
+            if (o.g === GLYPHS_REV && o.glyphs && typeof o.glyphs === 'object') for (const k in o.glyphs) { const g = o.glyphs[k]; if (Array.isArray(g) && typeof g[0] === 'string') _barGlyphs[k] = g; }
         } catch { /* a bad or unavailable cache is ignored and the scripts load as before */ }
     }
-    loadIconCache();
     // "Ask Vibe": the selected text (≤1000) and the page's address (≤400) into a new chat with Vibe.
     function selectedText() { try { const s = root.getSelection(); return s && !s.isCollapsed ? String(s).replace(/\s+/g, ' ').trim().slice(0, 1000) : ''; } catch { return ''; } }
     function askVibeHref(t) {
@@ -231,13 +232,16 @@
      * serves its own pinned copy at /shared/ gets its own), else the network's copy.
      */
     // The files loaded from beside this one, by content (scripts/sibling-revs.js): a release changes their URLs.
-    const SIBLING_REV = { 'ov-upload.js': 'ccb1823c8ea1', 'link-names.js': '77a5b01042d5', 'ov-related.js': '548a344ab1d8', 'ov-mark.js': 'edc0bdd156ac', 'ov-glyphs.js': 'cc6f4475b967', 'ov-brand.woff2': '3b4e6a8a5878', 'ov-look.js': '93facb0574c1', 'ov-fx.js': '9a3d701e6a5c', 'ov-labels.js': '138529c1fc7e', 'ov-emotes.js': 'c011b8e419c0', 'ov-views.js': '580395a54a0f', 'kit-web.js': '9e08c1fccf0b', 'ov-forms.js': 'f967f31bc2db', 'ov-color-picker.js': '81adb0e358f1', 'ov-color-picker.css': 'bc07f08a95e8', 'ov-forms.css': 'ff4846daaecb', 'ov-share.js': '61ffa4061faf', 'ov-share.css': 'd609a71f611a', 'search.js': '9668b7cee5d8', 'dock.js': '4e888514d546', 'presence.js': '125ccf557b31', 'panels.js': '7ef633ac20b2', 'surfaces.js': 'dc20e59b181f', 'notification-ui.js': 'e3eb004c1bba', 'history.js': 'f9fb9e096c65', 'bottom.js': '6d22bd5d8290', 'appbar.js': 'd044d425a8dd', 'release-watch.js': '25f02a3f0684', 'ov-icons.js': '7a931651b660', 'sso-client.js': 'f574ac3331a5', 'overlay.js': '5e1639882435', 'ov-home.js': '4d4b6d8ce44b', 'nav-slots.js': '007df880306d', 'ov-scroll.js': '95eb84505eb9', 'ov-wallet.js': '525861442770', 'ov-wallet.css': '6fde16ab0478', 'purse.js': '767668ee41a8', 'ov-harness.js': '21441805b224', 'ov-trending.js': '55d5e19d37a1', 'ov-compat.js': 'cf1d654db278', 'ov-agent.js': '7b9a33ea6108', 'ov-drop.js': '9cc6ada69b13', 'ov-tip.js': '380d44a3b2c2', 'ov-arrange.js': 'd6f8b359491c', 'soft.js': 'c312b72b35ff', 'ov-run.js': '13602b7304a4', 'ov-composer.js': '572f8dff5f76', 'ov-timeline.js': '03dd6961db75', 'items.js': 'e4f0d3b7d257', 'items.css': '9924f167fa20', 'ov-gate.js': 'c91f0a0f99c8', 'ov-session.js': 'dd8ab8f3a272', 'ov-guest-ask.js': '6c7a4927d8c3', 'ov-face.js': '8d590c3ff076', 'ov-embeds.js': '862becad2653', 'navbar.css': 'dafd2a6628ed', 'guide.js': 'b562f77f64c6', 'ov-picker.js': '902c766959cb', 'ov-speak.js': 'fcfbe7b50909', 'ov-tv.js': '24aae1cebbb5' };
+    const SIBLING_REV = { 'ov-upload.js': 'ccb1823c8ea1', 'link-names.js': 'f727eb46453c', 'ov-related.js': '548a344ab1d8', 'ov-termcard.js': 'e261d2e977f9', 'ov-mark.js': 'edc0bdd156ac', 'ov-glyphs.js': 'd6a37c2cdc5d', 'ov-brand.woff2': '3b4e6a8a5878', 'ov-look.js': 'a028179b24b5', 'ov-fx.js': '9a3d701e6a5c', 'ov-labels.js': '138529c1fc7e', 'ov-emotes.js': 'c011b8e419c0', 'ov-views.js': '580395a54a0f', 'kit-web.js': '9e08c1fccf0b', 'ov-forms.js': 'f967f31bc2db', 'ov-color-picker.js': '81adb0e358f1', 'ov-color-picker.css': 'bc07f08a95e8', 'ov-forms.css': 'ff4846daaecb', 'ov-share.js': '2ce19eefe221', 'ov-share.css': 'd609a71f611a', 'search.js': '1c9fee18d419', 'dock.js': 'd1d8099d9251', 'presence.js': '125ccf557b31', 'panels.js': '7ef633ac20b2', 'surfaces.js': 'dc20e59b181f', 'notification-ui.js': '20a18e650ab4', 'history.js': 'f9fb9e096c65', 'bottom.js': '6d22bd5d8290', 'appbar.js': 'c20602bfc292', 'release-watch.js': '25f02a3f0684', 'ov-icons.js': '5e9f8b891e26', 'sso-client.js': 'f574ac3331a5', 'overlay.js': '3a2525053ea9', 'ov-home.js': '8a3bd84e01e2', 'nav-slots.js': '007df880306d', 'ov-scroll.js': '95eb84505eb9', 'ov-wallet.js': '89b06b259c4a', 'ov-wallet.css': '93fe84546c05', 'purse.js': '767668ee41a8', 'ov-harness.js': '21441805b224', 'ov-trending.js': '55d5e19d37a1', 'ov-compat.js': 'cf1d654db278', 'ov-agent.js': '7b9a33ea6108', 'ov-drop.js': '9cc6ada69b13', 'ov-tip.js': '380d44a3b2c2', 'ov-arrange.js': '7db1ccf8306d', 'soft.js': 'c312b72b35ff', 'ov-run.js': 'ee382b5239f2', 'ov-composer.js': 'f6a83b14f1fc', 'ov-timeline.js': '03dd6961db75', 'items.js': 'e4f0d3b7d257', 'items.css': '9924f167fa20', 'ov-gate.js': 'c91f0a0f99c8', 'ov-session.js': '9040cbc893c3', 'ov-guest-ask.js': '12d77b34ffee', 'ov-face.js': '8d590c3ff076', 'ov-embeds.js': '862becad2653', 'navbar.css': 'dafd2a6628ed', 'guide.js': 'b562f77f64c6', 'ov-picker.js': '902c766959cb', 'ov-speak.js': 'fcfbe7b50909', 'ov-tv.js': '24aae1cebbb5' };
     // A crawler that renders the page reads it whole without the bar's extras: of Googlebot's 29,772 visits in ten days 25 % read a page and
     // 52 % went to these scripts and their live data (2026-12-06, real Googlebot by its published addresses). The page's own content never
     // comes from here. CUBOT is a phone, not a bot.
     const CRAWLER = (() => { try { const ua = String(navigator.userAgent || ''); return /bot\b|crawler|spider|slurp|google-inspectiontool|googleother|facebookexternalhit|meta-external|duckduckgo-favicons|bingpreview|yandex(?:images|mobile)/i.test(ua) && !/cubot/i.test(ua); } catch { return false; } })();
     if (CRAWLER) root.__ovCrawler = true;
     const siblingV = (name) => (CRAWLER && /\.js$/.test(name) ? 'data:text/javascript,' : `${sibling(name)}${SIBLING_REV[name] ? `?v=${SIBLING_REV[name]}` : ''}`);
+    // Here, not right under SIBLING_REV: a release rewrites that line, and two lines beside it conflicted with every one.
+    const GLYPHS_REV = SIBLING_REV['ov-glyphs.js'] || 'dev';
+    loadIconCache();
 
     // ov-tip.js loads at the first hover over a tooltip's owner.
     function tipWait() {
@@ -342,6 +346,7 @@
     //   ov-gate.js     one-time confirmations (4.418.0)       [data-ov-gate]
     //   ov-emotes.js   OpenVibe's emotes in people's words    [data-ov-emotes]   (plan 2.4, 12-09)
     //   ov-views.js    view impressions and counts            [data-ov-view]     (12-16, the owner's two view counts)
+    //   ov-termcard.js the term card on the linker's links    a.ov-term          (plan-link-graph-1218 piece 1)
     //   kit-web.js     the kit's strips, menus and sheets     KIT_MARKUP          (4.382.0, UI notes #266 #267)
     const ON_MARKUP = [
         { id: 'ov-labels-loader', file: 'ov-labels.js', sel: '[data-ov-labels]', has: () => root.OVLabels },
@@ -351,6 +356,8 @@
         { id: 'ov-kitweb-loader', file: 'kit-web.js', sel: KIT_MARKUP, has: () => root.OpenVibeKitWeb || document.querySelector('script[src*="kit-web.js"]') },
         // 4.419.0 (12-12, plan 10r c): an item's relatives on the other sites, where a page marks the place.
         { id: 'ov-related-loader', file: 'ov-related.js', sel: '[data-ov-related]', has: () => root.OVRelated },
+        // plan-link-graph-1218 piece 1: a link the shared term linker drew gets its hover/focus card.
+        { id: 'ov-termcard-loader', file: 'ov-termcard.js', sel: 'a.ov-term', has: () => root.OVTermcard },
         // 12-18 (the owner: "capitalize and nicely format them based on how the branding of their website does it, eg
         // GitHub instead of github … openvibe.video -> OpenVibe.Video … everywhere globally"): a link that shows an
         // address shows the site's name, on every site (link-names.js); 12-23 (Ask 47): and so does an address a page prints
@@ -1675,12 +1682,21 @@
         if (document.getElementById('ov-presence-loader')) return;
         const sc = document.createElement('script'); sc.id = 'ov-presence-loader'; sc.src = siblingV('presence.js'); sc.async = true; sc.onload = go; document.head.appendChild(sc);
     }
-    // Load portable cards on arrival or on request.
-    function loadOverlay(then) {
+    // Load portable cards on arrival or on request. A script that fails (or loads without OVOverlay) settles every waiter
+    // with `failed` and leaves no tag behind, so the next press loads it again instead of waiting on a dead tag.
+    function loadOverlay(then, failed) {
         if (root.OVOverlay) { if (then) then(root.OVOverlay); return; }
         let sc = document.getElementById('ov-overlay-loader');
-        if (!sc) { sc = document.createElement('script'); sc.id = 'ov-overlay-loader'; sc.src = siblingV('overlay.js'); sc.async = true; document.head.appendChild(sc); }
-        if (then) sc.addEventListener('load', () => { if (root.OVOverlay) then(root.OVOverlay); }, { once: true });
+        if (!sc) {
+            sc = document.createElement('script'); sc.id = 'ov-overlay-loader'; sc.src = siblingV('overlay.js'); sc.async = true;
+            const drop = () => { if (!root.OVOverlay) sc.remove(); };
+            sc.addEventListener('load', drop, { once: true }); sc.addEventListener('error', drop, { once: true });
+            document.head.appendChild(sc);
+        }
+        if (!then) return;
+        const no = () => { if (failed) failed(new Error('The floating card could not load')); };
+        sc.addEventListener('load', () => { if (root.OVOverlay) then(root.OVOverlay); else no(); }, { once: true });
+        sc.addEventListener('error', no, { once: true });
     }
     function watchOverlays() {
         let waiting = false;
@@ -1742,7 +1758,7 @@
     function openDock(tab, opts) { loadDock(() => { root.OpenVibeDock.mount(dockOpts()); root.OpenVibeDock.open(Object.assign({ tab }, opts || {})); }); }
     // Ask your agent (4.135.0): Vibe opens with the question in its box; signed out, sign in first.
     function askAgent(text) {
-        if (!_config.token || _config.dock === false) { const u = resolveLoginHref(currentHost(), location.href); if (u) location.href = u; return; }
+        if (!_config.token || _config.dock === false) { const u = resolveLoginHref(currentHost(), pageHref()); if (u) location.href = u; return; }
         loadDock(() => { root.OpenVibeDock.mount(dockOpts()); root.OpenVibeDock.ask({ text }); });
     }
     if (typeof document !== 'undefined' && document.addEventListener) document.addEventListener('click', (e) => { const b = e.target && e.target.closest && e.target.closest('[data-ov-ask]'); if (!b) return; e.preventDefault(); askAgent(b.getAttribute('data-ov-ask') || ''); });
@@ -1934,9 +1950,9 @@
         } catch { /* storage unavailable */ }
     }
     function signInBack() {
-        if (onNetworkDomain()) return window.location.href;
-        try { return new URL(resolveLoginHref(currentHost(), window.location.href), window.location.href).toString(); }
-        catch { return window.location.href; }
+        if (onNetworkDomain()) return pageHref();
+        try { return new URL(resolveLoginHref(currentHost(), pageHref()), window.location.href).toString(); }
+        catch { return pageHref(); }
     }
     function switchHref(account) {
         const q = new URLSearchParams({ switch_to: String(account.id), return: signInBack() });
@@ -2029,6 +2045,8 @@
         _config.token = null;
         try { root.OpenVibeSSO && root.OpenVibeSSO.preventSilent(); } catch { /* */ }
         try { localStorage.setItem('ov_sso_hint', 'guest'); } catch { /* */ }
+        // A video that came along (mini.js, here or from another site) does not outlast the session.
+        try { if (root.OpenVibeMini) root.OpenVibeMini.close(); else sessionStorage.removeItem('ov-mini'); } catch { /* */ }
     }
 
     let networkLogoutPending = false;
@@ -2116,7 +2134,7 @@
 
     /** loginUrl/logoutUrl templates: {url} = the full return URL, {path} = its path + query (for sites that only accept local next=). */
     function fillUrl(template, returnUrl) {
-        const full = returnUrl || (typeof location !== 'undefined' ? location.href : '/');
+        const full = returnUrl || (typeof location !== 'undefined' ? pageHref() : '/');
         let path = '/';
         try { const u = new URL(full, typeof location !== 'undefined' ? location.href : 'https://openvibe.network/'); path = u.pathname + u.search; } catch { /* */ }
         return String(template).replace('{url}', encodeURIComponent(full)).replace('{path}', encodeURIComponent(path));
@@ -2271,8 +2289,16 @@
         loadSsoClient().then((sso) => { try { sso && sso.handoffLinks({ signedIn: !!_config.user && !_config.user.is_anon }); } catch { /* */ } });
     }
 
+    // This page's address for a server: a video handed over from another site (mini.js, #ov-mini=…) stays in the browser,
+    // also when the bar runs before mini.js has taken it off (a deferred navbar.js, mini.js later in the page, or a page
+    // of the named site without mini.js). Every return address the bar hands out goes through here: the sign-in link it
+    // draws, Ask your agent signed out, signInBack, loginUrl/logoutUrl ({url}, {path}), the tools sign-out, the history.
+    function pageHref() {
+        try { const u = new URL(location.href); if (/^#ov-mini=/.test(u.hash)) u.hash = ''; return u.href; } catch { return location.href; }
+    }
+
     function silentLoginNow() {
-        const url = String(_config.silentLogin).replace('{url}', encodeURIComponent(location.href));
+        const url = String(_config.silentLogin).replace('{url}', encodeURIComponent(pageHref()));
         location.replace(url);
         return true;
     }
@@ -2348,7 +2374,7 @@
     function recordHistory() {
         const h = _config.history;
         if (!h || !_config.user || _config.user.is_anon) return;
-        const rec = Object.assign({ url: location.href, title: document.title, service: resolveBrand().tld }, h);
+        const rec = Object.assign({ url: pageHref(), title: document.title, service: resolveBrand().tld }, h);
         const H = root.OpenVibeHistory;
         if (H && typeof H.record === 'function') { H.record(rec, { token: _config.token, apiBase: _config.apiBase }); return; }
         if (!document.getElementById('ov-history-loader')) {
@@ -2685,7 +2711,7 @@
         rememberAccount(u);
         const accounts = getAccounts();
         const isAnon = u && u.is_anon;
-        const loginHref = resolveLoginHref(currentHost(), window.location.href);
+        const loginHref = resolveLoginHref(currentHost(), pageHref());
         const switcher = !!root.OpenVibeAccountSwitcher;   // in place on openvibe.network
 
         // The OV brand mark is a drop-in (mounts every .ov-mark); never a second copy of a page's own tag.
@@ -2859,11 +2885,11 @@
                     finishSignOut();
                     if (_config.logoutUrl) {
                         // The site ends its own server-side session too, then sends us back.
-                        window.location.href = fillUrl(_config.logoutUrl, window.location.href);
+                        window.location.href = fillUrl(_config.logoutUrl, pageHref());
                     } else if (onToolsDomain()) {
                         // The gateway also clears the Domain=.openvibe.tools cookie
                         // and the httpOnly refresh cookie, then sends us back here.
-                        window.location.href = `https://${TOOLS_APEX}/auth/logout?next=${encodeURIComponent(window.location.href)}`;
+                        window.location.href = `https://${TOOLS_APEX}/auth/logout?next=${encodeURIComponent(pageHref())}`;
                     } else {
                         window.location.reload();
                     }
@@ -3307,9 +3333,9 @@
         /** The mark works while something loads (an SPA's route, a long action): busy(true), then busy(false). */
         busy(on) { busy(!!on); },
         /** A floating card (overlay.js): OpenVibeNavbar.overlay({ id, src, title, href, live, side }) → Promise<handle|null>. */
-        overlay(desc) { return new Promise((ok) => loadOverlay((O) => ok(O.open(desc)))); },
-        /** The overlay host itself, loaded (for declare / close / list): Promise<OVOverlay>. */
-        overlays() { return new Promise((ok) => loadOverlay(ok)); },
+        overlay(desc) { return new Promise((ok, no) => loadOverlay((O) => { try { ok(O.open(desc)); } catch (e) { no(e); } }, no)); },
+        /** The overlay host itself, loaded (for declare / close / list): Promise<OVOverlay>; rejects when it cannot load. */
+        overlays() { return new Promise((ok, no) => loadOverlay(ok, no)); },
         /** 4.453.0: a link to another OpenVibe site drawn as that site (its mark, its two-toned name): an <a>, or null. */
         siteChip(url, opts) { return siteChip(url, opts || {}); },
         // 4.456.0: the same brand as a span (inside a card's link), long and short names.
@@ -3509,6 +3535,7 @@
             resolveToken,
             resolveSessionUser,
             clearAuthState,
+            finishSignOut,
             persistToken,
             fillUrl,
         },

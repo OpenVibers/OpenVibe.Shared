@@ -36,3 +36,9 @@
 .ovmc-add a.ovk-btn:active { transform: scale(.985); }
 .ovmc-add b { display: block; font-size: 15px; }
 .ovmc-add small { display: block; font-size: 12.5px; font-weight: 500; color: var(--text-secondary, #a8b3c4); }
+/* A place the site offers (plan new 269: a shared node and its free minutes left); a held one is shown, not chosen. */
+.ovmc-badge { flex: none; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; color: var(--accent-light, var(--accent, #60a5fa)); background: color-mix(in srgb, var(--accent, #3b82f6) 13%, transparent); }
+.ovmc-badge.is-held { color: var(--text-muted, #93a0b4); background: color-mix(in srgb, var(--text-primary, #e6edf7) 7%, transparent); }
+.ovmc-row:has(input:disabled) > label { cursor: not-allowed; opacity: .72; }
+.ovmc-row:has(input:disabled) > label:active { transform: none; }
+.ovmc-row input:disabled { cursor: not-allowed; }

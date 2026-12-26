@@ -88,6 +88,7 @@ device and on the account:
 | `font` | `default`, `readable` | Atkinson Hyperlegible or Verdana or Tahoma, with more letter, word and line spacing |
 | `colors` | `default`, `cb-safe` | success, warning and danger in Okabe-Ito blue, yellow and vermillion (light and dark halves) |
 | `oled` | `off`, `on` | true black backgrounds when the theme is dark |
+| `data` | `auto`, `full`, `saver` | `html[data-ov-data]`: `saver` shows still art instead of previews and loads no video before a tap (as if the browser's Save-Data were on); `full` plays previews even under Save-Data; `auto` follows the browser. Kept on the device only until Network's display record accepts it |
 
 A native app reads the same object from `GET /api/themes/me/active` (`display`) and applies the same rules to its own
 tokens: the settings are data, not CSS.

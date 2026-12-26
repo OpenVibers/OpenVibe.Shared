@@ -140,6 +140,11 @@
             .ovdk-row .ovdk-row-go svg { width: 20px; height: 20px; }
             .ovdk-row:hover .ovdk-row-go, .ovdk-row:focus-visible .ovdk-row-go { color: var(--accent-light, #60a5fa); background: color-mix(in srgb, var(--accent, #3b82f6) 16%, transparent); }
             .ovdk-row-acts { display: flex; gap: 6px; }
+            /* DESK-04: your one unread session report, above the agent's live view; it goes once you follow it. */
+            .ovdk-report { padding: 4px 6px 0; }
+            .ovdk-report[hidden] { display: none; }
+            .ovdk-report-i { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 14px; color: var(--accent, #3b82f6); background: color-mix(in srgb, var(--accent, #3b82f6) 14%, transparent); }
+            .ovdk-report-i svg { width: 22px; height: 22px; }
             .ovdk-request-no { all: unset; box-sizing: border-box; display: inline-grid; place-items: center; min-height: 36px; padding: 0 12px; border-radius: 999px; font-size: 13px; font-weight: 650; color: var(--text-secondary, #a8b3c4); cursor: pointer; background: color-mix(in srgb, var(--text-primary, #ececf1) 7%, transparent); }
             .ovdk-request-no:hover { color: var(--text-primary, #ececf1); }
             .ovdk-fr-add { display: grid; gap: 6px; padding: 6px 6px 2px; }

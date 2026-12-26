@@ -47,7 +47,7 @@ Keep **one package, `openvibe-shared`, with explicit subpath exports**:
    | Group | Subpaths |
    |---|---|
    | tokens | `theme-sync`, `theme-loader`, `builtin-themes` |
-   | chrome / ui | `navbar`, `nav-icons`, `footer`, `chrome-ssr`, `panels`, `ui`, `island`, `tooltip`, `user-card`, `account-switcher`, `notification-ui`, `history` |
+   | frame / ui (the OpenVibe Frame; was "chrome") | `navbar`, `nav-icons`, `footer`, `frame` (was `chrome-ssr`), `panels`, `ui`, `island`, `tooltip`, `user-card`, `account-switcher`, `notification-ui`, `history` |
    | icons | `icons` (= `ov-icons`), `ov-mark`, `app-icon` |
    | seo | `seo` |
    | legal | `legal` |
