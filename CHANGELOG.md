@@ -1,5 +1,9 @@
 # Changelog
 
+## 4.536.0 — 2026-12-26
+
+- Feed: a card of several items shows its views and counts all of them (#1206)
+
 ## 4.535.0 — 2026-12-26
 
 - Analytics: a page that failed is an error, not a page view (#1205)
