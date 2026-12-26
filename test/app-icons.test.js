@@ -48,9 +48,9 @@ function pngSize(buf) {
     assert.strictEqual(appIcons.site('constructor'), null, 'only own entries');
 
     // URL lookup mirrors social.url: hashed, immutable-shaped, null without an icon set.
-    assert.match(appIcons.url('wiki', 192), /^\/shared\/icons\/network-192\.png\?v=[0-9a-f]{12}$/);
-    assert.match(appIcons.url('wiki', 512, { maskable: true }), /^\/shared\/icons\/network-maskable-512\.png\?v=[0-9a-f]{12}$/);
-    assert.match(appIcons.url('games', 192), /^\/shared\/icons\/games-192\.png\?v=/, 'a tinted site has its own set');
+    assert.match(appIcons.url('wiki', 192), /^\/shared\/icons\/network-192\.[0-9a-f]{12}\.png$/);
+    assert.match(appIcons.url('wiki', 512, { maskable: true }), /^\/shared\/icons\/network-maskable-512\.[0-9a-f]{12}\.png$/);
+    assert.match(appIcons.url('games', 192), /^\/shared\/icons\/games-192\.[0-9a-f]{12}\.png$/, 'a tinted site has its own set');
     assert.strictEqual(appIcons.url('nope', 192), null);
     assert.strictEqual(appIcons.url('wiki', 128), null);
     assert.ok(!appIcons.has('nope') && !appIcons.has('../wiki') && !appIcons.has('') && !appIcons.has(null));
@@ -75,7 +75,7 @@ function pngSize(buf) {
         assert.strictEqual((await fetch(base + '/shared/icons/network-192.png?v=old')).headers.get('cache-control'), 'public, max-age=300, stale-while-revalidate=60', 'a stale hash is short-lived');
 
         const murl = serve.manifestUrl('wiki');
-        assert.match(murl, /^\/shared\/manifest\/wiki\.webmanifest\?v=[0-9a-f]{12}$/);
+        assert.match(murl, /^\/shared\/manifest\/wiki\.[0-9a-f]{12}\.webmanifest$/);
         r = await fetch(base + murl);
         assert.strictEqual(r.status, 200);
         assert.strictEqual(r.headers.get('content-type'), 'application/manifest+json');
@@ -95,13 +95,13 @@ function pngSize(buf) {
         assert.deepStrictEqual([...new Set(manifest.icons.map((i) => i.sizes))].sort(), ['192x192', '512x512']);
         for (const icon of manifest.icons) {
             assert.strictEqual(icon.type, 'image/png');
-            assert.match(icon.src, /^\/shared\/icons\/network-.*\.png\?v=[0-9a-f]{12}$/);
+            assert.match(icon.src, /^\/shared\/icons\/network-.*\.[0-9a-f]{12}\.png$/);
         }
 
         // Connect's own layout identifies it via the navbar and already supplies the shared Network-variant favicon.
         // The share card must not leave its installation metadata missing or demand a separate icon variant.
         const connectUrl = serve.manifestUrl('connect');
-        assert.match(connectUrl, /^\/shared\/manifest\/connect\.webmanifest\?v=[0-9a-f]{12}$/);
+        assert.match(connectUrl, /^\/shared\/manifest\/connect\.[0-9a-f]{12}\.webmanifest$/);
         const connectResult = await fetch(base + connectUrl);
         assert.strictEqual(connectResult.status, 200);
         const connect = await connectResult.json();
@@ -132,20 +132,20 @@ function pngSize(buf) {
     const html = shell.page({ service: 'wiki', name: 'OpenVibe.Wiki', canonical: 'https://openvibe.wiki/' });
     const manifestLinks = html.match(/<link rel="manifest"[^>]*>/g) || [];
     assert.strictEqual(manifestLinks.length, 1, 'exactly one manifest link');
-    assert.match(manifestLinks[0], /href="\/shared\/manifest\/wiki\.webmanifest\?v=[0-9a-f]{12}">/);
-    assert.match(html, /<link rel="apple-touch-icon" href="\/shared\/icons\/network-192\.png\?v=[0-9a-f]{12}">/);
+    assert.match(manifestLinks[0], /href="\/shared\/manifest\/wiki\.[0-9a-f]{12}\.webmanifest">/);
+    assert.match(html, /<link rel="apple-touch-icon" href="\/shared\/icons\/network-192\.[0-9a-f]{12}\.png">/);
     assert.ok(!/rel="manifest"/.test(shell.page({ service: 'wiki', manifest: false })), 'manifest: false opts out');
     assert.ok(!/apple-touch-icon/.test(shell.page({ service: 'wiki', manifest: false })));
     const withHead = shell.page({ service: 'wiki', head: '<link rel="manifest" href="/manifest.webmanifest">' });
     assert.strictEqual((withHead.match(/rel="manifest"/g) || []).length, 1, 'the head manifest is kept, none added');
     assert.ok(!/shared\/manifest/.test(withHead));
     assert.ok(!/rel="manifest"/.test(shell.page({ service: 'no-such-site', canonical: 'https://x.example/' })), 'an unknown service adds none');
-    assert.match(shell.page({ name: 'OpenVibe.Watch', canonical: 'https://openvibe.watch/', navbar: { service: 'watch' } }), /shared\/manifest\/watch\.webmanifest\?v=/, 'the navbar names the service');
+    assert.match(shell.page({ name: 'OpenVibe.Watch', canonical: 'https://openvibe.watch/', navbar: { service: 'watch' } }), /shared\/manifest\/watch\.[0-9a-f]{12}\.webmanifest/, 'the navbar names the service');
     const connectHtml = shell.page({ name: 'OpenVibe Connect', canonical: 'https://connect.openvibe.link/',
         navbar: { service: 'connect' }, head: require('../app-icon').headTags({ site: 'website' }) });
-    assert.match(connectHtml, /<link rel="manifest" href="\/shared\/manifest\/connect\.webmanifest\?v=[0-9a-f]{12}">/);
-    assert.match(connectHtml, /<link rel="apple-touch-icon" href="\/shared\/icons\/network-192\.png\?v=[0-9a-f]{12}">/);
-    assert.match(connectHtml, /<link rel="icon"[^>]+href="\/shared\/favicon\/website\.svg\?v=[0-9a-f]{12}">/);
+    assert.match(connectHtml, /<link rel="manifest" href="\/shared\/manifest\/connect\.[0-9a-f]{12}\.webmanifest">/);
+    assert.match(connectHtml, /<link rel="apple-touch-icon" href="\/shared\/icons\/network-192\.[0-9a-f]{12}\.png">/);
+    assert.match(connectHtml, /<link rel="icon"[^>]+href="\/shared\/favicon\/website\.[0-9a-f]{12}\.svg">/);
 
     console.log('app-icons: ok');
 })().catch((e) => { console.error(e); process.exit(1); });

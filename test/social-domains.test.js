@@ -26,9 +26,9 @@ assert.strictEqual(social.domainForHost(''), null);
 
 // shell.page: the canonical's host picks the domain's card; the service's own domain keeps the service's card.
 const og = (html) => (/og:image" content="([^"]+)"/.exec(html) || [])[1] || '';
-assert.match(og(shell.page({ service: 'media-hub', canonical: 'https://openvibe.pics/a/abc', description: 'd' })), /^https:\/\/openvibe\.pics\/shared\/social\/pics\.jpg\?v=/);
-assert.match(og(shell.page({ service: 'rent', canonical: 'https://openvibe.homes/', description: 'd' })), /\/shared\/social\/homes\.jpg\?v=/);
-assert.match(og(shell.page({ service: 'media-hub', canonical: 'https://openvibe.video/v/1', description: 'd' })), /\/shared\/social\/media-hub\.jpg\?v=/);
+assert.match(og(shell.page({ service: 'media-hub', canonical: 'https://openvibe.pics/a/abc', description: 'd' })), /^https:\/\/openvibe\.pics\/shared\/social\/pics\.[0-9a-f]{12}\.jpg$/);
+assert.match(og(shell.page({ service: 'rent', canonical: 'https://openvibe.homes/', description: 'd' })), /\/shared\/social\/homes\.[0-9a-f]{12}\.jpg$/);
+assert.match(og(shell.page({ service: 'media-hub', canonical: 'https://openvibe.video/v/1', description: 'd' })), /\/shared\/social\/media-hub\.[0-9a-f]{12}\.jpg$/);
 assert.match(og(shell.page({ service: 'media-hub', canonical: 'https://openvibe.pics/', image: '/cover.png' })), /\/cover\.png$/, 'an explicit image still wins');
 // The builders draw a card and write an icon entry for each domain (scripts run by hand; their output is committed).
 const fs = require('fs');

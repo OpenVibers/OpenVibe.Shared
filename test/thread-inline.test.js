@@ -111,6 +111,6 @@ assert.match(renderThread({ ...options, answer: { ...answer, comments: [] }, sig
 // The stylesheet is a sibling this package serves like thread.css: listed, present, content-addressed.
 assert.ok(files.STYLES.includes('thread-inline.css'), 'thread-inline.css is a browser stylesheet');
 assert.ok(fs.existsSync(path.join(__dirname, '..', 'thread-inline.css')));
-assert.match(serve.url('thread-inline.css'), /^\/shared\/thread-inline\.css\?v=[0-9a-f]{12}$/);
+assert.match(serve.url('thread-inline.css'), /^\/shared\/thread-inline\.[0-9a-f]{12}\.css$/);
 
 process.stdout.write('Inline thread: order only with two, one sign-in line when empty, attachments and drafts per site, the hashed stylesheet\n');
