@@ -38,6 +38,13 @@
  * new page, so there is a gap: it never says "still playing". The video's own page takes back its second, speed,
  * volume and sound, playing or paused. Signing out forgets the record (navbar.js).
  *
+ * A sign-out on another site (plan 216, next) reaches this one only as its sign-in marker (ov_sso_hint, which the
+ * sign-out pass through the sites sets to 'guest' on each), never as this tab's record. So a record says who was
+ * signed in when it was written down (the marker then), and when the small player would start (a page's load, or Back
+ * to a page kept in memory) a record written while signed in is forgotten once the marker says signed out, or names
+ * another account, or the site's token (ov_token) names another account than the one it named then (a site's server
+ * writes the marker as just 'account'): what came along, from this site or another, never outlasts the session.
+ *
  *   OpenVibeMini.carry(video, { to })   → true when the video was taken along
  *   OpenVibeMini.open(record)           draw the small player for a record
  *   OpenVibeMini.resume()               what a page does on load (this file does it by itself)
@@ -103,6 +110,48 @@
     const record = () => { try { const r = JSON.parse(store().getItem(KEY) || 'null'); return r && r.src && r.page ? r : null; } catch { return null; } };
     const save = (r) => { try { store().setItem(KEY, JSON.stringify(r)); } catch { /* a full or closed store: the video just does not come along */ } };
     const forget = () => { try { store().removeItem(KEY); } catch { /* nothing to forget */ } };
+    // The sign-in marker as navbar.js reads it (the site's cookie first, then this browser's copy): 'account',
+    // 'account:<name>', or 'guest' after a sign-out; '' when this browser never said.
+    const seat = () => {
+        let v = null;
+        try { const m = /(?:^|;\s*)ov_sso_hint=([^;]*)/.exec(document.cookie || ''); if (m) v = m[1]; } catch { /* no cookies here */ }
+        if (v == null) { try { v = root.localStorage.getItem('ov_sso_hint'); } catch { /* no storage */ } }
+        try { return decodeURIComponent(v || ''); } catch { return String(v || ''); }
+    };
+    const named = (h) => { const i = h.indexOf(':'); return /^account/.test(h) && i > 0 ? h.slice(i + 1) : ''; };
+    // The account the site's token names (ov_token: the cookie first, then this browser's copy, as navbar.js reads it),
+    // or '' with none. A site's own server writes the marker as just 'account' (OpenVibe.Live does), so only the token
+    // tells one account from the next one signed in on that site after a sign-out.
+    const holder = () => {
+        let t = null;
+        try { const m = /(?:^|;\s*)ov_token=([^;]*)/.exec(document.cookie || ''); if (m && m[1]) t = decodeURIComponent(m[1]); } catch { /* no cookies here */ }
+        if (!t) { try { t = root.localStorage.getItem('ov_token'); } catch { /* no storage */ } }
+        try {
+            const p = String(t || '').split('.')[1];
+            const j = p ? JSON.parse(atob(p.replace(/-/g, '+').replace(/_/g, '/'))) : null;
+            const id = j && (j.sub != null && j.sub !== '' ? j.sub : j.id);
+            return id != null ? String(id).slice(0, 128) : '';
+        } catch { return ''; }
+    };
+    // Written down while signed in, and signed out since (here or by the sign-out pass through the other sites: the
+    // marker says 'guest', or nothing any more), or now another account (by the marker's name, or the token's account:
+    // another one, or none once the site switched to an anonymous identity, which leaves the marker as it was): it does
+    // not outlast the session. A guest's record stays. A record the previous release wrote says nobody (no `who` at
+    // all): whose it was is unknown (the next account may be signed in already by the first page that asks), so it ends.
+    const outlived = (r) => {
+        if (!r) return false;
+        if (!Object.prototype.hasOwnProperty.call(r, 'who')) return true;
+        const was = String(r.who || '');
+        if (!/^account/.test(was)) return false;
+        const now = seat();
+        if (!/^account/.test(now)) return true;
+        const a = named(was), b = named(now);
+        if (a && b && a !== b) return true;
+        const x = String(r.acct || '');
+        return !!(x && x !== holder());
+    };
+    // A record a page hands to open() itself is this session's: it says who is signed in now, as carry() does.
+    const stamp = (r) => { if (r && !Object.prototype.hasOwnProperty.call(r, 'who')) { r.who = seat(); r.acct = holder(); } return r; };
     const samePage = (page) => {
         try { const a = new URL(page, root.location.href); const b = root.location; const strip = (s) => s.replace(/([?&])t=[^&]*&?/, '$1').replace(/[?&]$/, ''); return a.origin === b.origin && a.pathname === b.pathname && strip(a.search) === strip(b.search); } catch { return false; }
     };
@@ -146,6 +195,7 @@
     /** Draw the small player for a record and go on from its second. */
     function open(r) {
         if (!r || !r.src) return null;
+        stamp(r);
         close(true);
         const gen = ++generation;
         live = false; gone = false; current = r;
@@ -386,7 +436,7 @@
             page: d.ovMiniPage || (root.location.pathname + root.location.search), src: new URL(src, root.location.href).href, hls: d.ovMiniHls ? new URL(d.ovMiniHls, root.location.href).href : '',
             title: d.ovMiniTitle || document.title, by: d.ovMiniBy || '', poster: v.poster || '',
             t: v.currentTime || 0, dur: isFinite(v.duration) ? v.duration : 0, rate: v.playbackRate || 1, vol: v.volume, muted: v.muted,
-            playing: !v.paused && !v.ended, at: Date.now(), pub: v.hasAttribute('data-ov-mini-public'),
+            playing: !v.paused && !v.ended, at: Date.now(), pub: v.hasAttribute('data-ov-mini-public'), who: seat(), acct: holder(),
         });
         if (!record()) return false;          // no store in this browser: the browser's own window is still there
         try { v.pause(); } catch { /* it stops with the page */ }
@@ -449,7 +499,7 @@
         const num = (v, d) => (typeof v === 'number' && isFinite(v) && v >= 0 ? v : d);
         const r = { page: page.href, src: s(x.src, 2048), hls: s(x.hls, 2048), title: s(x.title, 200), by: s(x.by, 120), poster: s(x.poster, 2048),
             t: num(x.t, 0), dur: num(x.dur, 0), rate: Math.min(4, Math.max(0.25, num(x.rate, 1))), vol: Math.min(1, num(x.vol, 1)),
-            muted: x.muted === true, playing: x.playing === true, at: Date.now(), pub: true, from: ref.hostname };
+            muted: x.muted === true, playing: x.playing === true, at: Date.now(), pub: true, from: ref.hostname, who: seat(), acct: holder() };
         if (publicVideo(r)) save(r);
     }
 
@@ -458,7 +508,7 @@
         arrive();
         const r = record();
         if (!r) return null;
-        if (Date.now() - (r.at || 0) > OLD) { forget(); return null; }
+        if (Date.now() - (r.at || 0) > OLD || outlived(r)) { forget(); return null; }
         if (r.sent) {
             // It went on to another site from here. Back to this page brings it back as it was; any other visit forgets it.
             if (!backForward()) { forget(); return null; }
@@ -488,11 +538,13 @@
     arrive();
     root.addEventListener('click', send);             // after the page's own handlers: one that takes the click wins
     // Back to a page kept in memory after the video went on (the other site refused it, was down, or the person came
-    // back): the small player is here again, as it was.
+    // back): the small player is here again, as it was. Kept in memory over a sign-out elsewhere: it stops and is forgotten.
     root.addEventListener('pageshow', (e) => {
-        if (!e.persisted || !gone) return;
-        gone = false;
+        if (!e.persisted) return;
         const r = record();
+        if ((r && outlived(r)) || (current && outlived(current))) { gone = false; close(); forget(); return; }
+        if (!gone) return;
+        gone = false;
         if (r && r.sent) { delete r.sent; save(r); open(r); } else close(true);
     });
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', resume, { once: true }); else resume();
