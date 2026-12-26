@@ -1,5 +1,9 @@
 # Changelog
 
+## 4.532.0 — 2026-12-26
+
+- A page says what it shows, and its view counts on every way in (#1196)
+
 ## 4.531.0 — 2026-12-26
 
 - A card that asks for its views gets them: the eye and the number, on any site (#1191)
