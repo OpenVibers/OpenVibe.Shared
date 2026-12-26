@@ -268,16 +268,17 @@
         // What the server drew is dressed by the page's own first styles and is on screen already: it never goes away again.
         const born = new WeakSet(), OURS = '[class*="ov"],[class*="openvibe-"]', note = () => { for (const el of document.querySelectorAll(OURS)) born.add(el); };
         note(); if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', note, { once: true });
-        const home = new URL(sibling(''), document.baseURI).href;
-        const nameOf = (u) => { const m = /\/([\w-]+)\.(css|js)(?:[?#]|$)/.exec(u || ''); return m && (u.startsWith(home) || /\/shared\//.test(u)) ? m[1] : ''; };   // a site's own search.css is not ours
+        const home = new URL(sibling(''), document.baseURI).href, OURS_AT = new RegExp(`^(?:${String(location.origin).replace(/[.\\]/g, '\\$&')}|https://(?:[\\w-]+\\.)*openvibe\\.[a-z]+)/shared/`);
+        const nameOf = (u) => { const m = /\/([\w-]+)\.(css|js)(?:[?#]|$)/.exec(u || ''); return m && (u.startsWith(home) || OURS_AT.test(u)) ? m[1] : ''; };   // a site's own search.css is not ours, nor is another host's
         const held = new Map();
-        const draw = () => { try { sheet.replaceSync(held.size ? `:is(${[...held.values()].join(',')}):not([data-ov-born],[data-ov-born] *){opacity:0!important;pointer-events:none!important}` : ''); } catch { /* seen a moment early */ } };
+        const draw = () => { try { sheet.replaceSync(held.size ? `:is(${[...held.values()].join(',')}):not(html,body,[data-ov-born],[data-ov-born] *){opacity:0!important;pointer-events:none!important}` : ''); } catch { /* seen a moment early */ } };
         const cover = (l) => {
             const name = nameOf(l.href), what = looks[name];
             if (!what || l.sheet || held.has(l) || l.media === 'print') return;
             // The same look is here from the page's own tag: there is nothing to wait for.
             for (const x of document.querySelectorAll('link[rel="stylesheet"]')) if (x !== l && x.sheet && x.media !== 'print' && nameOf(x.href) === name) return;
-            for (const el of document.querySelectorAll(what)) if (born.has(el)) el.setAttribute('data-ov-born', '');
+            // A class on the page itself (ov-window locks <html> while it is open) says nothing about a box: the page is never held, and never marked.
+            for (const el of document.querySelectorAll(what)) if (born.has(el) && el !== document.documentElement && el !== document.body) el.setAttribute('data-ov-born', '');
             const done = () => { if (held.delete(l)) draw(); };
             l.addEventListener('load', done, { once: true }); l.addEventListener('error', done, { once: true }); setTimeout(done, LOOK_WAIT_MS);
             held.set(l, what); draw();
@@ -285,6 +286,7 @@
         // A script of ours begins to load (or is fetched ahead): so does its look, by the address the script will link.
         const along = (el, ahead) => {
             const css = `${nameOf(el.src || el.href)}.css`;
+            if (/^ov-(share|forms|upload|locker)\./.test(css)) return;   // these link theirs by the script's own address: fetched here, it would come twice
             if (!SIBLING_REV[css] || !looks[css.slice(0, -4)] || !(el.src || el.href).startsWith(home)) return;
             const href = siblingV(css), abs = new URL(href, document.baseURI).href;
             for (const x of document.querySelectorAll('link[href]')) if (x.href === abs) return;

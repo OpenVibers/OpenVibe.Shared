@@ -70,10 +70,10 @@ const server = http.createServer((req, res) => {
 
         // A script brings its look along (asked for with the script, before it runs), and the piece still links and wears it: a
         // look that is only on its way is not one that is worn (ov-share.js and ov-forms.js took one for the other).
-        for (const [js, css] of [['ov-share.js', 'ov-share.css'], ['ov-forms.js', 'ov-forms.css'], ['ov-picker.js', 'ov-picker.css']]) {
+        for (const [js, css, along] of [['ov-share.js', 'ov-share.css', 0], ['ov-forms.js', 'ov-forms.css', 0], ['ov-picker.js', 'ov-picker.css', 1]]) {
             const early = await p.evaluate(`new Promise((ok) => { document.querySelectorAll('link[href*="${css}"]').forEach((l) => l.remove()); const s = document.createElement('script'); s.src = '/shared/${js}?again'; document.head.appendChild(s);
                 Promise.resolve().then(() => ok([...document.querySelectorAll('link[rel="preload"][as="style"][href*="${css}"]')].length)); })`);
-            assert.strictEqual(early, 1, `${css} is asked for together with ${js}`);
+            assert.strictEqual(early, along, along ? `${css} is asked for together with ${js}` : `${css} comes once, by the script's own address`);
             if (css === 'ov-picker.css') continue;   // linked when a picker opens
             await h.eventually(async () => assert.ok(await p.evaluate(`[...document.styleSheets].some((x) => (x.href || '').includes('${css}'))`), `${css} is worn, not only fetched`), { timeout: 6000 });
         }
@@ -83,6 +83,17 @@ const server = http.createServer((req, res) => {
             const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = '/shared/ov-related.css'; document.head.appendChild(l);
             requestAnimationFrame(() => requestAnimationFrame(() => ok([seen('#server'), seen('.ovrl-new')]))); })`);
         assert.deepStrictEqual(kept, [1, 0], 'the server\'s own stays, the new one waits');
+
+        // A window locks the page (ovw-locked on <html>) while its look is on its way: the page stays and the window waits.
+        const locked = await p.evaluate(`new Promise((ok) => { document.documentElement.classList.add('ovw-locked'); document.body.classList.add('ovw-under'); const a = document.createElement('div'); a.className = 'ovw'; a.textContent = 'Window'; document.body.appendChild(a);
+            const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = '/shared/ov-window.css'; document.head.appendChild(l);
+            requestAnimationFrame(() => requestAnimationFrame(() => ok([seen(document.documentElement), seen(document.body), seen('#server'), seen('.ovw'), document.documentElement.hasAttribute('data-ov-born')]))); })`);
+        assert.deepStrictEqual(locked, [1, 1, 1, 0, false], 'the page itself is never held, and never counts as drawn by the server');
+        await h.eventually(async () => assert.strictEqual(await p.evaluate(`seen('.ovw')`), 1), { timeout: 5000 });
+        // Another host's stylesheet of the same name is none of ours.
+        const other = await p.evaluate(`new Promise((ok) => { const a = document.createElement('div'); a.className = 'ovtb-other'; document.body.appendChild(a); const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'https://other.test/shared/ov-tabs.css'; document.head.appendChild(l);
+            Promise.resolve().then(() => { const t = seen('.ovtb-other'); l.remove(); ok(t); }); })`);
+        assert.strictEqual(other, 1, 'another host\'s stylesheet holds nothing');
 
         // A look that fails, and one that never answers: the piece is seen all the same.
         const add = (cls, css) => p.evaluate(`new Promise((ok) => { const a = document.createElement('div'); a.className = '${cls}'; a.textContent = 'x'; document.body.appendChild(a);
