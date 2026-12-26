@@ -4,7 +4,10 @@ const serveCss = require('./helpers/serve-css');
 // circle from the button that opened it (ovs-reveal, a clip-path); a clip-path also clips where taps land, so for
 // those 380 ms a tap on the doors' row outside the circle fell through to the dim background, whose press closes the
 // menu: the person tapped Feed and the menu shut; a tab still sliding in missed a tap on its lower edge. Here the
-// opening is held still at 10 ms and at 200 ms, a tab is tapped where it will be once open, and it must be chosen.
+// opening is held still at its first frame (0 ms) and at 200 ms, a tab is tapped where it will be once open, and it must
+// be chosen. The first frame, not 10 ms: by 10 ms the circle has already grown to about 140 px, and with the bar's 44 px
+// targets (PR #935) the menu button sits 20 px further left, so at 10 ms the circle already covered Feed (131 px away;
+// 146 px with the old 34 px button). At 0 ms it is the 28 px circle round the button, wherever the button sits.
 // On a computer a click on the dim background beside the panel still closes it. Skipped without Chrome.
 const assert = require('assert');
 const fs = require('fs');
@@ -88,8 +91,8 @@ async function tap(p, x, y) {
         assert.ok(feed.x > 0 && feed.x < 200 && feed.y > 0 && you.bottom > you.y, `Feed sits on the left of the doors' row: ${JSON.stringify({ feed, you })}`);
         await closeMenu(p);
 
-        // 10 ms into the opening: the circle is still around the button on the right; Feed's place is the background.
-        await openFrozen(p, 10);
+        // The opening's first frame: the circle is still around the button on the right; Feed's place is the background.
+        await openFrozen(p, 0);
         assert.strictEqual(await p.evaluate(under(feed.x, feed.y)), 'background', 'the circle has not reached Feed yet: a tap there lands on the background');
         await tap(p, feed.x, feed.y);
         await eventually(async () => assert.strictEqual(await p.evaluate(`${tabSel('feed')}.getAttribute('aria-selected')`), 'true', 'the tap chose Feed, the tab under the finger'));

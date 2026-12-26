@@ -99,7 +99,8 @@
     function svg(id, G, wide, size) {
         const p = G.shapes.v, oc = `transform-origin:${G.cx}px ${G.cy}px`, vc = `transform-origin:${G.T[0]}px ${G.T[1]}px`;
         const ri = G.r - G.sw / 2, top = G.cy - G.R;
-        // The season: a pumpkin's stem and leaf on the O; snow on the O and on the V's caps.
+        // The season: a pumpkin's stem and leaf on the O; snow on the O and on the V's caps. In the decor layer the caps
+        // keep an .og / .vg group of their own (same origin, same halo mask), so they rise, drop and sleep with their letter.
         const stem = `M${f(G.cx + 0.6)} ${f(top + 2.5)}c.3-4.6 1.6-8 5-10.6`, leaf = `M${f(G.cx + 5.2)} ${f(top - 7.4)}c4.4-4.8 11-5.2 15.8-2.4-3.6 5.2-10.4 6.8-15.8 2.4z`;
         const capR = f(G.r + G.sw / 2 - 1.6), at = (deg) => [f(G.cx + capR * Math.cos(deg * Math.PI / 180)), f(G.cy + capR * Math.sin(deg * Math.PI / 180))];
         const c0 = at(-150), c1 = at(-40);
@@ -110,11 +111,11 @@
 <linearGradient id="${id}gv" gradientUnits="userSpaceOnUse" x1="0" y1="${G.A[1]}" x2="0" y2="${G.T[1]}"><stop class="g3" offset="0" stop-color="#ae8df9"/><stop class="g4" offset="1" stop-color="#784fd4"/></linearGradient>
 <linearGradient id="${id}gg"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".8"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
 <mask id="${id}s" maskUnits="userSpaceOnUse" x="-20" y="-20" width="140" height="140"><g mask="url(#${id}h)"><g class="og" style="${oc}"><path d="${G.ring}" fill="none" stroke="#fff" stroke-width="${G.sw}"/></g></g><g class="vg" style="${vc}"><path class="ma" d="${seg(p, 0)}" fill="none" stroke="#fff" stroke-linecap="round" stroke-width="${G.vsw}"/><path class="mb" d="${seg(p, 4)}" fill="none" stroke="#fff" stroke-linecap="round" stroke-width="${G.vsw}"/></g></mask></defs>
-<g class="m"><circle class="rp" opacity="0" cx="${G.cx}" cy="${G.cy}" r="${G.R}"/><circle class="rp rp2" opacity="0" cx="${G.cx}" cy="${G.cy}" r="${G.R}"/>
-<g mask="url(#${id}h)"><g class="og" style="${oc}"><path class="ot" opacity="0" d="${G.ring}" pathLength="100" stroke-width="${G.sw}"/><path class="o" fill="none" d="${G.ring}" pathLength="100" stroke-width="${G.sw}" style="stroke:url(#${id}go)"/><circle class="cd" display="none" cx="${G.cx}" cy="${G.cy}" r="${f(ri * 0.62)}"/>${[-1, 0, 1].map((k, n) => `<circle class="td${n ? ` td${n + 1}` : ''}" display="none" cx="${f(G.cx + k * ri * 0.52)}" cy="${G.cy}" r="${f(ri * 0.21)}"/>`).join('')}
-<g class="sw2" display="none"><path class="sc" d="M${c0[0]} ${c0[1]}A${capR} ${capR} 0 0 1 ${c1[0]} ${c1[1]}"/></g></g></g>
-<g class="vg" style="${vc}"><path class="va" fill="none" stroke-linecap="round" d="${seg(p, 0)}" stroke-width="${G.vsw}" style="stroke:url(#${id}gv)"/><path class="vb" fill="none" stroke-linecap="round" d="${seg(p, 4)}" stroke-width="${G.vsw}" style="stroke:url(#${id}gv)"/>
-<g class="sw2" display="none"><circle class="sd" cx="${G.A[0]}" cy="${f(G.A[1] - G.vsw * 0.18)}" r="${f(G.vsw * 0.36)}"/><circle class="sd" cx="${G.B[0]}" cy="${f(G.B[1] - G.vsw * 0.18)}" r="${f(G.vsw * 0.36)}"/></g></g>
+<g class="m">
+<g mask="url(#${id}h)"><g class="og" style="${oc}"><path class="ot" opacity="0" d="${G.ring}" pathLength="100" stroke-width="${G.sw}"/><path class="o" fill="none" d="${G.ring}" pathLength="100" stroke-width="${G.sw}" style="stroke:url(#${id}go)"/><circle class="cd" display="none" cx="${G.cx}" cy="${G.cy}" r="${f(ri * 0.62)}"/>${[-1, 0, 1].map((k, n) => `<circle class="td${n ? ` td${n + 1}` : ''}" display="none" cx="${f(G.cx + k * ri * 0.52)}" cy="${G.cy}" r="${f(ri * 0.21)}"/>`).join('')}</g></g>
+<g class="vg" style="${vc}"><path class="va" fill="none" stroke-linecap="round" d="${seg(p, 0)}" stroke-width="${G.vsw}" style="stroke:url(#${id}gv)"/><path class="vb" fill="none" stroke-linecap="round" d="${seg(p, 4)}" stroke-width="${G.vsw}" style="stroke:url(#${id}gv)"/></g></g></svg><svg class="ovm-decor" viewBox="${wide ? G.wideBox : G.box}" width="0" height="0" aria-hidden="true"><g class="m"><circle class="rp" opacity="0" cx="${G.cx}" cy="${G.cy}" r="${G.R}"/><circle class="rp rp2" opacity="0" cx="${G.cx}" cy="${G.cy}" r="${G.R}"/>
+<g mask="url(#${id}h)"><g class="og" style="${oc}"><g class="sw2" display="none"><path class="sc" d="M${c0[0]} ${c0[1]}A${capR} ${capR} 0 0 1 ${c1[0]} ${c1[1]}"/></g></g></g>
+<g class="vg" style="${vc}"><g class="sw2" display="none"><circle class="sd" cx="${G.A[0]}" cy="${f(G.A[1] - G.vsw * 0.18)}" r="${f(G.vsw * 0.36)}"/><circle class="sd" cx="${G.B[0]}" cy="${f(G.B[1] - G.vsw * 0.18)}" r="${f(G.vsw * 0.36)}"/></g></g>
 <g mask="url(#${id}s)"><rect class="gr" display="none" x="38" y="-10" width="24" height="120" fill="url(#${id}gg)"/></g>
 <circle class="nd" opacity="0" cx="${f(G.B[0] + 5.5)}" cy="${f(G.B[1] - 9)}" r="${f(G.vsw * 0.55)}"/>
 <g class="sh" display="none"><path class="ss" d="${stem}"/><path class="sl" d="${leaf}"/></g>
