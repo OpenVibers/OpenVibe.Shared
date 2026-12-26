@@ -27,6 +27,11 @@ const privacy = require('./privacy');
 const MAX_BUFFER = 5000;
 const MAX_BOT_API_KEYS = 1000;   // 1000 rows x 6 values stays one INSERT; beyond it a call keeps its raw row
 const DAY = 86400000;
+/**
+ * A page view: a page somebody was shown. A request answered 4xx or 5xx showed none; it is an error (error_count).
+ * 2026-11-18: six hours of a scanner's failed page requests, 237,000 of them, stood in OpenVibe.Live's page views.
+ */
+const PAGE_VIEW = "event_type = 'pageview' AND is_bot = 0 AND COALESCE(status_code, 200) < 400";
 
 /** The status class of a code, the same grouping getStats's statusCodes uses. */
 function statusClassOf(code) {
@@ -335,7 +340,7 @@ class AnalyticsTrackerPg extends AnalyticsTrackerCore {
         const svc = this.service;
         const range = [svc, hourStart, nextHour];
         const stats = await this.db.maybe(`
-            SELECT COUNT(*) FILTER (WHERE event_type = 'pageview' AND is_bot = 0) AS pageviews, COUNT(*) FILTER (WHERE event_type = 'api_call') AS api_calls,
+            SELECT COUNT(*) FILTER (WHERE ${PAGE_VIEW}) AS pageviews, COUNT(*) FILTER (WHERE event_type = 'api_call') AS api_calls,
                    COUNT(*) FILTER (WHERE is_bot = 1) AS bot_hits, CAST(AVG(response_time_ms) AS integer) AS avg_response_ms,
                    COUNT(*) FILTER (WHERE status_code >= 400) AS error_count
             FROM analytics_events WHERE service = $1 AND created_at >= $2 AND created_at < $3`, range);
@@ -366,7 +371,7 @@ class AnalyticsTrackerPg extends AnalyticsTrackerCore {
         const range = [this.service, `${date} 00:00:00`, `${date} 23:59:59`];
         const svc = this.service;
         const stats = await this.db.maybe(`
-            SELECT COUNT(*) FILTER (WHERE event_type = 'pageview' AND is_bot = 0) AS pageviews, COUNT(*) FILTER (WHERE event_type = 'api_call') AS api_calls,
+            SELECT COUNT(*) FILTER (WHERE ${PAGE_VIEW}) AS pageviews, COUNT(*) FILTER (WHERE event_type = 'api_call') AS api_calls,
                    COUNT(*) FILTER (WHERE is_bot = 1) AS bot_hits, CAST(AVG(response_time_ms) AS integer) AS avg_response_ms,
                    COUNT(*) FILTER (WHERE status_code >= 400) AS error_count
             FROM analytics_events WHERE service = $1 AND created_at >= $2 AND created_at <= $3`, range);
@@ -433,12 +438,12 @@ class AnalyticsTrackerPg extends AnalyticsTrackerCore {
         const hourly = await all('SELECT * FROM analytics_hourly WHERE service = $1 AND hour >= $2 ORDER BY hour ASC', [svc, hourlyCutoff]);
         const timeBuckets = isSubDay ? await all(`
             SELECT ${bucketExpr} AS bucket,
-                COUNT(*) FILTER (WHERE event_type = 'pageview' AND is_bot = 0) AS pageviews, COUNT(*) FILTER (WHERE event_type = 'api_call' AND is_bot = 0) AS api_calls,
+                COUNT(*) FILTER (WHERE ${PAGE_VIEW}) AS pageviews, COUNT(*) FILTER (WHERE event_type = 'api_call' AND is_bot = 0) AS api_calls,
                 COUNT(DISTINCT session_id) FILTER (WHERE is_bot = 0) AS unique_visitors, COUNT(*) FILTER (WHERE is_bot = 1) AS bot_hits,
                 COUNT(*) FILTER (WHERE status_code >= 400) AS errors, CAST(AVG(response_time_ms) AS integer) AS avg_response_ms
             FROM analytics_events WHERE service = $1 AND created_at >= $2 GROUP BY bucket ORDER BY bucket ASC`, human) : [];
         const summary = hours && hours < 48 ? await get(`
-            SELECT COUNT(*) FILTER (WHERE event_type = 'pageview' AND is_bot = 0) AS total_pageviews, COUNT(*) FILTER (WHERE event_type = 'api_call' AND is_bot = 0) AS total_api_calls,
+            SELECT COUNT(*) FILTER (WHERE ${PAGE_VIEW}) AS total_pageviews, COUNT(*) FILTER (WHERE event_type = 'api_call' AND is_bot = 0) AS total_api_calls,
                 COUNT(DISTINCT session_id) FILTER (WHERE is_bot = 0) AS total_unique_visitors, COUNT(DISTINCT session_id) FILTER (WHERE is_bot = 0 AND authenticated = 1) AS total_unique_users,
                 COUNT(*) FILTER (WHERE is_bot = 1) AS total_bot_hits, COUNT(*) FILTER (WHERE status_code >= 400) AS total_errors, CAST(AVG(response_time_ms) AS integer) AS avg_response_ms
             FROM analytics_events WHERE service = $1 AND created_at >= $2`, human)

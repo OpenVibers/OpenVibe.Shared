@@ -26,9 +26,11 @@ const res = (status = 200) => ({ statusCode: status });
     a.record(req('/api/v1/x', '198.51.100.2', { user: { id: 1 } }), res(500), '/api/v1/x', 40);
     // A crawler's page view (4.397.0): a bot hit, never a page view.
     a.record(req('/about', '198.51.100.30', { headers: { 'user-agent': 'Mozilla/5.0 (compatible; GPTBot/1.2; +https://openai.com/gptbot)' } }), res(), '/about', 9);
+    // A page that was not there: an error, never a page view (a scanner's 237,000 of them were, on 2026-11-18).
+    a.record(req('/no-such-page', '203.0.113.7'), res(404), '/no-such-page', 3);
     assert.strictEqual(a.record(req('/about', '192.0.2.9', { headers: { dnt: '1' } }), res(), '/about', 5), false, 'DNT records nothing');
     await a.flush(); await b.flush();
-    assert.strictEqual(Number(await db.value('SELECT COUNT(*) FROM analytics_events')), 4);
+    assert.strictEqual(Number(await db.value('SELECT COUNT(*) FROM analytics_events')), 5);
     assert.strictEqual(await db.value("SELECT bot_type FROM analytics_events WHERE is_bot = 1"), 'ai_crawler', 'recorded by its kind');
     assert.strictEqual(Number(await db.value("SELECT COUNT(*) FROM analytics_events WHERE ip IS NOT NULL OR user_id IS NOT NULL OR city IS NOT NULL")), 0, 'no personal columns');
     assert.strictEqual(Number(await db.value('SELECT COUNT(*) FROM analytics_visitor_days')), 2, 'one visitor across both processes, plus the signed-in one');
@@ -36,7 +38,7 @@ const res = (status = 200) => ({ statusCode: status });
 
     await a.aggregate();
     const h = await db.maybe("SELECT pageviews, api_calls, unique_visitors, unique_users, error_count FROM analytics_hourly WHERE service = 'network'");
-    assert.deepStrictEqual([h.pageviews, h.api_calls, h.unique_visitors, h.unique_users, h.error_count].map(Number), [2, 1, 2, 1, 1]);
+    assert.deepStrictEqual([h.pageviews, h.api_calls, h.unique_visitors, h.unique_users, h.error_count].map(Number), [2, 1, 2, 1, 2]);
     const d = await db.maybe("SELECT pageviews, bot_hits FROM analytics_daily WHERE service = 'network'");
     assert.deepStrictEqual([d.pageviews, d.bot_hits].map(Number), [2, 1], 'the crawler is a bot hit, not a page view, by the day too');
 
