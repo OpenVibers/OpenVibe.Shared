@@ -1,5 +1,9 @@
 # Changelog
 
+## 4.526.0 — 2026-12-25
+
+- text-policy: the live profile rates a child with a sex act as minor_sexual (owner's policy call) (#1055)
+
 ## 4.525.0 — 2026-12-25
 
 - mini.js: a public video may go on to another OpenVibe site (pilot, off by default) (#1004)
