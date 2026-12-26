@@ -2384,7 +2384,7 @@
         const fresh = () => `${Math.random().toString(36).slice(2, 12)}${Date.now().toString(36)}`;
         let session = '';
         try { session = sessionStorage.getItem('ovfd-sess') || ''; if (!/^[A-Za-z0-9_-]{8,64}$/.test(session)) { session = fresh(); sessionStorage.setItem('ovfd-sess', session); } } catch { session = fresh(); }
-        const sent = new Set(), queue = [], timers = new Map();
+        const sent = new Set(), queue = [], timers = new Map(), rows = new WeakMap();   // rows: a card of several items → their ids
         let flushT = 0;
         const flush = () => {
             clearTimeout(flushT); flushT = 0;
@@ -2398,7 +2398,8 @@
         const counted = (card, id) => {
             timers.delete(id);
             if (sent.has(id) || !card.isConnected || document.visibilityState === 'hidden') return;
-            sent.add(id); io.unobserve(card); queue.push(id); bumpViews(card);
+            io.unobserve(card); bumpViews(card);
+            [id, ...(rows.get(card) || [])].forEach((one) => { if (!sent.has(one)) { sent.add(one); queue.push(one); } });
             if (queue.length >= 20) flush(); else if (!flushT) flushT = setTimeout(flush, 4000);
         };
         const io = new IntersectionObserver((es) => {
@@ -2413,7 +2414,13 @@
         document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flush(); });
         return {
             // f: one thing's card; g: a run of them (an hour of deals or jobs), counted under its own id (4.259.0).
-            watch(card, id) { if (!card || !card.dataset || typeof id !== 'string' || !/^[fg]:/.test(id) || sent.has(id)) return; card.dataset.feedId = id; io.observe(card); },
+            // more: the other items one card shows (the day's numbers, a site's updates): whoever saw the card saw them.
+            watch(card, id, more = []) {
+                if (!card || !card.dataset || typeof id !== 'string' || !/^[fg]:/.test(id) || sent.has(id)) return;
+                const ids = more.filter((one) => typeof one === 'string' && /^[fg]:/.test(one) && one !== id);
+                if (ids.length) rows.set(card, ids);
+                card.dataset.feedId = id; io.observe(card);
+            },
             flush,
         };
     }
@@ -3541,7 +3548,11 @@
         // per page of a Deals poll; Network now names a burst once, and this keeps any repeat off the screen).
         const shownIds = new Set();
         const seen = seenCounter(o, el);
-        const add = (x, card) => { if (!card) return; list.append(card); seen.watch(card, x && x.id); };
+        const add = (x, card, more = []) => { if (!card) return; list.append(card); seen.watch(card, x && x.id, more.map((one) => one && one.id)); };
+        // A card of several items: seen once, all of them are, so its views are the most any of them has (never their sum,
+        // which would count one person once per row). 4.535.0: "OpenVibe right now" and a site's updates always said 0.
+        const mostViews = (items) => items.reduce((n, x) => Math.max(n, Number(x.counts && x.counts.views) || 0), 0);
+        const addAll = (items, card, acts) => add(items[0], withActs(card, { ...acts, url: items[0].url, counts: { views: mostViews(items) } }, safe(items[0].url) || acts.home, o), items.slice(1));
         // Names wear what their people wear (OpenVibe.Inventory through items.js, where the page has it).
         const decorate = () => {
             wearSiteLines(list, o);
@@ -3759,15 +3770,13 @@
             const flushBlogs = () => { if (brun.length) add(brun[0], blogRun(brun, o)); brun = []; };
             const flushUpdates = () => {
                 if (urun.length >= 3) {
-                    const views = urun.reduce((sum, x) => sum + (Number(x.counts && x.counts.views) || 0), 0);
-                    list.append(withActs(updatesCard(urun), { kind: 'update', url: urun[0].url, counts: { views }, group: { items: urun } }, safe(urun[0].url), o));
+                    addAll(urun, updatesCard(urun), { kind: 'update', group: { items: urun } });
                 } else urun.forEach((x) => add(x, feedCard(x, o)));
                 urun = [];
             };
             const flushLives = () => {
                 if (run.length >= 2) {
-                    const views = run.reduce((sum, x) => sum + (Number(x.counts && x.counts.views) || 0), 0);
-                    list.append(withActs(livesCard(run), { kind: 'stream', url: run[0].url, counts: { views }, group: { items: run } }, safe(run[0].url), o));
+                    addAll(run, livesCard(run), { kind: 'stream', group: { items: run } });
                 } else run.forEach((x) => add(x, feedCard(x, o)));
                 run = [];
             };
@@ -3797,8 +3806,8 @@
                 parts.live.forEach((x) => add(x, feedCard(x, o)));
             }
             parts.rest.forEach((x) => {
-                if (x.ovfdPulse) { mark(x.ovfdPulse[0]); flush(); add(x.ovfdPulse[0], withActs(pulseCard(x.ovfdPulse, o), { kind: 'report', url: x.ovfdPulse[0].url, counts: {} }, safe(x.ovfdPulse[0].url) || 'https://openvibe.report', o)); return; }
-                if (x.ovfdSame) { mark(x.ovfdSame[0]); flush(); add(x.ovfdSame[0], withActs(sameCard(x.ovfdSame, o), { kind: String(x.ovfdSame[0].kind || 'post'), url: x.ovfdSame[0].url, counts: {}, group: { items: x.ovfdSame } }, safe(x.ovfdSame[0].url), o)); return; }
+                if (x.ovfdPulse) { mark(x.ovfdPulse[0]); flush(); addAll(x.ovfdPulse, pulseCard(x.ovfdPulse, o), { kind: 'report', home: 'https://openvibe.report' }); return; }
+                if (x.ovfdSame) { mark(x.ovfdSame[0]); flush(); addAll(x.ovfdSame, sameCard(x.ovfdSame, o), { kind: String(x.ovfdSame[0].kind || 'post'), group: { items: x.ovfdSame } }); return; }
                 mark(x);
                 if (past(x) && !kind) { flushUpdates(); flushBlogs(); run.push(x); return; }
                 if (updateish(x) && !kind) { flushLives(); flushBlogs(); if (urun.length && urun[0].site !== x.site) flushUpdates(); urun.push(x); return; }
