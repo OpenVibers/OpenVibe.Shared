@@ -24,7 +24,7 @@
     // Motion off (html[data-ov-motion=off], theme-loader.js) is the only setting that skips an effect; Calm plays it.
     var reduce = document.documentElement.getAttribute('data-ov-motion') === 'off';
     var canCopy = !!(root.navigator && navigator.clipboard && navigator.clipboard.writeText);
-    const THREAD_REV = { 'ov-composer.js': 'ac2e3e1f9b41', 'ov-combo.js': '00abd1cf7e54', 'player.js': '13c0d141a981', 'player.css': '6706796701c5' };
+    const THREAD_REV = { 'ov-composer.js': 'f6a83b14f1fc', 'ov-combo.js': 'c983a76246a7', 'player.js': 'a63dd31b3bff', 'player.css': '6706796701c5' };
     var selfSrc = (document.currentScript && document.currentScript.src) || '';
     // 4.202.0: the one dropdown for a field (ov-combo.js: a repository, a person), wherever a page asks for it.
     function loadCombo() {
@@ -44,7 +44,7 @@
         loadPlayer.on = true;
         var m = /^(https?:\/\/[^?#]*\/)ov-thread(?:\.[0-9a-f]{6,})?\.js(?:[?#]|$)/.exec(selfSrc);
         var base = m ? m[1] : 'https://openvibe.network/shared/';
-        if (!document.querySelector('link[href*="player.css"]')) {
+        if (!document.querySelector('link[rel="stylesheet"][href*="player.css"]')) {
             var l = document.createElement('link');
             l.rel = 'stylesheet';
             l.href = base + 'player.css' + (THREAD_REV['player.css'] ? '?v=' + THREAD_REV['player.css'] : '');

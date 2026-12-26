@@ -13,7 +13,8 @@ const targets = new Set(Object.values(pkg.exports).map((t) => t.replace(/^\.\//,
 // The terms browser asset is a private factory in Node; its separate server adapter is the public subpath.
 // The browser analytics collector is a standalone /shared script whose transport is configured by the site.
 // The Chrome watchdog and the agent-layer/limits coordination module are private implementation dependencies.
-const privateModules = ['config-core.js', 'analytics/core.js', 'ov-terms.js', 'ov-analytics.js', 'browser-process.js', 'agent-routing.js'];
+// The devblog browser file is served as-is; its subpath is the server entry that loads the title kit beside it.
+const privateModules = ['config-core.js', 'analytics/core.js', 'ov-terms.js', 'ov-analytics.js', 'browser-process.js', 'agent-routing.js', 'devblog.js'];
 for (const f of modules) if (!privateModules.includes(f)) assert.ok(targets.has(f), `${f} is exported`);
 assert.ok(!targets.has('ov-terms.js'), 'the browser factory is not a public Node export');
 assert.ok(!targets.has('ov-analytics.js'), 'the browser collector is served from /shared, not a Node subpath');
@@ -26,6 +27,15 @@ const exampleMatcher = terms.compile([{ id: 'fixture', label: 'Example Term', ur
 const example = terms.linkHtml('<p>Read about the Example Term.</p>', { matcher: exampleMatcher, density: 0 });
 assert.match(example.html, /href="\/docs\/example"[^>]*>Example Term<\/a>/, 'the installed subpath links HTML in Node');
 assert.deepStrictEqual(example.mentions.map((term) => term.id), ['fixture']);
+// PR #1120 review (1): devblog.js is a browser file and may not require() its title kit; the server subpath brings it,
+// so a site that only requires openvibe-shared/devblog still draws a post's scene (nothing here loaded title-hand first).
+assert.strictEqual(require.resolve('openvibe-shared/devblog'), path.join(ROOT, 'devblog-server.js'));
+{
+    const blog = require('openvibe-shared/devblog');
+    assert.strictEqual(blog, require('../devblog'), 'one kit, the same object in Node');
+    const head = blog.postHead({ title: 'Your videos moved', url: '/p/1', art: { scene: 'box', words: { text: 'Your videos moved' } } });
+    assert.ok(head.includes('ovth-box') && head.includes('ovth-live'), 'the server subpath draws the made title');
+}
 for (const sub of ['analytics/tracker', 'analytics/schema', 'analytics/prune-cli']) assert.ok(!pkg.exports[`./${sub}`], `${sub} was removed`);
 assert.strictEqual(require('openvibe-shared/analytics').AnalyticsTracker, undefined);
 assert.throws(() => require('openvibe-shared/config').createConfigStore({ db: { prepare() {}, transaction() {} } }), /openvibe-sdk\/db/);

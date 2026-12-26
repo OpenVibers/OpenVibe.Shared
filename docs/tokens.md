@@ -88,9 +88,26 @@ device and on the account:
 | `font` | `default`, `readable` | Atkinson Hyperlegible or Verdana or Tahoma, with more letter, word and line spacing |
 | `colors` | `default`, `cb-safe` | success, warning and danger in Okabe-Ito blue, yellow and vermillion (light and dark halves) |
 | `oled` | `off`, `on` | true black backgrounds when the theme is dark |
+| `data` | `auto`, `full`, `saver` | `html[data-ov-data]`: `saver` shows still art instead of previews and loads no video before a tap (as if the browser's Save-Data were on); `full` plays previews even under Save-Data; `auto` follows the browser. Kept on the device only until Network's display record accepts it |
 
 A native app reads the same object from `GET /api/themes/me/active` (`display`) and applies the same rules to its own
 tokens: the settings are data, not CSS.
+
+## Glass (`theme-loader.css`)
+
+One set of `--ov-glass-*` tokens gives every site its glass; a piece names the token and keeps its own colour as the
+fallback, never its own blur.
+
+| Tier | Tokens | For |
+|---|---|---|
+| In the page | `--ov-glass-surface`, `--ov-glass-backdrop`, `--ov-glass-sheen`, `--ov-glass-soft-text` | folds, text fields, the home's intent bar |
+| Floating | `--ov-glass-float`, `--ov-glass-float-backdrop`, `--ov-glass-float-sheen`, `--ov-glass-float-text` | menus, sheets, windows, pickers, suggestion lists |
+
+The floating tier may lie over any picture: an 85 % tint, a backdrop toned toward the panel (a dark panel dims the
+picture to 30 %, a light one lifts it to 70-100 %) and a 4 % sheen keep primary, quiet and secondary text at 4.5:1 or more
+over white and black in every built-in theme (`test/glass-float-chrome.test.js` measures the painted pixels). Both tiers
+turn solid without `backdrop-filter` or `color-mix`, with Solid or Outline windows, more contrast, forced colours, the
+device's reduced transparency, and Calm or Off motion (Calm follows the device's reduced motion unless the person chose Full).
 
 ## Why this shape (native apps, not web views)
 

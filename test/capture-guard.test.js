@@ -55,7 +55,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 (async () => {
     // Back from another app with an ended camera: opened again, the camera alone (the microphone still works), handed over.
     let t = load();
-    assert.strictEqual(t.capture.version, 4);   // 4 (12-12): light()
+    assert.strictEqual(t.capture.version, 5);   // 4 (12-12): light(); 5 (12-22): recordType()
     let s = await t.capture.open({ mode: 'camera', facing: 'environment' });
     const replaced = [];
     let g = t.capture.guard(s, { onReplace: (fresh, was) => replaced.push([fresh, was]) });

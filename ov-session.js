@@ -26,7 +26,7 @@
  *                                                    // product in the list, approved or declined there
  *     top: (slot) => ({ destroy }),                  // 4.266.0: something of the host's above the sessions
  *   });
- *   s.open(ref); s.blank(); s.start(words); s.prefill(words); s.drawer(true|false); s.list(); s.refresh(); s.destroy();
+ *   s.open(ref); s.blank(); s.start(words); s.prefill(words, { agent, model, context }?); s.drawer(true|false); s.list(); s.refresh(); s.destroy();
  *   OpenVibeSession.card(type, (data, step, ctx) => Node)   a rich card for a step's ui.type
  *
  * The layout, phone first:
@@ -76,7 +76,7 @@
     // coding agent; Auto lets the route choose.
     const MODES = [['auto', 'Auto', 'spark'], ['chat', 'Chat', 'chat'], ['agent', 'Agent', 'robot'], ['code', 'Code', 'code']];
     'use strict';
-    const CSS_REV = { 'ov-session.css': 'c13dde61d005' };
+    const CSS_REV = { 'ov-session.css': '5e05cf48c589' };
     // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function cssLink(id, file, rev, d) {
@@ -270,7 +270,28 @@
     const WAITING = { approval: 'It asks before it goes on', takeover: 'It needs you to take over a step', payment: 'It needs a payment to go on', message: '' };
     const isLive = (r) => !!r && ['planning', 'running'].includes(r.status);
     const isEnd = (r) => !!r && ['done', 'failed', 'stopped'].includes(r.status);
-    const needsYou = (r) => !!r && r.status === 'waiting' && !!r.waiting && r.waiting.for && r.waiting.for !== 'message';
+    // agents.step@1 1.4.0 (plan 126, Q9): a child step's CHILD in words; ov-run.js reads it the same way. Null when the
+    // step has none, or a status agents.run@1 does not have.
+    const CHILD = { planning: ['Starting', 'run'], running: ['Working', 'run'], waiting: ['Waiting for you', 'wait'], done: ['Done', 'ok'], failed: ['Did not finish', 'bad'], stopped: ['Stopped', 'off'] };
+    const CHILD_WAIT = { approval: 'Needs your approval', message: 'Waits for your answer', takeover: 'Needs you to take over a step', payment: 'Needs a payment to go on' };
+    const oneLine = (v, max) => (typeof v === 'string' && v.trim() ? v.split(/\s+/).join(' ').trim().slice(0, max) : '');
+    function childOf(s) {
+        const c = s && s.kind === 'child' && s.child && typeof s.child === 'object' ? s.child : null;
+        if (!c || !Object.prototype.hasOwnProperty.call(CHILD, c.status) || !oneLine(c.run_id, 160)) return null;
+        const ended = ['done', 'failed', 'stopped'].includes(c.status);
+        const w = c.status === 'waiting' && c.waiting && typeof c.waiting === 'object' ? c.waiting : null;
+        const wait = w ? [CHILD_WAIT[w.for] || 'Waits for you', oneLine(w.what, 200)].filter(Boolean).join(': ') + (w.for === 'approval' ? '. Open it to answer.' : '') : '';
+        const k = c.cost && typeof c.cost === 'object' ? c.cost : {};
+        const usd = Number(k.usd), steps = Number(k.steps), tokens = Number(k.tokens);
+        const money = Number.isFinite(usd) && usd > 0 ? (usd < 0.01 ? 'under 1¢' : `$${usd < 10 ? usd.toFixed(2) : usd.toFixed(0)}`) : '';
+        const meta = [c.agent && oneLine(c.agent.name, 60), Number.isInteger(steps) && steps > 0 ? `${steps} step${steps === 1 ? '' : 's'}` : '',
+            money || (Number.isInteger(tokens) && tokens > 0 ? `${tokens} tokens` : '')].filter(Boolean).join(' · ');
+        return { run_id: oneLine(c.run_id, 160), ref: oneLine(c.ref, 200), title: oneLine(c.title, 200), status: c.status, word: CHILD[c.status][0], tone: CHILD[c.status][1],
+            live: c.status === 'planning' || c.status === 'running', ended, doing: ended ? '' : oneLine(c.doing && c.doing.text, 200), wait, answer: oneLine(c.result_summary, 2000), meta };
+    }
+    // An ended child is final: a copy of the same step that does not end it the same way came late, and is dropped.
+    const lateChild = (held, next) => { const h = childOf(held); if (!h || !h.ended) return false; const c = childOf(next); return !c || (c.run_id === h.run_id && c.status !== h.status); };
+    const needsYou =(r) => !!r && r.status === 'waiting' && !!r.waiting && r.waiting.for && r.waiting.for !== 'message';
     // 4.295.0: an agent's task waiting for your answer (Actor's question). A chat is always your turn; that is not waiting.
     // 4.311.0 (the owner, 11-18: a group "stuck waiting for you even though it's not waiting"): a run whose turn is over
     // and waits for the next message is not asking anything; it is the person's turn, nothing more.
@@ -682,7 +703,21 @@
             try { const kept = JSON.parse(localStorage.getItem('ov:composer:run') || '{}'); localStorage.setItem('ov:composer:run', JSON.stringify({ ...kept, agent: pick.agent, model: pick.model, way: pick.way })); } catch { /* private mode */ }
             emit('linked', { model: pick.model && pick.model.id, agent: pick.agent, way: pick.way });
         }
-        const savePick = () => { try { const kept = JSON.parse(localStorage.getItem('ov:composer:run') || '{}'); localStorage.setItem('ov:composer:run', JSON.stringify({ ...kept, agent: pick.agent, where: pick.where, model: pick.model, works: pick.works, way: pick.way, effort: pick.effort, permission: pick.permission })); } catch { /* private mode */ } paintCtx(); };
+        // A button's question waits in the box (prefill with a choice): who it named and the page it was asked on go
+        // with the next send of a new session. A pick of the person's own takes over who answers and the model.
+        const holdOf = (c) => {
+            if (!c || typeof c !== 'object') return null;
+            const h = {};
+            if (typeof c.agent === 'string' && c.agent.trim() && c.agent.trim() !== 'auto') h.agent = c.agent.trim().slice(0, 160);
+            if (typeof c.model === 'string' && c.model.trim()) h.model = c.model.trim().slice(0, 160);
+            if (c.context && typeof c.context === 'object') h.context = c.context;
+            return Object.keys(h).length ? Object.assign(h, { was: { agent: pick.agent, model: pick.model } }) : null;
+        };
+        const savePick = () => {
+            const h = state.held;
+            if (h) { if (pick.agent !== h.was.agent) delete h.agent; if (pick.model !== h.was.model) delete h.model; }
+            try { const kept = JSON.parse(localStorage.getItem('ov:composer:run') || '{}'); localStorage.setItem('ov:composer:run', JSON.stringify({ ...kept, agent: pick.agent, where: pick.where, model: pick.model, works: pick.works, way: pick.way, effort: pick.effort, permission: pick.permission })); } catch { /* private mode */ } paintCtx();
+        };
         // The way the chosen model is used (Actor's engines), as the body Actor reads: null for Auto, or { kind, model? }.
         const wayBody = () => (pick.way && pick.way !== 'auto' ? { kind: pick.way, ...(pick.model && ['agent', 'model', 'decisions'].includes(pick.way) ? { model: pick.model.id } : {}),
             ...(pick.way === 'harness' && pick.harness ? { harness: pick.harness } : {}) } : null);
@@ -1109,7 +1144,7 @@
         // it says vibe … switching to actor doesn't work"): the agent a new session goes to is the one the panel shows,
         // its face, its name and its hello, and its row in the sessions is marked.
         function chosen() {
-            const a = pick.agent || 'auto';
+            const a = (state.held && state.held.agent) || pick.agent || 'auto';
             if (a === 'actor') return { id: 'actor', kind: 'actor', name: actorName(), line: 'your agent' };
             if (a === 'codes') return { id: 'codes', kind: 'code', name: 'Codes', line: 'your coding agent' };
             // Auto: your Actor answers, and code goes to Codes, so with an Actor its face greets you.
@@ -1126,7 +1161,7 @@
             return faceInto(o, f, (F) => (c.kind === 'actor' ? F.forActor(null, c.name) : F.codes()));
         }
         function markChosen() {
-            const a = pick.agent || 'auto';
+            const a = (state.held && state.held.agent) || pick.agent || 'auto';
             const harness = a !== 'actor' && a !== 'auto' && a !== 'codes' && chosen().kind === 'code';
             [[actorSlot, a === 'actor'], [codesSlot, a === 'codes' || harness]].forEach(([slot, on]) => {
                 slot.classList.toggle('is-on', on);
@@ -2315,10 +2350,18 @@
             }
             if (s.kind === 'approval') return approvalNode(s);
             if (s.kind === 'child') {
-                const b = el('button', `ovse-child${s.status === 'running' ? ' is-running' : ''}`); b.type = 'button';
-                const t = el('span'); t.append(el('b', '', s.title || 'A helper took part of the work'), el('small', '', s.text ? String(s.text).slice(0, 140) : (s.status === 'running' ? 'Working' : 'Open it to see what it did')));
+                // 1.4.0 CHILD: its state, what it does or waits for, its answer, who ran it, its steps and spend.
+                const c = childOf(s);
+                const b = el('button', `ovse-child${(c ? c.live : s.status === 'running') ? ' is-running' : ''}${c ? ` is-child-${c.status}` : ''}`); b.type = 'button';
+                const t = el('span');
+                if (c) {
+                    const head = el('span', 'ovse-child-h'); head.append(el('b', '', s.title || c.title || 'A helper took part of the work'), el('i', `ovse-child-st is-${c.tone}`, c.word));
+                    t.append(head);
+                    for (const [cls, v] of [['doing', c.doing], ['wait', c.wait], ['answer', c.answer], ['meta', c.meta]]) if (v) t.append(el('small', `ovse-child-${cls}`, v));
+                } else t.append(el('b', '', s.title || 'A helper took part of the work'), el('small', '', s.text ? String(s.text).slice(0, 140) : (s.status === 'running' ? 'Working' : 'Open it to see what it did')));
                 b.append(svg('child'), t, svg('open'));
-                if (s.child_run) b.addEventListener('click', () => { if (state.ref) state.stack.push(state.ref); open(s.child_run); });
+                const to = (c && c.ref) || s.child_run;
+                if (to) b.addEventListener('click', () => { if (state.ref) state.stack.push(state.ref); open(to); });
                 else b.disabled = true;
                 return b;
             }
@@ -3274,7 +3317,12 @@
         async function onSend(v) {
             const text = String(v.text || '').trim();
             if (/^\/[a-z]+$/i.test(text) && command(text)) return true;
-            if (!state.run) return start(text, v.files);
+            if (!state.run) {
+                const held = state.held; state.held = null;
+                // An @mention in the words names who answers, over the button's.
+                if (held && held.agent && mention(text).agent) delete held.agent;
+                return start(text, v.files, held || undefined);
+            }
             return say(text, v.files);
         }
 
@@ -3307,6 +3355,7 @@
             const known = who && !['auto', 'actor', 'codes'].includes(who) ? await loadOptions() : (options || fallbackOptions);
             const notReady = who && (known.agents || []).find((x) => x.id === who && x.kind === 'harness' && x.available === false);
             if (notReady) {
+                state.held = holdOf(choice);
                 harnessSetup(notReady, async () => {
                     const r = await start(raw, files, choice);
                     // Sent once it was ready: the words leave the box as a send does.
@@ -3353,7 +3402,7 @@
             } catch (err) {
                 if (gen !== state.gen) return false;
                 state.pending = false;
-                blank();
+                blank(holdOf(choice));
                 const ta = boxText(); if (ta) { ta.value = raw; ta.dispatchEvent(new Event('input', { bubbles: true })); }
                 flash(err.status === 401 ? 'Sign in to start a session.' : (err && err.message) || 'That did not start. Try again.');
                 return false;
@@ -3460,6 +3509,7 @@
         function clearStream() { if (state.stop) state.stop(); state.stop = null; if (state.abort) state.abort.abort(); state.abort = null; clearInterval(state.tick); state.tick = null; }
         async function open(ref, known, how = {}) {
             clearStream();
+            state.held = null;
             const gen = ++state.gen;
             state.ref = ref; state.run = known || null; state.steps = new Map(); state.queue = []; state.open = new Set(); state.pending = false; state.replay = null; state.readFrom = null; state.live = '';
             // The model this session last asked for: a message carries the chip's model only when it changed (plan §AD.8.3).
@@ -3504,6 +3554,7 @@
                     if (gen !== state.gen) return 'end';
                     if (event === 'step' && d && d.step && Number.isInteger(d.step.seq)) {
                         const s = d.step;
+                        if (lateChild(state.steps.get(s.seq), s)) return null;
                         if (s.kind === 'message' && s.from === 'person') state.steps.delete(-1);
                         if (s.kind === 'message' && s.from !== 'person') state.live = '';
                         state.steps.set(s.seq, s); emit('session.step', { ref, step: s }); schedule();
@@ -3633,8 +3684,9 @@
         function empty(title, line) { const e = el('div', 'ovse-empty'); e.append(svg('spark'), el('b', '', title), el('p', '', line || '')); return e; }
 
         // ── a new session ──
-        function blank() {
+        function blank(held) {
             clearStream();
+            state.held = held || null;
             state.gen++; state.ref = null; state.run = null; state.steps = new Map(); state.live = ''; state.queue = []; state.stack = []; state.pending = false;
             wrap.classList.add('is-blank');
             thread.textContent = '';
@@ -3672,8 +3724,18 @@
             composer(o.placeholder || 'Ask anything, or describe what to build', { ideas });
             emit('session.blank', {});
         }
-        function prefill(text) {
+        let prefillGen = 0;
+        function prefill(text, choice) {
+            // A choice (who answers, the model, the page it was asked on) is for a new session: one that is open would
+            // take the words as its next message and drop it.
+            const held = holdOf(choice);
+            if (held) blank(held);
+            // A later ask that names nobody (the Dock's, the menu's) replaces a button's held one: its words go to the
+            // person's own pick, not to the agent and page the earlier button named.
+            else if (state.held) { if (!state.run && !state.pending) blank(); else state.held = null; }
+            const g = ++prefillGen;
             const put = (n = 0) => {
+                if (g !== prefillGen) return;
                 const ta = boxText();
                 if (!ta) { if (n < 40) setTimeout(() => put(n + 1), 50); return; }
                 ta.value = String(text || '').slice(0, 16000);
@@ -3692,7 +3754,7 @@
         { const idle = window.requestIdleCallback || ((f) => setTimeout(f, 1500));
             idle(() => { need(o, 'ov-picker.js', 'OpenVibePicker').catch(() => {}); if (tokenOf()) loadModels().catch(() => {}); }, { timeout: 5000 }); }
         return {
-            open: (ref) => { state.stack = []; return open(ref); }, blank, prefill, refresh: () => { loadRuns(); if (o.actor) { actorAt = 0; loadActor().then(paintActor); } },
+            open: (ref) => { state.stack = []; return open(ref); }, blank: () => blank(), prefill: (text, choice) => prefill(text, choice), refresh: () => { loadRuns(); if (o.actor) { actorAt = 0; loadActor().then(paintActor); } },
             start: (text, files, choice) => start(String(text || ''), Array.isArray(files) ? files : undefined, choice), list: () => setDrawer(true),
             /** 4.284.0: the page's own box searches the sessions (the menu's box on Vibe). */
             search(q) { const v = String(q || '').slice(0, 120); if (findIn.value !== v) findIn.value = v; clearTimeout(findT); findT = setTimeout(() => { state.q = v.trim(); loadRuns(); }, 250); if (!wide && v) setDrawer(true); },

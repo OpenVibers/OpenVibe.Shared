@@ -518,7 +518,7 @@
 .ovf-brand::after{content:'';position:absolute;inset:-6px 0}
 .ovf-tagline{margin:0;font-size:.82rem;line-height:1.55;color:var(--text-muted,#8b93ad);max-width:46ch}
 .ovf-social{display:flex;gap:8px;margin-top:4px}
-.ovf-social a{--t:44px;width:var(--t);height:var(--t);border-radius:calc(var(--t) * .3);display:grid;place-items:center;color:var(--text-secondary,#b6bdd2);
+.ovf-social a{--t:44px;width:var(--t);height:var(--t);border-radius:calc(var(--t) * .3);display:grid;place-items:center;place-content:center;color:var(--text-secondary,#b6bdd2);
   background:radial-gradient(130% 130% at 28% 18%,color-mix(in srgb,var(--text-secondary,#b6bdd2) 16%,transparent),color-mix(in srgb,var(--text-secondary,#b6bdd2) 6%,transparent) 72%);border:0;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--text-secondary,#b6bdd2) 16%,transparent),inset 0 1px 0 color-mix(in srgb,#fff 10%,transparent);transition:color .15s,box-shadow .15s,transform .15s}
 .ovf-social a svg,.ovf-social a .ovf-ic,.ovf-social a i{display:block;width:calc(var(--t) * .58);height:calc(var(--t) * .58);font-size:calc(var(--t) * .58)}
 .ovf-social a:hover{color:var(--accent,#60a5fa);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent,#60a5fa) 55%,transparent),inset 0 1px 0 color-mix(in srgb,#fff 12%,transparent);transform:translateY(-2px)}
@@ -1064,7 +1064,7 @@ html[data-ov-motion=off] .ovf-who[open] :is(.ovf-who-facts,.ovf-split,.ovf-split
     let _shippedLoading = false;
     // shipped.js's content hash (scripts/sibling-revs.js writes it), and the footer's "shipped" line is fetched only when the
     // footer comes near the screen (4.138.0): most visits never scroll there, and it is 12 KB.
-    const FOOTER_REV = { 'shipped.js': '63c1a9f78439', 'footer.css': '6bece2d456ad' };
+    const FOOTER_REV = { 'shipped.js': '662f9082a3e0', 'footer.css': 'dbabaf551d5f' };
     let _shippedSeen = null;
     function shippedWhenNear(el) {
         if (typeof IntersectionObserver !== 'function' || !el || !el.getBoundingClientRect) { loadShipped(); return; }

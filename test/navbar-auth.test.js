@@ -55,6 +55,7 @@ function loadNavbar(opts) {
     global.sessionStorage = {
         getItem: k => { if (opts.storageBlocked) throw new Error('blocked'); return tab[k] || null; },
         setItem: (k, v) => { tab[k] = String(v); },
+        removeItem: (k) => { delete tab[k]; },
     };
     global.window = { location: global.location, addEventListener() {}, removeEventListener() {} };
     global.document = {
@@ -526,6 +527,67 @@ const USER = { id: 7, username: 'vibe', display_name: 'Vibe', avatar_url: null, 
         assert.strictEqual(returned && returned.username, 'new', 'the refresh resolves to the newer account');
         assert.ok(navbar.getElement().innerHTML.includes('New') && !navbar.getElement().innerHTML.includes('>Old<'), 'the bar keeps the newer name');
         assert.strictEqual(navbar.session.user.subject, NEW.subject, 'and keeps the newer subject for subject-addressed links');
+    }
+    // ── 14. Signing out forgets a video that came along (mini.js, plan 216) ──
+    {
+        const rec = JSON.stringify({ page: 'https://openvibe.video/watch?v=1', src: 'https://openvibe.media/v/1.mp4', pub: true, from: 'openvibe.video' });
+        let { navbar } = loadNavbar({ hostname: 'openvibe.live', tab: { 'ov-mini': rec } });
+        navbar._auth.finishSignOut();
+        assert.strictEqual(global.sessionStorage.getItem('ov-mini'), null, 'no small player on the page: the record is removed');
+        ({ navbar } = loadNavbar({ hostname: 'openvibe.live', tab: { 'ov-mini': rec } }));
+        let closed = 0;
+        global.OpenVibeMini = { close: () => { closed++; global.sessionStorage.removeItem('ov-mini'); } };
+        try { navbar._auth.finishSignOut(); } finally { delete global.OpenVibeMini; }
+        assert.strictEqual(closed, 1, 'a small player on the page is stopped and forgotten');
+        assert.strictEqual(global.sessionStorage.getItem('ov-mini'), null);
+    }
+    // ── 15. A video handed over from another site (#ov-mini=…, mini.js) never reaches a server through the bar ──
+    {
+        // The bar can run before mini.js has taken the fragment off (a deferred navbar.js, or mini.js later in the page).
+        const page = 'https://openvibe.tours/watch?v=2';
+        const href = page + '#ov-mini=' + encodeURIComponent(JSON.stringify({ v: 1, page: 'https://openvibe.video/watch?v=1', title: 'The harbour', t: 12, at: Date.now() }));
+        const { navbar, calls } = loadNavbar({ hostname: 'openvibe.tours', href, referrer: 'https://openvibe.video/', fetch: async () => jsonResponse(401, {}) });
+        navbar.init({ service: 'tours', sessionUrl: '/auth/me', fedcm: false, silentLogin: '/auth/login?silent=1&next={url}' });
+        await navbar.refreshAuth();
+        const navigations = calls.filter(c => c.navigation);
+        assert.strictEqual(navigations.length, 1, 'from another OpenVibe site: one silent round trip');
+        assert.strictEqual(navigations[0].navigation, '/auth/login?silent=1&next=' + encodeURIComponent(page), 'its return address carries no handed-over video');
+    }
+    {
+        const href = 'https://openvibe.tours/watch?v=2#ov-mini=' + encodeURIComponent(JSON.stringify({ v: 1, title: 'The harbour', t: 12 }));
+        const { navbar } = loadNavbar({ hostname: 'openvibe.tours', href });
+        const seen = [];
+        global.OpenVibeHistory = { record: (rec) => { seen.push(rec); } };
+        try { navbar.init({ service: 'tours', auth: 'external', user: USER, token: 'tok', history: { type: 'page' } }); } finally { delete global.OpenVibeHistory; }
+        assert.strictEqual(seen.length, 1, 'the visit is written to the history');
+        assert.strictEqual(seen[0].url, 'https://openvibe.tours/watch?v=2', 'without the handed-over video');
+        const own = loadNavbar({ hostname: 'openvibe.tours', href: 'https://openvibe.tours/post#comments' });
+        global.OpenVibeHistory = { record: (rec) => { seen.push(rec); } };
+        try { own.navbar.init({ service: 'tours', auth: 'external', user: USER, token: 'tok', history: { type: 'page' } }); } finally { delete global.OpenVibeHistory; }
+        assert.strictEqual(seen[1].url, 'https://openvibe.tours/post#comments', 'a page fragment of its own stays');
+    }
+    {
+        // Every other return address the bar hands to a server leaves the handed-over video out too: the Sign In link
+        // it draws, Ask your agent signed out, a site's loginUrl ({url}, {path}) and the account rows (signInBack).
+        // The page may hold the fragment for good: a page of the named site without mini.js, or one that runs it later.
+        const page = 'https://openvibe.tours/watch?v=2';
+        const href = page + '#ov-mini=' + encodeURIComponent(JSON.stringify({ v: 1, page: 'https://openvibe.video/watch?v=1', title: 'The harbour', t: 12, at: Date.now() }));
+        let { navbar } = loadNavbar({ hostname: 'openvibe.tours', href, fetch: async () => jsonResponse(401, {}) });
+        navbar.init({ service: 'tours', sessionUrl: '/auth/me', fedcm: false });
+        await navbar.refreshAuth();
+        const html = navbar.getElement().innerHTML;
+        assert.ok(html.includes('openvibe-navbar-login'), 'signed out: the bar draws Sign In');
+        assert.ok(!/ov-mini/.test(html), 'and no link in the bar carries the handed-over video');
+        assert.ok(html.includes(`return=${encodeURIComponent(page)}"`), 'Sign In returns to the page itself');
+        navbar.askAgent('hi');
+        assert.strictEqual(global.location.href, `https://openvibe.network/login?return=${encodeURIComponent(page)}`, 'Ask your agent signed out: the same clean return');
+        ({ navbar } = loadNavbar({ hostname: 'openvibe.tours', href }));
+        navbar.init({ service: 'tours', auth: 'external', loginUrl: '/auth/login?next={url}&p={path}' });
+        assert.strictEqual(navbar._auth.resolveLoginHref('openvibe.tours'), `/auth/login?next=${encodeURIComponent(page)}&p=${encodeURIComponent('/watch?v=2')}`, 'a site\'s loginUrl: {url} without it');
+        assert.strictEqual(navbar._auth.fillUrl('/auth/logout?next={url}'), `/auth/logout?next=${encodeURIComponent(page)}`, 'and logoutUrl');
+        const own = loadNavbar({ hostname: 'openvibe.tours', href: 'https://openvibe.tours/post#comments' });
+        own.navbar.init({ service: 'tours', auth: 'external' });
+        assert.strictEqual(own.navbar._auth.fillUrl('/auth/login?next={url}'), `/auth/login?next=${encodeURIComponent('https://openvibe.tours/post#comments')}`, 'a page fragment of its own still returns');
     }
     console.log('navbar-auth: all tests passed');
 })().catch((err) => {

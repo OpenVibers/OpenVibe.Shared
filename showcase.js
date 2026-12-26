@@ -13,7 +13,8 @@
  *     + sc.code({ title, lede, samples: [{ label, lang, code }] })
  *     + sc.demo({ title, lede, iframe: { src, title, height } })            (or html: trusted markup)
  *     + sc.compare({ title, lede, columns: ['OpenVibe', 'Elsewhere'], rows: [{ label, values: [true, 'paid add-on'] }] })
- *     + sc.pricing({ title, lede, tiers: [{ name, price, per, items, action, highlight }], note })
+ *     + sc.pricing({ title, lede, tiers: [{ name, price, per, items, action, highlight }], note, own })   own: true or
+ *                  { licence, source, licenceHref, selfHost, hosted }: self-hosting, the licence, export and delete
  *     + sc.limits({ title, lede, columns, rows: [{ label, values }], source })   pricing that equals the API's limits
  *     + sc.stories({ title, items: [{ who, text, outcome }] })
  *     + sc.stats({ title, items: [{ value, label, href, icon }] })           a strip of real numbers (three across on a phone)
@@ -275,11 +276,41 @@ function compare({ id: sid, title, lede, columns, rows, icon: secIcon } = {}) {
     return `<section class="sc-sec"${id(sid)}${labelled(title, h)}>${head(title, lede, h, secIcon || 'chart')}${tableWrap(title, h)}<table class="sc-table${columns.length <= 2 ? ' sc-few' : ''}"><thead><tr><th scope="col"><span class="sr-only">Feature</span></th>${columns.map((c, i) => `<th scope="col"${i === 0 ? ' class="sc-us"' : ''}>${esc(c)}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr><th scope="row">${esc(r.label)}</th>${columns.map((_, i) => `<td${i === 0 ? ' class="sc-us"' : ''}>${cell((r.values || [])[i])}</td>`).join('')}</tr>`).join('')}</tbody></table></div></section>`;
 }
 
-/** Plans side by side. A price of 0 reads "Free". */
-function pricing({ id: sid, title, lede, tiers, note, icon: secIcon } = {}) {
+/** Plans side by side. A price of 0 reads "Free". `own` adds what a buyer keeps either way (see ownBlock). */
+function pricing({ id: sid, title, lede, tiers, note, icon: secIcon, own } = {}) {
     if (!has(tiers)) return '';
     const h = `sc-${slug(title)}`;
-    return `<section class="sc-sec"${id(sid)}${labelled(title, h)}>${head(title, lede, h, secIcon || 'coin')}<div class="sc-tiers">${tiers.map((t) => `<div class="sc-tier${t.highlight ? ' sc-hl' : ''}"><b class="sc-tier-name">${esc(t.name)}</b><p class="sc-price">${t.price === 0 || t.price === '0' ? 'Free' : esc(t.price)}${t.per && !(t.price === 0 || t.price === '0') ? `<small> / ${esc(t.per)}</small>` : ''}</p>${has(t.items) ? `<ul>${t.items.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}${t.action ? actions([{ ...t.action, primary: t.highlight }], 'sc-actions sc-tier-act') : ''}</div>`).join('')}</div>${note ? `<p class="sc-note">${esc(note)}</p>` : ''}</section>`;
+    return `<section class="sc-sec"${id(sid)}${labelled(title, h)}>${head(title, lede, h, secIcon || 'coin')}<div class="sc-tiers">${tiers.map((t) => `<div class="sc-tier${t.highlight ? ' sc-hl' : ''}"><b class="sc-tier-name">${esc(t.name)}</b><p class="sc-price">${t.price === 0 || t.price === '0' ? 'Free' : esc(t.price)}${t.per && !(t.price === 0 || t.price === '0') ? `<small> / ${esc(t.per)}</small>` : ''}</p>${has(t.items) ? `<ul>${t.items.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}${t.action ? actions([{ ...t.action, primary: t.highlight }], 'sc-actions sc-tier-act') : ''}</div>`).join('')}</div>${note ? `<p class="sc-note">${esc(note)}</p>` : ''}${ownBlock(own, h)}</section>`;
+}
+
+// Where a person downloads everything OpenVibe keeps about them and deletes the account: both cards are on Network's
+// account page, in Accounts (ADR-033; /my#delete opens the same place).
+const DATA_HREF = 'https://openvibe.network/my#accounts';
+/**
+ * Plan 336: what a buyer keeps whatever they pay, under the plans. Off unless the page passes `own`:
+ *   own: true                     only "Your data": download it or delete the account (Network's page, always real)
+ *   own: { licence: 'MIT', source: 'https://github.com/OpenVibers/OpenVibe.X', licenceHref, selfHost, hosted, data, title }
+ * "Run it yourself" and "What a plan pays for" appear only with both a licence and a safe source link: the page never
+ * calls code open that it cannot point to. Every link must be https or a path on this site, or it is left out.
+ */
+function ownBlock(own, h) {
+    if (!own) return '';
+    const o = own === true ? {} : own;
+    const g = (n) => { glyphSet = glyphSet || require('./glyphs'); return glyphSet.svg(n, { size: 20 }); };
+    const link = (href, label) => (safeHref(href) ? `<a href="${esc(safeHref(href))}">${esc(label)}</a>` : '');
+    const item = (glyph, name, text, links) => `<li class="sc-own-i"><b>${g(glyph)}<span>${esc(name)}</span></b><p>${esc(text)}</p>${links.filter(Boolean).length ? `<p class="sc-own-links">${links.filter(Boolean).join('')}</p>` : ''}</li>`;
+    const licence = String(o.licence || '').trim().slice(0, 40);
+    const open = licence && safeHref(o.source);
+    const rows = [];
+    if (open) {
+        rows.push(item('code', 'Run it yourself', `The code is open under the ${licence} licence. Run it on your own machine for free.`,
+            [link(o.source, 'Source code'), link(o.licenceHref, 'Licence'), link(o.selfHost, 'How to host it')]));
+        rows.push(item('cloud', 'What a plan pays for', String(o.hosted || 'A plan pays for us to host it for you: we run the servers and keep it up to date.').slice(0, 200), []));
+    }
+    rows.push(item('download', 'Your data', 'Download a copy of your data, or delete your account, whenever you like.',
+        [link(safeHref(o.data) || DATA_HREF, 'Download or delete')]));
+    const oh = `${h}-own`;
+    return `<div class="sc-own" role="group" aria-labelledby="${oh}"><h3 id="${oh}">${esc(String(o.title || (open ? 'Open code, your data' : 'Your data is yours')).slice(0, 60))}</h3><ul>${rows.join('')}</ul></div>`;
 }
 
 /**
@@ -720,7 +751,7 @@ function roomMotif(r) {
  * room shares: hero → live proof → rails (Right now, For you…) → feature scenes → explore → for developers → questions →
  * the rest of OpenVibe. Wrapped in .ov-room with the room's accent (rooms.js); what has nothing to show is left out.
  *   room: 'surf' (rooms.js id or host; an unknown one keeps the theme's accent)
- *   hero: { title (≤ 8 words), lede, search: { action, name, placeholder, hints: [typed in turn], label },
+ *   hero: { title (≤ 8 words), lede, search: { action, name, placeholder, hints: [in turn; the first is the placeholder], label },
  *           start: { href, label } (when there is no box), chips: [{ label, href }] (≤ 5), motif (trusted HTML) }
  *   proof: [{ value, label, live: true } | { value, label, asOf: 'Oct 28' }] — real numbers only; 0 or none is left out
  *   rails: [{ id, title, more, items: [kit.card(...)], size }] — kit.rail
@@ -734,9 +765,12 @@ function room({ room: key, hero: h = {}, proof, rails, scenes, explore, dev, faq
     kitLib = kitLib || require('./kit');
     const r = roomsLib.get(key);
     const chips = (h.chips || []).filter((c) => c && c.label && safeHref(c.href)).slice(0, 5);
+    // 12-23 (the owner: a search box is never blank without a word): the first hint is the box's placeholder in the HTML,
+    // so first paint, a page without script and motion Off all show an example; motion.js and ov-trending.js turn the rest.
+    const hints = h.search && has(h.search.hints) ? h.search.hints.map((x) => String(x == null ? '' : x).trim()).filter(Boolean).slice(0, 6) : [];
     const box = h.search && h.search.action ? `<form class="sc-room-box" role="search" method="get" action="${esc(safeHref(h.search.action) || '#')}">`
         + `<label class="sc-sr" for="sc-room-q">${esc(h.search.label || h.search.placeholder || 'Search')}</label>`
-        + `<input id="sc-room-q" type="search" name="${esc(h.search.name || 'q')}" placeholder="${esc(h.search.placeholder || '')}" autocomplete="off" enterkeyhint="search"${has(h.search.hints) ? ` data-ov-typed="${esc(h.search.hints.slice(0, 6).join('|'))}"` : ''}>`
+        + `<input id="sc-room-q" type="search" name="${esc(h.search.name || 'q')}" placeholder="${esc(hints[0] || h.search.placeholder || 'Search')}" autocomplete="off" enterkeyhint="search"${hints.length ? ` data-ov-typed="${esc(hints.join('|'))}"` : ''}>`
         + `<button type="submit" aria-label="${esc(h.search.button || 'Go')}">${kitLib.icon('forward')}</button></form>` : '';
     const start = !box && h.start && safeHref(h.start.href) ? `<div class="sc-actions"><a class="sc-btn sc-primary sc-room-start" href="${esc(safeHref(h.start.href))}">${esc(h.start.label || 'Start')}</a></div>` : '';
     const nums = (proof || []).filter((p) => p && p.label && p.value != null && p.value !== '' && p.value !== 0);
@@ -790,7 +824,9 @@ ${PARTS_CSS}
 .o2 .sc-orb-face{animation-duration:140s;animation-direction:normal}
 .sc-orb-face>.ov-icon,.sc-orb-face>svg,.sc-orb-face>i{display:grid;place-items:center;flex:none;width:100%;height:100%;border-radius:50%;background:color-mix(in srgb,var(--bg-secondary,#101828) 88%,transparent);box-shadow:0 0 0 1px color-mix(in srgb,var(--accent-light,#60a5fa) 30%,transparent),0 8px 22px rgba(0,0,0,.35);transition:transform .3s cubic-bezier(.2,1.4,.3,1)}
 .sc-orb-name{font-size:12px;font-weight:700;color:var(--text-secondary,#96a7c2);white-space:nowrap;padding:1px 7px;border-radius:999px;background:color-mix(in srgb,var(--bg-primary,#0a0f1c) 78%,transparent)}
-a.sc-orb-node:hover .sc-orb-face>*:first-child,a.sc-orb-node:focus-visible .sc-orb-face>*:first-child{transform:scale(1.15)}
+a.sc-orb-node:focus-visible .sc-orb-face>*:first-child{transform:scale(1.15)}
+/* Plan 148 (ring rules): a tap leaves an orbit node :hover on a phone, and the first child is the ring itself. */
+@media (hover:hover){a.sc-orb-node:hover .sc-orb-face>*:first-child{transform:scale(1.15)}}
 .sc-orb-core{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:3;display:flex;flex-direction:column;align-items:center;gap:2px;color:var(--text-primary,#e6edf7);text-decoration:none;text-align:center}
 .sc-orb-core .sc-vis-mark{position:static;transform:none}
 .sc-orb-core b{margin-top:6px;font-size:14px;font-weight:800}.sc-orb-core small{font-size:12px;color:var(--text-muted,#7386a3)}
@@ -844,7 +880,9 @@ a.sc-orb-node:hover .sc-orb-face>*:first-child,a.sc-orb-node:focus-visible .sc-o
 @container (min-width:520px) and (max-width:1035px){.sc-grid:has(>:nth-child(4):last-child){grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (min-width:900px){.sc-grid:has(>:nth-child(5):last-child),.sc-grid:has(>:nth-child(6):last-child),.sc-grid:has(>:nth-child(9):last-child){grid-template-columns:repeat(3,minmax(0,1fr))}}
 .sc-card{display:flex;gap:14px;align-items:flex-start;padding:16px;border-radius:16px;border:1px solid var(--border,rgba(255,255,255,.08));background:var(--bg-secondary,#101828);color:inherit;text-decoration:none;transition:border-color .15s,transform .15s}
-a.sc-card:hover,a.sc-card:focus-visible{border-color:var(--accent,#3b82f6);transform:translateY(-2px);outline:0}
+a.sc-card:focus-visible{border-color:var(--accent,#3b82f6);transform:translateY(-2px);outline:0}
+/* Plan 148 (ring rules): a thumb's tap leaves a card :hover on a phone, so the hover lift is only where a pointer hovers. */
+@media (hover:hover){a.sc-card:hover{border-color:var(--accent,#3b82f6);transform:translateY(-2px);outline:0}}
 /* 4.248.0 (the owner, 11-14: "redesign all these icons … use the full space … modern and minimalist … stands out
    unique"): a filled tile on its own hue (six, in turn down a grid), the glyph large in it; a ring icon loses its ring. */
 .sc-card,.sc-grid>*{--sc-h:var(--accent,#3b82f6)}
@@ -855,7 +893,7 @@ html[data-theme-mode=light] .sc-ic{color:color-mix(in srgb,var(--sc-h,var(--acce
 .sc-ic .ovi-bg,.sc-ic .ovi-ring,.sc-ic .ovi-comet,.sc-ic .ovi-prog{display:none}
 .sc-ic .sc-ovi{--ovi-size:40px!important;display:grid;place-items:center;width:40px;height:40px;color:inherit}.sc-ic .sc-ovi svg{width:40px;height:40px;transform:scale(1.45)}.sc-ic .ovi-glyph{stroke:currentColor;stroke-width:2.3}
 .sc-ic .sc-ovi--glyph{--ovi-size:34px!important;width:34px;height:34px}.sc-ic>i{font-size:30px}.sc-ic>svg{width:34px;height:34px}
-a.sc-card:hover .sc-ic,a.sc-card:focus-visible .sc-ic{scale:1.06}.sc-ic{transition:scale .2s cubic-bezier(.2,.9,.3,1.2)}
+a.sc-card:focus-visible .sc-ic{scale:1.06}@media (hover:hover){a.sc-card:hover .sc-ic{scale:1.06}}.sc-ic{transition:scale .2s cubic-bezier(.2,.9,.3,1.2)}
 /* A phone: the tile beside the title, the words under both, the card's whole width (no empty column under the icon). */
 @media (max-width:600px){.sc-grid .sc-card{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:12px;align-items:center}.sc-grid .sc-card>span:last-child{display:contents}.sc-grid .sc-card b{grid-column:2}.sc-grid .sc-card small{grid-column:1/-1;margin-top:8px}}
 .sc-ovi--glyph{border-radius:50%;color:var(--accent,#3b82f6);background:color-mix(in srgb,var(--accent,#3b82f6) 13%,transparent);box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--accent,#3b82f6) 42%,transparent)}.sc-ovi--glyph svg{width:54%!important;height:54%!important}
@@ -889,6 +927,12 @@ a.sc-card:hover .sc-ic,a.sc-card:focus-visible .sc-ic{scale:1.06}.sc-ic{transiti
 .sc-price{margin:6px 0 10px;font-size:28px;font-weight:800}.sc-price small{font-size:14px;font-weight:600;color:var(--text-secondary,#96a7c2)}
 .sc-tier ul{margin:0;padding-left:18px;color:var(--text-secondary,#96a7c2);font-size:14px;line-height:1.6}
 .sc-tier-act{margin-top:auto;padding-top:14px}
+.sc-own{margin-top:18px}.sc-own h3{margin:0 0 10px;font-size:16px;color:var(--text-primary,#e6edf7)}
+.sc-own ul{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));margin:0;padding:0;list-style:none}
+.sc-own-i{min-width:0;padding:16px;border-radius:16px;border:1px solid var(--border,rgba(255,255,255,.08));background:var(--bg-secondary,#101828);overflow-wrap:anywhere}
+.sc-own-i b{display:flex;align-items:center;gap:8px;font-size:15px;color:var(--text-primary,#e6edf7)}.sc-own-i b svg{flex:none;color:var(--accent,#3b82f6)}
+.sc-own-i p{margin:6px 0 0;font-size:14px;line-height:1.5;color:var(--text-secondary,#96a7c2)}
+.sc-own-links{display:flex;flex-wrap:wrap;gap:0 16px}.sc-own-links a{display:inline-flex;align-items:center;min-height:44px;font-weight:600;color:var(--accent-light,#60a5fa)}
 .sc-stories{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}
 .sc-story{margin:0;padding:18px;border-radius:16px;border:1px solid var(--border,rgba(255,255,255,.08));background:var(--bg-secondary,#101828)}
 .sc-story blockquote{margin:0;font-size:15px;line-height:1.55}.sc-story figcaption{margin-top:10px;font-weight:700;font-size:13.5px}
@@ -896,7 +940,9 @@ a.sc-card:hover .sc-ic,a.sc-card:focus-visible .sc-ic{scale:1.06}.sc-ic{transiti
 .sc-next-list{list-style:none;margin:0;padding:0;display:grid;gap:10px}
 .sc-next-item{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px}
 .sc-next-main{flex:1 1 320px;display:flex;align-items:center;gap:14px;padding:14px 16px;border-radius:14px;border:1px solid var(--border,rgba(255,255,255,.08));background:var(--bg-secondary,#101828);color:inherit;text-decoration:none;transition:border-color .15s,transform .15s}
-.sc-next-main:hover,.sc-next-main:focus-visible{border-color:var(--accent,#3b82f6);transform:translateX(2px);outline:0}
+.sc-next-main:focus-visible{border-color:var(--accent,#3b82f6);transform:translateX(2px);outline:0}
+/* Plan 148 (ring rules): the step carries its app's ring icon, so a sticky tap on a phone does not shift it. */
+@media (hover:hover){.sc-next-main:hover{border-color:var(--accent,#3b82f6);transform:translateX(2px);outline:0}}
 .sc-next-body{flex:1;min-width:0}.sc-next-body b{display:block;font-size:15.5px}
 .sc-next-body small{display:block;margin-top:2px;color:var(--text-secondary,#96a7c2);font-size:13.5px;line-height:1.45}
 .sc-next-on{display:block;margin-top:4px;font-size:12px;font-weight:700;letter-spacing:.3px;color:var(--accent-light,var(--accent,#60a5fa))}
@@ -1010,7 +1056,9 @@ a.sc-stat:hover{border-color:var(--accent,#3b82f6)}
 /* 4.256.0 (plan §AA.37): One account. 61 sites. */
 
 .sc-net a{display:flex;gap:12px;align-items:center;padding:14px;border-radius:14px;border:1px solid var(--border,rgba(255,255,255,.08));background:var(--bg-secondary,#101828);color:inherit;text-decoration:none;transition:border-color .15s,transform .15s}
-.sc-net a:hover,.sc-net a:focus-visible{border-color:var(--accent,#3b82f6);transform:translateY(-2px);outline:0}
+.sc-net a:focus-visible{border-color:var(--accent,#3b82f6);transform:translateY(-2px);outline:0}
+/* Plan 148 (ring rules): the link carries its site's ring icon, so a sticky tap on a phone does not lift it. */
+@media (hover:hover){.sc-net a:hover{border-color:var(--accent,#3b82f6);transform:translateY(-2px);outline:0}}
 .sc-net b{display:block;font-size:15px}.sc-net small{display:block;color:var(--text-secondary,#96a7c2);font-size:13px;line-height:1.4}
 .sc-hero{position:relative;isolation:isolate}
 /* The hero's aura is drawn past its right edge (right:-54px below), so a narrow page that uses it was wider than

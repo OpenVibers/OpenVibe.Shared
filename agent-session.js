@@ -37,8 +37,10 @@
  *   { t: 'usage', input_tokens, output_tokens }
  *   { t: 'done', ok, text, duration_ms, cost_usd, turns }
  * A step or a message may carry the images and files the agent read, wrote or produced:
- *   attachments: [{ url, name, mime, size?, kind: 'image'|'video'|'audio'|'pdf'|'text'|'file', role: 'read'|'wrote'|'output' }]
- * The product supplies the URLs; the component never builds one from a local path. Any line may carry attachments,
+ *   attachments: [{ url, name, mime, size?, kind: 'image'|'video'|'audio'|'pdf'|'text'|'file', role: 'read'|'wrote'|'output', busy? }]
+ * The product supplies the URLs; the component never builds one from a local path. An image marked busy: true (its
+ * media host asked to be tried again later) is a calm "Picture loading" spot that asks the host for nothing; a later
+ * result of the same step with that URL, not busy, puts the picture in its place. Any line may carry attachments,
  * and the component shows them for every line it draws. A line of a type it does not know (Codes' proof lines) is
  * drawn as a minimal row: its label or summary, then its attachments. A step's attachments show in its
  * group's header, visible while the group is folded; a message's show under its text. A tap opens a preview sheet: the
@@ -209,8 +211,9 @@
 
     // ── Attachments: the images and files a step read, wrote or produced (4.50.0) ──────────
     // The shape a step or a message carries:
-    //   attachments: [{ url, name, mime, size?, kind: 'image'|'video'|'audio'|'pdf'|'text'|'file', role: 'read'|'wrote'|'output' }]
-    // The product supplies the URLs; the component never builds one from a local path.
+    //   attachments: [{ url, name, mime, size?, kind: 'image'|'video'|'audio'|'pdf'|'text'|'file', role: 'read'|'wrote'|'output', busy? }]
+    // The product supplies the URLs; the component never builds one from a local path. busy: true says the media host
+    // refused for now (it is not missing), so an image shows a loading spot instead of being fetched or dropped.
     const ATT_KINDS = new Set(['image', 'video', 'audio', 'pdf', 'text', 'file']);
     const ATT_ROLES = new Set(['read', 'wrote', 'output']);
     const ATT_ROLE_LABEL = { read: 'read', wrote: 'wrote', output: 'produced' };
@@ -240,16 +243,23 @@
     }
     /** The attachments of a step or a message, in the shape the component draws them. */
     function normAttachments(list) {
-        const out = [], seen = new Set();
+        const out = [];
         for (const a of Array.isArray(list) ? list : []) {
             if (!a || typeof a !== 'object') continue;
             const url = String(a.url || '').trim();
-            if (!url || seen.has(url)) continue;
-            seen.add(url);
+            if (!url) continue;
             const name = String(a.name || '').trim() || base(String(url).split('?')[0]) || 'file';
-            out.push({ url, name, mime: String(a.mime || ''), size: Number(a.size) || 0, kind: attKind(a.mime, name, a.kind), role: ATT_ROLES.has(a.role) ? a.role : 'output' });
+            addAtt(out, { url, name, mime: String(a.mime || ''), size: Number(a.size) || 0, kind: attKind(a.mime, name, a.kind), role: ATT_ROLES.has(a.role) ? a.role : 'output', busy: a.busy === true });
         }
         return out;
+    }
+    /** One attachment into a list, once per URL: the first copy stays, except that a ready copy takes a busy one's place
+     *  (wherever the two meet: one line's list, a step and its result, or the steps of one group). */
+    function addAtt(list, a) {
+        const i = list.findIndex((b) => b.url === a.url);
+        if (i < 0) list.push(a);
+        else if (list[i].busy && !a.busy) list[i] = a;
+        return list;
     }
     /** The page's own origin, or Media's: an attachment loads from there and nowhere else. */
     function attAllowed(url, extra) {
@@ -274,11 +284,26 @@
         const imgs = el('div', 'ovas-att-row');
         const chips = el('div', 'ovas-att-row');
         for (const a of list) {
+            const role = ATT_ROLE_LABEL[a.role] || 'produced';
+            if (a.kind === 'image' && a.busy) {
+                // Its host said "not now": a quiet spot in the picture's place, fetched by nobody until a later line
+                // brings the same URL ready. Nothing to open yet, so it is not a button.
+                const w = el('div', 'ovas-att-img is-busy');
+                w.dataset.kind = 'image'; w.dataset.role = a.role; w.dataset.busy = '1';
+                w.setAttribute('role', 'img'); w.setAttribute('aria-busy', 'true');
+                w.setAttribute('aria-label', 'Picture loading: ' + a.name + ' (' + role + ')');
+                w.title = 'Picture loading: ' + a.name;
+                const spot = el('span', 'ovas-att-wait');
+                spot.innerHTML = svg('img');
+                w.appendChild(spot);
+                w.appendChild(el('span', 'ovas-att-cap', 'Picture loading'));
+                imgs.appendChild(w);
+                continue;
+            }
             const b = el('button', a.kind === 'image' ? 'ovas-att-img' : 'ovas-att-chip');
             b.type = 'button';
             b.dataset.kind = a.kind;
             b.dataset.role = a.role;
-            const role = ATT_ROLE_LABEL[a.role] || 'produced';
             b.title = role + ': ' + a.name;
             b.setAttribute('aria-label', 'Open ' + a.name + ' (' + role + ')');
             if (a.kind === 'image') {
@@ -517,7 +542,7 @@
     // ── Styles: agent-session.css, from beside this script (theme tokens; light and dark) ─────────────────
     const SELF_SRC = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function styles() {
-        if (typeof document === 'undefined' || document.getElementById('openvibe-agent-session-styles') || document.querySelector('link[href*="agent-session.css"]')) return;
+        if (typeof document === 'undefined' || document.getElementById('openvibe-agent-session-styles') || document.querySelector('link[rel="stylesheet"][href*="agent-session.css"]')) return;
         const m = /^(https?:\/\/[^?#]*\/)agent-session\.js(?:[?#]|$)/.exec(SELF_SRC);
         const link = document.createElement('link');
         link.id = 'openvibe-agent-session-styles';
@@ -838,8 +863,8 @@
             g.classList.toggle('is-one', steps.length === 1);
             if (steps.length === 1) g.open = true;
             // The group's attachments, in its header row, so they show while the group is folded.
-            const atts = [], seenAtt = new Set();
-            for (const s of steps) for (const a of (s.attachments || [])) { if (!seenAtt.has(a.url)) { seenAtt.add(a.url); atts.push(a); } }
+            const atts = [];
+            for (const s of steps) for (const a of (s.attachments || [])) addAtt(atts, a);
             const slot = g.querySelector('.ovas-att-slot');
             slot.textContent = '';
             // A group of one hides its header, so there the step's own row carries the attachments instead.
@@ -935,7 +960,7 @@
                 const extra = safeAtts(x.attachments);
                 if (extra.length) {
                     const have = step.attachments || (step.attachments = []);
-                    for (const a of extra) if (!have.some((b) => b.url === a.url)) have.push(a);
+                    for (const a of extra) addAtt(have, a);   // a picture that was busy is ready now
                 }
                 step.done = true; step.ok = x.ok !== false; step.ended = x.duration_ms > 0 ? step.started + Number(x.duration_ms) : Date.now();
                 if (Number(x.cost_usd) > 0) step.cost = Number(x.cost_usd);

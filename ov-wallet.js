@@ -60,10 +60,6 @@
         }
         return [...groups.values()].sort((a, b) => b.at.localeCompare(a.at));
     }
-    /**
-     * A hosted checkout is followed only to a host Billing names for the chosen provider (checkout.providers:
-     * [{ name, hosts }]) or to Billing itself. Anything else — http, a URL with a username, a foreign host — is refused.
-     */
     const maker = (issuer) => { const n = String(issuer || '').replace(/^(service|app):/, '').replace(/[-_]+/g, ' ').trim(); return n ? n.charAt(0).toUpperCase() + n.slice(1) : 'OpenVibe'; };
     /**
      * The processor's fee on a purchase of `cents`, as Billing charges it: a card's fee by default; with PayPal, PayPal's
@@ -83,39 +79,55 @@
         return f && (f.pct || f.cents) ? Math.round((cents * (f.pct || 0)) / 100 + (f.cents || 0)) : 0;
     }
 
-    function checkoutAllowed(value, providers) {
+    /**
+     * A hosted checkout is followed only to a host Billing names for the chosen provider (checkout.providers:
+     * [{ name, hosts }]) or to Billing itself. Anything else — http, a URL with a username, a foreign host — is refused.
+     * `chosen` is the provider the person picked: then only its hosts count (the review of #1012: a Card purchase whose
+     * answer pointed at PayPal's host was followed). Without it, any listed provider's (the public two-argument form).
+     */
+    function checkoutAllowed(value, providers, chosen) {
         let url;
         try { url = new URL(String(value)); } catch { return false; }
         if (url.protocol !== 'https:' || url.username || url.password) return false;
         const hosts = new Set(['billing.openvibe.network']);
-        for (const provider of providers || []) for (const host of (provider && provider.hosts) || []) {
+        const named = chosen === undefined ? providers || [] : (providers || []).filter((p) => p && p.name === chosen);
+        for (const provider of named) for (const host of (provider && provider.hosts) || []) {
             if (typeof host === 'string' && host) hosts.add(host.toLowerCase());
         }
         return hosts.has(url.hostname.toLowerCase());
     }
     // What the sheet last showed in this tab (the wallet's own answer: the person's balances and recent lines, kept only
     // in their tab): the next opening starts from it,
-    // so the cards are right from the first frame. Forgotten when the account changes.
+    // so the cards are right from the first frame. Forgotten when the account changes. What is for sale (checkout) is not
+    // kept: only this opening's own answer says whether payments are open.
     const KEEP = 'ov-wallet-last';
-    const kept = () => { try { const j = JSON.parse(root.sessionStorage.getItem(KEEP) || 'null'); return j && j.balances && j.subject && j.subject.id ? j : null; } catch { return null; } };
-    const keep = (d) => { try { root.sessionStorage.setItem(KEEP, JSON.stringify(d)); } catch { /* a closed store: it opens with placeholders */ } };
+    const kept = () => { try { const j = JSON.parse(root.sessionStorage.getItem(KEEP) || 'null'); if (!(j && j.balances && j.subject && j.subject.id)) return null; delete j.checkout; return j; } catch { return null; } };
+    const keep = (d) => { try { const { checkout: _, ...shown } = d; root.sessionStorage.setItem(KEEP, JSON.stringify(shown)); } catch { /* a closed store: it opens with placeholders */ } };
+    // The words of a closed checkout before ov-payments-note.js has drawn its note, and where it never does (slow or missing).
+    const PAY_WORDS = {
+        checking: { title: 'Checking payments', message: 'Nothing is for sale until we know payments are open.' },
+        unknown: { title: 'We can’t check payments right now', message: 'Nothing is for sale until we can. Try again in a few minutes.' },
+        frozen: { title: 'Adding Vibes is paused', message: 'Your balances and items are still here.' },
+    };
     if (typeof document !== 'undefined' && document.addEventListener) document.addEventListener('openvibe-auth-changed', () => { try { root.sessionStorage.removeItem(KEEP); } catch { /* */ } });
 
     // 4.202.0 (asks 304 and 318): the wallet sits in the one window (ov-window.js, loaded from beside this file): the
     // same motion, keys, phone sheet and window style as every other window; its own <dialog> where that is missing.
-    const WALLET_REV = { 'ov-window.js': '9818342d1117' };
+    const WALLET_REV = { 'ov-window.js': '2bdef0b671fe', 'ov-payments-note.js': '16e3508ed041' };
     const selfSrc = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
-    function needWindow() {
+    /** A script from beside this file, once; null where it cannot load. */
+    function beside(file, name) {
         return new Promise((ok) => {
-            if (root.OVWindow) return ok(root.OVWindow);
+            if (root[name]) return ok(root[name]);
             const m = /^(https?:\/\/[^?#]*\/)ov-wallet(?:\.[0-9a-f]{6,})?\.js(?:[?#]|$)/.exec(selfSrc);
             if (!m) return ok(null);
             const sc = document.createElement('script');
-            sc.src = m[1] + 'ov-window.js' + (WALLET_REV['ov-window.js'] ? '?v=' + WALLET_REV['ov-window.js'] : '');
-            sc.onload = () => ok(root.OVWindow || null); sc.onerror = () => ok(null);
+            sc.src = m[1] + file + (WALLET_REV[file] ? '?v=' + WALLET_REV[file] : '');
+            sc.onload = () => ok(root[name] || null); sc.onerror = () => ok(null);
             document.head.appendChild(sc);
         });
     }
+    const needWindow = () => beside('ov-window.js', 'OVWindow');
     async function open(options) {
         close();
         const attempt = openAttempt;
@@ -135,7 +147,7 @@
         const dialog = W ? el('div', 'ov-wallet ov-wallet-in') : el('dialog', 'ov-wallet');
         dialog.setAttribute('aria-labelledby', 'ov-wallet-title');
         const header = el('header', 'ov-wallet-head'), heading = el('div', 'ov-wallet-name');
-        const title = el('h2', '', 'Wallet'); title.id = 'ov-wallet-title';
+        const title = el('h2', '', 'Wallet'); title.id = 'ov-wallet-title'; title.tabIndex = -1;   // where focus goes when its control is gone
         heading.append(title, el('small', '', 'Yours on every OpenVibe site'));
         header.append(glyph('wallet', 'ov-wallet-mark'));
         const exit = el('button', 'ov-wallet-close', '×'); exit.type = 'button'; exit.setAttribute('aria-label', 'Close wallet');
@@ -157,6 +169,8 @@
         // A site's surfaces.js locks the page for any modal dialog and restores it on close; locking here as well would
         // make its saved state "hidden". Only a page without it needs the wallet's own lock.
         const ownLock = !!W || !root.OVSurfaces;   // in the window there is no <dialog> for surfaces.js to see
+        // live: data is this opening's own wallet answer (a kept copy never says payments are open); failed: it could not come.
+        let live = false, failed = false;
         let disposed = false, data = null, allItems = null, equipped = {}, kinds = [], storeItems = [], changeData = null;
         const here = { store: false, items: false };   // which parts have answered: until then a placeholder of their size stands in
         const wait = (n, cls) => { const w = el('div', 'ov-wallet-wait-set'); w.setAttribute('aria-hidden', 'true'); for (let i = 0; i < n; i += 1) w.append(el('div', `ov-wallet-wait ${cls || ''}`)); return w; };
@@ -181,7 +195,8 @@
                 headers: { ...(publicRead || !token ? {} : { Authorization: `Bearer ${token}` }), ...(payload ? { 'Content-Type': 'application/json' } : {}) },
                 ...(payload ? { body: JSON.stringify(payload) } : {}) });
             const value = await r.json(); identity();
-            if (!r.ok) throw new Error(value.detail || 'This is temporarily unavailable. Please try again.');
+            // A refusal keeps Billing's code and its own data (billing.payments_closed carries details.payments, its words).
+            if (!r.ok) throw Object.assign(new Error(value.detail || 'This is temporarily unavailable. Please try again.'), { code: value.code, details: value.details });
             return value;
         }
         // What went wrong, in a person's words: a program's own error (a TypeError from a read that came back in another
@@ -221,7 +236,7 @@
             return p;
         }
         async function refreshWallet() {
-            data = await request('/api/v1/me/wallet');
+            data = await request('/api/v1/me/wallet'); live = true;
             if (options.onWallet) options.onWallet(data);
         }
         async function refreshItems() {
@@ -230,16 +245,74 @@
                 request(`/api/v1/people/${encodeURIComponent(data.subject.id)}/equipped`, 'GET', null, true),
             ]);
         }
-        function checkout(kind) {
+        /**
+         * What the sheet knows of payments, as a key that changes when the checkout must be drawn again: 'open:…' only from
+         * this opening's own answer with Billing's payments.open true (and its offers), never from a kept copy.
+         */
+        function payState() {
+            if (!live) return failed ? 'unknown' : 'checking';
+            if (data.money_writes_frozen) return 'frozen';
+            const offers = data.checkout || {}, p = offers.payments;
+            if (p && p.open === true) return 'open:' + JSON.stringify(offers);
+            return p && p.open === false && p.title ? 'closed:' + JSON.stringify(p) : 'unknown';
+        }
+        const drawn = new WeakMap();   // each checkout form: its kind and the payState it was drawn for
+        /**
+         * A checkout drawn for an older payState is drawn again; focus follows it only when it was in it. `focused` is what
+         * had focus in it before a redraw took the form out of the page (and focus with it); else what has it now.
+         */
+        function reconcile(focused = document.activeElement) {
+            const form = body.querySelector('.ov-wallet-checkout'), was = form && drawn.get(form);
+            const inside = !!form && !!focused && form.contains(focused);
+            if (was && was.state !== payState()) checkout(was.kind, { focus: inside });
+            else if (inside && document.activeElement !== focused) focused.focus({ preventScroll: true });
+        }
+        /**
+         * The person closes a checkout (Got it, Cancel): back to the card's own button (Safari does not focus a button that
+         * is clicked, so it is looked up), or to the Wallet heading when it is gone or disabled now (adding paused since the
+         * tap, the review of #1012): focus never falls out of the sheet with the form.
+         */
+        function dismiss(form, kind) {
+            form.remove();
+            const opener = body.querySelector(`.ov-wallet-balance.is-${kind === 'vibes' ? 'vibes' : 'balance'} .ov-wallet-button`);
+            if (opener && !opener.disabled) opener.focus();
+            if (!opener || document.activeElement !== opener) title.focus({ preventScroll: true });
+        }
+        // focus: false when the sheet redraws it (fresh news, not the person's tap): it neither scrolls nor takes focus.
+        function checkout(kind, { focus = true } = {}) {
             const old = body.querySelector('.ov-wallet-checkout'); if (old) old.remove();
             const form = el('form', 'ov-wallet-checkout');
+            const state = payState(); drawn.set(form, { kind, state });
+            const offers = live ? data.checkout || {} : {}, topup = offers.topup || {};
+            // Billing takes no payments for now, did not say that it does, or has not answered this opening yet: words,
+            // nothing to fill in. The words are there at once; ov-payments-note.js draws Billing's note over them when it comes.
+            if (!state.startsWith('open:')) {
+                form.classList.add('is-closed');
+                const pay = offers.payments, words = state.startsWith('closed:') ? { title: pay.title, message: pay.message || '' } : PAY_WORDS[state];
+                const plain = [el('h3', '', words.title), el('p', '', words.message)];
+                const done = button('Got it', () => dismiss(form, kind), 'ov-wallet-button');
+                form.append(...plain, done); body.prepend(form);
+                if (focus) { form.scrollIntoView({ block: 'start' }); done.focus({ preventScroll: true }); }
+                if (state.startsWith('closed:') || state === 'unknown') beside('ov-payments-note.js', 'OVPayments').then((P) => {
+                    // Only into the form it was asked for, still showing; it moves no focus and no scroll.
+                    if (!P || !form.isConnected || drawn.get(form).state !== payState()) return;
+                    for (const n of plain) n.remove();
+                    form.prepend(P.note(P.closed(state === 'unknown' ? null : offers)));
+                });
+                return;
+            }
             form.append(el('h3', '', kind === 'vibes' ? 'Buy Vibes' : 'Get Vibes'));
-            const offers = data.checkout || {}, topup = offers.topup || {};
             // Billing names each provider and the hosts its hosted checkout may use; an older answer (plain names)
             // still lists the provider but allows no checkout host, so the sheet fails closed rather than guess.
             const providers = (offers.providers || []).map((p) => (typeof p === 'string' ? { name: p, hosts: [] } : p)).filter((p) => p && p.name);
+            // Nothing to pay with: words and Got it, as a closed answer has. When a fresh read takes the providers away while the
+            // person types in the form (the review of #1012), focus goes to Got it in it, never out of the sheet with the form.
             if (!providers.length || (kind === 'topup' && !topup.enabled)) {
-                form.append(el('p', '', 'Checkout is not available right now. Please try again later.')); body.prepend(form); return;
+                form.classList.add('is-closed');
+                const done = button('Got it', () => dismiss(form, kind), 'ov-wallet-button');
+                form.append(el('p', '', 'Checkout is not available right now. Please try again later.'), done); body.prepend(form);
+                if (focus) { form.scrollIntoView({ block: 'start' }); done.focus({ preventScroll: true }); }
+                return;
             }
             const providerLabel = el('label', '', 'Pay with'), provider = el('select');
             for (const p of providers) { const option = el('option', '', p.name === 'stripe' ? 'Card' : p.name); option.value = p.name; provider.append(option); }
@@ -305,7 +378,7 @@
                     form.append(note);
                 }
             }
-            form.append(submit, button('Cancel', () => form.remove(), 'ov-wallet-button'));
+            form.append(submit, button('Cancel', () => dismiss(form, kind), 'ov-wallet-button'));
             let attempt = null;
             form.addEventListener('submit', async (event) => {
                 event.preventDefault(); if (submit.disabled || !form.reportValidity()) return; submit.disabled = true;
@@ -314,11 +387,22 @@
                         ...(kind === 'vibes' ? { vibes: Math.round(Number(input.value) * unit) } : { amount_cents: Number(input.value) }) };
                     input.disabled = true; provider.disabled = true;
                     const result = await request(kind === 'vibes' ? '/api/v1/me/vibes/buy' : '/api/v1/me/wallet/topups', 'POST', attempt);
-                    if (!checkoutAllowed(result.checkout_url, providers)) throw new Error('Checkout is unavailable.');
+                    if (!checkoutAllowed(result.checkout_url, providers, attempt.provider)) throw new Error('Checkout is unavailable.');
                     root.location.assign(result.checkout_url);
-                } catch (e) { message(e); submit.disabled = false; }
+                } catch (e) {
+                    submit.disabled = false;
+                    // Billing closed payments after this sheet read them (the review of #1012): its refusal says so with its
+                    // words; the checkout shows them in place of the form, as a fresh closed answer would, until the next read.
+                    const closed = e && e.code === 'billing.payments_closed' && e.details && e.details.payments;
+                    if (closed && closed.open === false && closed.title && live && !disposed) {
+                        data = { ...data, checkout: { ...(data.checkout || {}), payments: closed, providers: [] } };
+                        const now = document.activeElement;
+                        if (form.isConnected) checkout(kind, { focus: !now || now === document.body || form.contains(now) });
+                    }
+                    message(e);
+                }
             });
-            body.prepend(form); form.scrollIntoView({ block: 'start' }); input.focus();
+            body.prepend(form); if (focus) { form.scrollIntoView({ block: 'start' }); input.focus(); }
         }
         /** "What are Vibes?": what the balance is and is not, in four lines, folded under the Vibes card. */
         function vibesFacts(perUsd, scale) {
@@ -338,11 +422,23 @@
         function hold() { body.replaceChildren(...lead, status, wait(3, 'is-card'), wait(2, 'is-row')); status.textContent = 'Opening your wallet…'; }
         // A checkout the person opened stays open through a redraw (12-11: a tap on Add Vibes in the sheet's first moment
         // was undone when the items arrived and the sheet drew itself again; the test caught it on a busy runner).
+        // 12-22 (the review of #1012): a redraw draws every card again, so focus on one of their controls (Add Vibes, How to
+        // earn, What are Vibes?, a Buy) fell to the page. It goes to the control with the same key in the new cards (a
+        // fold it was on keeps its open state), or to the Wallet heading when there is none or it is disabled now.
         function render() {
-            const keep = body.querySelector('.ov-wallet-checkout');
+            const keep = body.querySelector('.ov-wallet-checkout'), focused = document.activeElement;
+            const card = !!focused && focused !== body && body.contains(focused) && !(keep && keep.contains(focused));
+            const key = card ? focused.getAttribute('data-wallet-key') || '' : null;
+            const fold = card && focused.parentElement && focused.parentElement.tagName === 'DETAILS' ? focused.parentElement.open : null;
             renderSheet();
             if (keep && !body.contains(keep)) body.prepend(keep);
+            reconcile(focused);   // but never with what an older answer offered (a kept copy, or payments since closed or opened)
+            if (key === null || (focused.isConnected && document.activeElement === focused)) return;
+            const next = key ? [...body.querySelectorAll('[data-wallet-key]')].find((n) => n.getAttribute('data-wallet-key') === key) : null;
+            if (next) { if (fold !== null && next.parentElement.tagName === 'DETAILS') next.parentElement.open = fold; next.focus({ preventScroll: true }); }
+            if (!next || document.activeElement !== next) title.focus({ preventScroll: true });
         }
+        const keyed = (node, key) => { node.setAttribute('data-wallet-key', key); return node; };
         function renderSheet() {
             body.replaceChildren(...lead, status); status.textContent = data.money_writes_frozen ? 'Adding Vibes and buying are paused. Your balances and items are still here.' : '';
             status.classList.remove('is-error');
@@ -382,7 +478,7 @@
                     row.append(mark, info, value);
                     // Each move, in a fold: the quests by name, the rest as they were said.
                     if (moves.length > 1 || groups.some((g) => g.items.length)) {
-                        const more = el('details', 'ov-wallet-change-more'), sum = el('summary');
+                        const more = el('details', 'ov-wallet-change-more'), sum = keyed(el('summary'), `changes:${id}`);
                         sum.append(el('span', '', `See all ${moves.length}`), glyph('chevron', 'ov-wallet-chev'));
                         const list = el('ul');
                         const signed = (v) => (v == null || !v ? null : el('b', v > 0 ? 'is-gain' : 'is-loss', `${v > 0 ? '+' : '−'}${Math.abs(v).toLocaleString()}`));
@@ -421,9 +517,9 @@
                 const perUsd = Number(data.bits_per_usd);
                 if (id === 'vibes' && perUsd > 0 && Number.isFinite(Number(b.amount))) card.append(el('p', 'ov-wallet-par', `${amount({ amount: String(Math.round(Number(b.amount) * 100 / perUsd)), scale: 2, currency: 'USD' })} of credit`));
                 card.append(el('p', 'ov-wallet-purpose', SAY[id] || b.purpose));
-                if (id === 'coins') { const link = el('a', 'ov-wallet-button', 'How to earn'); link.setAttribute('aria-label', b.action || 'How to earn OpenCoins'); link.href = 'https://openvibe.network/my#coins'; card.append(link); }
-                else { const action = button(b.action, () => checkout(id === 'vibes' ? 'vibes' : 'topup')); action.disabled = data.money_writes_frozen; card.append(action); }
-                if (id === 'vibes') card.append(vibesFacts(perUsd, Number(b.scale) || 0));
+                if (id === 'coins') { const link = keyed(el('a', 'ov-wallet-button', 'How to earn'), 'earn:coins'); link.setAttribute('aria-label', b.action || 'How to earn OpenCoins'); link.href = 'https://openvibe.network/my#coins'; card.append(link); }
+                else { const action = keyed(button(b.action, () => checkout(id === 'vibes' ? 'vibes' : 'topup')), `add:${id}`); action.disabled = data.money_writes_frozen; card.append(action); }
+                if (id === 'vibes') { const facts = vibesFacts(perUsd, Number(b.scale) || 0); keyed(facts.querySelector('summary'), 'facts:vibes'); card.append(facts); }
                 balances.append(card);
                 // The number counts in as the sheet opens; after a purchase it counts to the new amount and the currency's
                 // pieces leave (or reach) its card. The full amount is what a screen reader hears, at once.
@@ -452,7 +548,7 @@
                         if (attempt.currency !== currency) throw new Error('Retry this item in the currency you chose first.');
                         await request(`/api/v1/store/${encodeURIComponent(item.id)}/buy`, 'POST', attempt);
                         await Promise.all([refreshWallet(), refreshItems()]); render();
-                    }, 'ov-wallet-price'); buy.disabled = data.money_writes_frozen || !item.available;
+                    }, 'ov-wallet-price'); keyed(buy, `buy:${item.id}:${currency}`); buy.disabled = data.money_writes_frozen || !item.available;
                     buy.setAttribute('aria-label', `Buy ${item.name} for ${price.toLocaleString()} ${word}`); buy.title = `Buy for ${price.toLocaleString()} ${word}`;
                     const purse = root.OpenVibePurse; buy.textContent = '';
                     const ic = el('span', 'ov-wallet-price-ic'); ic.setAttribute('aria-hidden', 'true'); if (purse && purse.icon) { ic.innerHTML = purse.icon(currency === 'vibes' ? 'vibes' : 'coins', 16); ic.setAttribute('data-purse', currency === 'vibes' ? 'vibes' : 'coins'); } else ic.textContent = currency === 'vibes' ? 'V' : 'O';
@@ -473,17 +569,17 @@
                 for (const slot of kind && kind.slots || []) {
                     const worn = equipped.slots && equipped.slots[`${def.kind}:${slot}`];
                     const isWorn = worn && worn.instance_id === item.id;
-                    row.append(button(isWorn ? 'Unequip' : 'Equip', async () => {
+                    row.append(keyed(button(isWorn ? 'Unequip' : 'Equip', async () => {
                         equipped = await request('/api/v1/me/equipped', 'PUT', { kind: def.kind, slot, instance_id: isWorn ? null : item.id });
                         document.dispatchEvent(new CustomEvent('openvibe-items-changed')); render();
-                    }));
+                    }), `wear:${item.id}:${slot}`));
                 }
                 mine.append(row);
             }
-            if (allItems && allItems.next_cursor) mine.append(button('More items', async () => {
+            if (allItems && allItems.next_cursor) mine.append(keyed(button('More items', async () => {
                 const page = await request('/api/v1/me/items?limit=100&cursor=' + encodeURIComponent(allItems.next_cursor));
                 allItems = { ...page, instances: allItems.instances.concat(page.instances), definitions: { ...allItems.definitions, ...page.definitions } }; render();
-            }));
+            }), 'more-items'));
             const recent = section('Recent activity', 'Your last five balance changes.', 'list', pair);
             if (!data.recent_activity.length) recent.append(empty('list', 'No activity yet', 'What you add, spend, tip and earn shows up here.'));
             for (const event of data.recent_activity) {
@@ -494,7 +590,7 @@
                 const url = event.subject && event.subject.url;
                 if (url && /^https:\/\//.test(url)) {
                     // The link is the reason and its line together: one target of a thumb's size, no underline across the row.
-                    const a = el('a'); a.append(el('strong', '', event.label), el('small', '', `${event.site} · ${new Date(event.at).toLocaleDateString()}`)); a.title = event.label;
+                    const a = keyed(el('a'), `activity:${event.id || event.at}`); a.append(el('strong', '', event.label), el('small', '', `${event.site} · ${new Date(event.at).toLocaleDateString()}`)); a.title = event.label;
                     a.href = url; a.target = '_blank'; a.rel = 'noopener';
                     info.append(a);
                 } else { info.append(el('strong', '', event.label), el('small', '', `${event.site} · ${new Date(event.at).toLocaleDateString()}`)); info.title = event.label; }
@@ -531,7 +627,11 @@
             kinds = results[2].status === 'fulfilled' ? results[2].value.kinds : [];
             here.store = here.items = true;
             render(); if (results.some((r) => r.status === 'rejected')) message(new Error('Your balances are ready. The store or your items could not load. Close and reopen Wallet to retry.'));
-        } catch (error) { if (seed && !disposed) { here.store = here.items = true; } message(error); }
+        } catch (error) {
+            failed = true;
+            if (seed && !disposed) { here.store = here.items = true; reconcile(); }   // the kept balances stay; the checkout says it could not check
+            message(error);
+        }
         return session;
     }
     const api = { open, close, amount, checkoutAllowed, processingFee, GLYPHS, groupMoves };
