@@ -1,5 +1,10 @@
 # Changelog
 
+## 4.537.0 — 2026-12-26
+
+- Analytics: the top pages list only pages people were shown (#1208)
+- How OpenVibe works: the names on the fixes (#1210)
+
 ## 4.536.0 — 2026-12-26
 
 - Feed: a card of several items shows its views and counts all of them (#1206)
