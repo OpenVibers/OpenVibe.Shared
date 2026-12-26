@@ -220,9 +220,10 @@ const micState = (p) => p.evaluate(`({ opened: window.mics.length, live: window.
         ], `Vibe's own answers only, Undo for a day: ${JSON.stringify(seen)}`);
         await p.evaluate("(() => { const b = document.querySelector('.ovdk-res-a button[aria-label=\"Undo: Timer Focus\"]'); b.click(); b.click(); })()");
         await until(() => p.evaluate("[...document.querySelectorAll('.ovdk-res-t')].some((t) => t.textContent.startsWith('Timer stopped: Focus'))"), 'the timer stopped');
+        await until(() => p.evaluate('window.refreshes === 1'), 'the Dock reads the timer again');
+        // A second undo would be sent within this window; `undone` is the server's record, not the page.
         await wait(300);
         assert.deepStrictEqual(undone, [{ message_id: 702, index: 0 }], 'two clicks, one undo');
-        assert.strictEqual(await p.evaluate('window.refreshes'), 1, 'the Dock reads the timer again');
         await p.evaluate("document.querySelector('.ovdk-res-a button[aria-label=\"Undo: Timer Tea\"]').click()");
         await until(() => p.evaluate("[...document.querySelectorAll('.ovdk-res-t')].some((t) => t.textContent.startsWith('Timer stopped: Tea'))"), 'undone in another tab');
         seen = await chips();
