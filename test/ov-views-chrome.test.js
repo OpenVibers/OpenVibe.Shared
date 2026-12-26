@@ -8,6 +8,8 @@ const serveCss = require('./helpers/serve-css');
 //   - open(): 0 at once and 5 s of visible time; chat(): one how:'chat' event for the room's ref;
 //   - a stable session id in sessionStorage; counts() with the person's token; none under Global Privacy Control;
 //   - countEl draws 1.2k for 1234; with counts.real it is a button and opens the sheet with by_site rows;
+//   - [data-ov-view-count] fills itself: from the card's own number with no request, else all of a page's in one read,
+//     a card added later too; what could not be read stays empty, never 0 (12-25, "add the views feature to everything else");
 //   - auto-attach of [data-ov-view] with data-ov-view-site / -creator; no page errors.
 const assert = require('assert');
 const fs = require('fs');
@@ -21,7 +23,7 @@ const files = require('../files');
 assert.ok(files.BROWSER.includes('ov-views.js'), 'every site serves ov-views.js');
 const navbar = fs.readFileSync(path.join(ROOT, 'navbar.js'), 'utf8');
 assert.match(navbar, /'ov-views\.js': '[0-9a-f]{12}'/, 'navbar.js knows its content hash');
-assert.match(navbar, /\{ id: 'ov-views-loader', file: 'ov-views\.js', sel: '\[data-ov-view\]', has: \(\) => root\.OpenVibeViews \}/, 'navbar.js loads it for [data-ov-view]');
+assert.match(navbar, /\{ id: 'ov-views-loader', file: 'ov-views\.js', sel: '\[data-ov-view\],\[data-ov-view-count\]', has: \(\) => root\.OpenVibeViews \}/, 'navbar.js loads it for [data-ov-view] and [data-ov-view-count]');
 assert.match(navbar, /attributeFilter: \[[^\]]*'data-ov-view'/, 'and watches for one added later');
 const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
 assert.strictEqual(pkg.exports['./ov-views'], './ov-views.js', 'exported like ov-emotes');
@@ -317,6 +319,89 @@ const HEADERS_OK = (call) => {
         assert.strictEqual((await eventsFor('clip', 'imp1', 'impression')).length, 1, 'still one impression for the element');
 
         assert.deepStrictEqual(errors, [], 'no page errors');
+        // A card that asks for its number: given by the server, read with the others, standing alone, added later, unreadable.
+        await p.evaluate(`(() => {
+            window.__calls.length = 0; const real = window.fetch;
+            window.fetch = (url, init) => { const u = String(url); if (!u.includes('/views/counts')) return real(url, init); window.__calls.push({ url: u, counts: true });
+                const refs = JSON.parse(new URL(u).searchParams.get('refs')); if (refs.some((x) => x.id === 'broken')) return Promise.reject(new Error('away'));
+                return Promise.resolve({ ok: true, status: 200, json: async () => ({ counts: Object.fromEntries(refs.map((x, i) => [x.service + ':' + x.kind + ':' + x.id, { views: x.id === 'none' ? 0 : x.id === 'unknown' ? null : 1500 + i }])) }) }); };
+            const host = document.createElement('div'); host.id = 'cards'; document.body.appendChild(host);
+            host.innerHTML = '<a data-ov-view="community:paste:given" data-ov-views="87"><span id="n1" data-ov-view-count></span></a><a data-ov-view="community:paste:read"><span id="n2" data-ov-view-count></span></a>'
+                + '<a data-ov-view="blog:post:none"><span id="n3" data-ov-view-count></span></a><span id="n4" data-ov-view-count="wiki:page:alone"></span><span id="n5" data-ov-view-count></span>';
+        })()`);
+        await sleep(400);
+        const said = async (ids) => p.evaluate(`${JSON.stringify(ids)}.map((i) => document.getElementById(i).textContent)`);
+        assert.deepStrictEqual(await said(['n1', 'n2', 'n3', 'n4', 'n5']), ['87', '1.5k', '0', '1.5k', ''], 'each card says its number; one that names nothing says nothing');
+        assert.strictEqual(await p.evaluate('window.__calls.filter((c) => c.counts).length'), 1, 'the page asked once for all of them, and not for the one it was given');
+        assert.strictEqual(await p.evaluate(`document.getElementById('n1').getAttribute('aria-label')`), '87 views');
+        await p.evaluate(`(() => { const a = document.createElement('a'); a.setAttribute('data-ov-view', 'news:brief:later'); a.innerHTML = '<span id="n6" data-ov-view-count></span>'; document.getElementById('cards').appendChild(a); })()`);
+        await sleep(300);
+        assert.deepStrictEqual(await said(['n6']), ['1.5k'], 'a card that comes later is filled as well');
+        await p.evaluate(`(() => { const a = document.createElement('a'); a.setAttribute('data-ov-view', 'news:brief:broken'); a.innerHTML = '<span id="n7" data-ov-view-count></span>'; document.getElementById('cards').appendChild(a); })()`);
+        await sleep(300);
+        assert.deepStrictEqual(await said(['n7']), [''], 'a number that could not be read is left out, never a 0');
+        // A place that names another item than its card takes that one's number, not the card's and not a 0; a name in capitals is the store's.
+        await p.evaluate(`document.getElementById('cards').insertAdjacentHTML('beforeend', '<a data-ov-view="community:paste:given2" data-ov-views="87"><span id="n8" data-ov-view-count="wiki:page:other"></span></a><span id="n9" data-ov-view-count="Wiki:Page:Start"></span>')`);
+        await sleep(300);
+        assert.deepStrictEqual(await said(['n8', 'n9']), ['1.5k', '1.5k'], 'its own item, and the name as the store has it');
+        // A place that is named later, and one used for another item (a row that is filled again): the old number never stays.
+        await p.evaluate(`(() => { const a = document.createElement('span'); a.id = 'n10'; document.getElementById('cards').appendChild(a); setTimeout(() => a.setAttribute('data-ov-view-count', 'blog:post:late'), 50); })()`);
+        await sleep(400);
+        assert.deepStrictEqual(await said(['n10']), ['1.5k'], 'named after it was there');
+        await p.evaluate(`document.getElementById('n1').closest('a').setAttribute('data-ov-views', '9')`);
+        await p.evaluate(`document.getElementById('n10').setAttribute('data-ov-view-count', 'blog:post:broken')`);
+        assert.deepStrictEqual(await said(['n1', 'n10']), ['9', ''], 'the new number at once; without one, no longer the old');
+        await sleep(300);
+        assert.deepStrictEqual(await said(['n10']), [''], 'and it stays out when it cannot be read');
+        // The card's own number changes: a place in it that names another item keeps its number and asks nothing again.
+        const asks = () => p.evaluate('window.__calls.filter((c) => c.counts).length');
+        const before = await asks();
+        await p.evaluate(`document.getElementById('n8').closest('a').setAttribute('data-ov-views', '88')`);
+        await sleep(200);
+        assert.deepStrictEqual([await said(['n8']), await asks()], [['1.5k'], before], 'the other item\'s number stays');
+        // A place moved to another card says that one's; one that asks no longer says nothing.
+        await p.evaluate(`(() => { const b = document.createElement('a'); b.id = 'b'; b.setAttribute('data-ov-view', 'community:paste:b'); b.setAttribute('data-ov-views', '12'); document.getElementById('cards').appendChild(b); b.appendChild(document.getElementById('n2')); document.getElementById('n4').removeAttribute('data-ov-view-count'); })()`);
+        await sleep(200);
+        assert.deepStrictEqual(await said(['n2', 'n4']), ['12', ''], 'moved to card b, and asked no longer');
+        assert.strictEqual(await p.evaluate(`document.getElementById('n4').hasAttribute('aria-label')`), false);
+        // A list that uses the place for a title now: the title and its label stay, whether a number was drawn there or still on its way.
+        await p.evaluate(`(() => { const w = document.createElement('span'); w.id = 'n11'; w.setAttribute('data-ov-view-count', 'wiki:page:waits'); document.getElementById('cards').appendChild(w); })()`);
+        await sleep(20);
+        await p.evaluate(`for (const id of ['n9', 'n11']) { const e = document.getElementById(id); e.removeAttribute('data-ov-view-count'); e.textContent = 'A title'; e.setAttribute('aria-label', 'A title, by somebody'); }`);
+        await sleep(300);
+        assert.deepStrictEqual(await said(['n9', 'n11']), ['A title', 'A title'], 'the page\'s own words stay');
+        assert.deepStrictEqual(await p.evaluate(`['n9', 'n11'].map((i) => document.getElementById(i).getAttribute('aria-label'))`), ['A title, by somebody', 'A title, by somebody']);
+        // An answer that knows no number is no 0.
+        await p.evaluate(`document.getElementById('cards').insertAdjacentHTML('beforeend', '<span id="n12" data-ov-view-count="wiki:page:unknown"></span>')`);
+        await sleep(300);
+        assert.deepStrictEqual(await said(['n12']), [''], 'not known: nothing');
+        // A site gave a place the creator's own numbers, then uses it for another item that cannot be read: no old number, no old details on a click.
+        await p.evaluate(`(() => { const e = document.createElement('span'); e.id = 'n13'; e.setAttribute('data-ov-view-count', 'wiki:page:mine'); document.getElementById('cards').appendChild(e); window.OpenVibeViews.countEl(e, { service: 'wiki', kind: 'page', id: 'mine' }, { views: 87, real: { views: 90 } }); })()`);
+        await sleep(300);
+        assert.deepStrictEqual(await p.evaluate(`(() => { const e = document.getElementById('n13'); return [e.textContent, e.getAttribute('role')]; })()`), ['87', 'button'], 'the site\'s own drawing stays when the public number comes');
+        await p.evaluate(`document.getElementById('n13').setAttribute('data-ov-view-count', 'wiki:page:broken')`);
+        await sleep(300);
+        assert.deepStrictEqual(await p.evaluate(`(() => { const e = document.getElementById('n13'), n = document.querySelectorAll('[role=dialog]').length; e.click(); return [e.textContent, e.getAttribute('role'), e.getAttribute('aria-label'), document.querySelectorAll('[role=dialog]').length - n]; })()`), ['', null, null, 0]);
+        // The site renames a place and draws the new item's own numbers in one go: they stay. A place drawn for one item that is marked for another says the marked one's.
+        const own = `(id, item, views) => window.OpenVibeViews.countEl(document.getElementById(id), { service: 'wiki', kind: 'page', id: item }, { views, real: { views } })`;
+        await p.evaluate(`(() => { const own = ${own}; document.getElementById('cards').insertAdjacentHTML('beforeend', '<span id="n14" data-ov-view-count="wiki:page:a"></span><span id="n15"></span>'); own('n14', 'a', 5); own('n15', 'a', 5); })()`);
+        await sleep(300);
+        await p.evaluate(`(() => { const own = ${own}; document.getElementById('n14').setAttribute('data-ov-view-count', 'wiki:page:broken'); own('n14', 'broken', 6); document.getElementById('n15').setAttribute('data-ov-view-count', 'wiki:page:b'); })()`);
+        await sleep(300);
+        assert.deepStrictEqual(await p.evaluate(`['n14', 'n15'].map((i) => { const e = document.getElementById(i); return [e.textContent, e.getAttribute('role')]; })`), [['6', 'button'], ['1.5k', null]]);
+        // The site empties a place it drew itself and writes the new number on it: that one is drawn.
+        await p.evaluate(`(() => { const own = ${own}; document.getElementById('cards').insertAdjacentHTML('beforeend', '<span id="n16"></span>'); own('n16', 'a', 5); })()`);
+        await p.evaluate(`(() => { const e = document.getElementById('n16'); e.textContent = ''; e.setAttribute('data-ov-view-count', 'wiki:page:a'); e.setAttribute('data-ov-views', '9'); })()`);
+        await sleep(100);
+        assert.deepStrictEqual(await said(['n16']), ['9']);
+        // A list that uses a card again for another item: that one's impression counts too, the first one's not twice.
+        await p.evaluate(`(() => { const a = document.createElement('div'); a.id = 'again'; a.style.cssText = 'position:fixed;top:0;left:0;width:200px;height:80px'; a.setAttribute('data-ov-view', 'news:brief:rowone'); document.body.appendChild(a); })()`);
+        await sleep(1400);
+        await p.evaluate(`document.getElementById('again').setAttribute('data-ov-view', 'news:brief:rowtwo')`);
+        await sleep(1400);
+        await p.evaluate(`dispatchEvent(new Event('pagehide'))`);   // what waits to be sent goes now
+        const seen = await p.evaluate(`window.__calls.filter((c) => !c.counts).map((c) => JSON.stringify(c)).join(' ')`);
+        for (const id of ['rowone', 'rowtwo']) assert.strictEqual(seen.split(id).length - 1, 1, `news:brief:${id} is counted once: ${seen.slice(-600)}`);
         console.log('ov-views-chrome: impressions, previews, player heartbeats, open dwell, counts, real sheet, auto-attach, session');
     } finally { await browser.close(); server.close(); fs.rmSync(tmpDir, { recursive: true, force: true }); }
 })().catch((err) => { console.error(err); process.exit(1); });
