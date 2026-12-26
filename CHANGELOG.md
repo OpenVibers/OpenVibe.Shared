@@ -1,5 +1,10 @@
 # Changelog
 
+## 4.528.0 — 2026-12-25
+
+- Nothing flashes unstyled any more: a piece is seen once its look has arrived (#1187)
+- The first tooltip of a page takes its place once it is dressed (#1188)
+
 ## 4.527.0 — 2026-12-25
 
 - Agent sheet: edit and forget Memory notes, take back Access (#1080)
