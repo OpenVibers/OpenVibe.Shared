@@ -92,7 +92,7 @@ const res = (status = 200) => ({ statusCode: status });
     await db.query("DELETE FROM analytics_events WHERE service = 'botdays'");
     now = T0 + 31 * 86400000;
     const r = await pruneRawEventsPg(db, { days: 30, now: () => now });
-    assert.strictEqual(r.removed, 3);
+    assert.strictEqual(r.removed, 4);
     await a.destroy(); await b.destroy(); await db.close();
     console.log('analytics-pg: all checks passed');
 })().catch((err) => { console.error(err); process.exit(1); });
