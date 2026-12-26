@@ -62,7 +62,7 @@ const res = (status = 200) => ({ statusCode: status });
     await ev('/robots.txt', 'pageview', 'b2', 0, 301, 5, { bot: true });
     const p = await a.getStats({ days: 7, service: 'probe' });
     const byKey = (rows, k) => Object.fromEntries(rows.map((r) => [r[k], r]));
-    assert.deepStrictEqual(p.topPages.map((r) => [r.path, r.hits, r.visitors]).sort(), [['/a', 3, 2], ['/api/x', 3, 2]]);
+    assert.deepStrictEqual(p.topPages.map((r) => [r.path, r.hits, r.visitors]).sort(), [['/a', 2, 1], ['/api/x', 2, 1]]);
     assert.deepStrictEqual(Object.fromEntries(p.statusCodes.map((r) => [r.group_code, r.cnt])), { '2xx': 5, '3xx': 1, '4xx': 1, '5xx': 1 });
     assert.deepStrictEqual(p.botBreakdown.map((r) => [r.bot_type, r.hits]).sort(), [[null, 1], ['googlebot', 1]]);
     assert.deepStrictEqual(p.deviceBreakdown, [{ device_type: 'desktop', cnt: 5 }, { device_type: 'mobile', cnt: 1 }]);
@@ -97,14 +97,59 @@ const res = (status = 200) => ({ statusCode: status });
     down.record(req('/about', '203.0.113.9'), res(503), '/about', 4);
     await down.flush(); await down.aggregate();
     for (const table of ['analytics_hourly', 'analytics_daily']) {
-        const x = await db.maybe(`SELECT pageviews, unique_visitors, error_count FROM ${table} WHERE service = 'down'`);
+        const x = await db.maybe(`SELECT pageviews, unique_visitors, error_count, top_paths FROM ${table} WHERE service = 'down'`);
         assert.deepStrictEqual(x && [x.pageviews, x.unique_visitors, x.error_count].map(Number), [0, 1, 2], table);
+        assert.deepStrictEqual(JSON.parse(x.top_paths), [], `${table}: no page was shown`);
     }
     await down.destroy();
     await db.query("DELETE FROM analytics_events WHERE service = 'down'");
     now = T0 + 31 * 86400000;
     const r = await pruneRawEventsPg(db, { days: 30, now: () => now });
     assert.strictEqual(r.removed, 4);
+    // Top pages describe what was shown, not the paths that answered with errors. The errors
+    // still belong to the error counts/diagnostics and the failed request's visitor still counts.
+    const shown = new AnalyticsTrackerPg(db, 'shown', { timers: false, now: () => now });
+    for (let i = 0; i < 10; i++) shown.record(req('/missing', '203.0.113.10'), res(404), '/missing', 4);
+    for (let i = 0; i < 2; i++) shown.record(req('/shown', '203.0.113.11'), res(200), '/shown', 4);
+    await shown.flush(); await shown.aggregate();
+    const paths = (rows) => rows.map((x) => [x.path, Number(x.cnt)]).sort();
+    const top = (rows) => rows.map((x) => [x.path, Number(x.hits), Number(x.visitors)]).sort();
+    for (const table of ['analytics_hourly', 'analytics_daily']) {
+        const x = await db.maybe(`SELECT pageviews, unique_visitors, error_count, top_paths FROM ${table} WHERE service = 'shown'`);
+        assert.deepStrictEqual([x.pageviews, x.unique_visitors, x.error_count].map(Number), [2, 2, 10], table);
+        assert.deepStrictEqual(paths(JSON.parse(x.top_paths)), [['/shown', 2]], table);
+    }
+    const live = await shown.getStats({ hours: 6 });
+    assert.deepStrictEqual(top(live.topPages), [['/shown', 2, 1]]);
+    assert.deepStrictEqual([live.summary.total_pageviews, live.summary.total_unique_visitors, live.summary.total_errors].map(Number), [2, 2, 10]);
+    assert.strictEqual(live.statusCodes.find((x) => x.group_code === '4xx').cnt, 10);
+    assert.strictEqual(live.errorTrend.reduce((n, x) => n + Number(x.errors), 0), 10);
+    assert.deepStrictEqual(paths(await db.many("SELECT path, COUNT(*) AS cnt FROM analytics_events WHERE service = 'shown' AND status_code >= 400 GROUP BY path")), [['/missing', 10]]);
+
+    // Preserve the successful API routes, the same 3xx/null compatibility as pageviews,
+    // and the existing per-API error list. A bot, custom event, and failed-only route cannot rank.
+    for (const [path, status] of [['/api/v1/shown', 204], ['/api/v1/shown', 500], ['/api/v1/missing', 404], ['/shown', 500], ['/redirected', 302]]) {
+        shown.record(req(path, '203.0.113.11'), res(status), path, 4);
+    }
+    shown.record(req('/bot-only', '198.51.100.30', { headers: { 'user-agent': 'Mozilla/5.0 (compatible; GPTBot/1.2)' } }), res(200), '/bot-only', 4);
+    await shown.flush();
+    for (const [type, path, status] of [['pageview', '/legacy', null], ['api_call', '/api/v1/legacy', null], ['custom_event', '/custom', 200]]) {
+        await db.query("INSERT INTO analytics_events (service, event_type, path, status_code, is_bot, session_id, created_at) VALUES ('shown', $1, $2, $3, 0, NULL, $4)", [type, path, status, new Date(now).toISOString().slice(0, 19).replace('T', ' ')]);
+    }
+    await shown.aggregate();
+    const expected = [['/api/v1/legacy', 1], ['/api/v1/shown', 1], ['/legacy', 1], ['/redirected', 1], ['/shown', 2]];
+    for (const table of ['analytics_hourly', 'analytics_daily']) {
+        const x = await db.maybe(`SELECT top_paths FROM ${table} WHERE service = 'shown'`);
+        assert.deepStrictEqual(paths(JSON.parse(x.top_paths)), expected, table);
+    }
+    for (const window of [{ hours: 6 }, { days: 7 }]) {
+        const view = await shown.getStats(window);
+        assert.deepStrictEqual(top(view.topPages).map(([path, hits]) => [path, hits]), expected);
+        assert.deepStrictEqual(view.topApiEndpoints.filter((x) => x.errors > 0).map((x) => [x.path, x.hits, x.errors]).sort(), [
+            ['/api/v1/missing', 1, 1], ['/api/v1/shown', 2, 1],
+        ]);
+    }
+    await shown.destroy();
     await a.destroy(); await b.destroy(); await db.close();
     console.log('analytics-pg: all checks passed');
 })().catch((err) => { console.error(err); process.exit(1); });

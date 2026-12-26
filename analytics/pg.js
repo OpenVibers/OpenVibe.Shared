@@ -31,7 +31,10 @@ const DAY = 86400000;
  * A page view: a page somebody was shown. A request answered 4xx or 5xx showed none; it is an error (error_count).
  * 2026-11-18: six hours of a scanner's failed page requests, 237,000 of them, stood in OpenVibe.Live's page views.
  */
-const PAGE_VIEW = "event_type = 'pageview' AND is_bot = 0 AND COALESCE(status_code, 200) < 400";
+const SUCCESSFUL_HUMAN_REQUEST = 'is_bot = 0 AND COALESCE(status_code, 200) < 400';
+const PAGE_VIEW = `event_type = 'pageview' AND ${SUCCESSFUL_HUMAN_REQUEST}`;
+// Top paths also include the successful API routes. Failed requests still count in the error diagnostics.
+const TOP_PATH = `event_type IN ('pageview', 'api_call') AND ${SUCCESSFUL_HUMAN_REQUEST}`;
 
 /** The status class of a code, the same grouping getStats's statusCodes uses. */
 function statusClassOf(code) {
@@ -352,7 +355,7 @@ class AnalyticsTrackerPg extends AnalyticsTrackerCore {
         if (!stats || (Number(stats.pageviews) === 0 && Number(stats.api_calls) === 0 && Number(stats.error_count) === 0 && botHits === 0)) return;
         const v = await this.db.maybe('SELECT COUNT(*) AS visitors, COALESCE(SUM(authenticated), 0)::bigint AS users FROM analytics_visitor_days WHERE service = $1 AND hour = $2', [svc, hourStart]);
         const prev = (await this.db.maybe('SELECT unique_visitors, unique_users FROM analytics_hourly WHERE service = $1 AND hour = $2', [svc, hourStart])) || {};
-        const topPaths = await this.db.many(`SELECT path, COUNT(*) AS cnt FROM analytics_events WHERE service = $1 AND created_at >= $2 AND created_at < $3 AND is_bot = 0
+        const topPaths = await this.db.many(`SELECT path, COUNT(*) AS cnt FROM analytics_events WHERE service = $1 AND created_at >= $2 AND created_at < $3 AND ${TOP_PATH}
             GROUP BY path ORDER BY cnt DESC LIMIT 10`, range);
         const topReferers = await this.db.many(`SELECT referer, COUNT(*) AS cnt FROM analytics_events WHERE service = $1 AND created_at >= $2 AND created_at < $3
             AND referer != '' AND referer IS NOT NULL AND is_bot = 0 GROUP BY referer ORDER BY cnt DESC LIMIT 10`, range);
@@ -385,7 +388,7 @@ class AnalyticsTrackerPg extends AnalyticsTrackerCore {
         const prev = (await this.db.maybe('SELECT unique_visitors, unique_users, new_users FROM analytics_daily WHERE service = $1 AND date = $2', [svc, date])) || {};
         const top = (col, limit, extra = '') => this.db.many(`SELECT ${col}, COUNT(*) AS cnt FROM analytics_events WHERE service = $1 AND created_at >= $2 AND created_at <= $3
             AND is_bot = 0 ${extra} GROUP BY ${col} ORDER BY cnt DESC${limit ? ` LIMIT ${limit}` : ''}`, range);
-        const [topPaths, topReferers, topCountries, devices, browsers] = [await top('path', 15), await top('referer', 10, "AND referer != '' AND referer IS NOT NULL"),
+        const [topPaths, topReferers, topCountries, devices, browsers] = [await top('path', 15, `AND ${TOP_PATH}`), await top('referer', 10, "AND referer != '' AND referer IS NOT NULL"),
             await top('country', 10, 'AND country IS NOT NULL'), await top('device_type', 0), await top('browser', 0)];
         await this.db.query(`
             INSERT INTO analytics_daily (service, date, pageviews, api_calls, unique_visitors, unique_users, new_users, bot_hits,
@@ -465,7 +468,7 @@ class AnalyticsTrackerPg extends AnalyticsTrackerCore {
             return [...m].map(([k, v]) => ({ [col]: k, [out]: v })).sort(desc(out));
         };
         const topPages = await all(`SELECT path, SUM(c)::bigint AS hits, COUNT(session_id) AS visitors FROM (
-                SELECT path, session_id, COUNT(*) AS c FROM analytics_events WHERE service = $1 AND created_at >= $2 AND is_bot = 0
+                SELECT path, session_id, COUNT(*) AS c FROM analytics_events WHERE service = $1 AND created_at >= $2 AND ${TOP_PATH}
                 GROUP BY path, session_id) s
             GROUP BY path ORDER BY hits DESC LIMIT 20`, human);
         const topReferers = await all(`SELECT referer, COUNT(*) AS hits FROM analytics_events WHERE service = $1 AND created_at >= $2
