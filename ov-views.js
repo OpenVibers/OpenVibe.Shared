@@ -699,14 +699,27 @@
         given = /^\d+$/.test(given || '') ? given : '';
         return { ref, given, state: `${keyOf(ref)}=${given}` };
     }
+    const drawn = new WeakMap();   // place → what was drawn in it: its nodes and its label
+    function draw(el, ref, views) {
+        countEl(el, ref, { views });
+        drawn.set(el, { nodes: [...el.childNodes], label: el.getAttribute('aria-label') });
+    }
+    /** Takes out what was drawn here and nothing else: the page may have written its own words in the same place already. */
+    function wipe(el) {
+        const d = drawn.get(el);
+        if (!d) return;
+        drawn.delete(el);
+        for (const n of d.nodes) if (n.parentNode === el) el.removeChild(n);
+        if (el.getAttribute('aria-label') === d.label) el.removeAttribute('aria-label');
+    }
     /** One place: nothing when it stands for what it stood for; else the old number goes, and the new one is drawn or asked for. */
     function place(el) {
         const w = wanted(el), before = said.get(el);
         if ((w && w.state) === before) return;
-        if (before !== undefined) { const off = cleanups.get(el); if (off) { off(); cleanups.delete(el); } el.textContent = ''; el.removeAttribute('aria-label'); }
+        if (before !== undefined) wipe(el);
         if (!w) { said.delete(el); return; }
         said.set(el, w.state);
-        if (w.given) { countEl(el, w.ref, { views: Number(w.given) }); return; }
+        if (w.given) { draw(el, w.ref, Number(w.given)); return; }
         const key = keyOf(w.ref);
         if (!waiting.has(key)) waiting.set(key, { ref: w.ref, els: [] });
         waiting.get(key).els.push(el);
@@ -723,7 +736,7 @@
         const got = await counts([...asked.values()].map((x) => x.ref));
         for (const [key, x] of asked) {
             if (!got[key] || !Number.isFinite(Number(got[key].views))) continue;
-            for (const el of x.els) if (said.get(el) === `${key}=`) countEl(el, x.ref, { views: Number(got[key].views) });   // not one that stands for something else by now
+            for (const el of x.els) if (said.get(el) === `${key}=`) draw(el, x.ref, Number(got[key].views));   // not one that stands for something else by now
         }
     }
 

@@ -364,6 +364,13 @@ const HEADERS_OK = (call) => {
         await sleep(200);
         assert.deepStrictEqual(await said(['n2', 'n4']), ['12', ''], 'moved to card b, and asked no longer');
         assert.strictEqual(await p.evaluate(`document.getElementById('n4').hasAttribute('aria-label')`), false);
+        // A list that uses the place for a title now: the title and its label stay, whether a number was drawn there or still on its way.
+        await p.evaluate(`(() => { const w = document.createElement('span'); w.id = 'n11'; w.setAttribute('data-ov-view-count', 'wiki:page:waits'); document.getElementById('cards').appendChild(w); })()`);
+        await sleep(20);
+        await p.evaluate(`for (const id of ['n9', 'n11']) { const e = document.getElementById(id); e.removeAttribute('data-ov-view-count'); e.textContent = 'A title'; e.setAttribute('aria-label', 'A title, by somebody'); }`);
+        await sleep(300);
+        assert.deepStrictEqual(await said(['n9', 'n11']), ['A title', 'A title'], 'the page\'s own words stay');
+        assert.deepStrictEqual(await p.evaluate(`['n9', 'n11'].map((i) => document.getElementById(i).getAttribute('aria-label'))`), ['A title, by somebody', 'A title, by somebody']);
         // A list that uses a card again for another item: that one's impression counts too, the first one's not twice.
         await p.evaluate(`(() => { const a = document.createElement('div'); a.id = 'again'; a.style.cssText = 'position:fixed;top:0;left:0;width:200px;height:80px'; a.setAttribute('data-ov-view', 'news:brief:rowone'); document.body.appendChild(a); })()`);
         await sleep(1400);
