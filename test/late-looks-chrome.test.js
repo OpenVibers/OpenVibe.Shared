@@ -90,9 +90,18 @@ const server = http.createServer((req, res) => {
             requestAnimationFrame(() => requestAnimationFrame(() => ok([seen(document.documentElement), seen(document.body), seen('#server'), seen('.ovw'), document.documentElement.hasAttribute('data-ov-born')]))); })`);
         assert.deepStrictEqual(locked, [1, 1, 1, 0, false], 'the page itself is never held, and never counts as drawn by the server');
         await h.eventually(async () => assert.strictEqual(await p.evaluate(`seen('.ovw')`), 1), { timeout: 5000 });
-        // Another host's stylesheet of the same name is none of ours.
-        const other = await p.evaluate(`new Promise((ok) => { const a = document.createElement('div'); a.className = 'ovtb-other'; document.body.appendChild(a); const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'https://other.test/shared/ov-tabs.css'; document.head.appendChild(l);
-            Promise.resolve().then(() => { const t = seen('.ovtb-other'); l.remove(); ok(t); }); })`);
+        // What is not seen is not pressed: the focus stands on a menu's first item while the menu waits, and a real Enter does nothing; once it is seen, it works.
+        await p.evaluate(`(() => { window.__hits = 0; const m = document.createElement('div'); m.className = 'ovtl-menu'; const b = document.createElement('button'); b.textContent = 'Stop it'; b.onclick = () => { window.__hits++; }; m.appendChild(b); document.body.appendChild(m);
+            const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = '/shared/ov-timeline.css'; document.head.appendChild(l); b.focus(); })()`);
+        const enter = async () => { await p.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: String.fromCharCode(13) }); await p.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 }); };
+        await enter();
+        assert.deepStrictEqual(await p.evaluate(`[window.__hits, seen('.ovtl-menu')]`), [0, 0], 'Enter on an item nobody can see presses nothing');
+        await h.eventually(async () => assert.strictEqual(await p.evaluate(`seen('.ovtl-menu')`), 1), { timeout: 5000 });
+        await enter();
+        assert.strictEqual(await p.evaluate('window.__hits'), 1, 'and it works once the menu is seen');
+        // Another host's stylesheet of the same name is none of ours, nor is one on an address somebody runs under ours.
+        const other = await p.evaluate(`new Promise((ok) => { const a = document.createElement('div'); a.className = 'ovtb-other'; document.body.appendChild(a); const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'https://other.test/shared/ov-tabs.css'; document.head.appendChild(l); const l2 = document.createElement('link'); l2.rel = 'stylesheet'; l2.href = 'https://somebody.openvibe.link/shared/ov-tabs.css'; document.head.appendChild(l2);
+            Promise.resolve().then(() => { const t = seen('.ovtb-other'); l.remove(); l2.remove(); ok(t); }); })`);
         assert.strictEqual(other, 1, 'another host\'s stylesheet holds nothing');
 
         // A look that fails, and one that never answers: the piece is seen all the same.

@@ -256,7 +256,7 @@
         + 'ov-linkcard:ovlc*;ov-look:ovlk*;ov-metrics:ovm-tiles ovm-table ovm-bars;ov-picker:ovp ovp-veil;ov-related:ovrl*;ov-run:ovr ovr-*;ov-save:ov-save*;ov-searchbox:ovsb*;ov-session:ovse*;'
         + 'ov-share:ov-share*;ov-stage:ovst*;ov-tabs:ovtb*;ov-timeline:ovtl*;ov-tip:ovtip*;ov-trending:ovt-dive ovt-line ovt-chips;ov-user:ovu ovu-*;ov-view-switch:ov-view-switch ov-vs-*;'
         + 'ov-views:ov-view-count ov-view-sheet;ov-wallet:ov-wallet*;ov-window:ovw ovw-*;overlay:ovo-*;presence:ovp-wrap ovp-pop;search:ovs;shipped:ov-shipped ov-shipped-*;tooltip:ovtip*;ui:ovui-*;'
-        + 'user-card:openvibe-usercard*;vibes-pay:ov-vibes-*;agent-session:ovas-head ovas-bar ovas-feed ovas-files;ov-feed:ovfeed-item ovfeed-empty;ov-find:ovfn ovfn-*;ov-locker:ovl-sheet ovl-card ovl-meter;'
+        + 'user-card:openvibe-usercard*;vibes-pay:ov-vibes-*;agent-session:ovas-head ovas-bar ovas-feed ovas-files ovas-actions;ov-feed:ovfeed-item ovfeed-empty;ov-find:ovfn ovfn-*;ov-locker:ovl-sheet ovl-card ovl-meter;'
         + 'ov-payments-note:ov-paynote;ov-upload:ov-upload ov-progress;player:ov-player';
     const LOOK_WAIT_MS = 4000;
     function coverLateLooks() {
@@ -268,10 +268,16 @@
         // What the server drew is dressed by the page's own first styles and is on screen already: it never goes away again.
         const born = new WeakSet(), OURS = '[class*="ov"],[class*="openvibe-"]', note = () => { for (const el of document.querySelectorAll(OURS)) born.add(el); };
         note(); if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', note, { once: true });
-        const home = new URL(sibling(''), document.baseURI).href, OURS_AT = new RegExp(`^(?:${String(location.origin).replace(/[.\\]/g, '\\$&')}|https://(?:[\\w-]+\\.)*openvibe\\.[a-z]+)/shared/`);
+        const home = new URL(sibling(''), document.baseURI).href, OURS_AT = new RegExp(`^(?:${String(location.origin).replace(/[.\\]/g, '\\$&')}|https://openvibe\\.[a-z]+)/shared/`);   // not the addresses people run under one of ours
         const nameOf = (u) => { const m = /\/([\w-]+)\.(css|js)(?:[?#]|$)/.exec(u || ''); return m && (u.startsWith(home) || OURS_AT.test(u)) ? m[1] : ''; };   // a site's own search.css is not ours, nor is another host's
         const held = new Map();
-        const draw = () => { try { sheet.replaceSync(held.size ? `:is(${[...held.values()].join(',')}):not(html,body,[data-ov-born],[data-ov-born] *){opacity:0!important;pointer-events:none!important}` : ''); } catch { /* seen a moment early */ } };
+        const unseen = () => `:is(${[...held.values()].join(',')}):not(html,body,[data-ov-born],[data-ov-born] *)`;
+        const draw = () => { try { sheet.replaceSync(held.size ? `${unseen()}{opacity:0!important;pointer-events:none!important}` : ''); } catch { /* seen a moment early */ } };
+        // Nor pressed before it is seen: a menu puts the focus on its first item at once, and Enter there would press it (Stop, on a live run).
+        root.addEventListener('click', (e) => {
+            if (!held.size || !e.isTrusted || !e.target || !e.target.closest || !e.target.closest(unseen())) return;
+            e.preventDefault(); e.stopImmediatePropagation();
+        }, true);
         const cover = (l) => {
             const name = nameOf(l.href), what = looks[name];
             if (!what || l.sheet || held.has(l) || l.media === 'print') return;
