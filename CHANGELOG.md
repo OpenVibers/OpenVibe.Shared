@@ -1,5 +1,11 @@
 # Changelog
 
+## 4.530.0 — 2026-12-26
+
+- Footer who's-here card: say what people are doing and where (#925)
+- Vibe voice: leaving ends the recording, and nothing is sent (#1085)
+- footer/dock touch targets: brand, account pills, dock inputs at 44px (M4-1220-A) (#930)
+
 ## 4.529.0 — 2026-12-25
 
 - seo-types: question pages carry their words (accept question/answer qa shapes) (#905)
