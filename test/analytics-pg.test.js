@@ -26,9 +26,11 @@ const res = (status = 200) => ({ statusCode: status });
     a.record(req('/api/v1/x', '198.51.100.2', { user: { id: 1 } }), res(500), '/api/v1/x', 40);
     // A crawler's page view (4.397.0): a bot hit, never a page view.
     a.record(req('/about', '198.51.100.30', { headers: { 'user-agent': 'Mozilla/5.0 (compatible; GPTBot/1.2; +https://openai.com/gptbot)' } }), res(), '/about', 9);
+    // A page that was not there: an error, never a page view (a scanner's 237,000 of them were, on 2026-11-18).
+    a.record(req('/no-such-page', '203.0.113.7'), res(404), '/no-such-page', 3);
     assert.strictEqual(a.record(req('/about', '192.0.2.9', { headers: { dnt: '1' } }), res(), '/about', 5), false, 'DNT records nothing');
     await a.flush(); await b.flush();
-    assert.strictEqual(Number(await db.value('SELECT COUNT(*) FROM analytics_events')), 4);
+    assert.strictEqual(Number(await db.value('SELECT COUNT(*) FROM analytics_events')), 5);
     assert.strictEqual(await db.value("SELECT bot_type FROM analytics_events WHERE is_bot = 1"), 'ai_crawler', 'recorded by its kind');
     assert.strictEqual(Number(await db.value("SELECT COUNT(*) FROM analytics_events WHERE ip IS NOT NULL OR user_id IS NOT NULL OR city IS NOT NULL")), 0, 'no personal columns');
     assert.strictEqual(Number(await db.value('SELECT COUNT(*) FROM analytics_visitor_days')), 2, 'one visitor across both processes, plus the signed-in one');
@@ -36,7 +38,7 @@ const res = (status = 200) => ({ statusCode: status });
 
     await a.aggregate();
     const h = await db.maybe("SELECT pageviews, api_calls, unique_visitors, unique_users, error_count FROM analytics_hourly WHERE service = 'network'");
-    assert.deepStrictEqual([h.pageviews, h.api_calls, h.unique_visitors, h.unique_users, h.error_count].map(Number), [2, 1, 2, 1, 1]);
+    assert.deepStrictEqual([h.pageviews, h.api_calls, h.unique_visitors, h.unique_users, h.error_count].map(Number), [2, 1, 2, 1, 2]);
     const d = await db.maybe("SELECT pageviews, bot_hits FROM analytics_daily WHERE service = 'network'");
     assert.deepStrictEqual([d.pageviews, d.bot_hits].map(Number), [2, 1], 'the crawler is a bot hit, not a page view, by the day too');
 
@@ -88,9 +90,21 @@ const res = (status = 200) => ({ statusCode: status });
     assert.strictEqual(bp.removed, 2, 'only the bot rows older than 7 days (this one and the GPTBot page view of the first day)');
     assert.strictEqual(Number(await db.value("SELECT COUNT(*) FROM analytics_events WHERE service = 'botdays'")), 2);
     await db.query("DELETE FROM analytics_events WHERE service = 'botdays'");
+    // An hour in which every page failed is written: no page views, and its errors.
+    const down = new AnalyticsTrackerPg(db, 'down', { timers: false, now: () => now });
+    now = T0 + 3600000;
+    down.record(req('/', '203.0.113.9'), res(500), '/', 4);
+    down.record(req('/about', '203.0.113.9'), res(503), '/about', 4);
+    await down.flush(); await down.aggregate();
+    for (const table of ['analytics_hourly', 'analytics_daily']) {
+        const x = await db.maybe(`SELECT pageviews, unique_visitors, error_count FROM ${table} WHERE service = 'down'`);
+        assert.deepStrictEqual(x && [x.pageviews, x.unique_visitors, x.error_count].map(Number), [0, 1, 2], table);
+    }
+    await down.destroy();
+    await db.query("DELETE FROM analytics_events WHERE service = 'down'");
     now = T0 + 31 * 86400000;
     const r = await pruneRawEventsPg(db, { days: 30, now: () => now });
-    assert.strictEqual(r.removed, 3);
+    assert.strictEqual(r.removed, 4);
     await a.destroy(); await b.destroy(); await db.close();
     console.log('analytics-pg: all checks passed');
 })().catch((err) => { console.error(err); process.exit(1); });
