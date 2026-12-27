@@ -36,6 +36,8 @@ assert.equal(base.get('name'), 'old', 'caller params not mutated');
 const markup = find.form({ ...opts, action: '/models', label: 'Search models', values: clean });
 assert.match(markup, /^<form[^>]*method="get"[^>]*action="\/models"/);
 assert.match(markup, /data-ov-find=/);
+assert.match(find.form({...opts, placeholder:'Find a model or a provider'}), /type="search"[^>]*data-ov-trending="off"[^>]*placeholder="Find a model or a provider"|type="search"[^>]*placeholder="Find a model or a provider"[^>]*data-ov-trending="off"/);
+assert.doesNotMatch(markup, /type="number"[^>]*data-ov-trending="off"/);
 for (const n of ['q','name','maker','type','price_min','price_max','speed','rating','vision','order','day']) assert.match(markup, new RegExp('name="' + n + '"'));
 // The native field style ends in an indexable class, for each input and select; the
 // checkbox (and carried hidden fields) must not grow into full-size text controls.

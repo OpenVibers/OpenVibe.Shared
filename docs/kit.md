@@ -809,7 +809,9 @@ res.send(Find.form({ ...spec, values, count: rows.length }) + renderRows(rows) +
   controller with `values`, `set(values)`, `clear()`, `setCount(n)`, `close()`, `destroy()`. Use the
   values as data; the page's own results loader is responsible for discarding its older network responses.
   `onChange(values)` may return a count (or a promise of a count); the controller only displays the latest
-  answer's count. Every committed edit emits a cancelable, bubbling `ov-find-change` with
+  answer's count. A list Find keeps the caller's own search placeholder and opts out of Trending. The result
+  count sits below the bar, not inside More filters. A measured zero stays visible; once a count is
+  supplied, a pending count takes up the same space without showing an old total. Every committed edit emits a cancelable, bubbling `ov-find-change` with
   `event.detail.values`, including when a callback is present. Without a callback it performs a normal GET
   unless a listener calls `preventDefault()`. Canceling the GET does not suppress the callback.
   By default a same-route local results page writes the search text and filters to the URL and browser

@@ -104,8 +104,8 @@
 .ov-find-chip-x > span:empty, .ov-find-icon > span:empty { display: none; }
 .ov-find button.ov-find-clear { flex: 0 0 auto; border: 0; background: transparent; color: var(--find-accent); padding-inline: 6px; }
 .ov-find-toolbar > .ov-find-chip { max-width: min(46%, 12rem); }
-.ov-find-live { min-height: 1em; color: var(--find-muted); font-size: 13px; }
-.ov-find-live:empty { display: none; }
+.ov-find-live { min-height: 1.4em; line-height: 1.4; color: var(--find-muted); font-size: 13px; }
+.ov-find-live:empty:not([data-count-space]) { display: none; }
 .ov-find-panel { display: flex; flex-direction: column; gap: 0; width: min(var(--ov-find-panel-width, 350px), calc(100vw - 16px));
   min-width: 0; max-height: calc(100dvh - 16px); overflow: hidden; padding: 0; border: 1px solid var(--find-line); border-radius: var(--find-radius);
   background: var(--find-surface); color: var(--find-text); font: inherit; box-shadow: 0 12px 38px #0003; }

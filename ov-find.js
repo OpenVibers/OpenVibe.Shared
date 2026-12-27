@@ -433,7 +433,7 @@
             const hidden = Object.entries(opts.params || {}).filter(([n]) => validName(n) && !owned.has(n))
                 .flatMap(([n, v]) => (Array.isArray(v) ? v : [v]).map((a) => input(n, 'hidden', a))).join('');
             return '<form method="get" action="' + esc(ownPath(opts.action) ? opts.action : '') + '" class="ov-find-native" data-ov-find="' + esc(desc) + '" role="search" aria-label="' + esc(opts.label || 'Search and filter') + '">' +
-                hidden + '<label>' + esc(opts.label || 'Search') + input(q, 'search', values[q], ' placeholder="' + esc(opts.placeholder || 'Search') + '"') + '</label>' +
+                hidden + '<label>' + esc(opts.label || 'Search') + input(q, 'search', values[q], ' data-ov-trending="off" placeholder="' + esc(opts.placeholder || 'Search') + '"') + '</label>' +
                 '<details open><summary>Filters</summary>' + groups + '</details><button type="submit">Search</button></form>';
         }
         const glyph = (name) => {
@@ -529,8 +529,12 @@
             const all = new Map(), bar = el('div', 'ov-find-bar'), rail = el('div', 'ov-find-rail'), chips = el('div', 'ov-find-chips');
             const presets = el('div', 'ov-find-presets'), suggest = el('div', 'ov-find-suggestions'), live = el('span', 'ov-find-live');
             live.setAttribute('role', 'status'); live.setAttribute('aria-live', 'polite');
+            // Reserve the count row when the caller gives a count (even if not measured yet).
+            if (Object.hasOwn(opts, 'count')) live.setAttribute('data-count-space', '');
             chips.setAttribute('role', 'group'); chips.setAttribute('aria-label', 'Filters');
             const q = el('input', 'ov-find-query'); Object.assign(q, { type: 'search', name: qName, placeholder: opts.placeholder || 'Search', autocomplete: 'off', maxLength: 2000, value: values[qName] || '' });
+            // This is the page’s own typed filter; Trending must not replace the caller’s words.
+            q.setAttribute('data-ov-trending', 'off');
             q.setAttribute('aria-label', opts.label || 'Search'); q.setAttribute('enterkeyhint', 'search');
             const searchGlyph = glyph('search'); bar.append(searchGlyph, q);
             if (typeof opts.onMic === 'function') { const mic = button('', 'ov-find-icon', 'mic'); mic.setAttribute('aria-label', 'Use microphone'); mic.onclick = () => opts.onMic(q.value); bar.appendChild(mic); }
@@ -556,10 +560,10 @@
                 renderCount();
             }
             function renderCount() {
+                if (count != null) live.setAttribute('data-count-space', '');
                 live.textContent = resultText();
                 done.lastElementChild.textContent = count == null ? 'Done' : 'Show ' + resultText();
                 done.setAttribute('aria-label', count == null ? 'Done' : 'Done, show ' + resultText());
-                more.lastElementChild.textContent = count == null ? 'More filters' : 'More filters · ' + count.toLocaleString();
             }
             function refresh() {
                 for (const b of presets.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.values === JSON.stringify(values)));
