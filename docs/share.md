@@ -30,6 +30,11 @@ The first eight places show at once, with the person's three most recent first. 
 <button type="button" data-ov-share-sheet data-kind="paste" data-id="abc" data-title="LOOI bridge notes">Share</button>
 ```
 
+For a kit button or a kit document's `share` component, pass the page's ownership decision:
+`kit.share({ title, url, kind, id, isOwner: viewerIsOwner })`. A false value keeps link sharing but omits
+both item attributes, so the sheet does not request access settings. Omitting the option preserves existing callers;
+the service still authorizes every access change.
+
 The data attributes:
 - **What to share.**
   - `data-url`: the link (else the page's address).
