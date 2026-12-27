@@ -19,7 +19,7 @@
     else if (root && !root.OVFind) { root.OVFind = api; api.boot(); }
 })(typeof globalThis !== 'undefined' ? globalThis : this, function (root) {
     'use strict';
-    const CSS_REV = { 'ov-find.css': '6bc243ac3f97', 'ov-mark.js': 'fb018c9a4840' };
+    const CSS_REV = { 'ov-find.css': '6bc243ac3f97', 'ov-mark.js': '6fb5e5e3f294' };
     const SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     const PHOTO_MAX = 5 * 1024 * 1024;
     const STATUS = { confirmed: 'Confirmed', reported: 'Reported', disputed: 'Pages differ' };
