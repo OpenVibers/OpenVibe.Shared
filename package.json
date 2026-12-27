@@ -36,6 +36,7 @@
     "./brand": "./brand.js",
     "./bottom": "./bottom.js",
     "./browser-harness": "./browser-harness.js",
+    "./says-anon": "./test/helpers/says-anon.js",
     "./field-rings": "./field-rings.js",
     "./builtin-themes": "./builtin-themes.js",
     "./cache-policy": "./cache-policy.js",
@@ -252,6 +253,7 @@
     "templates/",
     "CHANGELOG.md",
     "docs/agent-layer.md",
+    "test/helpers/says-anon.js",
     "docs/terms-linker.md",
     "docs/vibes-pay.md"
   ],
@@ -285,6 +287,7 @@
   ],
   "license": "MIT",
   "dependencies": {
+    "acorn": "^8.19.0",
     "clean-css": "^5.3.3",
     "htmlparser2": "10.1.0",
     "jsonwebtoken": "^9.0.0",

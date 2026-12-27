@@ -194,7 +194,7 @@
 - Dock: a DM that comes while the page is hidden is read only once it is shown (#1074)
 - How it works: the AI companies, from OpenVibe.AI's one list (#1135)
 - Terms linker: one shared server-side registry linker for all sites (#993)
-- Guest ask: carry Network's quota receipt, and tell a refusal and an empty reply from an answer (#1062)
+- Anon ask: carry Network's quota receipt, and tell a refusal and an empty reply from an answer (#1062)
 - Chat embed: focus never strands behind the frame and returns to its opener (#990)
 - Shared mini-player: chat opens Chat's channel embed, never Live's page (M8-PIPCHAT) (#933)
 
@@ -973,7 +973,7 @@
   token (OpenVibe.Watch keeps its own session by design, Run too) showed a signed-in person no post box at all (UI note
   #680). `OpenVibeHome.wallTop` now draws a row, "Share what's new, <first name>", that opens OpenVibe.Community's Feed,
   whose composer posts to the same network feed (`o.shareUrl` names another place). With a token the composer is as
-  before; a guest, and a person the network says cannot post, get neither. Test `feed-share-row-chrome`.
+  before; an anon, and a person the network says cannot post, get neither. Test `feed-share-row-chrome`.
 - **The phone app bar lights one tab, the most specific.** Every tab whose address started the page's matched and the
   first won, so on openvibe.my "Yours" (/inventory) stayed lit on the Workshop (Codex's note #712); a tab written with a
   trailing slash never lit at all. A site's own `active` or `page` answer is kept. Test `appbar-one-lit`.
@@ -1029,8 +1029,8 @@
 
 - **The footer's online panel, compact and alive** (the owner's phone, 12-13: "takes up hella space … compact and
   consolidate"; "improve the overall design, transitions to all on expanded, add anims and effects"; "needs anim numbers"):
-  each guest is folded under one line (See each guest N; the split bar and its legend already say where guests are), the
-  stats are one compact row, and the open box glides open, its parts rise in turn, the guests' bar grows in and the
+  each anon is folded under one line (See each anon N; the split bar and its legend already say where anons are), the
+  stats are one compact row, and the open box glides open, its parts rise in turn, the anons' bar grows in and the
   numbers count up once (Calm shorter, Off still). At 390 px the open panel went from 966 to 428 px. Test `footer-online`.
 - **One Vibe in the menu** (the owner: "vibe chat and then vibe chat tab in the same menu … should just bring you to
   the vibe tab … it's missing shit like codes"): when Chat's own Vibe page opens in the menu's Chat door, the menu shows
@@ -1315,8 +1315,8 @@ button … kind of fucking massive … be creative"):
 - **"Pages on openvibe.live"**: this site's pages say the site's address (a family keeps its name), three across with
   the icon over the name.
 - **The Apps live in the first door** (`ov-home.js`): You's home screen (your channel and Admin first, folders, Edit,
-  All apps) is the first door's Apps, kept in the browser for a guest and on your account when signed in, with a
-  default for guests; the box finds among them.
+  All apps) is the first door's Apps, kept in the browser for an anon and on your account when signed in, with a
+  default for anons; the box finds among them.
 - **You is lighter**: Alerts and History under your card, and what runs for you (Actor and each agent's row), which
   was the pill in the search box.
 - **A post's cover shows** (`devblog.js`; the owner on a post page, 12-12: "where's our custom hero BG"; UI notes 569,
@@ -1461,10 +1461,10 @@ The owner's phone review of 12-12 (UI notes 567-595):
   has already been declared" on every visit: a stub called as the page was still parsing loaded the home feature
   before `boot()` had adopted the server's tags, so `app-home.js` was added and ran a second time. `loadScript` and
   `loadStyle` now count the document's tags first when boot has not yet. Test: `web-runtime`.
-- **Online: the head says how many guests; opening it lists them by number** (#738; the owner, 12-11: "add the number
+- **Online: the head says how many anons; opening it lists them by number** (#738; the owner, 12-11: "add the number
   of anonymous users online … when you click it, you show a list of all of them"). The head reads "11 online · 10
-  guests"; opening it lists the members, then the newest 60 guests as "#4821" chips with the site each is on, each
-  opening that site (Network #1340). Only a label that is a guest number is shown. Test: `footer-online`.
+  anons"; opening it lists the members, then the newest 60 anons as "#4821" chips with the site each is on, each
+  opening that site (Network #1340). Only a label that is an anon number is shown. Test: `footer-online`.
 
 ## 4.401.0 - 2026-12-11
 
@@ -2439,23 +2439,23 @@ triangle (a stroke path with the default fill and no stroke). Test: `feed-glimps
 
 ## 4.330.0 — 2026-11-20
 
-**A guest's question, for any page** (`ov-guest-ask.js`, `OpenVibeGuestAsk`; the plan's §V.1 guests). The menu's guest
-answer (4.328.0) kept its proof of work, guest id and request inside search.js; openvibe.chat's Vibe page needs the same
+**An anon's question, for any page** (`ov-guest-ask.js`, `OpenVibeGuestAsk`; the plan's §V.1 anons). The menu's anon
+answer (4.328.0) kept its proof of work, anon id and request inside search.js; openvibe.chat's Vibe page needs the same
 to answer a signed-out visitor in its own thread. Now `OpenVibeGuestAsk.ask(text, { apiBase, context, site, current })`
 → `{ answer, model, left }` (or an Error whose message is for the visitor, with `.status` and `.code`), plus
-`guestId()`, `solve()` and `limited(err)`. search.js loads it the first time a guest asks (it is not part of the menu's
+`guestId()`, `solve()` and `limited(err)`. search.js loads it the first time an anon asks (it is not part of the menu's
 own load), and answers exactly as before. Listed in files.js (served on every site) and in the navbar's sibling
-revisions. Test: `menu-guest-ask-chrome` (it is not loaded with the menu, and is there once a guest asked).
+revisions. Test: `menu-guest-ask-chrome` (it is not loaded with the menu, and is there once an anon asked).
 
 **Auto's receipt under an answer** (the plan's §V.1 routing item 4: "its receipt says what it chose and why").
 OpenVibe.AI now gives a run `receipt: { chose, why }` (AI #665) and the Frame passes it on (Network #1150). The
-composer's answer card and the menu's guest card show it as one quiet line under the answer: "gpt-5-nano: the cheapest
+composer's answer card and the menu's anon card show it as one quiet line under the answer: "gpt-5-nano: the cheapest
 model that fits this task; it cost nothing extra". `OpenVibeGuestAsk.ask` returns it too. Nothing shows without one.
 
 ## 4.329.0 — 2026-11-20
 
-**What a guest is missing, in the menu** (the plan's §V.1 guests: "the menu shows its signed-in places, locked, each
-with one line of what it does. Sign-in is asked at a moment of value, never as a wall"). A guest's You showed four
+**What an anon is missing, in the menu** (the plan's §V.1 anons: "the menu shows its signed-in places, locked, each
+with one line of what it does. Sign-in is asked at a moment of value, never as a wall"). An anon's You showed four
 bullet lines under "Sign in to make OpenVibe yours". Now the card says it in one line ("Free, and one account for every
 OpenVibe site.") and the places follow as rows, "Yours when you sign in": Vibe, Agents, Codes, Files, Machines and
 Wallet, each with its icon, one line of what it does and a lock that lifts on hover. A press signs in through the bar's
@@ -2470,15 +2470,15 @@ not answer leaves nothing and calls `feedMissing`, never the old wall. Test: `fe
 
 ## 4.328.0 — 2026-11-20
 
-**A guest may ask the menu's box** (the plan's §V.1 guests; the owner's register #801: "anons should be able to … use
+**An anon may ask the menu's box** (the plan's §V.1 anons; the owner's register #801: "anons should be able to … use
 AI features with abuse prevention, severe rate limits … a global cap"). Signed out, a question in the menu sent the
 visitor to openvibe.chat/vibe to be told to sign in. Now Enter on a question, the send button and the Ask Vibe row
 ("A quick answer here: free, no account") answer it in the menu, above the list (search.js `guestAsk`): the browser
 does Network's quick check (a proof of work, ALTCHA's scheme: SHA-256 through WebCrypto, about half a second), then
-`POST /api/frame/ask/guest` (OpenVibe.Network #1149) answers on the cheapest model, three a day per guest. The card
+`POST /api/frame/ask/guest` (OpenVibe.Network #1149) answers on the cheapest model, three a day per anon. The card
 shows the question, the mark while it thinks, the answer (its https links as links), how many are left and "Sign in
 for 100 a day"; a failed answer offers Try again; the day's limit or a resting budget says so with the sign-in. The
-guest's id is kept on the device (`ov:guest-ask:id`); the page's title and address (no query) go along as context.
+anon's id is kept on the device (`ov:guest-ask:id`); the page's title and address (no query) go along as context.
 Files and named agents still need an account. Test: `menu-guest-ask-chrome`.
 
 ## 4.327.0 — 2026-11-20
@@ -4234,9 +4234,8 @@ users computer by default or configurable setting if logged in and changed").
 **Pictures that do not load leave no empty frame** (the owner, 11-14: "broken images"): a feed card drops its picture
 box, a group row (a run of deals) shows its placeholder.
 
-**The footer's online box opens into a column** (the owner, 11-14: "see the split of where the guests are … which sites
-they're on and what they're up to", "make them red" when live, "these cards also start stacking vertically"):
-someone live now wears a red ring and a LIVE badge with their viewers and links to their channel; the guests are one bar
+**The footer's online box opens into a column** (the owner, 11-14, wanted to show which sites anons use, highlight live members and stack the cards):
+someone live now wears a red ring and a LIVE badge with their viewers and links to their channel; the anons are one bar
 split by site (hover or focus a part for what people do there) with the parts in words; a Today line says the day's
 people and its peak, the peak's time in the reader's clock; open, the people are one per line and the tiles stack in
 two columns. An open box stays open across the minute's repaint. Reads Network's /api/frame/online `guest_sites`,
@@ -4248,7 +4247,7 @@ rows in a side column on a computer, a row of icon tabs that stays under the bar
 extra part (a meter) on the computer only.
 
 **Signed in is the person the bar shows** (the owner, 11-14, on openvibe.download: the menu said "Sign in to make
-OpenVibe yours" under their own avatar): the guest card, the workspace and the menu's "me" follow the signed-in person,
+OpenVibe yours" under their own avatar): the anon card, the workspace and the menu's "me" follow the signed-in person,
 not a token; a site that signs in by its own session cookie has no token in the page.
 
 **Feature cards and questions, remade** (showcase; the owner, 11-14, on OpenRestream: "redesign all these icons … use the
@@ -4282,8 +4281,8 @@ feel and the arrow lifting; nothing to send is a dim disk (not an outline); a on
 Off keeps them still.
 
 **Signed in on one site, signed in on the next** (navbar.js; the owner, 11-14: openvibe.tours showed Sign in though every
-other site had them signed in): a round trip that once found no session there (the 'guest' this script keeps) no longer
-stops the next one when the person arrives from another OpenVibe site; a sign-out (the site's own 'guest' cookie)
+other site had them signed in): a round trip that once found no session there (the `guest` this script keeps) no longer
+stops the next one when the person arrives from another OpenVibe site; a sign-out (the site's own `guest` cookie)
 still does. Once per tab per 10 minutes, as before.
 
 **The bar** (navbar.js; the owner, 11-14): the menu button keeps the little input (its dot on the left and a typed line;
@@ -4325,7 +4324,7 @@ with (centered, slid in). Checkboxes and Motion off likewise.
   from one table (pictures 20 MB, videos 300 MB, sound 50 MB, other files 25 MB; the type or the extension guides it, as
   `.mkv` often has no type in a browser), says an oversize file's limit in words, and cancels an upload when its chip is
   removed (a mod's `upload(file, onProgress, signal)` now gets an AbortSignal). A mod's own uploader still comes first.
-- **A guest sees what signing in adds** (plan §Z.2). The menu's You opens, for someone signed out, with one card: "Sign
+- **An anon sees what signing in adds** (plan §Z.2). The menu's You opens, for someone signed out, with one card: "Sign
   in to make OpenVibe yours", four lines (your home screen on every site; your feed, messages and notifications; your
   agents and the AI that comes with your account; your wallet and what you own) and a Sign in button whose link is the
   bar's own, so it goes to this host's sign-in and comes back. A signed-in person never sees it
@@ -4392,7 +4391,7 @@ read it … more mobile friendly").
   quarter and settling back. Calm slows the bloom and shortens its travel; Off stills it (rule: Calm reduces, only Off
   removes).
 - **The viewer model (plan §Z.2).** `OpenVibeNavbar.viewer()`, also `OV.viewer()`, says who is looking: signed in or a
-  guest, the rank (member, streamer, mod, admin), staff, the owner; how long this visit has run (kept per tab); and the
+  anon, the rank (member, streamer, mod, admin), staff, the owner; how long this visit has run (kept per tab); and the
   device (phone, touch, installed, the motion setting). The navbar writes it on `<html data-ov-viewer="guest|member|
   staff|owner" data-ov-rank="…">`, so a site's CSS can adapt its nav, and fires `openvibe-viewer` on window when it
   changes (a sign-in, a sign-out, never a re-render). Nothing in it leaves the page. The id is the person's usr_
@@ -5261,8 +5260,8 @@ A train of four pull requests: the Arrange editor (#481), one inline comment thr
 
 - **The bar's first paint follows the sign-in hint (asks 327, 345).** When `ov_sso_hint` says `account`, navbar.js
   draws the signed-in shape at once: a neutral placeholder avatar, and the account's own name/initial only when the
-  hint carries it (`account:<username>`); the session check then replaces it or corrects the bar to guest. A failed
-  check no longer leaves the optimistic bar behind, and an explicit `guest` hint keeps the guest bar and starts no
+  hint carries it (`account:<username>`); the session check then replaces it or corrects the bar to anon. A failed
+  check no longer leaves the optimistic bar behind, and an explicit `guest` hint keeps the anon bar and starts no
   silent round trip. The hint is never authorization: it holds no token and is not remembered as an account.
   sso-client.js stores the name after a FedCM sign-in when the response has one. (#482)
 
@@ -5573,10 +5572,10 @@ and a phone picture of the Dock's own head over the menu ("Menu", "…", close, 
 shorthand '3 online'. If you put your mouse over it, it says 'last 30 minutes'".
 
 - **The footer's online strip (`footer.js`)** read "13 online in the last 30 min", then the faces, then "1 member · 12
-  guests". It now says **"13 online"** and the faces. Hovering the count (or reaching it with the keyboard) shows the one
-  tooltip: "In the last 30 minutes", and under it how many are members and guests. A press opens the same words above
-  the list of names, because a finger never sees a tooltip; with guests only, the count still opens that one line
-  (before, a guests-only strip opened nothing).
+  anons". It now says **"13 online"** and the faces. Hovering the count (or reaching it with the keyboard) shows the one
+  tooltip: "In the last 30 minutes", and under it how many are members and anons. A press opens the same words above
+  the list of names, because a finger never sees a tooltip; with anons only, the count still opens that one line
+  (before, an anons-only strip opened nothing).
 - **The tooltip part (`ov-tip.js`) loads at the first hover over anything that carries `data-ov-tip`**, not only over the
   bar: the footer's count, and whatever a site labels the same way. The waiting listener lives at module level, so it
   holds no bar that a soft navigation has replaced.
@@ -5728,7 +5727,7 @@ place. Both are researched first (plan, ask 265).
 
 ## 4.191.0 — 2026-11-10
 
-- **A guest's page view counts at once again.** The beacon waits for the shared sign-in state only for a browser that has a token and no user yet (at most 2.5 s, so a signed-in person is not also counted as a guest); a page that knows its person, and a browser with no token at all, send it as they always did. The navbar's brotli budget follows (49.9 KB).
+- **An anon's page view counts at once again.** The beacon waits for the shared sign-in state only for a browser that has a token and no user yet (at most 2.5 s, so a signed-in person is not also counted as an anon); a page that knows its person, and a browser with no token at all, send it as they always did. The navbar's brotli budget follows (49.9 KB).
 
 ## 4.190.0 — 2026-11-10
 
@@ -5751,12 +5750,10 @@ place. Both are researched first (plan, ask 265).
 - **The effects as calls** (`purse.js`): `OpenVibePurse.burst(element, id, delta)` plays the gain or spend at any
   element, inside an open dialog too, upward near the bottom of the screen; `.count(element, from, to, format)`;
   `data-purse` gives a holder the currency's colour (`--pc`); `.ovp-play` plays an icon's own move.
-- **The footer strip says who is online** ("show how many users are across all sites … the last half hour … guests
-  and users, like the old forum style where it lists everyone … live smaller, only if someone's live … other
-  metrics"). One read, `/api/frame/online`: the count with a few faces, members and guests, and where members may be
+- **The footer strip says who is online** (counts members and anons in the last half hour and links to the other metrics). One read, `/api/frame/online`: the count with a few faces, members and anons, and where members may be
   named the list of them with their site; then small tiles that open what they count: live (only while someone is),
   joined this week, the site's own items, the sites, the week's page views. The page-view beacon marks a signed-in
-  browser with `?in=1` (no identity), so that person is counted from their presence and not as a guest.
+  browser with `?in=1` (no identity), so that person is counted from their presence and not as an anon.
 - **Uploads say when you already have the file** ("tell the user they already have one"). `OVUpload.queue` takes
   `checkDuplicate(file, sha256)`; the row says "You already uploaded this on 10 Nov 2026." with Open it, Use that one
   and Upload again, as one block. `OVUpload.preflight` does it for a single picker. Files over `hashLimitBytes` (32 MiB)
@@ -6399,7 +6396,7 @@ better, fixed, internal; `areas`; `plain` words) and the newest devblog Network'
   blocks third-party cookies never lets see Network's session. Now, when there is a reason to think the person has a
   session (this site signed them in before, or they arrived from another OpenVibe site, by its referrer), the navbar
   takes the top-level round trip (`/auth/login?silent=1` → Network `prompt=none` → back), where Network's session is
-  first-party; a guest comes back with `sso=none` and is not asked again. A first visit from anywhere else keeps the
+  first-party; an anon comes back with `sso=none` and is not asked again. A first visit from anywhere else keeps the
   quiet check and FedCM, so a newcomer from a search engine gets no redirect. At most once per tab per ten minutes,
   never for bots, never after a sign-out.
 - **overlay.js:** a page that already plays what a carried card would (Live's channel page for its own embed) turns
@@ -7790,14 +7787,14 @@ From a phone sweep of every site's home (11-02):
   - a click on a link to another OpenVibe site carries the look (`?ov_look=`: what is painted, the display settings
     and the theme, each dated). The next site adopts it when newer, before its first paint, and takes it out of the
     address. It is read only after an OpenVibe page, so a link someone sends cannot set your look, and only colours
-    pass (no `url()`, no `expression()`). Guests get it too: nothing needs an account;
+    pass (no `url()`, no `expression()`). Anons get it too: nothing needs an account;
   - theme-loader.js keeps what it painted in `ov_paint`, for pages whose loader comes late.
 - **`openvibe-shared/look-boot`**: the inline script for the top of `<head>` on a page whose theme-loader.js is deferred
   (Live). It paints `ov_paint`, or a look a link just carried, before the first frame: colours, `data-theme` and the
   `data-ov-*` display attributes, text size, background and `color-scheme`. A season whose dates are over is left for
   the loader. `tag({ nonce })` gives the `<script>`; 1.6 KB.
 - **The Look panel** (`ov-look.js`, loaded the first time it opens, 2.5 KB brotli): the palette in the account menu,
-  and Look in a guest's menu, open it in place instead of sending people to openvibe.network/themes. Eleven themes and
+  and Look in an anon's menu, open it in place instead of sending people to openvibe.network/themes. Eleven themes and
   the season's own, the season switch, where the look is kept (your account, or this browser), and "More looks on
   openvibe.design", the home of every theme.
 - **Calm keeps the O.** Reduced motion hid `.ov-mark .o` along with the old comet; the Pair's ring shares that class,
@@ -8658,7 +8655,7 @@ The owner, 2026-10-28, on the phone:
   - `OpenVibeNavbar.openMenu(tab)` opens it on a tab.
   - The drawer's "All sites" opens the Sites tab.
 - **The launcher button is gone.** Its panel, catalog and site lists moved into `search.js`, which loads on first use,
-  so `navbar.js` is 15 KB smaller (161 → 146 KB raw, 37.4 → 33.8 KB brotli). Guests' display controls moved to the
+  so `navbar.js` is 15 KB smaller (161 → 146 KB raw, 37.4 → 33.8 KB brotli). Anons' display controls moved to the
   foot of the phone drawer.
 - **A compact account menu.**
   - **Header:** + (add an account), the gear and sign out sit beside the name; other accounts are small pills.
@@ -9746,7 +9743,7 @@ Fixes the owner reported from phones.
 ## 1.23.1 — 2026-09-27
 
 **Two release-watch fixes found by the release-lifecycle acceptance scenarios** (D46, roadmap WS-P task 16; OpenVibe.Host `scripts/release-acceptance.js`). release-watch.js stays within its 5 KB brotli budget (4.99 KB; comments shortened).
-- **An account switch during an update** (scenario 9). An in-place update fetches its regions with the session (`credentials: 'same-origin'`), so a region can be rendered for whoever is signed in. On sites that switch accounts in place (Live: the `openvibe-auth-changed` window event), a region fetched for the previous account and still waiting for focus to leave it, or still in flight when the account changed, was committed as fetched: the new account (or a guest, after signing out) saw what the server had rendered for the previous one. Now `openvibe-auth-changed` drops such regions and fetches them again with the new session, and an answer that arrives after a switch is never committed (counted as `deferred: account`, a new reason `/release-metrics` accepts). The switch itself still reloads nothing, prompts nothing and opens no second stream.
+- **An account switch during an update** (scenario 9). An in-place update fetches its regions with the session (`credentials: 'same-origin'`), so a region can be rendered for whoever is signed in. On sites that switch accounts in place (Live: the `openvibe-auth-changed` window event), a region fetched for the previous account and still waiting for focus to leave it, or still in flight when the account changed, was committed as fetched: the new account (or an anon, after signing out) saw what the server had rendered for the previous one. Now `openvibe-auth-changed` drops such regions and fetches them again with the new session, and an answer that arrives after a switch is never committed (counted as `deferred: account`, a new reason `/release-metrics` accepts). The switch itself still reloads nothing, prompts nothing and opens no second stream.
 - **Resuming an offline tab** (scenario 14). Back online, the release stream reconnected at once only when it had given up (6 failures); a tab that came back while still backing off waited out the backoff (up to 8 minutes) before hearing release notifications again. `online` now reconnects at once from the cursor in both cases, like `notification-live.js` does.
 
 New tests: `test/release-account-switch.test.js` and `test/release-offline-resume.test.js` (offline: no prompt, no reload, nothing counted as failed; back online: one `/release.json` read straight to the newest release, in place; a connection lost mid-update leaves the page whole and prompts once; past the window, never reloaded under a focused field; a hidden tab resumes its stream when shown). And `test/release-reading.test.js` (scenario 4, a feed update while reading: a region above the viewport that grows or shrinks moves the page by exactly that, the region keeps its own scroll, a region in view is not compensated; nothing to fix). All three print `[metric] name=value` lines the acceptance runner reads.
