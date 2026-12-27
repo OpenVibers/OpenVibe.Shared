@@ -92,9 +92,15 @@ const KILL_URL = params.get('cfg') || KILL_SWITCH;
 // ── The cache's own rules ────────────────────────────────────────────────────────────────────────────────────────────────
 
 /** A URL is content-addressed when it carries ?v=<hash> or a hash in the file name: its bytes cannot change. */
+const DATE_STAMP_RE = /^(?:19|20)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])$/;
 function isHashed(url) {
     if (/[?&]v=[0-9a-f]{8,64}\b/.test(url.pathname + url.search)) return true;
-    return /[.\-_][0-9a-f]{8,64}(?=[.\-_/]|$)/.test(url.pathname);
+    const re = /[.\-_]([0-9a-f]{8,64})(?=[.\-_/]|$)/g;
+    let m;
+    while ((m = re.exec(url.pathname))) {
+        if (!DATE_STAMP_RE.test(m[1])) return true;
+    }
+    return false;
 }
 
 /** True when the response may be written to the cache: public, not private, no cookie, no Vary on the reader. */
