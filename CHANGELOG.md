@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Render named achievement rewards with expandable quests and Try it links; use the shared composer and Community discussion inline, with live counts and preserved reply drafts.
+
 ## 4.541.0 — 2026-12-26
 
 - A page on this computer's own address does not call the real network (#1215)
