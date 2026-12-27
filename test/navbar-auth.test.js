@@ -79,6 +79,8 @@ function loadNavbar(opts) {
         getItem: (k) => (k in store ? store[k] : null),
         setItem: (k, v) => { store[k] = String(v); },
         removeItem: (k) => { delete store[k]; },
+        get length() { return Object.keys(store).length; },
+        key: (i) => Object.keys(store)[i] ?? null,
         _store: store,
     };
     global.fetch = async (url, init) => {
@@ -540,6 +542,17 @@ const USER = { id: 7, username: 'vibe', display_name: 'Vibe', avatar_url: null, 
         try { navbar._auth.finishSignOut(); } finally { delete global.OpenVibeMini; }
         assert.strictEqual(closed, 1, 'a small player on the page is stopped and forgotten');
         assert.strictEqual(global.sessionStorage.getItem('ov-mini'), null);
+    }
+    // ── 14b. Signing out drops every unsent draft of the composer (they are kept per account, 12-27) ──
+    {
+        const { navbar, storage } = loadNavbar({ hostname: 'openvibe.network', storage: {
+            'ov:draft:usr_00000000000000000000000001:/#ovh-feed-composer': '{"t":"words","at":1}',
+            'ov:draft:usr_00000000000000000000000002:/ask#ov-dock-vibe': '{"t":"more","at":1}',
+            'ov:composer': '{"density":"compact"}',
+        } });
+        navbar._auth.finishSignOut();
+        assert.deepStrictEqual(Object.keys(storage._store).filter((k) => k.startsWith('ov:draft:')), [], 'no draft is left after a sign-out');
+        assert.ok(storage._store['ov:composer'], 'the composer settings stay');
     }
     // ── 15. A video handed over from another site (#ov-mini=…, mini.js) never reaches a server through the bar ──
     {
