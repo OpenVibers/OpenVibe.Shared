@@ -245,6 +245,7 @@
     "*.woff2",
     "*.svg",
     "glyph-codepoints.json",
+    "crawl-sites.json",
     "glyph-fonts/",
     "OFL-Nunito.txt",
     "analytics/",

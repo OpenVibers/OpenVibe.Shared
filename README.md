@@ -1385,7 +1385,7 @@ vendored or rsynced from Network.
 
 ## Depends on
 
-- `jsonwebtoken` (the only runtime dependency, for `auth-client`)
+- runtime dependencies in `package.json`: `acorn`, `clean-css`, `htmlparser2`, `jsonwebtoken`, `linkedom`, `saxes`, `structured-headers`, and `terser`
 - OpenVibe.Contracts (the release manifest contract; `openvibe-contracts` v0.513.0 is a devDependency
   the tests validate against)
 - in the browser, at run time: OpenVibe.Network (sessions, notifications and realtime tickets, the
