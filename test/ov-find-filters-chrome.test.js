@@ -149,10 +149,68 @@ async function savedViewRaces(browser,base) {
     for(const check of [distinctBars,tabs]) { try { await check(); } catch(e) { errors.push(check.name+': '+e.message); } }
     assert.deepEqual(errors,[],'two independent saved-view fixtures');
 }
+// The late-mount and commit cases use separate loopback pages so an old native GET cannot mask another failure.
+async function commitRaces(browser,base) {
+    async function fixture(path='/models') {
+        const ctx=await browser.newContext(), p=await h.openPage(browser,ctx,{width:390,height:700,block:['https://*']});
+        await p.goto(base+path,{maxMs:5000}); return p;
+    }
+    async function lateAttach() {
+        const p=await fixture('/models?plain=1');
+        try {
+            await h.eventually(async()=>assert.ok(await get(p,'document.querySelector("#filters form").__ovFilter')), {timeout:3000,every:30});
+            const result=await get(p,`(() => {
+                const f=document.querySelector('#filters form'), old=f.__ovFilter, start=location.href, calls=[];
+                f.addEventListener('ov-find-change', e=>e.preventDefault());
+                const api=OpenVibeFind.mount(f,{history:false,onChange:v=>{calls.push(v);return 17;}});
+                OpenVibeFind.boot(document); // repeat discovery must not undo the page's runtime options
+                api.set({q:'other'});
+                return {same:api===old, calls, unchanged:location.href===start, values:api.values};
+            })()`);
+            assert.deepEqual(result,{same:true,calls:[{q:'other'}],unchanged:true,values:{q:'other'}},'late attach updates the auto-mounted controller, with no address write');
+        } finally { await p.close(); }
+    }
+    async function cancelledDebounce() {
+        const p=await fixture();
+        try {
+            const display=()=>get(p,`(() => {const f=document.querySelector('#filters form');return {live:f.querySelector('.ov-find-live').textContent,done:f.querySelector('.ov-find-done').textContent,more:f.querySelector('.ov-find-toolbar > .ov-find-chip').textContent,values:filter.values,calls:changes.length};})()`);
+            await get(p,`(() => {const q=document.querySelector('#filters .ov-find-query');for(const v of ['x','']){q.value=v;q.dispatchEvent(new Event('input',{bubbles:true}));}})()`);
+            await wait(260);
+            assert.deepEqual(await display(),{live:'42 models',done:'Show 42 models',more:'More filters · 42',values:{},calls:0},'cancelled debounce keeps all committed counts');
+            await get(p,"history.pushState(null,'','?unrelated=1');history.back()"); await wait(260);
+            assert.equal((await display()).live,'42 models','Back across an unrelated flag preserves the count');
+            await get(p,'filter.setCount(0)');
+            await get(p,`(() => {const q=document.querySelector('#filters .ov-find-query');for(const v of ['x','']){q.value=v;q.dispatchEvent(new Event('input',{bubbles:true}));}})()`);
+            await wait(260); assert.equal((await display()).live,'0 models','real zero survives a cancelled edit');
+            await input(p,'#filters .ov-find-query','x'); await wait(260);
+            assert.deepEqual(await display(),{live:'41 models',done:'Show 41 models',more:'More filters · 41',values:{q:'x'},calls:1},'a committed change replaces the count');
+        } finally { await p.close(); }
+    }
+    async function reentrantChange() {
+        const p=await fixture();
+        try {
+            const result=await get(p,`(() => {
+                const host=document.body.appendChild(document.createElement('div')), calls=[], events=[], writes=[];
+                const push=history.pushState; history.pushState=function(...args){writes.push(new URL(args[2],location.href).searchParams.get('q'));return push.apply(this,args);};
+                const api=OpenVibeFind.mount(host,{fields:[],onChange:v=>{calls.push(v.q);return 17;}});
+                host.addEventListener('ov-find-change',e=>{events.push(e.detail.values.q);if(e.detail.values.q==='old')api.set({q:'new'});});
+                api.set({q:'old'});
+                const out={calls,events,writes,values:api.values,q:new URLSearchParams(location.search).get('q')};
+                history.pushState=push; return out;
+            })()`);
+            assert.deepEqual(result,{calls:['new'],events:['old','new'],writes:['new'],values:{q:'new'},q:'new'},'a reentrant listener cannot commit the superseded address or notify twice');
+            await h.eventually(async()=>assert.equal(await get(p,"document.querySelectorAll('.ov-find-live')[2].textContent"),'17 results'),{timeout:3000,every:30});
+        } finally { await p.close(); }
+    }
+    const errors=[];
+    for(const check of [lateAttach,cancelledDebounce,reentrantChange]) { try { await check(); console.log(check.name+': passed'); } catch(e) { errors.push(check.name+': '+e.message); } }
+    assert.deepEqual(errors,[],'late attach, cancelled debounce and reentrant commit');
+}
 (async()=>{
     await new Promise(r=>server.listen(0,'127.0.0.1',r));
     const base='http://127.0.0.1:'+server.address().port, tmp=fs.mkdtempSync(path.join(os.tmpdir(),'ov-find-filter-')), browser=await h.launch({tmpDir:tmp});
     try {
+        await commitRaces(browser,base);
         await savedViewRaces(browser,base);
         const ctx=await browser.newContext();
         // All commits bubble, including callback-driven ones. Canceling the default GET must not

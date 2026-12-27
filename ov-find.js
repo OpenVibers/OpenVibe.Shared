@@ -22,7 +22,7 @@
     }
 })(typeof globalThis !== 'undefined' ? globalThis : this, function (root) {
     'use strict';
-    const CSS_REV = { 'ov-find.css': 'cede42ddd257', 'ov-mark.js': 'fb018c9a4840', 'surfaces.js': 'd5d813ba99e9' };
+    const CSS_REV = { 'ov-find.css': '6bc243ac3f97', 'ov-mark.js': 'fb018c9a4840' };
     const SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     const PHOTO_MAX = 5 * 1024 * 1024;
     const STATUS = { confirmed: 'Confirmed', reported: 'Reported', disputed: 'Pages differ' };
@@ -454,7 +454,7 @@
             return f.kind === 'switch' ? f.label : String(v);
         }
         let next = 0, active = null, layerLoad;
-        const anonymousBars = new Map();
+        const anonymousBars = new Map(), runtimeOptions = new WeakMap();
         function layers() {
             if (root.OVSurfaces) return Promise.resolve(root.OVSurfaces);
             if (!layerLoad) layerLoad = new Promise((resolve) => {
@@ -469,7 +469,8 @@
             catch { return null; }
         }
         function mount(host, description = {}) {
-            if (!host || host.__ovFilter || host.__ovFind) return host && host.__ovFilter || null;
+            if (!host || host.__ovFind) return null;
+            if (host.__ovFilter) { runtimeOptions.get(host)?.(description); return host.__ovFilter; }
             const opts = { ...(config(host) || {}), ...description }, ff = fields(opts), qName = queryName(opts);
             if (!Array.isArray(opts.fields)) return null;
             const asForm = host.tagName === 'FORM', box = asForm ? host : el('form');
@@ -478,11 +479,12 @@
             if (action.origin !== url.origin || !/^https?:$/.test(action.protocol)) return null;
             const prefix = 'ov-find-' + (++next), owned = new Set([qName, ...ff.flatMap(paramNames)]);
             const samePath = action.pathname === url.pathname;
-            const history = opts.history !== false && samePath;
+            let history = opts.history !== false && samePath;
             const supplied = normalize(opts, opts.values);
             let values = history && [...url.searchParams.keys()].some((k) => owned.has(k)) ? read(opts, url.searchParams) : supplied;
             let committed = JSON.stringify(values), timer = 0, generation = 0, suggestionsRun = 0, panelRun = 0, destroyed = false;
             let count = Number.isSafeInteger(opts.count) && opts.count >= 0 ? opts.count : null;
+            let committedCount = count, dispatching = null;
             let managed = null, opener = null, panelField = null;
             const baseKey = 'ov-find.views:' + (opts.storageKey || action.pathname + ':' + (host.id || ff.map(f => f.id).join(',')));
             // Keep the original key for the first anonymous bar (and its pre-upgrade views).
@@ -549,7 +551,12 @@
             if (opts.icon !== false && root.OVGlyphs && typeof root.OVGlyphs.swap === 'function') root.OVGlyphs.swap(box);
             const resultText = () => count == null ? '' : count.toLocaleString() + ' ' + (opts.resultLabel || 'results');
             function setCount(n) {
-                count = Number.isSafeInteger(n) && n >= 0 ? n : null; live.textContent = resultText();
+                count = Number.isSafeInteger(n) && n >= 0 ? n : null;
+                if (JSON.stringify(values) === committed) committedCount = count;
+                renderCount();
+            }
+            function renderCount() {
+                live.textContent = resultText();
                 done.lastElementChild.textContent = count == null ? 'Done' : 'Show ' + resultText();
                 done.setAttribute('aria-label', count == null ? 'Done' : 'Done, show ' + resultText());
                 more.lastElementChild.textContent = count == null ? 'More filters' : 'More filters · ' + count.toLocaleString();
@@ -565,24 +572,30 @@
                 }
                 clear.hidden = !Object.keys(values).length;
                 if (q.value !== (values[qName] || '')) q.value = values[qName] || '';
-                setCount(count);
+                renderCount();
             }
             function sendChange(fromBack = false, force = false) {
                 clearTimeout(timer); timer = 0;
                 if (destroyed) return;
                 const clean = snapshot(), key = JSON.stringify(clean), changed = key !== committed;
-                if (!changed && !force) return;
-                committed = key; const mine = ++generation;
+                if ((!changed && !force) || key === dispatching) return;
+                const mine = ++generation;
                 let dest = new URL(action.href);
                 const params = history ? new URLSearchParams(root.location.search) : new URLSearchParams(dest.search);
                 for (const [name, v] of Object.entries(opts.params || {})) if (!owned.has(name) && !params.has(name)) for (const a of Array.isArray(v) ? v : [v]) params.append(name, String(a));
                 dest.search = write(opts, clean, params).toString();
                 if (history) dest.hash = root.location.hash;
                 const event = new CustomEvent('ov-find-change', { detail: { values: clean }, bubbles: true, cancelable: true });
-                const unhandled = box.dispatchEvent(event);
+                // An event listener can synchronously replace this edit. Only the surviving edit commits;
+                // do not write the older address or call the newer callback twice as the event unwinds.
+                const previousDispatch = dispatching; dispatching = key;
+                let unhandled;
+                try { unhandled = box.dispatchEvent(event); } finally { dispatching = previousDispatch; }
+                if (destroyed || mine !== generation) return;
+                committed = key; committedCount = count;
                 const navigate = unhandled && typeof opts.onChange !== 'function';
                 if (navigate && !fromBack) { if (dest.href !== root.location.href) root.location.assign(dest.href); return; }
-                if (history && !fromBack && changed && dest.href !== root.location.href) root.history.pushState(root.history.state, '', dest.href);
+                if (unhandled && history && !fromBack && changed && dest.href !== root.location.href) root.history.pushState(root.history.state, '', dest.href);
                 const reported = typeof opts.onChange === 'function' ? opts.onChange(snapshot()) : undefined;
                 Promise.resolve(reported).then((r) => { if (!destroyed && mine === generation && r != null) setCount(typeof r === 'number' ? r : r.count); }, () => {});
             }
@@ -596,9 +609,13 @@
                     }
                 }, () => {});
             }
+            function changeValues(raw) {
+                const before = JSON.stringify(values); values = normalize(opts, raw);
+                const key = JSON.stringify(values);
+                if (key !== before) { generation++; count = key === committed ? committedCount : null; }
+            }
             function apply(raw, debounce = false, preserveQuery = false) {
-                const typed = q.value, before = JSON.stringify(values); values = normalize(opts, raw);
-                if (JSON.stringify(values) !== before) { generation++; count = null; }
+                const typed = q.value; changeValues(raw);
                 refresh(); if (preserveQuery) q.value = typed;
                 if (panelField && !debounce) syncPanel();
                 clearTimeout(timer);
@@ -608,7 +625,7 @@
             function clearAll() { close(); apply({}); askSuggestions(); }
             q.addEventListener('input', () => { apply({ ...values, [qName]: q.value }, true, true); askSuggestions(); });
             q.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); box.requestSubmit(); } });
-            const submit = (e) => { e.preventDefault(); values = normalize(opts, { ...values, [qName]: q.value }); refresh(); sendChange(false, true); };
+            const submit = (e) => { e.preventDefault(); changeValues({ ...values, [qName]: q.value }); refresh(); sendChange(false, true); };
             box.addEventListener('submit', submit);
             clear.onclick = () => { clearAll(); q.focus(); };
             for (const f of visibleFields) {
@@ -796,12 +813,12 @@
                 a[at].focus();
             }
             function outside(e) { if (opener && !panel.contains(e.target) && !opener.contains(e.target)) close(false); }
-            function back() { if (!history) return; clearTimeout(timer); close(false); values = read(opts, root.location.search); count = null; refresh(); askSuggestions(); sendChange(true); }
+            function back() { if (!history) return; clearTimeout(timer); close(false); changeValues(read(opts, root.location.search)); refresh(); askSuggestions(); sendChange(true); }
             document.addEventListener('keydown', key, true); document.addEventListener('pointerdown', outside, true); root.addEventListener('popstate', back);
             root.addEventListener('storage', storageChanged);
             root.addEventListener('ov-find-views-updated', localChanged);
             const api = { get values() { return snapshot(); }, set(v) { close(); apply(v); askSuggestions(); }, clear: clearAll, setCount, close,
-                destroy() { destroyed = true; redrawSaved = null;
+                destroy() { destroyed = true; redrawSaved = null; runtimeOptions.delete(host);
                     root.removeEventListener('storage', storageChanged); root.removeEventListener('ov-find-views-updated', localChanged);
                     if (slots) { slots.delete(slot); if (!slots.size) anonymousBars.delete(baseKey); }
                     clearTimeout(timer); suggestionsRun++; generation++; close(false); document.removeEventListener('keydown', key, true); document.removeEventListener('pointerdown', outside, true); root.removeEventListener('popstate', back); box.removeEventListener('submit', submit); delete host.__ovFilter;
@@ -810,6 +827,13 @@
                     if (asForm) { box.noValidate = false; box.classList.remove('ov-find'); box.classList.add('ov-find-native'); box.removeAttribute('data-layout'); box.setAttribute('data-ov-find', native.getAttribute('data-ov-find')); box.replaceChildren(...native.childNodes); }
                     else host.replaceChildren(native);
                 } };
+            // An SSR form may already be enhanced by boot when a page attaches its results loader.
+            // Keep its controller, state and listeners; update only the runtime options in place.
+            runtimeOptions.set(host, (description) => {
+                if (Object.hasOwn(description, 'onChange') && opts.onChange !== description.onChange) { opts.onChange = description.onChange; generation++; }
+                if (Object.hasOwn(description, 'history')) { opts.history = description.history; history = opts.history !== false && samePath; }
+                if (Object.hasOwn(description, 'suggest') && opts.suggest !== description.suggest) { opts.suggest = description.suggest; askSuggestions(); }
+            });
             host.__ovFilter = api; drawPresets(); refresh(); askSuggestions();
             // Initial SSR results are already correct; consumers that render on the client can opt into notification.
             if (opts.initialChange) sendChange(true, true);
@@ -817,7 +841,7 @@
         }
         function boot(scope) {
             if (typeof document === 'undefined') return;
-            const all = () => (scope || document).querySelectorAll('[data-ov-find]:not([data-endpoint])').forEach((n) => { const opts = config(n); if (opts && n.isConnected) mount(n, opts); });
+            const all = () => (scope || document).querySelectorAll('[data-ov-find]:not([data-endpoint])').forEach((n) => { const opts = config(n); if (opts && n.isConnected && !n.__ovFilter) mount(n, opts); });
             if (!scope && document.readyState === 'loading') document.addEventListener('DOMContentLoaded', all, { once: true }); else all();
         }
         return { mount, boot, normalize, read, write, form };
