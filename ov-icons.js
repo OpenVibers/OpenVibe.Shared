@@ -319,7 +319,18 @@ html[data-ov-motion=off] .ov-icon .ovi-comet{display:none}`;
         applyProgress(el);
     }
 
-    function mount(rootEl) { (rootEl || document).querySelectorAll('.ov-appicon[data-icon]').forEach(fillApp); (rootEl || document).querySelectorAll('.ov-icon').forEach(mountOne); }
+    // The footer a server printed holds a letter where each site's mark goes (footer.js, placeGlyph): the marks are drawn in their place,
+    // and nothing else is touched (somebody may have a group open or a link focused).
+    function drawPlaces(rootEl) {
+        rootEl.querySelectorAll('.ovf-glyph[data-ovf-pending]').forEach((el) => {
+            const mark = bareGlyph(el.dataset.icon);
+            if (mark) { el.innerHTML = mark; el.removeAttribute('data-ovf-pending'); }
+        });
+    }
+    function mount(rootEl) {
+        const at = rootEl || document;
+        at.querySelectorAll('.ov-appicon[data-icon]').forEach(fillApp); at.querySelectorAll('.ov-icon').forEach(mountOne); drawPlaces(at);
+    }
 
     /** A site's (or an app's) steady hue: the same on every page and device (the menu's and Home's own). */
     function hue(id) { let x = 7; const t = String(id || 'ov'); let i = 0; while (i < t.length) { x = (x * 31 + t.charCodeAt(i)) % 360; i++; } return x; }
@@ -384,12 +395,6 @@ html[data-ov-motion=off] .ov-icon .ovi-comet{display:none}`;
     function init() {
         cssLink('ov-icons-css', 'ov-icons.css', CSS_REV['ov-icons.css']);
         mount();
-        // The footer a server printed holds a letter where each site's mark goes (footer.js, placeGlyph): the marks are drawn in their place,
-        // and nothing else is touched (somebody may have a group open or a link focused).
-        document.querySelectorAll('.ovf-glyph[data-ovf-pending]').forEach((el) => {
-            const svg = bareGlyph(el.dataset.icon);
-            if (svg) { el.innerHTML = svg; el.removeAttribute('data-ovf-pending'); }
-        });
         if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function' && typeof Event === 'function') window.dispatchEvent(new Event('openvibe-icons-ready'));
         try {
             new MutationObserver((muts) => {
@@ -403,7 +408,7 @@ html[data-ov-motion=off] .ov-icon .ovi-comet{display:none}`;
                         if (n.nodeType !== 1) return;
                         if (n.classList.contains('ov-appicon') && n.hasAttribute('data-icon')) { fillApp(n); return; }
                         if (n.classList.contains('ov-icon')) { mountOne(n); return; }
-                        if (n.querySelector) { n.querySelectorAll('.ov-appicon[data-icon]').forEach(fillApp); n.querySelectorAll('.ov-icon').forEach(mountOne); }
+                        if (n.querySelector) { n.querySelectorAll('.ov-appicon[data-icon]').forEach(fillApp); n.querySelectorAll('.ov-icon').forEach(mountOne); drawPlaces(n); }
                     });
                 }
             }).observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-icon', 'data-progress'] });

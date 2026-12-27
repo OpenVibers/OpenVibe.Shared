@@ -83,5 +83,9 @@ try{for(const width of (process.env.OV_FOOTER_BASELINE?[1280]:(process.env.OV_FO
  await late.evaluate("window.keptLink=document.querySelector('[data-ovf-site=community]');keptLink.focus();new Promise((resolve,reject)=>{const s=document.createElement('script');s.src='/shared/ov-icons.js';s.onload=resolve;s.onerror=reject;document.head.append(s)})");
  await wait(late,'!document.querySelector(".ovf-glyph[data-ovf-pending]") && document.querySelector(".ovf-glyph svg")');
  const fresh=await late.evaluate('('+glyphGeometry.toString()+')()');assert.equal(fresh.count,sites.length);assert.deepEqual(fresh.failures,[]);assert.deepEqual(fresh.clipped,[]);assert.ok(await late.evaluate('document.activeElement===keptLink && keptLink.isConnected'),'loading the icons late keeps the focused link');
- console.log('client-only: late icons paint every place without replacing the focused link');await late.close();
+ console.log('client-only: late icons paint every place without replacing the focused link');
+ // A page that puts a printed footer in after the icons have loaded (a page change without a reload) gets its marks too.
+ await late.evaluate('document.querySelector("#ov-footer").remove();document.body.insertAdjacentHTML("beforeend",'+JSON.stringify(footer.ssr({...cfg,structuredData:false}))+')');
+ await wait(late,'document.querySelectorAll("#ov-footer [data-ovf-site] .ovf-glyph svg").length==='+sites.length+' && !document.querySelector("#ov-footer [data-ovf-pending]")');
+ await late.close();
 }finally{await browser.close();fs.rmSync(tmpDir,{recursive:true,force:true});}})().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>server.close());
