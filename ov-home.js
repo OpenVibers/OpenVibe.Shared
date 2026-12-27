@@ -3018,6 +3018,8 @@
         root.addEventListener('openvibe-auth-changed', () => refreshAchievements());
     }
     function achievementCard(c, options = {}) {
+        // Main's rich-card rule (richAllowed): a card or achievement that is not public shows no named list, picture or reward.
+        if (!richAllowed(c) || !Array.isArray(c.achievements) || !c.achievements.some(richAllowed)) return null;
         feedStyles(); hookAchievements();
         const o = { ...options };
         // Pages use the same Network viewer token as the menu. It is never sent to a third party.
@@ -3033,7 +3035,7 @@
         const list = h('div', 'ovfd-achievement-list');
         body.append(heading, meta, list);
         const draw = () => {
-            const items = c.achievements;
+            const items = c.achievements.filter(richAllowed);
             const name = c.actor && (c.actor.name || c.actor.display_name || c.actor.username);
             const expanded = !!list.querySelector('details[open]');
             heading.textContent = c.kind === 'quest' ? `${name || 'A member'} finished ${items.length === 1 ? 'a quest' : `${items.length} quests`}` : (name ? `${name} · ${c.title}` : c.title);
@@ -3042,7 +3044,7 @@
                 const row = h('div', 'ovfd-achievement-item');
                 const sign = h('span', 'ovfd-achievement-sign'); sign.append(glyph(item.kind === 'item' ? 'gift' : 'star'));
                 const picture = safe(item.image);
-                if (picture && /^https:/.test(picture)) { const img = h('img'); img.src = picture; img.alt = ''; img.loading = 'lazy'; img.onerror = () => img.remove(); sign.append(img); }
+                if (picture && /^https:/.test(picture)) { const img = mediaImage(picture, 1); img.onerror = () => img.remove(); sign.append(img); }
                 const info = h('div', 'ovfd-achievement-info');
                 // A single level/item already has its title in the heading.
                 if (c.kind === 'quest' || items.length > 1 || item.title !== c.title) info.append(h('b', '', String(item.title || '').slice(0, 200)));
@@ -3072,7 +3074,7 @@
                     const canonical = await ovFetch(`https://openvibe.network/api/v1/feed/items/ref?${new URLSearchParams(ref)}`, { credentials: 'omit', cache: 'no-store' });
                     if (canonical.ok) {
                         const item = (await canonical.json()).item;
-                        if (current() && Array.isArray(item?.achievements) && item.achievements.length) {
+                        if (current() && richAllowed(item) && Array.isArray(item?.achievements) && item.achievements.length) {
                             c.achievements = [...new Map([...c.achievements, ...item.achievements].map((a) => [a.id, a])).values()].slice(0, 100);
                             if (item.by) c.actor = { ...c.actor, name: item.by };
                             draw();
@@ -3203,7 +3205,7 @@
         const footer = post.querySelector(':scope > .ovfd-acts'); post.insertBefore(audio, footer || null); return post;
     }
     function feedCard(c, o) {
-        if (Array.isArray(c.achievements) && c.achievements.length) return achievementCard(c, o);
+        if (Array.isArray(c.achievements) && c.achievements.length) { const card = achievementCard(c, o); if (card) return card; }
         const kind = isRundown(c) ? 'rundown' : String(c.kind || 'post');
         const url = safe(c.url);
         if (!url) return null;
