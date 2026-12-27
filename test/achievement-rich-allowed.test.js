@@ -60,9 +60,36 @@ const refOf = (url) => { const q = new URL(url).searchParams; return `${q.get('s
 const named = /Fixture person|Go live|First post|25 XP|Badge: Writer|signs\/q1|quests\/q1|quests\/q2/;
 const publicItem = (id) => ({ item: { id, title: 'Finished 2 quests', by: 'Fixture person', achievements: card().achievements } });
 const answers = new Map();
+// Community, for the cards a test gives a thread (`talks`, by ref id): resolve, the thread's page and its likes. Any other
+// card has no thread, so its refresh ends after the public read. A value may be a function, to hold or fail one answer.
+const talks = new Map();
+const idOfCall = (url, options) => { if (url.endsWith('/comments/resolve')) return JSON.parse(options.body).ref.id; const m = /\/threads\/cth_([^/?]+)/.exec(url); return m ? m[1] : null; };
 network = async (url, options) => {
     if (url.includes('/feed/items/ref?')) { const a = answers.get(refOf(url)); return typeof a === 'function' ? a() : a || json(503, {}); }
-    return json(404, {}); // Community: no thread, so the refresh ends after the public read
+    const t = talks.get(idOfCall(url, options));
+    if (!t) return json(404, {});
+    const step = url.endsWith('/comments/resolve') ? 'resolve' : url.includes('/section-reactions') ? 'votes' : 'thread';
+    const a = t[step]; return typeof a === 'function' ? a() : a;
+};
+const talk = (id, { replies = 1, likes = 2, mine = 0 } = {}) => ({
+    resolve: json(200, { thread: { id: `cth_${id}`, comment_count: replies } }),
+    thread: json(200, { thread: { comment_count: replies, forum_url: `/forum/t/${id}` }, comments: [{ id: `m_${id}`, username: 'replier', message: `Old reply on ${id}` }] }),
+    votes: json(200, { sections: { item: { up: likes, mine } } }),
+});
+global.requestAnimationFrame = () => 0;
+// The discussion mounted under a card, as a person opens it: the reply button in the card's action row.
+const discuss = async (el) => { el.querySelector('.ovfd-acts .ovfd-reply').dispatchEvent(new Event('click')); await settle(); };
+const controls = (el) => el.querySelectorAll('.ovfd-acts .ovfd-reply, .ovfd-acts .ovfd-like, .ovfd-acts button[aria-label="Share"]').length;
+const neutral = (el, what) => {
+    withheldCard(el, what);
+    assert.equal(el.querySelectorAll('.ovfd-inline, .ovfd-sheet, .ovfd-cm-wrap, textarea').length, 0, `${what}: no mounted discussion, reply or draft box`);
+    assert.doesNotMatch(el.outerHTML, /Old reply|openvibe\.community\/forum|Replies/, `${what}: no old reply or forum link`);
+    assert.equal(el.querySelectorAll('.ovfd-acts, .ovfd-reply, .ovfd-like, .ovfd-act-b').length, 0, `${what}: no action controls`);
+};
+const discussed = (el, id, what) => {
+    assert.match(el.outerHTML, new RegExp(`Old reply on ${id}`), `${what}: keeps its reply`);
+    assert.match(el.outerHTML, new RegExp(`openvibe\\.community/forum/t/${id}`), `${what}: keeps its forum link`);
+    assert.equal(controls(el), 3, `${what}: keeps reply, like and share`);
 };
 const settle = async () => { for (let i = 0; i < 12; i++) await new Promise((r) => setImmediate(r)); };
 const refreshAll = async () => { (listeners['openvibe-auth-changed'] || []).forEach((f) => f()); await settle(); };
@@ -76,16 +103,26 @@ const withheldCard = (el, what) => {
 const shown = (el, what) => { assert.match(el.outerHTML, /Go live/, what); assert.match(el.outerHTML, /First post/, what); assert.match(el.querySelector('h3').textContent, /Fixture person finished 2 quests/, what); };
 
 (async () => {
-    // A withdrawn, B public: the control keeps A+B.
-    const a = mount('quest:achievement:withdrawn'), b = mount('quest:achievement:control');
+    // A withdrawn, B public: the control keeps A+B. Both have their discussion open (a reply, the forum link, the three
+    // controls) when Network's answer comes; a third card's discussion is still loading and answers after the refusal.
+    const a = mount('quest:achievement:withdrawn'), b = mount('quest:achievement:control'), slow = mount('quest:achievement:slow');
+    talks.set('withdrawn', talk('withdrawn')); talks.set('control', talk('control'));
+    let releaseThread; talks.set('slow', { ...talk('slow'), thread: () => new Promise((r) => { releaseThread = r; }) });
     shown(a, 'A starts public'); shown(b, 'B starts public');
+    await discuss(a); await discuss(b); await discuss(slow);
+    discussed(a, 'withdrawn', 'A before the refusal'); discussed(b, 'control', 'B before the refusal');
+    assert.ok(releaseThread && slow.querySelector('.ovfd-inline'), 'the slow discussion is mounted and its read is on its way');
     answers.set('quest:achievement:withdrawn', json(404, { code: 'feed.not_found' }));
     answers.set('quest:achievement:control', json(200, publicItem('f:quest:achievement:control')));
-    await refreshAll();
-    withheldCard(a, 'withdrawn (404)');
-    shown(b, 'public control (A+B) keeps both achievements');
+    answers.set('quest:achievement:slow', json(404, {}));
     const before = resolvedFor('withdrawn');
-    assert.equal(before, 0, 'a refused card reads no live counts for it');
+    await refreshAll();
+    neutral(a, 'withdrawn (404) with its discussion open');
+    shown(b, 'public control (A+B) keeps both achievements');
+    discussed(b, 'control', 'public control');
+    assert.equal(resolvedFor('withdrawn'), before, 'a refused card reads no live counts for it');
+    releaseThread(talk('slow').thread); await settle();
+    neutral(slow, 'a discussion read that answers after the refusal');
 
     // Late data after the refusal: a public quest.completed for the group and a page's own data do not bring names back.
     document.dispatchEvent(new Event('visibilitychange')); await settle();
@@ -113,10 +150,61 @@ const shown = (el, what) => { assert.match(el.outerHTML, /Go live/, what); asser
 
     // An error is not a refusal: 503 and a failed fetch keep the last confirmed card.
     const down = mount('quest:achievement:down'), lost = mount('quest:achievement:lost');
+    talks.set('down', talk('down')); talks.set('lost', talk('lost'));
+    await discuss(down); await discuss(lost);
     answers.set('quest:achievement:down', json(503, {}));
     answers.set('quest:achievement:lost', () => Promise.reject(new TypeError('offline')));
     await refreshAll();
     shown(down, 'a 503 keeps the card'); shown(lost, 'a failed fetch keeps the card');
+    discussed(down, 'down', 'a 503'); discussed(lost, 'lost', 'a failed fetch');
+
+    // A refresh whose Community read is on its way when the card is refused (page data that is not public) paints
+    // nothing when it lands: no count, no like kept for later. A later public read builds the row again from its own
+    // answers only (here Community fails, so it has no count at all), and no old discussion comes back.
+    const race = mount('quest:achievement:race');
+    answers.set('quest:achievement:race', json(200, publicItem('f:quest:achievement:race')));
+    let releaseResolve; talks.set('race', { ...talk('race', { replies: 9, likes: 9 }), resolve: () => new Promise((r) => { releaseResolve = r; }) });
+    (listeners['openvibe-auth-changed'] || []).forEach((f) => f()); await settle();
+    assert.ok(releaseResolve, 'the race card waits on Community');
+    const revoke = new Event('ov-achievement-data'); revoke.detail = card({ id: 'f:quest:achievement:race', visibility: 'followers' });
+    race.dispatchEvent(revoke);
+    releaseResolve(json(200, { thread: { id: 'cth_race', comment_count: 9 } })); await settle();
+    neutral(race, 'a Community answer that lands after the refusal');
+    talks.set('race', { resolve: json(503, {}) });
+    await refreshAll();
+    shown(race, 'public again after a fresh public read');
+    assert.equal(race.querySelectorAll('.ovfd-acts').length, 1, 'one action row again');
+    assert.equal(controls(race), 3, 'reply, like and share again');
+    assert.equal(race.querySelectorAll('.ovfd-inline').length, 0, 'the old discussion is not brought back');
+    assert.doesNotMatch(race.querySelector('.ovfd-acts').textContent, /9/, 'no count from the read that was on its way');
+    assert.doesNotMatch([...race.querySelectorAll('.ovfd-acts [aria-label]')].map((x) => x.getAttribute('aria-label')).join(' '), /9/, 'no count said from that read');
+    assert.equal(race.querySelector('.ovfd-like').getAttribute('aria-pressed'), 'false');
+    // A like this person gave while it was public is not kept for the rebuilt row either: only a fresh read says it.
+    const liked = root.OpenVibeHome._card(card({ id: 'f:quest:achievement:liked' }), { token: 'fixture-token' }); document.body.append(liked);
+    talks.set('liked', talk('liked', { likes: 4, mine: 1 }));
+    liked.querySelector('.ovfd-like').dispatchEvent(new Event('click')); await settle();
+    assert.equal(liked.querySelector('.ovfd-like').getAttribute('aria-pressed'), 'true', 'the like went through');
+    answers.set('quest:achievement:liked', json(404, {})); await refreshAll();
+    neutral(liked, 'refused after a like');
+    answers.set('quest:achievement:liked', json(200, publicItem('f:quest:achievement:liked'))); talks.set('liked', { resolve: json(503, {}) });
+    await refreshAll();
+    assert.equal(controls(liked), 3, 'public again: its row is back');
+    assert.equal(liked.querySelector('.ovfd-like').getAttribute('aria-pressed'), 'false', 'no like kept from before the refusal');
+    assert.equal(liked.querySelector('.ovfd-like').textContent, '', 'no like count kept from before the refusal');
+    // A like still on its way when the card is refused: its answer starts a refresh, Network still refuses, and the
+    // rebuilt row later keeps nothing of it.
+    const late = root.OpenVibeHome._card(card({ id: 'f:quest:achievement:latelike' }), { token: 'fixture-token' }); document.body.append(late);
+    let releaseLike; talks.set('latelike', { ...talk('latelike', { likes: 6, mine: 1 }), votes: () => new Promise((r) => { releaseLike = r; }) });
+    late.querySelector('.ovfd-like').dispatchEvent(new Event('click')); await settle();
+    assert.ok(releaseLike, 'the like is on its way');
+    answers.set('quest:achievement:latelike', json(404, {})); await refreshAll();
+    neutral(late, 'refused while a like travelled');
+    talks.set('latelike', { resolve: json(503, {}) });
+    releaseLike(json(200, {})); await settle();
+    neutral(late, 'the like answered after the refusal');
+    answers.set('quest:achievement:latelike', json(200, publicItem('f:quest:achievement:latelike'))); await refreshAll();
+    assert.equal(controls(late), 3, 'public again after the late like');
+    assert.equal(late.querySelector('.ovfd-like').getAttribute('aria-pressed'), 'false', 'the late like is not kept');
 
     // Order: an older public answer that comes back late does not outlive a newer refusal, and a newer public answer
     // after an older refusal shows it again.
@@ -133,6 +221,7 @@ const shown = (el, what) => { assert.match(el.outerHTML, /Go live/, what); asser
     (listeners['openvibe-auth-changed'] || []).forEach((f) => f()); await settle();
     release(json(404, {})); await settle();
     shown(older, 'older refusal, newer public answer: public again');
+    assert.equal(controls(older), 3, 'public again: its action row is built again');
 
     // A refusal that answers after the card has left the page still clears it (a restored card shows no stale names).
     const gone = mount('quest:achievement:gone');
@@ -140,6 +229,6 @@ const shown = (el, what) => { assert.match(el.outerHTML, /Go live/, what); asser
     (listeners['openvibe-auth-changed'] || []).forEach((f) => f()); await settle();
     gone.remove(); release(json(404, {})); await settle();
     withheldCard(gone, 'refused after it left the page');
-    console.log('achievement-rich-allowed: current-visibility-revokes-rich-card (404, 410, private, all withheld, Games level, late events, after leaving), public A+B control, errors keep, newer answer wins');
+    console.log('achievement-rich-allowed: current-visibility-revokes-rich-card (404, 410, private, all withheld, Games level, late events, after leaving, mounted discussion and actions, late reads), public A+B control, errors keep, newer answer wins');
 })().catch((err) => { console.error(err); process.exit(1); });
 console.log('achievement-rich-allowed: public cards named, withheld cards and achievements plain, sign pictures deferred without referrer');

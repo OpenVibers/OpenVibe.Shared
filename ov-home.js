@@ -3065,13 +3065,21 @@
         draw();
         const el = withTalk(body, c, url, o, c.kind || 'quest');
         el.classList.add('ovfd', 'ovfd-achievement-card');
-        const withhold = () => { withheld = true; c.achievements = []; draw(); };
+        // A refusal clears everything the public card had mounted: its names, its open discussion (rows, forum link, draft
+        // box) and its action row with the counts it read. Any read still on its way belongs to the old card (`era`) and
+        // paints nothing; only a later public read builds the row again, from that read's own counts.
+        let era = 0;
+        const withhold = () => {
+            withheld = true; era += 1; c.achievements = []; c.counts = {}; likedHere.delete(String(c.id || ''));
+            el.querySelectorAll('.ovfd-inline, .ovfd-acts').forEach((x) => x.remove());
+            draw();
+        };
         let busy = false, pending = false;
         const refresh = async () => {
             if (busy) { pending = true; return; } busy = true;
             try {
-                const token = o.token;
-                const current = () => el.isConnected && o.token === token;
+                const token = o.token, at = era;
+                const current = () => el.isConnected && o.token === token && era === at && !withheld;
                 const headers = { Accept: 'application/json', 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) };
                 const base = `${o.frameBase || FRAME}/comments`;
                 const ref = cardRef(c);
@@ -3086,10 +3094,12 @@
                 if (item && Array.isArray(item.achievements) && item.achievements.length) {
                     const merged = [...new Map([...(withheld ? [] : c.achievements), ...item.achievements].map((a) => [a.id, a])).values()].slice(0, 100);
                     if (!merged.some(richAllowed)) { withhold(); return; }
-                    if (current()) {
+                    if (el.isConnected && o.token === token && era === at) {
+                        const back = withheld;
                         withheld = false; c.achievements = merged;
                         if (item.by) c.actor = { ...c.actor, name: item.by };
                         draw();
+                        if (back && !el.querySelector(':scope > .ovfd-acts')) body.after(actsOf(c, url, o));
                     }
                 }
                 if (withheld) return;
@@ -3106,7 +3116,7 @@
                     c.counts = { ...c.counts, likes: total, comments: n }; likedHere.set(String(c.id), { on: v.mine === 1, n: total });
                     const old = el.querySelector('.ovfd-like'); if (old) old.replaceWith(likeButton(c, o));
                 }
-                el.dispatchEvent(new Event('ov-achievement-refresh'));
+                if (current()) el.dispatchEvent(new Event('ov-achievement-refresh'));
             } catch { /* A failed read leaves the last confirmed counts; a reconnect retries. */ }
             finally { busy = false; if (pending) { pending = false; refresh(); } }
         };
