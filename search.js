@@ -92,7 +92,7 @@
     }
     // END username helpers
 
-    const CSS_REV = { 'search.css': '04e9f8e2ede2' };
+    const CSS_REV = { 'search.css': '789ba24294cd' };
     // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function cssLink(id, file, rev, d) {
@@ -516,7 +516,7 @@
     function historyArrived() {
         render(input.value);
         const kept = homeViews && homeViews.home;
-        if (kept && kept.api && typeof kept.api.update === 'function') { try { kept.api.update(homeOpts()); } catch { /* keep what shows */ } }
+        if (kept && kept.api && typeof kept.api.update === 'function') { try { kept.api.update(youOpts()); } catch { /* keep what shows */ } }   // You's own: with the first door's options your card left and the Apps came
         if (repaintRecent) repaintRecent();
     }
     /** OpenVibe.Tools' catalog (families and tools), kept 30 minutes; the same copy the navbar used to keep. */
@@ -580,11 +580,13 @@
     // the close button when it's open … a cool effect as it goes in and out").
     const orbSvg = () => (root.OpenVibeOrb ? root.OpenVibeOrb.svg(24) : '');
     let orbEl = null, closeEl = null, closing = 0;
-    // html says the menu is open (and hangs from the bar), so that the bar's rules need no body:has(): see navbar.css.
+    // The bar itself says the menu is open (and hangs from it), so that its rules need no body:has(): see navbar.css. Never a
+    // class on html (2026-12-26, the owner: "laggy to open sometimes"): it made the browser restyle the whole page, twice an
+    // opening, 2,600 elements on Live's home, a third of a second each on a slow computer.
     const openMark = () => {
-        const de = typeof document !== 'undefined' && document.documentElement, on = !!(el && el.classList.contains('is-open'));
-        if (!de || !de.classList) return;
-        de.classList.toggle('ovs-on', on); de.classList.toggle('ovs-on-anchored', on && el.classList.contains('ovs-anchored'));
+        if (typeof document === 'undefined' || typeof document.querySelectorAll !== 'function') return;
+        const on = !!(el && el.classList.contains('is-open')), hung = on && el.classList.contains('ovs-anchored');
+        document.querySelectorAll('.openvibe-navbar, #navbar-mount').forEach((bar) => { bar.classList.toggle('ovs-on', on); bar.classList.toggle('ovs-on-anchored', hung); });
     };
     const phoneSheet = () => { try { return !!(el && el.classList.contains('ovs-anchored') && root.matchMedia('(max-width: 640px)').matches); } catch { return false; } };
     // Motion off (html[data-ov-motion=off], theme-loader.js) is the only setting that skips an effect; Calm plays it.
@@ -675,7 +677,10 @@
             let sug = null;
             try { sug = root.OVTrending && root.OVTrending.current ? root.OVTrending.current(input) : null; } catch { sug = null; }
             if (sug && list.some((q) => q.toLowerCase() === String(sug.query).toLowerCase())) sug = null;
-            const show = document.activeElement === input && !input.value && (list.length > 0 || !!sug);
+            // On All apps the box finds an app: old searches have no place over the apps (2026-12-26).
+            const views = [tab === 'here' ? homeViews.appshome : null, tab === 'you' ? homeViews.home : null];
+            const finder = views.some((v) => v && v.api && v.api.view === 'drawer');
+            const show = !finder && document.activeElement === input && !input.value && (list.length > 0 || !!sug);
             recentEl.hidden = !show;
             if (!show) return;
             recentEl.textContent = '';
@@ -3281,6 +3286,15 @@
         ctx = opts || {};
         ctx.from = opts.from || null;
         if (!el) build();
+        // The page is held still first, while nothing on it has changed yet: its size is read without laying it out again.
+        const opener = ctx.from && ctx.from.isConnected && ctx.from.tabIndex >= 0 ? ctx.from : document.activeElement;
+        if (!surface) {
+            if (root.OVSurfaces) {
+                surface = root.OVSurfaces.sheet({ el: el.querySelector('.ovs-panel'), opener,
+                    header: el.querySelector('.ovs-bar'), body: listEl, close, promote: false });
+                surface.open();
+            } else document.documentElement.style.overflow = 'hidden';
+        }
         flyFrom = opts.from && opts.from.getBoundingClientRect ? opts.from : null;
         // Its look now, before the press turns it bright and into an x: what flies (and what it flies back to). Only a
         // button-sized opener is copied.
@@ -3288,12 +3302,12 @@
         flyIdle = fr && fr.width && Math.max(fr.width, fr.height) <= 160 ? faceOf(flyFrom) : null;
         // Some touch browsers do not focus a button when it is tapped. Keep the
         // actual opener, rather than whatever happened to have focus beforehand.
-        lastFocus = ctx.from && ctx.from.isConnected && ctx.from.tabIndex >= 0 ? ctx.from : document.activeElement;
+        lastFocus = opener;
         // The tab the person last chose wins; else the one the opener asked for (old names kept: "sites" is this site's
         // tab, whose second half is every site; "tools" is You); else this site.
         // "sites" is a request for the list of every site (the legacy drawer's All sites): it opens this site's tab.
-        // 4.411.0: "sites" (the legacy drawer's All sites) is All apps now: every site, in the first door.
-        if (opts.tab === 'sites' && !opts.section) opts = Object.assign({}, opts, { section: 'apps' });
+        // The menu starts at its first view (2026-12-26, the owner: "always start them in 1st menu"): All apps opens from its
+        // own button there, or where somebody asked for it by name (you/apps).
         const asked = { here: 'here', sites: 'here', feed: 'feed', you: 'you', tools: 'you' }[opts.tab];
         // The menu opens on this site's tab unless a tab was asked (the picture asks You): no tab is remembered (4.189.0).
         tab = asked || 'here';
@@ -3371,11 +3385,6 @@
                 }
             }
         }
-        if (root.OVSurfaces) {
-            surface = root.OVSurfaces.sheet({ el: el.querySelector('.ovs-panel'), opener: lastFocus,
-                header: el.querySelector('.ovs-bar'), body: listEl, close, promote: false });
-            surface.open();
-        } else document.documentElement.style.overflow = 'hidden';
         input.placeholder = askHint();
         input.value = opts.q || '';
         try { syncTools(); } catch { /* */ }
@@ -3410,16 +3419,23 @@
             if (panel) { if (!panel.hasAttribute('tabindex')) panel.setAttribute('tabindex', '-1'); panel.focus({ preventScroll: true }); }
         }, 0);
         // What makes it the person's own arrives after the first paint: their history, and the tools catalog.
+        // It is drawn when the panel has landed, and once for all that came together: from the browser's caches it used to
+        // arrive in the opening's first frames and drew the list again up to four times over the movement.
         mine = null;
-        loadHistory().then((h) => { if (h && el.classList.contains('is-open')) { mine = h; paintGhost(); historyArrived(); } });
-        if (!catalog) loadCatalog().then((c) => { if (c) { catalog = c; if (el.classList.contains('is-open')) render(input.value); } });
+        const seq = openSeq, still = () => openSeq === seq && el.classList.contains('is-open');
+        const landed = new Promise((ok) => setTimeout(ok, calm() ? 0 : LANDS_MS));
+        let drawn = 0;
+        const redraw = (always) => { landed.then(() => { if (drawn || !still() || (!always && (input.value.trim() || view === 'results'))) return; drawn = 1; queueMicrotask(() => { drawn = 0; if (still()) render(input.value); }); }); };
+        loadHistory().then((h) => { if (h) landed.then(() => { if (still()) { mine = h; paintGhost(); historyArrived(); } }); });
+        if (!catalog) loadCatalog().then((c) => { if (c) { catalog = c; redraw(true); } });
         const beforePulse = pulseData;
-        loadPulse().then((d) => { if (d !== beforePulse && el.classList.contains('is-open') && !input.value.trim() && view !== 'results') render(''); });
-        loadChanges().then((d) => { if (d && el.classList.contains('is-open') && !input.value.trim() && view !== 'results') render(''); });
+        loadPulse().then((d) => { if (d !== beforePulse) redraw(false); });
+        loadChanges().then((d) => { if (d) redraw(false); });
         if (opts.door) showDoor(opts.door);
         const jump = opts.tab === 'tools' || opts.tab === 'sites' ? opts.tab : '';
         if (jump) setTimeout(() => { const t = listEl.querySelector(`[data-sec="${jump === 'tools' ? 'tools' : 'all'}"]`); if (t && t.scrollIntoView) t.scrollIntoView({ block: 'start' }); }, 60);
     }
+    const LANDS_MS = 300;   // the panel's own movement (search.css ovs-drop, ovs-reveal)
     // ownBack: the history.back() a close made itself. Its popstate arrives later, and must not close a menu opened
     // again in between (a quick close-and-reopen on the picture lost the second open, 2026-11-10).
     let pushed = false, popping = false, surface = null, ownBack = false, wantDrawer = false;

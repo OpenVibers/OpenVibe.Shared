@@ -120,10 +120,12 @@ function staticType(res) {
 
 /** Hashed assets: the cache first, the network only when the cache does not have it. */
 async function cacheFirst(req, cache) {
-    const hit = await cache.match(req);
+    let hit = null;
+    try { hit = cache && await cache.match(req); } catch { /* a cache that cannot be read: the network answers */ }
     if (hit) return hit;
-    const res = await ovFetch(req);
-    if (cacheable(res) && staticType(res)) { try { await cache.put(req, res.clone()); await trim(cache); } catch { /* full or gone */ } }
+    let res;
+    try { res = await ovFetch(req); } catch { res = await ovFetch(req.url, { cache: 'reload', credentials: 'same-origin' }); }   // a connection that went away while the site restarted
+    if (cache && cacheable(res) && staticType(res)) { try { await cache.put(req, res.clone()); await trim(cache); } catch { /* full or gone */ } }
     return res;
 }
 
@@ -207,7 +209,7 @@ self_.addEventListener('fetch', (event) => {
     // does reaches people who never opted in. Kept copies of pages could outlive a sign-out on a shared device, a 3 s
     // cut-off turned slow pages into "offline", and stale unhashed scripts could run against new HTML after a deploy.)
     if (req.destination === 'document' || req.mode === 'navigate' || !isHashed(url)) return;
-    event.respondWith((async () => cacheFirst(req, await caches.open(CACHE_NAME)))());
+    event.respondWith((async () => cacheFirst(req, await caches.open(CACHE_NAME).catch(() => null)))());
 });
 
 self_.addEventListener('message', (event) => {
