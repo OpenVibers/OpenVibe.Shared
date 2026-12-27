@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Repeated failures unfold from one row. See [behavior and release order](docs/agents-failures.md).
+
 ## 4.542.0 — 2026-12-26
 
 - Save, Follow and share buttons can be read on every site and theme (#1217)

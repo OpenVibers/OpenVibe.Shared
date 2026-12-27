@@ -55,7 +55,7 @@
     }
     function ovFetch(...args) { return ovNetworkFetch((...xs) => fetch(...xs), ...args); }
     // END network origin policy
-    const CSS_REV = { 'action-center.css': '931c7da14511' };
+    const CSS_REV = { 'action-center.css': '3516d9aec029' };
     // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function cssLink(id, file, rev, d) {
@@ -73,8 +73,8 @@
     if (typeof document === 'undefined' || root.OpenVibeActionCenter) return;
 
     // Plan 61: Actor's stage order (OpenVibe.Actor server/actions/items.js STAGE_ORDER), as the Dock's one list reads.
-    const BUCKETS = [['waiting', 'Waiting for you'], ['running', 'Running'], ['failed', 'Failed'], ['scheduled', 'Scheduled'], ['done', 'Done']];
-    const SHORT = { running: 'Running', waiting: 'Waiting', scheduled: 'Scheduled', done: 'Done', failed: 'Failed' };
+    const BUCKETS = [['waiting', 'Waiting for you'], ['running', 'Running'], ['failed', 'Failed'], ['scheduled', 'Scheduled'], ['done', 'Done today']];
+    const SHORT = { running: 'Running', waiting: 'Waiting', scheduled: 'Scheduled', done: 'Done today', failed: 'Failed' };
     const EMPTY = {
         running: ['Nothing running', 'When an agent is working for you, its steps show here as they happen.'],
         waiting: ['Nothing needs you', 'When an agent asks before it spends, sends or deletes, you approve it here.'],
@@ -101,7 +101,7 @@
     const KIND_GLYPH = { agent_task: 'spark', code_task: 'code', ai_run: 'ai', approval: 'key', desk_session: 'desk' };
     const TONE = { running: 'var(--accent, #3b82f6)', waiting: 'var(--warning, #f5a524)', scheduled: 'var(--text-secondary, #a0a0ab)', done: 'var(--success, #30a46c)', failed: 'var(--live-red, #e5484d)' };
 
-    let el = null, opts = null, data = null, tab = null, timer = null, loading = false, seq = 0;
+    let el = null, opts = null, data = null, tab = null, timer = null, loading = false, clearing = false, seq = 0;
     // The tab is settled once the person picks one, or once a whole answer picked it: an error or a partial answer (a
     // service that did not answer) never makes "nothing there" the final pick (plan 61).
     let settled = false;
@@ -144,7 +144,7 @@
         el.hidden = true;
         el.innerHTML = `
             <div class="ovac-head"><h3>${svg(G.spark)}Agents</h3>
-                <div class="ovac-acts"><button type="button" data-act="refresh" title="Refresh" aria-label="Refresh">${svg(G.refresh)}</button><button type="button" data-act="close" title="Close" aria-label="Close">${svg(G.close)}</button></div></div>
+                <div class="ovac-acts"><button type="button" data-act="clear" hidden>Clear</button><button type="button" data-act="refresh" title="Refresh" aria-label="Refresh">${svg(G.refresh)}</button><button type="button" data-act="close" title="Close" aria-label="Close">${svg(G.close)}</button></div></div>
             <div class="ovac-tabs" role="tablist" aria-label="Agents">${BUCKETS.map(([id]) => `<button type="button" role="tab" data-tab="${id}" aria-selected="false" tabindex="-1">${SHORT[id]}<span class="n" data-n="${id}"></span></button>`).join('')}</div>
             <div class="ovac-note" hidden></div>
             <div class="ovac-list" role="tabpanel" aria-live="polite"></div>
@@ -159,6 +159,20 @@
             if (j >= 0) { e.preventDefault(); pick(tabs[j], true); }
         });
         el.querySelector('[data-act="refresh"]').addEventListener('click', () => load());
+        el.querySelector('[data-act="clear"]').addEventListener('click', async (event) => {
+            if (clearing) return;
+            const button = event.currentTarget; button.disabled = true;
+            clearing = true;
+            const my = ++seq;
+            clearTimeout(timer);
+            try {
+                const doc = await api('/api/v1/me/actions/clear', { method: 'POST', body: '{}' });
+                if (my !== seq) return;
+                data = doc; paint();
+            }
+            catch { button.textContent = 'Try clear again'; }
+            finally { clearing = false; button.disabled = false; schedule(); }
+        });
         el.querySelector('[data-act="close"]').addEventListener('click', () => close());
         el.querySelector('.ovac-list').addEventListener('click', (e) => {
             const b = e.target.closest('button[data-do]'); if (!b) return;
@@ -195,17 +209,22 @@
         const decides = canDecide(o) && it.bucket === 'waiting' && it.actions.includes('approve');
         const btns = decides
             ? `<div class="ovac-btns"><button type="button" class="primary" data-do="approve">Approve</button><button type="button" data-do="decline">Decline</button><a href="${esc(it.href)}">${svg(G.open)}Details</a></div>`
-            : it.bucket === 'failed' && it.actions.includes('retry') ? `<div class="ovac-btns"><a href="${esc(it.href)}">${svg(G.refresh)}Try again</a></div>` : '';
-        const text = it.bucket === 'failed' && it.error ? it.error : it.summary;
+            : canDecide(o) && it.bucket === 'failed' && it.actions.includes('retry') ? `<div class="ovac-btns"><button type="button" data-do="retry">${svg(G.refresh)}Try again</button></div>` : '';
+        const text = it.bucket === 'failed' ? (it.run_error && it.run_error.words) || it.error : it.summary;
+        const repeats = it.failure_count > 1 ? `<details class="ovac-repeats"><summary>${it.failure_count} times · last ${esc(ago(it.updated_at))}</summary><ul>${(it.failures || []).map((f) => `<li><a href="${esc(f.href)}">${esc(ago(f.at))}</a></li>`).join('')}</ul></details>` : '';
         return `<article class="ovac-item" data-bucket="${esc(it.bucket)}" data-service="${esc(it.service)}" data-id="${esc(it.id)}" style="--ovac-tone:${tone}">
             <span class="ovac-glyph">${svg(G[KIND_GLYPH[it.kind]] || G.spark)}</span>
             <div class="ovac-body"><a class="ovac-title" href="${esc(it.href)}">${esc(it.title)}</a>${text ? `<p class="ovac-sum">${esc(text)}</p>` : ''}
-            <div class="ovac-meta">${meta}</div>${btns}</div></article>`;
+            <div class="ovac-meta">${meta}</div>${repeats}${btns}</div></article>`;
     }
 
     function paint() {
         if (!el) return;
         const list = el.querySelector('.ovac-list');
+        const opened = new Set([...list.querySelectorAll('.ovac-repeats[open]')].map((d) => d.closest('.ovac-item').dataset.id));
+        const focused = document.activeElement;
+        const focusedId = focused?.closest?.('.ovac-item')?.dataset.id;
+        const focusSelector = focused?.tagName === 'SUMMARY' ? 'summary' : focused?.dataset?.do ? '[data-do="' + focused.dataset.do + '"]' : null;
         const note = el.querySelector('.ovac-note');
         if (!data) { list.innerHTML = '<div class="ovac-wait"><span></span></div>'; note.hidden = true; return; }
         if (data.error) {
@@ -214,6 +233,7 @@
             return;
         }
         const counts = countsOf(data);
+        el.querySelector('[data-act="clear"]').hidden = !(canDecide(opts) && tab === 'failed' && counts.failed);
         for (const [id] of BUCKETS) {
             const n = counts[id] || 0;
             const span = el.querySelector(`[data-n="${id}"]`);
@@ -227,13 +247,17 @@
         if (!items.length) {
             const [t, s] = EMPTY[tab] || EMPTY.running;
             list.innerHTML = `<div class="ovac-empty">${svg(G.spark)}<b>${esc(t)}</b>${esc(s)}</div>`;
-        } else list.innerHTML = items.map(itemHTML).join('');
+        } else list.innerHTML = items.map((it) => itemHTML(it)).join('');
+        for (const row of list.querySelectorAll('.ovac-item')) {
+            if (opened.has(row.dataset.id)) row.querySelector('.ovac-repeats')?.setAttribute('open', '');
+            if (row.dataset.id === focusedId && focusSelector) row.querySelector(focusSelector)?.focus();
+        }
         const when = el.querySelector('[data-role="when"]');
         when.textContent = data.generated_at ? `Updated ${ago(data.generated_at)}` : '';
     }
 
     async function load({ quiet = false } = {}) {
-        if (loading) return;
+        if (loading || clearing) return;
         loading = true;
         const my = ++seq;
         const btn = el && el.querySelector('[data-act="refresh"]');
@@ -262,16 +286,16 @@
     }
     function schedule() {
         clearTimeout(timer);
-        if (isOpen() && data && !data.error && (countsOf(data).running || 0) > 0) timer = setTimeout(() => load({ quiet: true }), REFRESH_MS);
+        if (!clearing && isOpen() && data && !data.error) timer = setTimeout(() => load({ quiet: true }), REFRESH_MS);
     }
 
     async function decide(item, what, btn, call = api, reload = () => load({ quiet: true })) {
-        if (!item || (what !== 'approve' && what !== 'decline')) return;
+        if (!item || !['approve', 'decline', 'retry'].includes(what)) return;
         item.querySelectorAll('.ovac-btns button').forEach((b) => { b.disabled = true; });
         const old = item.querySelector('.ovac-err'); if (old) old.remove();
         try {
             await call(`/api/v1/me/actions/${encodeURIComponent(item.dataset.service)}/${encodeURIComponent(item.dataset.id)}/${what}`, { method: 'POST', body: '{}' });
-            btn.textContent = what === 'approve' ? 'Approved' : 'Declined';
+            btn.textContent = what === 'retry' ? 'Trying again' : what === 'approve' ? 'Approved' : 'Declined';
             setTimeout(reload, 600);
         } catch (e) {
             item.querySelectorAll('.ovac-btns button').forEach((b) => { b.disabled = false; });
@@ -350,7 +374,7 @@
             if (gone) return;
             draw();
             if (doc && !doc.error && typeof mo.onCounts === 'function') { try { mo.onCounts(countsOf(doc)); } catch { /* */ } }
-            if (doc && !doc.error && (countsOf(doc).running || 0) > 0) t = setTimeout(refresh, REFRESH_MS);
+            if (doc && !doc.error) t = setTimeout(refresh, REFRESH_MS);
         };
         list.addEventListener('click', (e) => {
             const b = e.target.closest('button[data-do]'); if (!b) return;
