@@ -14,7 +14,8 @@ const targets = new Set(Object.values(pkg.exports).map((t) => t.replace(/^\.\//,
 // The browser analytics collector is a standalone /shared script whose transport is configured by the site.
 // The Chrome watchdog and the agent-layer/limits coordination module are private implementation dependencies.
 // The devblog browser file is served as-is; its subpath is the server entry that loads the title kit beside it.
-const privateModules = ['config-core.js', 'analytics/core.js', 'ov-terms.js', 'ov-analytics.js', 'browser-process.js', 'agent-routing.js', 'devblog.js'];
+// So is the footer's: './footer' is footer-server.js, which hands footer.js its stylesheet's text.
+const privateModules = ['config-core.js', 'analytics/core.js', 'ov-terms.js', 'ov-analytics.js', 'browser-process.js', 'agent-routing.js', 'devblog.js', 'footer.js'];
 for (const f of modules) if (!privateModules.includes(f)) assert.ok(targets.has(f), `${f} is exported`);
 assert.ok(!targets.has('ov-terms.js'), 'the browser factory is not a public Node export');
 assert.ok(!targets.has('ov-analytics.js'), 'the browser collector is served from /shared, not a Node subpath');
@@ -80,4 +81,13 @@ console.log(`package: ${Object.keys(pkg.exports).length} exports resolve`);
     assert.strictEqual(status.version, pkg.version, `STATUS.json version ${status.version} is not package.json's ${pkg.version}`);
     const line = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8').split('\n').find((l) => l.startsWith('**Status:**')) || '';
     assert.ok(line.includes(`v${pkg.version} `), `the README status line names v${pkg.version}: ${line.slice(0, 60)}`);
+}
+
+// 4.545.0 (#1226): footer.js is a browser file that reads no other; openvibe-shared/footer is footer-server.js, which hands
+// it the stylesheet's text in Node. A server that requires the subpath gets the same kit, CSS included.
+{
+    assert.strictEqual(require.resolve('openvibe-shared/footer'), path.join(ROOT, 'footer-server.js'));
+    const footer = require('openvibe-shared/footer');
+    assert.strictEqual(footer, require('../footer.js'), 'one footer kit, the same object in Node');
+    assert.ok(footer.CSS.includes('.ovf'), 'the server subpath carries the footer stylesheet');
 }
