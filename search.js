@@ -516,7 +516,7 @@
     function historyArrived() {
         render(input.value);
         const kept = homeViews && homeViews.home;
-        if (kept && kept.api && typeof kept.api.update === 'function') { try { kept.api.update(homeOpts()); } catch { /* keep what shows */ } }
+        if (kept && kept.api && typeof kept.api.update === 'function') { try { kept.api.update(youOpts()); } catch { /* keep what shows */ } }   // You's own: with the first door's options your card left and the Apps came
         if (repaintRecent) repaintRecent();
     }
     /** OpenVibe.Tools' catalog (families and tools), kept 30 minutes; the same copy the navbar used to keep. */

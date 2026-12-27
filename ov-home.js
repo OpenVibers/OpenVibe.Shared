@@ -95,7 +95,7 @@
         return true;
     };
 
-    const CSS_REV = { 'ov-home.css': 'd7a042bedb2b' };
+    const CSS_REV = { 'ov-home.css': 'd8e6f5d9bd9d' };
     // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function cssLink(id, file, rev, d) {
@@ -1098,9 +1098,9 @@
             const grid = h('div', 'ovh-grid ovh-home'); grid.setAttribute('aria-label', 'Your home');
             L.home.forEach((id, i) => grid.append(homeTile(id, i)));
             el.append(grid);
+            if (signedIn(o) && o.plans !== false && !state.edit) el.append(plansSlot(o));
             if (state.edit) state.open = null;
             else if (state.open) tray(grid, state.open, [...grid.children]);
-            if (signedIn(o) && o.plans !== false && !state.edit) el.append(plansSlot(o));
             if (state.edit) {
                 el.append(h('p', 'ovh-hint', 'Hold an app, then drag it (a quick swipe scrolls), or use the arrow keys. Hold it over another app to make a group (Shift and an arrow). − takes it off Home; All puts it back.'));
             }
