@@ -1,5 +1,9 @@
 # Changelog
 
+## 4.542.0 — 2026-12-26
+
+- Save, Follow and share buttons can be read on every site and theme (#1217)
+
 ## 4.541.0 — 2026-12-26
 
 - A page on this computer's own address does not call the real network (#1215)

@@ -115,13 +115,15 @@ const server = http.createServer((req, res) => {
         const beacon = await p.evaluate(`JSON.parse(window.__beacons.find((b) => b.u.endsWith('/api/v1/feed/views')).t)`);
         assert.ok(beacon.ids.length >= 1 && beacon.ids.length <= 20 && beacon.ids.every((id) => /^f:video:/.test(id)) && new Set(beacon.ids).size === beacon.ids.length, `card ids, each once (${beacon.ids})`);
         assert.ok(/^[A-Za-z0-9_-]{8,64}$/.test(beacon.session), 'with the page session');
-        // 4.259.0 (the owner, 11-15: "why is there no view count on everything on the feed?"): every card shows its views,
-        // 0 included (a live card shows who watched), and a card the person saw says one more in place.
+        // 4.259.0 (the owner, 11-15: "why is there no view count on everything on the feed?"): every card that has a known
+        // view count shows it (a live card shows who watched), and a card the person saw says one more in place. A card
+        // with no known count shows none (checked on the Rundown below); a known zero waits for the first look (see
+        // feed-recording-metrics-chrome.test.js).
         const views = await p.evaluate(`(() => { const cards = [...document.querySelectorAll('.ovfd-list > a, .ovfd-list > .ovfd-post')];
             const counted = [...document.querySelectorAll('.ovfd-views[data-bumped]')];
             return { cards: cards.length, bare: cards.filter((c) => !c.querySelector('.ovfd-views, [aria-label$="watched"]')).map((c) => c.className), bumped: counted.length,
                 bumpOk: counted.every((v) => v.getAttribute('aria-label') === Number(v.dataset.n).toLocaleString('en-US') + ' views') }; })()`);
-        assert.deepStrictEqual(views.bare, [], `every card shows its views (${views.cards} cards)`);
+        assert.deepStrictEqual(views.bare, [], `every card with a known count shows its views (${views.cards} cards, all counted 1,200 here)`);
         // 12-12 (the owner's phone: "use full width", "move views x comment share here"): a post's views, replies and share
         // are one row under the card, its full width, and the views are said once.
         const rows = await p.evaluate(`[...document.querySelectorAll('.ovfd-list > .ovfd-post')].slice(0, 6).map((post) => {
@@ -212,6 +214,10 @@ const server = http.createServer((req, res) => {
                 groupImgs: document.querySelectorAll('.ovfd-k-work .ovfd-group-i img').length, jobs: (q('.ovfd-k-work .ovfd-counts > span') || {}).textContent, voted: (q('.ovfd-k-poll .ovfd-counts > span') || {}).textContent,
                 about: (q('.ovfd-k-rundown .ovfd-who small') || {}).textContent || '' }; })()`);
         assert.deepStrictEqual([kinds.stat, kinds.trend, kinds.was, kinds.up], ['1,204', '▲ 12%', 'was 1,075', true], 'a report: its number, which way it moved, and from what');
+        // A card whose counts are unknown (the Rundown here sends counts {}) shows no views cell and no zero; its row stays.
+        const unknown = await p.evaluate(`(() => { const post = document.querySelector('.ovfd-k-rundown').closest('.ovfd-post');
+            return { metrics: post.querySelectorAll('.ovfd-views, .ovfd-act-metric').length, row: !!post.querySelector(':scope > .ovfd-acts') }; })()`);
+        assert.deepStrictEqual(unknown, { metrics: 0, row: true }, 'an unknown count is omitted, never shown as 0');
         assert.deepStrictEqual(kinds.group, ['GIS engineer', 'Product manager', 'Infra lead'], 'a folded run: its first three');
         assert.deepStrictEqual([kinds.more, kinds.groupImgs], ['and 11 more', 1], 'and how many more; a picture where there is one');
         assert.strictEqual(kinds.jobs, '14 jobs', 'what the count means for jobs');
