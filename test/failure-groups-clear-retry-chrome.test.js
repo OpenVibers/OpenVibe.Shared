@@ -14,7 +14,9 @@ const failure = { service: 'ai', id: 'run_draft', kind: 'ai_run', skill: 'blog.d
     title: 'Draft a blog post', href: 'https://ai.openvibe.services/runs/run_draft', updated_at: at, actions: ['open', 'retry'],
     run_error: { code: 'ai.resting', words: 'AI was resting.', next: 'Try again later.', action: 'retry_later' },
     failure_count: 19, failures: Array.from({ length: 19 }, (_, i) => ({ id: `run_${i}`, at, href: `https://ai.openvibe.services/runs/run_${i}` })) };
-let cleared = false, reads = 0, retries = 0, clears = 0, holdNext = false, held = null;
+let cleared = false, reads = 0, retries = 0, clears = 0, holdNext = false, held = null, holdRetry = false;
+const heldRetries = [];
+const answerRetries = (status) => { for (const res of heldRetries.splice(0)) { res.writeHead(status, { 'content-type': 'application/json' }); res.end(status === 200 ? '{}' : '{"title":"Retry did not start"}'); } };
 const snapshot = () => ({ buckets: { running: [], waiting: [], scheduled: [], done: [], failed: cleared ? [] : [failure] },
     counts: { running: 0, waiting: 0, scheduled: 0, done: 0, failed: cleared ? 0 : 1 }, sources: {}, generated_at: new Date().toISOString() });
 const html = (mode, theme, readonly) => `<!doctype html><html data-theme="${theme}"><meta charset="utf-8"><link rel="stylesheet" href="/dock.css"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -35,6 +37,7 @@ const server = http.createServer((req, res) => {
     if (['/action-center.js', '/dock-runs.js'].includes(u.pathname)) {
         res.writeHead(200, { 'content-type': 'text/javascript; charset=utf-8' }); return res.end(fs.readFileSync(path.join(__dirname, '..', u.pathname.slice(1))));
     }
+    if (u.pathname.startsWith('/api/') && u.pathname.endsWith('/retry') && holdRetry) { assert.equal(req.method, 'POST'); retries++; heldRetries.push(res); return; }
     if (u.pathname.startsWith('/api/')) {
         res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
         if (u.pathname.endsWith('/retry')) { assert.equal(req.method, 'POST'); retries++; return setTimeout(() => res.end('{}'), 30); }
@@ -99,11 +102,29 @@ const server = http.createServer((req, res) => {
                 assert.equal(await p.evaluate(`document.querySelectorAll('${row}').length`), 0, 'a stale refresh cannot restore cleared failures');
                 assert.deepEqual(p.state.errors, [], 'no browser errors');
                 cleared = false;
+                // retry-repaint: a repaint while a retry is out puts a new node in the row's place. The new node shows
+                // the retry as busy and a click on it sends nothing; the answer lands on the row on screen.
+                await p.goto(base);
+                assert.ok(await wait(`document.querySelector('${retry}') && !document.querySelector('${retry}').disabled`), 'retry ready');
+                retries = 0; holdRetry = true;
+                await p.evaluate(`window.oldRow = document.querySelector('${row}'); document.querySelector('${retry}').click()`);
+                const until = Date.now() + 10000;
+                while (!heldRetries.length && Date.now() < until) await new Promise(resolve => setTimeout(resolve, 20));
+                assert.equal(heldRetries.length, 1, 'the retry is out');
+                await p.evaluate(mode === 'center' ? `document.querySelector('[data-act="refresh"]').click()` : 'ui.refresh()');
+                assert.ok(await wait(`!window.oldRow.isConnected && document.querySelector('${retry}')`), 'the repaint replaced the row');
+                await p.evaluate(`document.querySelector('${retry}').click()`);
+                await p.settle();
+                assert.equal(retries, 1, 'a click on the repainted row sends no second retry');
+                assert.ok(await p.evaluate(`document.querySelector('${retry}').disabled && document.querySelector('${retry}').getAttribute('aria-busy') === 'true'`), 'the repainted row shows the retry as busy');
+                answerRetries(500); holdRetry = false;
+                assert.ok(await wait(`!document.querySelector('${retry}').disabled`), 'a failed retry gives the repainted row its button back');
+                if (mode === 'center') assert.match(await p.evaluate(`document.querySelector('${row} .ovac-err').textContent`), /Retry did not start/);
                 await p.goto(base + '&readonly=1');
                 assert.ok(await wait(`document.querySelector('${details}')`));
                 assert.equal(await p.evaluate(`document.querySelectorAll('${retry}').length`), 0, 'read-only cannot retry');
                 assert.ok(await p.evaluate(`!document.querySelector('${clear}') || document.querySelector('${clear}').hidden`), 'read-only cannot clear');
-            } finally { if (held) held(); holdNext = false; await p.close(); await context.dispose(); }
+            } finally { if (held) held(); holdNext = false; holdRetry = false; answerRetries(200); await p.close(); await context.dispose(); }
             console.log(`${mode}: ${width}px ${theme}, grouping, retry, clear, focus and read-only passed`);
         }
     } finally { await browser.close(); await new Promise(resolve => server.close(resolve)); }

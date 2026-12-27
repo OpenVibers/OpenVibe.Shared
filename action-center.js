@@ -105,6 +105,11 @@
     // The tab is settled once the person picks one, or once a whole answer picked it: an error or a partial answer (a
     // service that did not answer) never makes "nothing there" the final pick (plan 61).
     let settled = false;
+    // The decisions in flight, by service and id. A repaint swaps a row for a new node; the key, not the node, says a
+    // request is already out, so a click on the new row cannot send a second one. The popover and each mount own one.
+    const pendingHere = new Set();
+    const actionKey = (service, id) => `${service}\n${id}`;
+    const rowFor = (list, service, id) => [...list.querySelectorAll('.ovac-item')].find((r) => r.dataset.service === service && r.dataset.id === id) || null;
     /** A site's Dock passes no scopes (full behaviour); the extension passes its read-only set. */
     const canDecide = (o = opts) => !Array.isArray(o && o.scopes) || o.scopes.includes('actions.decide');
 
@@ -197,7 +202,7 @@
         paint();
     }
 
-    function itemHTML(it, o = opts) {
+    function itemHTML(it, o = opts, pending = pendingHere) {
         const tone = TONE[it.bucket] || TONE.running;
         const meta = [
             `<span class="ovac-state">${esc(it.bucket === 'waiting' ? 'Needs you' : SHORT[it.bucket] || it.state)}</span>`,
@@ -210,12 +215,14 @@
         const btns = decides
             ? `<div class="ovac-btns"><button type="button" class="primary" data-do="approve">Approve</button><button type="button" data-do="decline">Decline</button><a href="${esc(it.href)}">${svg(G.open)}Details</a></div>`
             : canDecide(o) && it.bucket === 'failed' && it.actions.includes('retry') ? `<div class="ovac-btns"><button type="button" data-do="retry">${svg(G.refresh)}Try again</button></div>` : '';
+        const busy = pending.has(actionKey(it.service, it.id));
+        const shown = busy ? btns.replace(/<button type="button"/g, '<button type="button" disabled aria-busy="true"') : btns;
         const text = it.bucket === 'failed' ? (it.run_error && it.run_error.words) || it.error : it.summary;
         const repeats = it.failure_count > 1 ? `<details class="ovac-repeats"><summary>${it.failure_count} times · last ${esc(ago(it.updated_at))}</summary><ul>${(it.failures || []).map((f) => `<li><a href="${esc(f.href)}">${esc(ago(f.at))}</a></li>`).join('')}</ul></details>` : '';
         return `<article class="ovac-item" data-bucket="${esc(it.bucket)}" data-service="${esc(it.service)}" data-id="${esc(it.id)}" style="--ovac-tone:${tone}">
             <span class="ovac-glyph">${svg(G[KIND_GLYPH[it.kind]] || G.spark)}</span>
             <div class="ovac-body"><a class="ovac-title" href="${esc(it.href)}">${esc(it.title)}</a>${text ? `<p class="ovac-sum">${esc(text)}</p>` : ''}
-            <div class="ovac-meta">${meta}</div>${repeats}${btns}</div></article>`;
+            <div class="ovac-meta">${meta}</div>${repeats}${shown}</div></article>`;
     }
 
     function paint() {
@@ -289,17 +296,27 @@
         if (!clearing && isOpen() && data && !data.error) timer = setTimeout(() => load({ quiet: true }), REFRESH_MS);
     }
 
-    async function decide(item, what, btn, call = api, reload = () => load({ quiet: true })) {
+    async function decide(item, what, btn, call = api, reload = () => load({ quiet: true }), pending = pendingHere, list = el && el.querySelector('.ovac-list')) {
         if (!item || !['approve', 'decline', 'retry'].includes(what)) return;
+        const { service, id } = item.dataset;
+        const key = actionKey(service, id);
+        if (pending.has(key)) return;
+        pending.add(key);
         item.querySelectorAll('.ovac-btns button').forEach((b) => { b.disabled = true; });
         const old = item.querySelector('.ovac-err'); if (old) old.remove();
+        let failed = null;
         try {
-            await call(`/api/v1/me/actions/${encodeURIComponent(item.dataset.service)}/${encodeURIComponent(item.dataset.id)}/${what}`, { method: 'POST', body: '{}' });
-            btn.textContent = what === 'retry' ? 'Trying again' : what === 'approve' ? 'Approved' : 'Declined';
+            await call(`/api/v1/me/actions/${encodeURIComponent(service)}/${encodeURIComponent(id)}/${what}`, { method: 'POST', body: '{}' });
+        } catch (e) { failed = e; } finally { pending.delete(key); }
+        // The answer lands on the row on screen now, which a repaint may have put in place of the one clicked.
+        const row = item.isConnected || !list ? item : rowFor(list, service, id);
+        if (!failed) {
+            const done = row === item ? btn : row && row.querySelector(`[data-do="${what}"]`);
+            if (done) done.textContent = what === 'retry' ? 'Trying again' : what === 'approve' ? 'Approved' : 'Declined';
             setTimeout(reload, 600);
-        } catch (e) {
-            item.querySelectorAll('.ovac-btns button').forEach((b) => { b.disabled = false; });
-            item.querySelector('.ovac-body').insertAdjacentHTML('beforeend', `<p class="ovac-err" role="alert">${esc(e.message || 'That did not work. Try again.')}</p>`);
+        } else if (row) {
+            row.querySelectorAll('.ovac-btns button').forEach((b) => { b.disabled = false; b.removeAttribute('aria-busy'); });
+            row.querySelector('.ovac-body').insertAdjacentHTML('beforeend', `<p class="ovac-err" role="alert">${esc(failed.message || 'That did not work. Try again.')}</p>`);
         }
     }
 
@@ -347,6 +364,7 @@
         const want = Array.isArray(mo.buckets) && mo.buckets.length ? mo.buckets.filter((b) => SHORT[b]) : ['waiting', 'running'];
         const call = (path, init) => apiWith(mo, path, init);
         let doc = null, t = 0, gone = false, busy = false;
+        const pending = new Set();
         container.classList.add('ovac-mounted');
         container.innerHTML = '<div class="ovac-list" aria-live="polite"><div class="ovac-wait"><span></span></div></div>';
         const list = container.firstChild;
@@ -364,7 +382,7 @@
                 return;
             }
             list.innerHTML = groups.map(([b, items]) => (groups.length > 1 ? `<h4 class="ovac-group" data-bucket="${b}">${esc(b === 'waiting' ? 'Needs you' : SHORT[b])}<span>${items.length}</span></h4>` : '')
-                + items.map((it) => itemHTML(it, mo)).join('')).join('');
+                + items.map((it) => itemHTML(it, mo, pending)).join('')).join('');
         };
         const refresh = async () => {
             if (gone || busy) return;
@@ -378,7 +396,7 @@
         };
         list.addEventListener('click', (e) => {
             const b = e.target.closest('button[data-do]'); if (!b) return;
-            decide(b.closest('.ovac-item'), b.dataset.do, b, call, refresh);
+            decide(b.closest('.ovac-item'), b.dataset.do, b, call, refresh, pending, list);
         });
         refresh();
         return { refresh, destroy() { gone = true; clearTimeout(t); container.classList.remove('ovac-mounted'); container.innerHTML = ''; } };

@@ -36,10 +36,11 @@
         // A site's Dock passes no scopes (full behaviour); the extension passes its read-only set.
         const canDecide = !Array.isArray(o.scopes) || o.scopes.includes('actions.decide');
         let doc = null, busy = false, clearing = false, revision = 0, timer = 0, gone = false, filter = o.state().agent_filter || 'all';
+        const retrying = new Set();
         const request = async (path, init) => o.call(path, init);
         const all = () => doc ? STAGES.flatMap(([b]) => doc.buckets[b] || []) : [];
         function row(it) {
-            const li = h('li', 'ovdk-run ovac-item'); li.dataset.state = it.bucket; li.dataset.bucket = it.bucket; li.dataset.id = it.id;
+            const li = h('li', 'ovdk-run ovac-item'); li.dataset.state = it.bucket; li.dataset.bucket = it.bucket; li.dataset.service = it.service; li.dataset.id = it.id;
             const [glyph, color] = iconOf(it); li.style.setProperty('--run-color', color);
             const ic = h('span', 'ovdk-run-ic'); const i = h('i', `fa-solid ${glyph}`); i.setAttribute('aria-hidden', 'true'); ic.append(i);
             const body = h('div', 'ovdk-run-sub');
@@ -65,7 +66,24 @@
             const what = error && error.action;
             if (it.bucket === 'failed' && (what === 'pick_model' || what === 'add_key')) { const a = h('a', '', what === 'pick_model' ? 'Pick a model' : 'Add a key'); a.href = MODEL_PAGE; a.target = '_blank'; a.rel = 'noopener'; acts.append(a); }
             if (canDecide && it.bucket === 'running' && (it.actions || []).includes('cancel')) { const b = h('button', '', 'Stop'); b.type = 'button'; b.addEventListener('click', async () => { b.disabled = true; try { await request(`/api/v1/me/actions/${encodeURIComponent(it.service)}/${encodeURIComponent(it.id)}/cancel`, { method: 'POST', body: '{}' }); refresh(); } catch { b.disabled = false; } }); acts.append(b); }
-            if (canDecide && it.bucket === 'failed' && (it.actions || []).includes('retry')) { const b = h('button', '', 'Try again'); b.type = 'button'; b.addEventListener('click', async () => { b.disabled = true; try { await request(`/api/v1/me/actions/${encodeURIComponent(it.service)}/${encodeURIComponent(it.id)}/retry`, { method: 'POST', body: '{}' }); refresh(); } catch { b.disabled = false; } }); acts.append(b); }
+            if (canDecide && it.bucket === 'failed' && (it.actions || []).includes('retry')) {
+                // Keyed by service and id, not the node: a repaint while the retry is out draws this row anew, still busy.
+                const key = `${it.service}\n${it.id}`;
+                const b = h('button', '', 'Try again'); b.type = 'button'; b.dataset.do = 'retry';
+                if (retrying.has(key)) { b.disabled = true; b.setAttribute('aria-busy', 'true'); }
+                b.addEventListener('click', async () => {
+                    if (retrying.has(key)) return;
+                    retrying.add(key); b.disabled = true;
+                    let ok = false;
+                    try { await request(`/api/v1/me/actions/${encodeURIComponent(it.service)}/${encodeURIComponent(it.id)}/retry`, { method: 'POST', body: '{}' }); ok = true; }
+                    catch { /* the row's button comes back below */ }
+                    finally { retrying.delete(key); }
+                    if (ok) { refresh(); return; }
+                    const live = b.isConnected ? b : [...panel.querySelectorAll('.ovdk-run')].find((r) => r.dataset.service === it.service && r.dataset.id === it.id)?.querySelector('[data-do="retry"]');
+                    if (live) { live.disabled = false; live.removeAttribute('aria-busy'); }
+                });
+                acts.append(b);
+            }
             if (canDecide && it.service === 'actor' && (it.kind === 'agent_task') && ['done', 'failed'].includes(it.bucket)) { const menu = h('details', 'ovdk-run-more'); const summary = h('summary'); summary.setAttribute('aria-label', 'More'); summary.title = 'More'; summary.append(dots()); menu.append(summary); const list = h('menu');
                 const choose = h('li'); const a = h('a', '', 'Run again with another model'); a.href = MODEL_PAGE; a.target = '_blank'; a.rel = 'noopener'; choose.append(a); list.append(choose);
                 const rerun = h('li'); const b = h('button', '', 'Run again'); b.type = 'button'; b.addEventListener('click', async () => { b.disabled = true; try { await request(`/api/v1/me/actions/actor/${encodeURIComponent(it.id)}/retry`, { method: 'POST', body: '{}' }); menu.open = false; refresh(); } catch { b.disabled = false; b.textContent = 'Try again'; } }); rerun.append(b); list.append(rerun); menu.append(list); more = menu; }
