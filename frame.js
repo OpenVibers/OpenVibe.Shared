@@ -66,15 +66,16 @@ function icon(name, { size = 24, title = '' } = {}) {
 function inlineIcons(html) {
     let markId = 0;
     return String(html || '')
-        .replace(/<i\b([^>]*\bdata-ov-icon="([a-z0-9-]+)"[^>]*)><\/i>/gi, (_all, attrs, name) => `<i ${attrs} data-ov-drawn="true">${icon(name)}</i>`)
+        // data-ov-drawn names what was drawn, so ov-glyphs.js keeps this drawing only while the element still asks for it.
+        .replace(/<i\b([^>]*\bdata-ov-icon="([a-z0-9-]+)"[^>]*)><\/i>/gi, (_all, attrs, name) => `<i ${attrs} data-ov-drawn="icon:${name}">${icon(name)}</i>`)
         .replace(/<i\b([^>]*\bclass="[^"]*\bfa-[a-z0-9-]+[^"]*"[^>]*)><\/i>/gi, (all, attrs) => {
             const names = /\bfa-[a-z0-9-]+\b/g;
             const name = [...attrs.matchAll(names)].map(x => x[0]).find(x => glyphs.fromFa(x));
-            return name ? `<i ${attrs} data-ov-drawn="true">${icon(name)}</i>` : all;
+            return name ? `<i ${attrs} data-ov-drawn="fa:${name.slice(3)}">${icon(name)}</i>` : all;
         })
         .replace(/<i\b([^>]*\bdata-ov-brand="([a-z0-9-]+)"[^>]*)><\/i>/gi, (all, attrs, name) => {
             const drawn = brands.svg(name);
-            return drawn ? `<i ${attrs} data-ov-drawn="true">${drawn}</i>` : all;
+            return drawn ? `<i ${attrs} data-ov-drawn="brand:${name}">${drawn}</i>` : all;
         })
         .replace(/<span\b([^>]*\bclass="[^"]*\bov-mark\b[^"]*"[^>]*)><\/span>/gi, (_all, attrs) => {
             const wide = /\bdata-wide\b/.test(attrs);
@@ -99,8 +100,11 @@ function finishedNav({ name, service, home = '/', links, navbar = {}, url } = {}
     const printed = navbarModule.serverHTML({ ...navbar, service: service || navbar.service || name,
         brandName: navbar.brandName || name, links: links || navbar.links,
         serverHost: target.hostname, serverPath: target.pathname, serverUrl });
-    const source = Array.isArray(links) ? links : navbarModule._defaults.linksFor(service);
-    return `${SERVER_NAV_CSS}<div id="navbar-mount">${inlineIcons(printed)}<noscript><style>.openvibe-navbar[data-ov-hydrate]{display:none}</style></noscript>${noscriptNav({ name, home, links: source })}</div>`;
+    // Without JavaScript the printed bar is hidden and this list is the way round: the same links the bar was given,
+    // a dropdown's places too.
+    const source = Array.isArray(links) ? links : Array.isArray(navbar.links) ? navbar.links
+        : navbarModule._defaults.linksFor(service || navbar.service);
+    return `${SERVER_NAV_CSS}<div id="navbar-mount">${inlineIcons(printed)}<noscript><style>.openvibe-navbar[data-ov-hydrate]{display:none}</style></noscript>${noscriptNav({ name: name || navbar.brandName, home, links: reachable(source) })}</div>`;
 }
 
 /** Bring a hand-written document onto the same server bar as shell.page. */
@@ -113,13 +117,19 @@ function finishDocument(html, options) {
     return inlineIcons(replaced);
 }
 
+// 4.480.0: a dropdown's places are links too (OpenVibe.Video's Studio holds Record, Your videos and Playlists): the bar
+// without JavaScript lists every one, once.
+function reachable(source) {
+    const flat = source.flatMap(l => (l && Array.isArray(l.children) ? [l, ...l.children] : [l]));
+    return flat.filter((l, i) => l && (l.href || l.url) && (l.label || l.name)
+        && flat.findIndex(x => x && (x.href || x.url) === (l.href || l.url) && (x.label || x.name) === (l.label || l.name)) === i)
+        .map(l => ({ href: l.href || l.url, label: l.label || l.name }));
+}
+
 // Legacy rendering stays available while sites opt into the finished first paint.
 function serverNav({ name, service, home = '/', links } = {}) {
     const source = Array.isArray(links) ? links : navbarModule._defaults.linksFor(service);
-    const flat = source.flatMap(l => (l && Array.isArray(l.children) ? [l, ...l.children] : [l]));
-    const items = flat.filter((l, i) => l && (l.href || l.url) && (l.label || l.name)
-        && flat.findIndex(x => x && (x.href || x.url) === (l.href || l.url) && (x.label || x.name) === (l.label || l.name)) === i);
-    const own = items.map(l => `<a data-ov-nav-link="true" href="${esc(l.href || l.url)}">${esc(l.label || l.name)}</a>`).join('');
+    const own = reachable(source).map(l => `<a data-ov-nav-link="true" href="${esc(l.href)}">${esc(l.label)}</a>`).join('');
     const brand = `<a href="${esc(home)}" style="font-weight:700;color:inherit;text-decoration:none">${esc(name || 'OpenVibe')}</a>`;
     return `<div id="navbar-mount"><nav class="openvibe-navbar" aria-label="Site" data-ov-server-nav="true" style="box-sizing:border-box;display:flex;align-items:center;gap:8px;padding:0 16px;min-height:52px;font:500 14px/1.4 system-ui,sans-serif">${brand}${own}</nav></div>`;
 }

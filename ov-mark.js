@@ -268,13 +268,9 @@
     }
     function mount(root) {
         (root || document).querySelectorAll('.ov-mark').forEach(el => {
-            if (el.getAttribute('data-ov') === 'server' && !el.__ovm) {
-                const size = Math.max(0, parseInt(el.getAttribute('data-size'), 10) || 0);
-                const form = formOf(el.getAttribute('data-form') || (size && size <= 22 ? 'heavy' : 'pair'));
-                const pick = (c) => el.querySelector(c);
-                el.__ovm = { form, name: 'v', pts: FORMS[form].shapes.v.slice(), raf: 0,
-                    va: pick('.va'), vb: pick('.vb'), ha: pick('.ha'), hb: pick('.hb'), ma: pick('.ma'), mb: pick('.mb') };
-            }
+            // The server's mark (frame.inlineIcons, openvibe-shared/mark) is a still picture with none of the V's strokes
+            // a state moves: it is drawn here like any other, at the same size, so busy, ok, no and error can show.
+            if (el.getAttribute('data-ov') === 'server' && !el.__ovm) el.removeAttribute('data-ov');
             if (!el.hasAttribute('data-ov')) {
                 el.setAttribute('data-ov', '1');
                 const size = Math.max(0, parseInt(el.getAttribute('data-size'), 10) || 0);

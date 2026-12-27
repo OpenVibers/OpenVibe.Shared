@@ -157,7 +157,13 @@
         if (el.classList.contains('ovg-draw')) el.firstChild.childNodes.forEach((n) => { if (n.setAttribute) n.setAttribute('pathLength', '1'); });
     }
     function draw(el) {
-        if (el.hasAttribute('data-ov-drawn') && el.querySelector('svg')) return;
+        // Drawn by the server (frame.inlineIcons): kept while the element still names that drawing, else drawn again.
+        const done = el.getAttribute('data-ov-drawn');
+        if (done != null) {
+            const ic = el.getAttribute('data-ov-icon'), br = el.getAttribute('data-ov-brand');
+            if (done === (ic != null ? 'icon:' + ic.trim() : br != null ? 'brand:' + br.trim() : 'fa:' + nameOf(el)) && el.querySelector('svg')) return;
+            el.removeAttribute('data-ov-drawn'); el.textContent = '';
+        }
         const own = el.getAttribute('data-ov-icon');
         if (own != null) return drawNative(el, own.trim());
         const brand = el.getAttribute('data-ov-brand');
