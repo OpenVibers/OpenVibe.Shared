@@ -10,9 +10,10 @@ const server = http.createServer((req, res) => {
     if (serveCss(req, res)) return;
     if (req.url.startsWith('/ov-metrics.js')) { res.setHeader('content-type', 'application/javascript'); return res.end(fs.readFileSync(path.join(__dirname, '../ov-metrics.js'))); }
     res.setHeader('content-type', 'text/html');
-    res.end(`<!doctype html><meta name="viewport" content="width=device-width"><style>body{margin:16px;font:14px system-ui}</style><div id="chart"></div><div id="unknown"></div><script src="/ov-metrics.js"></script><script>
+    res.end(`<!doctype html><meta name="viewport" content="width=device-width"><style>body{margin:16px;font:14px system-ui}</style><div id="chart"></div><div id="unknown"></div><div id="coerced"></div><script src="/ov-metrics.js"></script><script>
     document.getElementById('chart').append(OVMetrics.stacked([{label:'10:00 UTC',values:{live:10,food:5}},{label:'11:00 UTC',values:{live:20,food:10}},{label:'12:00 UTC',values:{live:0,food:0}}],[{key:'live',label:'Live',color:'#b64ede'},{key:'food',label:'Food',color:'#cf8939'}]));
     document.getElementById('unknown').append(OVMetrics.stacked([{label:'13:00 UTC',values:{live:4}},{label:'14:00 UTC',values:{live:null,food:'x'}},{label:'15:00 UTC',values:{live:-3,food:0}},{label:'16:00 UTC',values:{live:0,food:0}}],[{key:'live',label:'Live',color:'#b64ede'},{key:'food',label:'Food',color:'#cf8939'}]));
+    document.getElementById('coerced').append(OVMetrics.stacked([{label:'17:00 UTC',values:{live:false,food:' '}},{label:'18:00 UTC',values:{live:true,food:[]}},{label:'19:00 UTC',values:{live:'5',food:2}}],[{key:'live',label:'Live',color:'#b64ede'},{key:'food',label:'Food',color:'#cf8939'}]));
     </script>`);
 });
 (async () => {
@@ -40,6 +41,18 @@ const server = http.createServer((req, res) => {
         assert.doesNotMatch(unknown[1].shown, /\b0\b/);
         assert.match(unknown[2].text, /^15:00 UTC: 0 counted, some counts unknown\. Live: unknown; Food: 0$/);
         assert.match(unknown[3].text, /^16:00 UTC: 0 total\. Live: 0; Food: 0$/);
+        // non-count-inputs: false, true, a blank string and an array are not counts; num() alone reads them as 0 or 1.
+        const coerced = await page.evaluate(`(() => {
+            const plot=document.querySelector('#coerced [role=slider]'); plot.focus(); plot.dispatchEvent(new KeyboardEvent('keydown',{key:'Home',bubbles:true}));
+            const out=[]; for (let i=0;i<3;i++) { out.push({ text: plot.getAttribute('aria-valuetext'), shown: document.querySelector('#coerced .ovm-stack-detail').textContent, heights: [...document.querySelectorAll('#coerced .ovm-stack-bin')[i].children].map((x) => x.style.height) }); plot.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true})); }
+            return out;
+        })()`);
+        for (const [i, label] of [[0, '17:00 UTC'], [1, '18:00 UTC']]) {
+            assert.equal(coerced[i].text, `${label}: no count known. Live: unknown; Food: unknown`, `non-count-inputs: aria for ${label}`);
+            assert.equal(coerced[i].shown, `${label}: no count knownLive: unknownFood: unknown`, `non-count-inputs: visible for ${label}`);
+            assert.deepEqual(coerced[i].heights, ['0%', '0%'], `non-count-inputs: nothing drawn for ${label}`);
+        }
+        assert.equal(coerced[2].text, '19:00 UTC: 7 total. Live: 5; Food: 2', 'a numeric string still counts');
         assert.match(result.first, /10:00 UTC: 15 total.*Live: 10; Food: 5/);
         assert.match(result.second, /11:00 UTC: 30 total.*Live: 20; Food: 10/);
         assert.match(result.last, /12:00 UTC: 0 total/);

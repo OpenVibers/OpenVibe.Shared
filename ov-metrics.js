@@ -141,7 +141,12 @@
         style();
         const data = Array.isArray(rows) ? rows : [], keys = Array.isArray(series) ? series : [];
         // A count that is missing, not a number or negative is unknown, never a measured zero: it draws nothing and reads "unknown".
-        const known = (r, k) => { const n = num(r && r.values && r.values[k.key]); return n != null && n >= 0 ? n : null; };
+        // Only a number or a numeric string counts; num() alone reads false, true, ' ' and [] as 0 or 1.
+        const known = (r, k) => {
+            const v = r && r.values && r.values[k.key];
+            const n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() ? Number(v) : NaN;
+            return Number.isFinite(n) && n >= 0 ? n : null;
+        };
         const value = (r, k) => known(r, k) || 0;
         const total = (r) => keys.reduce((n, k) => n + value(r, k), 0);
         const count = (r, k) => { const n = known(r, k); return n == null ? 'unknown' : n.toLocaleString(); };

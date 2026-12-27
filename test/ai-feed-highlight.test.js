@@ -13,13 +13,13 @@ if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('ai-fe
 
 // quiet-snapshot-policy: mode 'quiet' is a local page (OV_LOCAL_QUIET) naming no Network, 'override' one naming this
 // test server as its Network (data-ov-network). Every fetch is recorded in window.__asked; none reaches a real host.
-const page = (mode = '', origin = '') => `<!doctype html><html lang="en"${mode === 'override' ? ` data-ov-network="${origin}"` : ''}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Feed</title><link rel="icon" href="data:,">
+const page = (mode = '', origin = '', latest = 'https://openvibe.live/v/public') => `<!doctype html><html lang="en"${mode === 'override' ? ` data-ov-network="${origin}"` : ''}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Feed</title><link rel="icon" href="data:,">
 <script>${mode ? 'window.OV_LOCAL_QUIET = true;' : ''}
   window.__asked = [];
   const J = (b, ok = true, status = 200) => Promise.resolve({ ok, status, json: async () => b });
   const mk = (i, kind) => ({ id: 'f:' + kind + ':' + i, kind, url: 'https://openvibe.live/c/' + i, title: kind + ' ' + i, text: 'words', at: new Date(Date.now() - i * 60000).toISOString(), site: 'live', site_name: 'Live', actor: { name: 'ada' }, counts: { views: 2 } });
   window.fetch = (url) => { const u = new URL(String(url), location.href); window.__asked.push(u.href);
-    if (u.pathname === '/api/v1/ai/work') return J({ as_of: '2026-12-26T21:00:00Z', total: 240, previous_total: 200, latest: { title: 'A new public moment', url: 'https://openvibe.live/v/public' } });
+    if (u.pathname === '/api/v1/ai/work') return J({ as_of: '2026-12-26T21:00:00Z', total: 240, previous_total: 200, latest: { title: 'A new public moment', url: ${JSON.stringify(latest).replace(/</g, '\\u003c')} } });
     if (u.pathname === '/api/v1/feed/examples') return J({ examples: [] });
     if (u.pathname === '/api/v1/feed/search') { const q = u.searchParams.get('q') || ''; return J({ items: Array.from({ length: 2 }, (_, i) => mk(i, 'post')) }); }
     if (u.pathname === '/api/v1/feed') { const kind = u.searchParams.get('kind') || 'post'; return J({ items: Array.from({ length: 12 }, (_, i) => mk(i, kind)), next_cursor: null }); }
@@ -35,7 +35,7 @@ const page = (mode = '', origin = '') => `<!doctype html><html lang="en"${mode =
 
 const server = http.createServer((req, res) => {
     const u = new URL(req.url, 'http://x');
-    if (u.pathname === '/') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(page(u.searchParams.get('mode') || '', `http://${req.headers.host}`)); }
+    if (u.pathname === '/') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(page(u.searchParams.get('mode') || '', `http://${req.headers.host}`, u.searchParams.get('latest') || undefined)); }
     const m = /^\/shared\/([a-z0-9-]+\.(js|css|woff2))$/.exec(u.pathname);
     if (m && fs.existsSync(path.join(ROOT, m[1]))) {
         res.writeHead(200, { 'content-type': m[2] === 'css' ? 'text/css' : (m[2] === 'woff2' ? 'font/woff2' : 'application/javascript') });
@@ -135,6 +135,24 @@ const server = http.createServer((req, res) => {
                 assert.match(await q.evaluate(`document.querySelector('#feed .ovfd-aiwork').textContent`), /240 pieces of work finished/, 'its figures show');
             }
         }
+        // producer-clip-links: Network #1840 names a Live clip's canonical OpenVibe.Video page, /c/<id> or /watch?v=<watch id>;
+        // the highlight links exactly that. Anything else outside the public site pages leaves no result link, the figures still paint.
+        const latestOf = async (latest) => {
+            const q = await h.openPage(browser, await browser.newContext(), { width: 390, height: 844 });
+            q.on && q.on('pageerror', (e) => errors.push(String(e && e.message || e)));
+            await q.goto(`${base}/?latest=${encodeURIComponent(latest)}`, { maxMs: 15000 });
+            await seen(q, `/240 pieces of work finished/.test(document.querySelector('#feed .ovfd-aiwork').textContent)`);
+            return q.evaluate(`(() => { const r = document.querySelectorAll('#feed .ovfd-aiwork-result'); return r.length ? [...r].map((a) => a.href) : null; })()`);
+        };
+        for (const latest of ['https://openvibe.video/c/7', 'https://openvibe.video/watch?v=Ab3_k9-ZxQ1', 'https://openvibe.live/rundown/t/a-topic', 'https://openvibe.food/recipes/library/soup']) {
+            assert.deepStrictEqual(await latestOf(latest), [latest], `producer-clip-links: the newest result links exactly ${latest}`);
+        }
+        for (const latest of ['https://openvibe.video/c/7?x=1', 'https://openvibe.video/c/0', 'https://openvibe.video/watch?v=Ab3_k9-ZxQ1&t=3', 'https://openvibe.video/watch?v=short',
+            'https://openvibe.video/watch', 'https://openvibe.video/c/7#t', 'http://openvibe.video/c/7', 'https://openvibe.video:8443/c/7', 'https://user@openvibe.video/c/7',
+            'https://evil.example/c/7', 'https://openvibe.video.evil.example/c/7', 'https://openvibe.live/v/x?y=1', 'javascript:alert(1)']) {
+            assert.strictEqual(await latestOf(latest), null, `producer-clip-links: no result link for ${latest}`);
+        }
+
         assert.deepStrictEqual(errors, [], 'no page errors');
         console.log('ai-feed-highlight: one AI at work card above For you, hidden in glimpse, filters and search, linking to Network; quiet pages ask no public Network');
     } finally {

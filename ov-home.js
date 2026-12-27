@@ -3592,6 +3592,18 @@
             }).catch(() => null).finally(() => { aiWorkReading = null; });
         return aiWorkReading;
     }
+    // The newest public result, in the forms Network's /api/v1/ai/work names it (server/ai-work-examples.js): a page of a
+    // site with no query or fragment, or a Live clip's canonical OpenVibe.Video page, /c/<id> or /watch?v=<watch id>.
+    function aiWorkResultUrl(value) {
+        let u; try { u = new URL(value); } catch { return null; }
+        if (u.protocol !== 'https:' || u.port || u.username || u.password || u.hash) return null;
+        if (u.hostname === 'openvibe.video') {
+            if (/^\/c\/[1-9]\d{0,15}$/.test(u.pathname) && !u.search) return u.href;
+            const keys = [...u.searchParams.keys()];
+            return u.pathname === '/watch' && keys.length === 1 && keys[0] === 'v' && /^[A-Za-z0-9_-]{11}$/.test(u.searchParams.get('v')) ? u.href : null;
+        }
+        return !u.search && ['openvibe.live', 'openvibe.food', 'openvibe.blog', 'openvibe.trade', 'openvibe.tours'].includes(u.hostname) ? u.href : null;
+    }
     function aiWorkCard() {
         const box = h('aside', 'ovfd-aiwork'); box.setAttribute('aria-label', 'AI at work');
         const a = h('a', 'ovfd-card'); a.href = AI_WORK_URL;
@@ -3612,9 +3624,9 @@
                 detail.textContent = `Last 24 completed hours${delta == null ? '' : ` · ${delta > 0 ? '+' : ''}${delta.toLocaleString()} vs the day before`}. Through ${new Date(data.as_of).toISOString().slice(0, 16).replace('T', ' ')} UTC.`;
                 const latest = data.latest;
                 if (!latest || typeof latest.title !== 'string' || !latest.title.trim()) return;
-                let url; try { url = new URL(latest.url); } catch { return; }
-                if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash || !['openvibe.live', 'openvibe.food', 'openvibe.blog', 'openvibe.trade', 'openvibe.tours'].includes(url.hostname)) return;
-                const result = h('a', 'ovfd-aiwork-result'); result.href = url.href;
+                const href = aiWorkResultUrl(latest.url);
+                if (!href) return;
+                const result = h('a', 'ovfd-aiwork-result'); result.href = href;
                 if (typeof latest.image === 'string') {
                     try {
                         const image = new URL(latest.image);
