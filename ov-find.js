@@ -22,7 +22,7 @@
     }
 })(typeof globalThis !== 'undefined' ? globalThis : this, function (root) {
     'use strict';
-    const CSS_REV = { 'ov-find.css': '6bc243ac3f97', 'ov-mark.js': '6fb5e5e3f294' };
+    const CSS_REV = { 'ov-find.css': 'cede42ddd257', 'ov-mark.js': '6fb5e5e3f294', 'surfaces.js': 'd5d813ba99e9' };
     const SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     const PHOTO_MAX = 5 * 1024 * 1024;
     const STATUS = { confirmed: 'Confirmed', reported: 'Reported', disputed: 'Pages differ' };
@@ -595,7 +595,8 @@
                 committed = key; committedCount = count;
                 const navigate = unhandled && typeof opts.onChange !== 'function';
                 if (navigate && !fromBack) { if (dest.href !== root.location.href) root.location.assign(dest.href); return; }
-                if (unhandled && history && !fromBack && changed && dest.href !== root.location.href) root.history.pushState(root.history.state, '', dest.href);
+                // Canceling the native GET leaves same-route history in step unless the page opted out.
+                if (history && !fromBack && changed && dest.href !== root.location.href) root.history.pushState(root.history.state, '', dest.href);
                 const reported = typeof opts.onChange === 'function' ? opts.onChange(snapshot()) : undefined;
                 Promise.resolve(reported).then((r) => { if (!destroyed && mine === generation && r != null) setCount(typeof r === 'number' ? r : r.count); }, () => {});
             }

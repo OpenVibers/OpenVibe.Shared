@@ -161,7 +161,7 @@ async function commitRaces(browser,base) {
             await h.eventually(async()=>assert.ok(await get(p,'document.querySelector("#filters form").__ovFilter')), {timeout:3000,every:30});
             const result=await get(p,`(() => {
                 const f=document.querySelector('#filters form'), old=f.__ovFilter, start=location.href, calls=[];
-                f.addEventListener('ov-find-change', e=>e.preventDefault());
+                // No cancellation: a late mount's own history:false must suppress both native GET and pushState.
                 const api=OpenVibeFind.mount(f,{history:false,onChange:v=>{calls.push(v);return 17;}});
                 OpenVibeFind.boot(document); // repeat discovery must not undo the page's runtime options
                 api.set({q:'other'});
@@ -169,6 +169,36 @@ async function commitRaces(browser,base) {
             })()`);
             assert.deepEqual(result,{same:true,calls:[{q:'other'}],unchanged:true,values:{q:'other'}},'late attach updates the auto-mounted controller, with no address write');
         } finally { await p.close(); }
+    }
+    async function cancelledHistory() {
+        // Cancellation controls native GET, not same-route history. Use fresh real pages to distinguish
+        // a push from a reload and to prove history:false still keeps the whole address untouched.
+        for (const historyMode of ['default','on','off']) for (const withCallback of [false,true]) {
+            const p=await fixture('/models?plain=1&keep=yes#fixture');
+            try {
+                const result=await get(p,`(() => {
+                    const host=document.body.appendChild(document.createElement('div')), calls=[], events=[], writes=[];
+                    const before=location.href, length=history.length, push=history.pushState;
+                    window.findHistoryFixture=true;
+                    history.pushState=function(...args){writes.push(new URL(args[2],location.href).searchParams.get('q'));return push.apply(this,args);};
+                    const api=OpenVibeFind.mount(host,{fields:[],
+                        ...(${JSON.stringify(historyMode)}==='default'?{}:{history:${historyMode==='on'}}),
+                        ...(${withCallback}?{onChange:v=>calls.push(v.q)}:{})});
+                    host.addEventListener('ov-find-change',e=>{e.preventDefault();events.push([e.detail.values.q,e.defaultPrevented]);});
+                    api.set({q:'local edit'}); api.set({q:'local edit'});
+                    const dest=new URL(location.href), out={calls,events,writes,values:api.values,entries:history.length-length,
+                        q:dest.searchParams.get('q'),keep:dest.searchParams.get('keep'),hash:dest.hash,same:location.href===before};
+                    history.pushState=push;api.destroy();host.remove();return out;
+                })()`);
+                const enabled=historyMode!=='off';
+                assert.deepEqual(result,{calls:withCallback?['local edit']:[],events:[['local edit',true]],
+                    writes:enabled?['local edit']:[],values:{q:'local edit'},entries:enabled?1:0,
+                    q:enabled?'local edit':null,keep:'yes',hash:'#fixture',same:!enabled},
+                'canceled native GET with history '+historyMode+' and callback '+withCallback);
+                await wait(80);
+                assert.equal(await get(p,'window.findHistoryFixture===true'),true,'the canceled GET did not reload the page');
+            } finally { await p.close(); }
+        }
     }
     async function cancelledDebounce() {
         const p=await fixture();
@@ -187,24 +217,26 @@ async function commitRaces(browser,base) {
         } finally { await p.close(); }
     }
     async function reentrantChange() {
-        const p=await fixture();
-        try {
-            const result=await get(p,`(() => {
-                const host=document.body.appendChild(document.createElement('div')), calls=[], events=[], writes=[];
-                const push=history.pushState; history.pushState=function(...args){writes.push(new URL(args[2],location.href).searchParams.get('q'));return push.apply(this,args);};
-                const api=OpenVibeFind.mount(host,{fields:[],onChange:v=>{calls.push(v.q);return 17;}});
-                host.addEventListener('ov-find-change',e=>{events.push(e.detail.values.q);if(e.detail.values.q==='old')api.set({q:'new'});});
-                api.set({q:'old'});
-                const out={calls,events,writes,values:api.values,q:new URLSearchParams(location.search).get('q')};
-                history.pushState=push; return out;
-            })()`);
-            assert.deepEqual(result,{calls:['new'],events:['old','new'],writes:['new'],values:{q:'new'},q:'new'},'a reentrant listener cannot commit the superseded address or notify twice');
-            await h.eventually(async()=>assert.equal(await get(p,"document.querySelectorAll('.ov-find-live')[2].textContent"),'17 results'),{timeout:3000,every:30});
-        } finally { await p.close(); }
+        for (const cancel of [false,true]) {
+            const p=await fixture();
+            try {
+                const result=await get(p,`(() => {
+                    const host=document.body.appendChild(document.createElement('div')), calls=[], events=[], writes=[];
+                    const push=history.pushState; history.pushState=function(...args){writes.push(new URL(args[2],location.href).searchParams.get('q'));return push.apply(this,args);};
+                    const api=OpenVibeFind.mount(host,{fields:[],onChange:v=>{calls.push(v.q);return 17;}});
+                    host.addEventListener('ov-find-change',e=>{if(${cancel})e.preventDefault();events.push(e.detail.values.q);if(e.detail.values.q==='old')api.set({q:'new'});});
+                    api.set({q:'old'});
+                    const out={calls,events,writes,values:api.values,q:new URLSearchParams(location.search).get('q')};
+                    history.pushState=push; return out;
+                })()`);
+                assert.deepEqual(result,{calls:['new'],events:['old','new'],writes:['new'],values:{q:'new'},q:'new'},'a reentrant listener cannot commit the superseded address or notify twice, canceled='+cancel);
+                await h.eventually(async()=>assert.equal(await get(p,"document.querySelectorAll('.ov-find-live')[2].textContent"),'17 results'),{timeout:3000,every:30});
+            } finally { await p.close(); }
+        }
     }
     const errors=[];
-    for(const check of [lateAttach,cancelledDebounce,reentrantChange]) { try { await check(); console.log(check.name+': passed'); } catch(e) { errors.push(check.name+': '+e.message); } }
-    assert.deepEqual(errors,[],'late attach, cancelled debounce and reentrant commit');
+    for(const check of [lateAttach,cancelledHistory,cancelledDebounce,reentrantChange]) { try { await check(); console.log(check.name+': passed'); } catch(e) { errors.push(check.name+': '+e.message); } }
+    assert.deepEqual(errors,[],'late attach, cancelled history/debounce and reentrant commit');
 }
 (async()=>{
     await new Promise(r=>server.listen(0,'127.0.0.1',r));

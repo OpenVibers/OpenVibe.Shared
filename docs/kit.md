@@ -813,9 +813,9 @@ res.send(Find.form({ ...spec, values, count: rows.length }) + renderRows(rows) +
   `event.detail.values`, including when a callback is present. Without a callback it performs a normal GET
   unless a listener calls `preventDefault()`. Canceling the GET does not suppress the callback.
   By default a same-route local results page writes the search text and filters to the URL and browser
-  history; Back restores the controls. For a page that must keep edits out of the address, set
-  `history:false` **and** use `onChange` or cancel the event to handle results locally. Native GET forms
-  still put submitted values in the URL.
+  history even if the GET is canceled; Back restores the controls. For a page that must keep edits out
+  of the address, set `history:false` **and** use `onChange` or cancel the event to handle results locally.
+  Native GET forms still put submitted values in the URL.
 - `views: [{label, icon, values}]` puts presets first. Saving a view explicitly keeps its search text
   and filters in this browser’s local storage, even with `history:false`; ordinary edits do not create
   saved views. More filters lets a person rename or delete a view. At 20 saved views, a new one can
