@@ -1,5 +1,9 @@
 # Changelog
 
+## 4.554.0 — 2026-12-27
+
+- Let shared actions use a paired row palette and hide Jump before its look (#1290)
+
 ## 4.553.0 — 2026-12-27
 
 - Keep Find's own words and result count separate from filters (#1287)
