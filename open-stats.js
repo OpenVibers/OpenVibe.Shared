@@ -309,7 +309,7 @@ ${appIcon}
 ${icons.CSS}
 ${CSS}</style></head><body>
 ${require('./frame').noscriptNav({ name: site.name || 'OpenVibe' })}
-${article(data, days, { now })}${require('./footer').ssr({ service: id, variant: 'compact' })}
+${article(data, days, { now })}${require('./footer-server').ssr({ service: id, variant: 'compact' })}
 <script src="/shared/navbar.js" defer></script><script src="/shared/footer.js" defer></script>
 <script>addEventListener('DOMContentLoaded',function(){var t=null;try{t=(document.cookie.match(/(?:^|; )ov_token=([^;]*)/)||[])[1]||localStorage.getItem('ov_token')}catch(e){}
 try{OpenVibeNavbar.init({service:${JSON.stringify(id)},apiBase:'https://openvibe.network',token:t?decodeURIComponent(t):null})}catch(e){}

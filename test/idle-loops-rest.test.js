@@ -20,10 +20,11 @@ assert.ok(/transform:scale\(/.test(ring) && /opacity:0/.test(ring), 'it grows an
 assert.ok(footer.includes('html[data-ov-motion=off] .ovf-who-dot::after{animation:none;opacity:0}'), 'motion off: no ring');
 
 const nav = read('navbar.css');
-assert.ok(nav.includes('.ovmb:not(.is-x) .ovmb-lit { animation: ovmb-walk 9s cubic-bezier(.5,0,.3,1) 3s 3; }'), 'the orb walks three times');
+// The menu's button rests still (2026-12-26): it moves when a hand is on it, while it opens, once when it is new, and while
+// something is under way.
+assert.ok(!/\.ovmb[^{}]*\{[^}]*animation:[^;}]*\b(infinite|\d+s \d+)\b/.test(nav.replace(/\.is-(busy|working)[^{}]*\{[^}]*\}/g, '')), 'the menu button has no loop at rest');
 assert.ok(nav.includes('.ovsi-p { animation: ovsi-p 6s ease-in-out 2s 3; }') && nav.includes('.ovsi-a { opacity: 0; animation: ovsi-a 6s ease-in-out 2s 3; }'), 'the sign-in icon turns three times');
-// Their last keyframe is the resting look: the orb's light home, the person shown and the arrow hidden.
-assert.ok(/@keyframes ovmb-walk \{ 0%, 62%, 100% \{ transform: none; \}/.test(nav), 'the walk ends at home');
+// Its last keyframe is the resting look: the person shown and the arrow hidden.
 assert.ok(/@keyframes ovsi-p \{ 0%, 62%, 100% \{ opacity: 1; transform: none; \}/.test(nav) && /@keyframes ovsi-a \{ 0%, 62%, 100% \{ opacity: 0;/.test(nav), 'the turn ends on the person');
 // The network showcase's dot (on a dozen homes) pulses the same way; Live's record light blinks four times, then stays lit.
 const sc = read('showcase.js');
