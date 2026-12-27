@@ -40,6 +40,7 @@
     const reduced = () => document.documentElement.getAttribute('data-ov-motion') === 'off';
 
     const PHASES = { styles: 'applying styles', code: 'starting up' };
+    const enterTimers = new WeakMap();
     function start(section, { label, prefix = 'ov' } = {}) {
         bar('run');
         let wait = null, open = true;
@@ -70,7 +71,8 @@
                 section.classList.remove('ovrt-enter');
                 void section.offsetWidth;
                 section.classList.add('ovrt-enter');
-                root.setTimeout(() => section.classList.remove('ovrt-enter'), 400);
+                root.clearTimeout(enterTimers.get(section));
+                enterTimers.set(section, root.setTimeout(() => { enterTimers.delete(section); section.classList.remove('ovrt-enter'); }, 400));
             },
         };
     }

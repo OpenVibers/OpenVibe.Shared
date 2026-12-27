@@ -87,7 +87,8 @@
                 .filter((h) => !have.has(h))
                 .map((href) => new Promise((done) => {
                     const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = href;
-                    l.onload = l.onerror = () => done(); root.setTimeout(done, 4000);
+                    const t = root.setTimeout(done, 4000);
+                    l.onload = l.onerror = () => { root.clearTimeout(t); done(); };
                     document.head.appendChild(l);
                 }));
             return Promise.all(added);
@@ -132,19 +133,20 @@
             const mine = inflight = {};
             const mainEl = document.querySelector(mainSel);
             const Fx = await fx(mainEl);
+            if (inflight !== mine) return;                            // a newer move won while loading fx
             const h = Fx ? Fx.start(mainEl, { prefix }) : null;
             emit('before', { url: target.href });
             let doc = null;
             try {
                 const page = await fetchPage(target.href);
-                if (inflight !== mine) return;                            // a newer move won
+                if (inflight !== mine) { if (h) h.done(); return; }       // a newer move won
                 doc = new root.DOMParser().parseFromString(page.html, 'text/html');
                 const next = doc.querySelector(mainSel);
                 // A different release, other external scripts, or no <main>: this page cannot be swapped safely.
                 if (!next || marker(doc) !== here.marker || externalScripts(doc) !== here.scripts) throw new Error('not swappable');
                 if (h) h.status('applying styles');
                 await loadStylesFirst(doc);
-                if (inflight !== mine) return;
+                if (inflight !== mine) { if (h) h.done(); return; }
                 if (push) {
                     scrolls[key] = root.scrollY;
                     key += 1;
