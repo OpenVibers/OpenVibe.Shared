@@ -235,10 +235,11 @@
     // that only has a version somewhere in its words ("Pin your favorite creator on client 2.3.4") is a feature.
     const PIN_LINE = /^pin\s+(?:openvibe[-.\s])?(?:shared|sdk|contracts|publishing|sw|codes-cli)(?:\s+library)?\s+(?:(?:to|at)\s+)?v?\d+\.\d+\.\d+(?:[-+][\w.-]+)?(?:\s*\(was\s+v?\d+\.\d+\.\d+\))?$/i;
     function versionLine(title) {
-        const s = String(title || '').trim().replace(/\s*\(#\d+\)\s*$/, '');
+        const s = String(title || '').trim().replace(/(?:\s*\(#\d+\))+$/, '').replace(/\s*:$/, '');
         // Keep changes named "Pin your favorite creator" or "Release a clearer receipt": only version lines.
         return /^openvibe-[a-z][a-z0-9-]*\s+v?\d+\.\d+\.\d+\s*\(was\s+v?\d+\.\d+\.\d+\)/i.test(s)
             || /^release\s+v?\d+\.\d+\.\d+(?:[-+][\w.-]+)?$/i.test(s)
+            || /^merge (?:remote-tracking )?branch\b/i.test(s)
             || PIN_LINE.test(s);
     }
     function forVisitors(entries, n) {
