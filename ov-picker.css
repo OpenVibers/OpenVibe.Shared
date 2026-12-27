@@ -62,3 +62,12 @@ html[data-ov-motion="off"] .ovp, html[data-ov-motion="off"] .ovp-veil, html[data
 select[data-ov-native] { position: absolute !important; width: 1px !important; height: 1px !important; opacity: 0 !important; pointer-events: none !important; clip-path: inset(50%) !important; }
 
 .ovp-find input::placeholder { color: var(--ov-glass-soft-text, var(--text-secondary, CanvasText)); opacity: 1; }
+
+/* Opt-in Vibe boundary, positioned against the surface itself by ov-picker.js. The content alone scrolls. */
+.ovp.is-session { min-width: 0; min-height: 0; overflow: hidden; box-sizing: border-box; }
+.ovp.is-session .ovp-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.ovp.is-session .ovp-x, .ovp.is-session .ovp-done { min-width: 44px; min-height: 44px; }
+.ovp.is-session .ovp-x svg { display: block; margin: 0; }
+.ovp.is-session .ovp-find input { min-height: 44px; }
+.ovp.is-session.is-pop { transform: none; }
+.ovp.is-session.is-sheet { transition-timing-function: cubic-bezier(.2,.9,.25,1); }

@@ -5,7 +5,7 @@
 **Docs:** https://openvibe.services · **For AI:** https://openvibe.network/llms.txt
 **Install and test:** `npm ci && npm test`
 
-**Status:** alpha, v4.548.0 (every release is a tag; see [CHANGELOG.md](CHANGELOG.md)). Every deployed
+**Status:** alpha, v4.549.0 (every release is a tag; see [CHANGELOG.md](CHANGELOG.md)). Every deployed
 consumer installs a tagged release and none keeps a vendored copy
 ([docs/migration-plan.md](docs/migration-plan.md) is done); each repository's `package.json` names
 the tag it pins.
@@ -687,6 +687,12 @@ no photo goes anywhere else. Another site's address mounts nothing.
 - **Nothing mixes:** nothing is kept in the browser. Stop, a newer find, leaving the page and another account (or none)
   drop an answer still on its way, and an account change empties every box. A failed or unreadable answer says so; it
   is never shown as "Nothing recognised".
+
+**OpenVibe Find for existing result lists.** The same opt-in assets also expose `window.OpenVibeFind` (distinct
+from `OVFind` above). `OpenVibeFind.mount(box, {fields, onChange})` enhances a typed search/filter descriptor,
+and `require('openvibe-shared/ov-find').OpenVibeFind.form(spec)` renders its native GET form. See
+[the Kit's Find section](docs/kit.md#search-and-filter-openvibefind) for the types, URL codec, saved views,
+layer and responsive sidebar. Existing link/photo Find mounts keep their original API.
 
 **The notification bell in realtime (1.22.0, off by default).** `OpenVibeNavbar.init({ notificationsRealtime: true })`, or `OpenVibeNotifications.init({ realtime: true })` where a site mounts the bell itself, makes the bell hear the person's new notifications as they happen. It uses Network's `network.notification.created` over OpenVibe.Events' realtime stream (ADR-005 amendment 2).
 - **Loading.** notification-ui.js then loads `notification-live.js` from its own directory, so serve it beside notification-ui.js (it is in `files.js`).
@@ -1441,7 +1447,7 @@ The Locker browser core and the arrange core are generated from the pinned SDK r
 
 <!-- versions:start -->
 - openvibe-contracts: v0.512.0
-- openvibe-sdk: v0.258.0
+- openvibe-sdk: v0.260.0
 <!-- versions:end -->
 
 ### Optional test-result reuse
@@ -1458,3 +1464,9 @@ is separate and unchanged.
 ### Local browser Network address
 
 Standalone Shared browser widgets use the same generated Network-origin resolver. A fixture that needs quiet sets **`window.OV_LOCAL_QUIET = true` before the shared scripts**. With that single opt-in, default requests to openvibe.network follow the ordinary unavailable fallback immediately, without a request. To exercise the Network-dependent UI in that quiet fixture, also name a local Network with `data-ov-network="http://127.0.0.1:4910"` on HTML (or `window.OV_NETWORK_ORIGIN` before the scripts). Existing explicit local `apiBase` options still work; navbar, footer and theme loader remember one in quiet mode if there is no page-level choice. Without the quiet flag, even a localhost, loopback or .test page uses its original request addresses and caller-provided transport, so existing fixtures can intercept public URLs themselves. Visitor links stay unchanged. Server-rendered `frame.shippedScript({ base: '' })` can explicitly load local assets. Regenerate/check the independent browser copies with `node scripts/build-network-origin.js` / `--check`.
+
+### Phone deck (opt-in)
+
+Load the content-hashed `ov-arrange-core.js`, `ov-phone-deck.css` and `ov-phone-deck.js` when opening the layout picker. Call `OVPhoneDeck.mount(container, { catalog: () => productCatalog, muteId: 'mute', post })` and call the returned handle’s `destroy()` when leaving or changing accounts. The catalog must identify the product’s real Mute control; a surface without it stays unavailable. Big targets, high contrast and reduced motion can be previewed on sample controls before choosing **Use this layout**. The picker never calls a device or changes the site theme.
+
+`post(path, body)` is the consumer’s existing authenticated JSON client for Network layouts: it returns the decoded layout or throws for non-success responses. Leave it out for a read-only preview. Saving creates an inactive private layout; activating it sends the current catalog again. After reading the active layout, call `OVPhoneDeck.present(deck, { catalog, layout, muteId })` on a deck of the product’s existing direct `data-ov-part` children. It styles them without replacing or invoking controls; call the returned cleanup before applying another layout. The preset is read from the layout’s parts, not its name: renaming the layout on Network keeps its preset, a name alone never selects one, and a deck the person has since rearranged in Arrange is not presented. ui.layout@1 has no field for a preset, so where two presets save the same parts on a surface (a 64 px phone cell is already big; a catalog without a `text` tint cannot tint for contrast) every preset stays selectable, and both the preview and the deck show each preset those parts are: `data-phone-deck-preset` is a space-separated list (`big calm`), so match it with `~=`. A missing or hidden Mute, or a malformed catalog, returns `null` instead of throwing. Nothing is mounted automatically.

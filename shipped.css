@@ -35,3 +35,7 @@
 .ov-shipped-split-status{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 @media(max-width:720px){.ov-shipped-split-grid{grid-template-columns:minmax(0,1fr)}.ov-shipped-split-panel{padding:12px}}
 @media(pointer:coarse){.ov-shipped-split .ov-shipped-chip,.ov-shipped-split-more,.ov-shipped-code-link{min-height:44px;box-sizing:border-box;display:inline-flex;align-items:center}}
+
+/* A list without real changes leaves neither its wrapper nor its dedicated fold behind. */
+.ov-shipped-home[hidden],[data-ov-shipped-host][hidden],.ov-shipped-split-panel[hidden]{display:none!important}
+.ov-shipped-split-grid:has(> .ov-shipped-split-panel[hidden]){grid-template-columns:minmax(0,1fr)}

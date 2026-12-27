@@ -641,7 +641,20 @@
     let _onlineAt = 0;
     let _pulseObserver = null;
     let _pulseTimer = null;
-    const fmtN = (n) => (n >= 10000 ? `${Math.round(n / 1000)}k` : n >= 1000 ? `${(n / 1000).toFixed(1).replace(/\.0$/, '')}k` : String(n));
+    // A count in at most four characters (9, 1.2k, 105k, 1.2m, 100m, 3.4b), so a phone's quarter-width cell holds it
+    // beside its graph. A value that rounds up to the next unit takes it: 999,999 is 1m, never 1000k.
+    const fmtN = (n) => {
+        if (!(n >= 1000)) return String(n);
+        const units = [[1e9, 'b'], [1e6, 'm'], [1e3, 'k']];
+        for (let i = 0; i < units.length; i++) {
+            const [d, u] = units[i], v = n / d;
+            if (v < 1) continue;
+            const s = v >= 10 ? String(Math.round(v)) : v.toFixed(1).replace(/\.0$/, '');
+            if (i > 0 && Number(s) >= 1000) { const [d2, u2] = units[i - 1]; return `${(n / d2).toFixed(1).replace(/\.0$/, '')}${u2}`; }
+            return s + u;
+        }
+        return String(n);
+    };
     // The watching eye (L8 polish): the chip says "2 Live" then this icon + the count. "watching" is not shown, but a
     // screen reader still hears it (a tooltip alone is not read): "8 watching", never a bare "8".
     const EYE_SVG = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>';
@@ -909,7 +922,7 @@
     let _shippedLoading = false;
     // shipped.js's content hash (scripts/sibling-revs.js writes it), and the footer's "shipped" line is fetched only when the
     // footer comes near the screen (4.138.0): most visits never scroll there, and it is 12 KB.
-    const FOOTER_REV = { 'shipped.js': '61f842a30931', 'footer.css': '6f15f2ea59b0' };
+    const FOOTER_REV = { 'shipped.js': '58afd87ff213', 'footer.css': '5e1a77b115f4' };
     let _shippedSeen = null;
     function shippedWhenNear(el) {
         if (typeof IntersectionObserver !== 'function' || !el || !el.getBoundingClientRect) { loadShipped(); return; }
