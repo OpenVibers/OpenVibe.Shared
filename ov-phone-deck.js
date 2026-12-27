@@ -34,12 +34,13 @@
         : v && typeof v === 'object' ? '{' + Object.keys(v).sort().map(k => JSON.stringify(k) + ':' + canon(v[k])).join() + '}'
             : String(JSON.stringify(v));
     const shape = parts => parts.map(canon).sort().join();
-    // The one preset whose parts the layout has, or null for a layout the person rearranged since.
-    function presetOf(cat, layout, muteId) {
-        if (!layout || typeof layout !== 'object' || !Array.isArray(layout.parts)) return null;
+    // Every preset whose parts the layout has, in menu order; empty for a layout the person rearranged since.
+    // ui.layout@1 has no field for a preset, so where two presets save the same parts (a 64 px cell is already big,
+    // a surface without a text tint cannot tint) the deck shows both: whichever the person chose is never lost.
+    function presetsOf(cat, layout, muteId) {
+        if (!layout || typeof layout !== 'object' || !Array.isArray(layout.parts)) return [];
         const want = shape(layout.parts);
-        const hits = Object.keys(choices).filter(k => { const b = build(cat, k, muteId); return b && shape(b.parts) === want; });
-        return hits.length === 1 ? hits[0] : null;
+        return Object.keys(choices).filter(k => { const b = build(cat, k, muteId); return b && shape(b.parts) === want; });
     }
     function mount(host, { catalog: currentCatalog, post, muteId = 'mute' }) {
         const doc = host.ownerDocument;
@@ -79,10 +80,9 @@
             const cell = cat.grid?.cell_px?.phone || 44;
             const check = root.OVArrangeCore.validate(cat, layout);
             if (!check.ok) { status.textContent = check.reasons.join(' '); return; }
-            if (presetOf(cat, layout, muteId) !== preset) {
-                status.textContent = 'On this surface ' + choices[preset] + ' looks the same as another preset, so it cannot be kept. Choose another preset.'; return;
-            }
-            panel.dataset.preset = preset;
+            const shown = presetsOf(cat, layout, muteId);
+            if (!shown.includes(preset)) { status.textContent = 'This catalog does not offer a phone layout with Mute.'; return; }
+            panel.dataset.preset = shown.join(' ');
             for (const part of layout.parts) {
                 const p = cat.parts.find(row => row.id === part.id);
                 const card = el('div', p.name);
@@ -93,7 +93,9 @@
             }
             stamp = JSON.stringify(cat); draft = layout;
             activate.disabled = typeof post !== 'function';
-            status.textContent = activate.disabled ? 'Preview only. Sign in to use this layout.' : 'Preview ready. Your current layout has not changed.';
+            const also = shown.filter(k => k !== preset).map(k => choices[k]);
+            status.textContent = (activate.disabled ? 'Preview only. Sign in to use this layout.' : 'Preview ready. Your current layout has not changed.') +
+                (also.length ? ' On this surface it saves the same controls as ' + also.join(' and ') + ', so the deck shows that too.' : '');
         }
         select.addEventListener('change', preview);
         activate.addEventListener('click', async () => {
@@ -135,9 +137,9 @@
         if (!mute || mute.hidden || !partsOf(catalog) || !layout || layout.device !== 'phone' || !root.OVArrangeCore) return null;
         let ok = false;
         try { ok = root.OVArrangeCore.validate(catalog, layout).ok; } catch (_) { ok = false; }
-        const preset = ok ? presetOf(catalog, layout, muteId) : null;
-        if (!preset) return null;
-        deck.classList.add('ov-phone-deck-active'); deck.dataset.phoneDeckPreset = preset;
+        const shown = ok ? presetsOf(catalog, layout, muteId) : [];
+        if (!shown.length) return null;
+        deck.classList.add('ov-phone-deck-active'); deck.dataset.phoneDeckPreset = shown.join(' ');
         mute.classList.add('ov-phone-deck-active-mute');
         return () => {
             deck.classList.remove('ov-phone-deck-active'); delete deck.dataset.phoneDeckPreset;

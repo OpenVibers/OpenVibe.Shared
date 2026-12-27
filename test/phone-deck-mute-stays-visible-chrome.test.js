@@ -118,6 +118,33 @@ const server = http.createServer((req,res)=>{
             assert.equal(await run(saved.contrast,'{...cat,parts:[null,...cat.parts]}'),null,'a malformed catalog is unavailable, not an error');
             await p.evaluate("handle.destroy();cat={...cat,parts:[null,...cat.parts]};handle=start()");
             assert.deepEqual(await p.evaluate("[q('button').disabled,msg()]"),[true,'This catalog does not offer a phone layout with Mute.']);
+            // valid-catalog-colliding-preset-shapes: where two presets save the same parts, each stays selectable and the
+            // deck shows every preset those parts are, so the one the person chose (Reduced motion above all) is never lost.
+            const collide=[[64,['surface'],{big:'big contrast calm',contrast:'big contrast calm',calm:'big contrast calm'}],
+                [44,['surface'],{big:'big',contrast:'contrast calm',calm:'contrast calm'}],
+                [64,['surface','text'],{big:'big calm',contrast:'contrast',calm:'big calm'}]];
+            for(const [cell,tints,expected] of collide){
+                const rows=await p.evaluate(`(async()=>{handle.destroy();fail=false;pause=null;cat=${JSON.stringify(catalog)};
+                    cat.grid.cell_px.phone=${cell};cat.theme_tokens=${JSON.stringify(tints)};
+                    for(const x of cat.parts)x.styles.tints=${JSON.stringify(tints)};handle=start();const out={};
+                    for(const k of ['big','contrast','calm']){pick(k);const n=calls.length,m=q('[data-part=mute]');
+                        const row={sample:m&&m.textContent,use:!q('button').disabled,preview:q('.ov-phone-deck').dataset.preset};
+                        q('button').click();await new Promise(r=>setTimeout(r,0));
+                        row.calls=calls.length-n;row.msg=msg();row.layout=calls[n]&&calls[n].body.layout;
+                        row.valid=!!row.layout&&OVArrangeCore.validate(cat,row.layout).ok;out[k]=row;}
+                    return out})()`);
+                for(const k of ['big','contrast','calm']){
+                    const at=JSON.stringify([cell,tints,k]),row=rows[k];
+                    assert.deepEqual([row.sample,row.use,row.calls,row.msg,row.valid],['Mute',true,2,'Your phone layout is active.',true],at);
+                    assert.equal(row.preview,expected[k],at+' preview shows what the deck will get');
+                    const shown=await run(renamed(row.layout,'Quiet'));
+                    assert.ok(shown,at+' presented');
+                    assert.equal(shown[0],expected[k],at);
+                    assert.deepEqual(shown.slice(1,4),[true,'sticky',true],at);
+                    if(expected[k].split(' ').includes('calm'))assert.equal(shown[4],'none',at+' Reduced motion stops a part that animates');
+                    else assert.equal(shown[4],'product-pulse',at);
+                }
+            }
         } finally {await p.close();await context.dispose();}
         console.log('phone deck: 390/1280 light/dark, three presets, pinned Mute, touch/keyboard, stale catalog, retry, rename and malformed catalog passed');
     } finally {if(browser)await browser.close();server.close();fs.rmSync(tmpDir,{recursive:true,force:true});}
