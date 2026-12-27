@@ -16,6 +16,8 @@ const root = path.resolve(__dirname, '..');
 const CFG = {
     full: { service: 'chat', variant: 'full', updates: '/updates', pulse: false, shipped: false, structuredData: false },
     compact: { service: 'chat', variant: 'compact', updates: '/updates', pulse: false, shipped: false, structuredData: false },
+    // A site's own column with the same heading as a network group: two folds, each opened and closed on its own.
+    same: { service: 'chat', variant: 'full', updates: '/updates', pulse: false, shipped: false, structuredData: false, links: [{ heading: 'Make with AI', items: [{ name: 'Studio', url: '/studio' }, { name: 'Prompts', url: '/prompts' }] }] },
 };
 const THEMES = {
     light: 'background:#fafafa;color:#202020;--bg-secondary:#eee;--text-primary:#202020;--text-secondary:#343434;--text-muted:#505050',
@@ -117,5 +119,36 @@ const near = (a, b) => a.length === b.length && a.every((x, i) => ['top', 'left'
         assert.ok(Math.abs(kept.height - opened.height) <= 1 && kept.shown === opened.shown && kept.shift <= 0.001, `nothing moves: ${JSON.stringify({ opened: [opened.height, opened.shown], kept: [kept.height, kept.shown, kept.shift] })}`);
         console.log('390: a group opened before the script stays open');
         await early.close();
+        // same-heading-distinct-folds: the network's "Make with AI" and the site's own "Make with AI" are two folds. The one
+        // opened before the script stays the only one open, and a fold the person closes stays closed through later renders.
+        const same = await h.openPage(browser, await browser.newContext(), { width: 390, height: 900 });
+        await same.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+        await same.goto(`http://127.0.0.1:${server.address().port}/?variant=same&theme=dark`, { maxMs: 8000 });
+        await wait(same, 'document.querySelector("#ovf-css").sheet');
+        const NET = '.ovf-network nav[aria-label="Make with AI"] details', OWN = '.ovf-own nav[aria-label="Make with AI"] details';
+        const state = () => same.evaluate(`[${JSON.stringify(NET)},${JSON.stringify(OWN)}].map(q=>document.querySelector(q).open)`);
+        const tap = (q) => same.evaluate(`document.querySelector(${JSON.stringify(q + ' > summary')}).click();${frames}`);
+        const rerender = () => same.evaluate(`OpenVibeFooter.render();${frames}`);
+        assert.deepEqual(await state(), [false, false], 'both folds are printed folded');
+        await same.evaluate(`document.querySelector(${JSON.stringify(NET)}).open=true;${frames}`);
+        await same.evaluate(`new Promise((ok,no)=>{const s=document.createElement('script');s.src='/shared/footer.js';s.onload=ok;s.onerror=no;document.head.append(s)}).then(()=>{OpenVibeFooter.init(${JSON.stringify(CFG.same)})})`);
+        await wait(same, 'document.querySelector("#ov-footer").hasAttribute("data-ovf-live")');
+        await same.evaluate(frames);
+        assert.deepEqual(await state(), [true, false], 'the network group opened before the script stays open, the own column of the same heading stays folded');
+        await rerender();
+        assert.deepEqual(await state(), [true, false], 'a render keeps the early state');
+        await tap(NET);
+        assert.deepEqual(await state(), [false, false], 'a tap closes the network group');
+        await rerender();
+        assert.deepEqual(await state(), [false, false], 'the closed network group stays closed through a render');
+        await tap(OWN);
+        await rerender();
+        assert.deepEqual(await state(), [false, true], 'the own column opens on its own and stays open through a render');
+        await tap(OWN);
+        await rerender();
+        assert.deepEqual(await state(), [false, false], 'closed again, both stay closed through a render');
+        assert.equal(await same.evaluate('new Set([...document.querySelectorAll("#ov-footer nav[data-ovf-fold]")].map(n=>n.dataset.ovfFold)).size === document.querySelectorAll("#ov-footer nav[data-ovf-fold]").length'), true, 'every fold has its own key');
+        console.log('390: a column and a network group of the same heading open and close apart');
+        await same.close();
     } finally { await browser.close(); fs.rmSync(tmpDir, { recursive: true, force: true }); }
 })().catch((e) => { console.error(e); process.exitCode = 1; }).finally(() => server.close());
