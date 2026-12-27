@@ -97,8 +97,8 @@ const server = http.createServer((req, res) => {
             const shown = [...a.querySelectorAll(':scope > .ovse-actor')].filter((x) => x.getBoundingClientRect().height > 0);
             const tops = new Set(shown.map((x) => Math.round(x.getBoundingClientRect().top)));
             return { folded: a.classList.contains('is-folded'), h: Math.round(a.getBoundingClientRect().height), cards: shown.length, rows: tops.size, expanded: f.getAttribute('aria-expanded'),
-                set: shown.some((x) => { const s = x.querySelector('.ovse-actor-set'); return !!(s && s.getBoundingClientRect().width); }) }; })()`;
-        const folded = await h.eventually(async () => { const x = await p.evaluate(AGENTS); assert.ok(x && x.folded && x.cards >= 2 && x.rows === 1 && x.h <= 60 && !x.set && x.expanded === 'false', `your agents fold into one row (${JSON.stringify(x)})`); return x; });
+                fullNames: shown.every(x=>{const n=x.querySelector('.ovse-actor-top b');return n&&n.scrollWidth<=n.clientWidth+1&&n.scrollHeight<=n.clientHeight+1}), last: shown.at(-1)?.querySelector('.ovse-actor-top b')?.textContent, set: shown.some((x) => { const s = x.querySelector('.ovse-actor-set'); return !!(s && s.getBoundingClientRect().width); }) }; })()`;
+        const folded = await h.eventually(async () => { const x = await p.evaluate(AGENTS); assert.ok(x && x.folded && x.cards >= 2 && x.rows === 1 && x.fullNames && x.last === 'All' && !x.set && x.expanded === 'false', `your agents fold into one row (${JSON.stringify(x)})`); return x; });
         await p.evaluate("document.querySelector('.ovs .ovse-agents-fold').click(), 1");
         await h.eventually(async () => { const x = await p.evaluate(AGENTS); assert.ok(x && !x.folded && x.rows === x.cards && x.set && x.expanded === 'true', `one tap opens the full cards, their settings with them (${JSON.stringify(x)})`); });
         await p.evaluate("document.querySelector('.ovs .ovse-agents-fold').click(), 1");

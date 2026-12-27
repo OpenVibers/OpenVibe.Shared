@@ -855,7 +855,13 @@
         // collapse"): your agents fold into one row of three, face and name, each doing what its card does; the chevron
         // opens the full cards (settings, pause, today's spend) and the choice is kept on this device.
         const agents = el('div', 'ovse-agents');
-        const foldB = btn('ovse-ib ovse-agents-fold', 'Show your agents in full', 'fold');
+        const allSlot = el('div', 'ovse-actor ovse-all');
+        const allWho = el('button', 'ovse-actor-who'); allWho.type = 'button'; allWho.setAttribute('aria-label', 'All sessions'); allWho.title = 'All sessions';
+        const allFace = el('span', 'ovse-ai-face'); allFace.append(svg('sidebar'));
+        const allText = el('span', 'ovse-actor-t'), allTop = el('span', 'ovse-actor-top');
+        allTop.append(el('b', '', 'All')); allText.append(allTop, el('small', '', 'All your sessions')); allWho.append(allFace, allText); allSlot.append(allWho);
+        allWho.addEventListener('click', () => { findIn.value = ''; findIn.dispatchEvent(new Event('input', { bubbles: true })); if (!find.hidden) findIn.focus({ preventScroll: true }); });
+        const foldB = btn('ovse-ib ovse-agents-fold', 'Show your agents in full', 'fold', 'Details');
         let agentsOpen = false;
         try { agentsOpen = localStorage.getItem('ovse-agents-open') === '1'; } catch { /* private mode: folded */ }
         const paintAgents = () => {
@@ -863,6 +869,10 @@
             foldB.setAttribute('aria-expanded', String(agentsOpen));
             const label = agentsOpen ? 'Fold your agents into one row' : 'Show your agents in full';
             foldB.setAttribute('aria-label', label); foldB.title = label;
+            foldB.querySelector('span').textContent = agentsOpen ? 'Show faces' : 'Details';
+            const count = agents.querySelectorAll(':scope > .ovse-actor:not([hidden])').length;
+            agents.classList.toggle('is-list', count > 4);
+            agents.style.setProperty('--ovse-face-count', String(Math.max(1, Math.min(4, count))));
         };
         foldB.addEventListener('click', () => {
             agentsOpen = !agentsOpen;
@@ -870,7 +880,7 @@
             agents.classList.add('is-turning'); setTimeout(() => agents.classList.remove('is-turning'), 320);
             paintAgents();
         });
-        agents.append(actorSlot, codesSlot, aiSlot, foldB);
+        agents.append(actorSlot, codesSlot, aiSlot, allSlot, foldB);
         paintAgents();
         drawer.append(dHead, agents, topSlot, find, runsBox);
 
@@ -895,17 +905,19 @@
         const groupBar = el('div', 'ovse-gbar'); groupBar.hidden = true;
         body.append(groupBar, thread);
         const foot = el('div', 'ovse-foot');
+        const startHead = el('div', 'ovse-start-head'), startRows = el('div', 'ovse-starters');
         const planBox = el('details', 'ovse-plan'); planBox.hidden = true;
         const slash = el('div', 'ovse-slash'); slash.hidden = true; slash.setAttribute('role', 'listbox');
         const mentionRow = el('div', 'ovse-mention'); mentionRow.hidden = true; mentionRow.setAttribute('role', 'listbox'); mentionRow.setAttribute('aria-label', 'Who to ask');
         const ctxRow = el('div', 'ovse-ctxrow');
         const ctxB = btn('ovse-ctx', 'How it runs: change it', 'spark', ''); ctxB.setAttribute('aria-haspopup', 'dialog');
         const ctxInfo = el('span', 'ovse-ctxinfo');
+        const ctxRoute = el('small', 'ovse-ctx-route'); ctxRoute.hidden = true;
         // The price before it runs (plan §AD.6): a chosen model's typical message, from its own price.
         const ctxCost = el('span', 'ovse-cost'); ctxCost.hidden = true;
-        const modes = el('div', 'ovse-modes'); modes.setAttribute('role', 'radiogroup'); modes.setAttribute('aria-label', 'Mode');
+        const modes = el('div', 'ovse-modes ovk-seg ovk-seg--fill'); modes.setAttribute('role', 'radiogroup'); modes.setAttribute('aria-label', 'Mode');
         MODES.forEach(([id, label, glyph]) => {
-            const m = btn('ovse-mode', null, glyph, label); m.dataset.mode = id; m.setAttribute('role', 'radio');
+            const m = btn('ovse-mode ovk-seg-item', null, glyph, label); m.dataset.mode = id; m.setAttribute('role', 'radio');
             // Its name when only its glyph shows (the others always, the chosen one on a narrow phone).
             m.setAttribute('aria-label', label); m.title = label;
             m.addEventListener('click', () => setMode(id));
@@ -934,7 +946,7 @@
         levelB.addEventListener('click', () => levelSheet());
         ctxRow.append(modes, ctxB, levelB, road, ctxCost, ctxInfo);
         const composeSlot = el('div', 'ovse-compose');
-        foot.append(planBox, slash, mentionRow, ctxRow, composeSlot);
+        foot.append(startHead, planBox, slash, mentionRow, ctxRow, composeSlot, startRows);
         composeSlot.addEventListener('input', () => { if (groupId()) paintMentions(); else if (!mentionRow.hidden) mentionRow.hidden = true; });
         main.append(head, body, foot);
         wrap.append(drawer, scrim, main);
@@ -969,13 +981,19 @@
         const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(fit) : null;
         if (ro) ro.observe(wrap); else root.addEventListener('resize', fit);
         fit();
+        let drawerFocusGen = 0;
         function setDrawer(open) {
+            const mine = ++drawerFocusGen;
             if (wide) { collapsed = !open; try { localStorage.setItem('ov:session:drawer', collapsed ? 'closed' : 'open'); } catch { /* */ } }
             else state.drawer = !!open;
             // 12-11: the host hears it (the menu's Back: the sessions shown is where a session's Back leads).
             emit('session.drawer', { open: !!open, wide });
             fit();
-            if (open) { loadRuns(); if (!wide) setTimeout(() => { try { findIn.focus({ preventScroll: true }); } catch { /* */ } }, 180); }
+            if (open) { loadRuns(); if (!wide) setTimeout(() => {
+                // A rapid close/New, resize or another opener must not focus the hidden old drawer later.
+                if (mine !== drawerFocusGen || wide || !state.drawer || document.querySelector('.ovp.is-in')) return;
+                try { (find.hidden ? dNew : findIn).focus({ preventScroll: true }); } catch { /* */ }
+            }, 180); }
             else if (!wide) { try { (lead && document.getElementById('ovnav-lead') || menuB).focus({ preventScroll: true }); } catch { /* */ } }
         }
         const toggleDrawer = () => setDrawer(wide ? collapsed : !state.drawer);
@@ -1852,8 +1870,8 @@
         const ACTOR_WORD = { working: 'Working', asks: 'Asks you something', resting: 'Ready', paused: 'Paused' };
         function paintActor() {
             actorSlot.textContent = '';
-            if (!o.actor || !actor) { actorSlot.hidden = true; return; }
-            actorSlot.hidden = false;
+            if (!o.actor || !actor) { actorSlot.hidden = true; paintAgents(); return; }
+            actorSlot.hidden = false; paintAgents();
             const st = actorState();
             const now = actor.now || {};
             const cap = actor.caps && Number(actor.caps.usd) > 0 ? ` of $${Number(actor.caps.usd).toFixed(2)}` : '';
@@ -2757,7 +2775,7 @@
             const r = roadNow();
             const wasHidden = road.hidden;
             road.hidden = !r;
-            if (!r) return;
+            if (!r) { paintStartSummary(); return; }
             road.className = `ovse-road is-${r.road}`;
             const g = road.querySelector('.ovse-road-ring svg'); if (g) g.innerHTML = G[r.glyph] || G.spark;
             road.querySelector('span').textContent = r.text;
@@ -2768,6 +2786,7 @@
             else road.style.setProperty('--ovse-road-p', pct);
             road.setAttribute('aria-label', `${r.say}. Your AI`);
             road.title = r.say;
+            paintStartSummary();
         }
         const groupId = () => (state.run && state.run.kind === 'group' ? String(state.run.id || String(state.ref || '').replace(/^group:/, '')) : null);
         const roleWords = (m) => (m.personal ? (m.owner_name ? ` · ${m.owner_name}'s own agent` : ' · someone\'s own agent')
@@ -3101,12 +3120,26 @@
                     flash(`Your next message: ${engineWords().text}`);
                 } });
         }
+        function paintStartSummary() {
+            const start = wrap.classList.contains('is-blank') && !state.run;
+            const route = !road.hidden ? (road.querySelector('span') || {}).textContent : '';
+            const cost = !ctxCost.hidden ? ctxCost.textContent : '';
+            const warn = ctxB.classList.contains('is-warn') ? (ctxB.dataset.warning || 'Set it up') : '';
+            const details = [route, cost && !(cost === 'Free' && /free/i.test(route)) ? cost : '', warn].filter(Boolean);
+            ctxRoute.textContent = details.length ? ' · ' + details.join(' · ') : '';
+            ctxRoute.hidden = !start || !details.length;
+            if (start && ctxB.dataset.summaryBase) {
+                const suffix = [!road.hidden ? road.title : '', !ctxCost.hidden ? ctxCost.title : '', warn].filter(Boolean).join('. ');
+                ctxB.setAttribute('aria-label', ctxB.dataset.summaryBase + (suffix ? '. ' + suffix : '') + '. Change it');
+            }
+        }
         function paintCtx() {
             paintModes();
             paintGroup();
             if (tokenOf()) loadResources(); paintRoad();
             const r = state.run;
             paintLevel();
+            ctxB.classList.remove('is-warn'); ctxRoute.hidden = true;
             if (r && paintEngine()) return;
             if (r) {
                 // An open session says how it runs; the chip's choice is for the next new one.
@@ -3127,9 +3160,14 @@
                 pieces.forEach(([k, w], i) => { if (i) span.append(el('i', 'ovse-ctx-sep', ' · ')); span.append(el('em', `ovse-ctx-${k}${k === 'agent' && pieces.length > 1 ? ' ovse-ctx-agent' : ''}`, w)); }); }
             // The chip wears the chosen agent's glyph (Codes' code, Actor's robot, Auto's spark), like its hello.
             { const k = chosen().kind, g = ctxB.querySelector('svg'); if (g) g.innerHTML = G[k === 'code' ? 'code' : k === 'actor' && pick.agent !== 'auto' ? 'robot' : 'spark'] || G.spark; }
+            ctxB.dataset.summaryBase = `How it runs: ${said.join(', ')}`;
             ctxB.setAttribute('aria-label', `How it runs: ${said.join(', ')}. Change it`);
+            const chosenAgent = ((options || fallbackOptions).agents || []).find((x) => x.id === pick.agent);
+            if (chosenAgent && chosenAgent.kind === 'harness' && chosenAgent.available === false) {
+                ctxB.classList.add('is-warn'); ctxB.dataset.warning = chosenAgent.badge === 'Sign in' ? 'Sign in' : 'Set it up';
+            } else delete ctxB.dataset.warning;
             ctxB.classList.toggle('is-on', pick.agent !== 'auto' || !!pick.model || pick.where !== 'auto' || !!pick.works || (pick.way && pick.way !== 'auto') || (pick.effort && pick.effort !== 'auto') || !!pick.permission);
-            paintCost();
+            paintCost(); paintStartSummary();
         }
         /**
          * What a message costs on the chosen model, before it is sent: Exchange's estimate of a typical turn (2,000 tokens
@@ -3146,7 +3184,7 @@
             ctxCost.title = m.free || cost === 0 ? `${m.name || m.id} is free to use.`
                 : `${m.name || m.id}: $${m.price.in} per million tokens in, $${m.price.out} out. A typical message is about 2,000 tokens in and 800 out; long work takes more, and your free allowance comes first.`;
         }
-        ctxB.append(el('span'));
+        ctxB.append(el('span'), ctxRoute);
         async function openCtx(section) {
             const P = await need(o, 'ov-picker.js', 'OpenVibePicker');
             if (!P) { flash('The choices did not load. Try again in a moment.'); return; }
@@ -3170,9 +3208,12 @@
                 // 4.311.0 (the owner, 11-18: "explain this better … more organized"): the same rows in four groups, and one
                 // sentence on what they are.
                 const GROUPS = [['Who works on it', ['agent']], ['How it thinks', ['way', 'model', 'effort']], ['Where it runs', ['where', 'permission', 'works']], ['Your own AI', ['setup']]];
-                const sections = GROUPS.map(([title, ids]) => ({ title, rows: rows.filter((x) => ids.includes(x.id)).map((x) => ({ id: x.id, name: x.name, line: x.line, svg: svgMarkup(x.glyph) })) })).filter((x) => x.rows.length);
+                const unavailable = (opts.agents || []).find((x) => x.id === pick.agent && x.kind === 'harness' && x.available === false);
+                const sections = GROUPS.map(([title, ids]) => ({ title, rows: rows.filter((x) => ids.includes(x.id)).map((x) => ({
+                    id: x.id, name: x.name, line: x.id === 'agent' && unavailable ? unavailable.name + ' is not set up yet. ' + (unavailable.badge || 'Set it up') : x.line, svg: svgMarkup(x.glyph)
+                })) })).filter((x) => x.rows.length);
                 const who = p.agent === 'Auto' ? 'whichever agent fits what you ask' : p.agent;
-                P.open({ anchor: ctxB, title: 'How it runs', intro: `Your next message goes to ${who}. Change any part: it applies from your next message.`, sections, search: false, onPick: (row) => then(() => openCtx(row.id)) });
+                P.open({ anchor: ctxB, title: 'How it runs', intro: `Your next message goes to ${who}. Change any part: it applies from your next message.`, sections, search: false, onPick: (row) => then(() => row.id === 'agent' && unavailable ? harnessSetup(unavailable) : row.id === 'setup' ? yourAI() : openCtx(row.id)) });
                 return;
             }
             if (section === 'way') { engineSheet(); return; }
@@ -3251,18 +3292,11 @@
         loadOptions().then(paintCtx);
 
         // ── the box ──
-        function composer(placeholder, { ideas = null } = {}) {
+        function composer(placeholder) {
             composeSlot.textContent = '';
-            const withIdeas = () => {
-                if (!Array.isArray(ideas) || ideas.length < 2) return;
-                const ta = composeSlot.querySelector('textarea');
-                if (!ta) return;
-                ta.setAttribute('data-ov-trending', 'own');
-                need(o, 'ov-trending.js', 'OVTrending').then((T) => { if (T && ta.isConnected) T.attach(ta, { items: () => ideas, chips: true, prefix: '' }); }).catch(() => {});
-            };
             const send = (v) => onSend(v);
             const plain = () => {
-                const f = el('form', 'ovse-plainbox'); const ta = el('textarea'); ta.rows = 1; ta.placeholder = placeholder; ta.setAttribute('aria-label', placeholder);
+                const f = el('form', 'ovse-plainbox'); const ta = el('textarea'); ta.rows = 1; ta.placeholder = placeholder; ta.setAttribute('aria-label', placeholder); ta.setAttribute('data-ov-trending', 'off');
                 const go = btn('ovse-send', 'Send', 'send'); go.type = 'submit';
                 f.append(ta, go);
                 f.addEventListener('submit', async (e) => {
@@ -3274,8 +3308,9 @@
             };
             const real = (C) => {
                 try {
-                    C.mount(composeSlot, { preset: 'agent', run: false, frameBase: base, placeholder, label: placeholder, examples: Array.isArray(ideas) && ideas.length > 1 ? [placeholder, ...ideas] : o.examples, user: o.me, noDraft: true, ...(o.composer && typeof o.composer === 'object' ? o.composer : {}), onSubmit: (v) => send({ text: v.text, files: v.files }) });
-                    withIdeas();
+                    C.mount(composeSlot, { preset: 'agent', run: false, frameBase: base, placeholder, label: placeholder, user: o.me, noDraft: true, ...(o.composer && typeof o.composer === 'object' ? o.composer : {}), examples: [], onSubmit: (v) => send({ text: v.text, files: v.files }) });
+                    const input = composeSlot.querySelector('textarea');
+                    if (input) { input.setAttribute('data-ov-trending', 'off'); if (root.OVTrending && root.OVTrending.detach) root.OVTrending.detach(input); }
                 } catch { composeSlot.textContent = ''; plain(); }
             };
             if (root.OpenVibeComposer && root.OpenVibeComposer.mount) real(root.OpenVibeComposer);
@@ -3425,6 +3460,7 @@
             const gen = ++state.gen; clearStream();
             state.ref = null; state.run = null; state.steps = new Map(); state.queue = []; state.pending = true; state.open = new Set();
             wrap.classList.remove('is-blank');
+            if (composeSlot.parentNode === ctxRow) ctxRow.after(composeSlot);
             const echoed = (files || []).map((f) => ({ name: f.name, kind: /^image\//.test(f.type) || IMAGE_EXT.test(f.name || '') ? 'image' : 'file' }));
             state.steps.set(0, { seq: 0, kind: 'message', from: 'person', text, attachments: echoed });
             // 4.311.0: a picture you sent shows as the picture (a small preview made here) until the service's copy is in.
@@ -3552,6 +3588,7 @@
             // The way the chip shows when a session opens is taken as the one it runs: a later change on the chip is a swap.
             state.waySent = `${pick.way || 'auto'}|${(wayBody() && wayBody().model) || ''}`;
             wrap.classList.remove('is-blank');
+            if (composeSlot.parentNode === ctxRow) ctxRow.after(composeSlot);
             if (how.said) { state.steps.set(-1, { seq: -1, kind: 'message', from: 'person', text: how.said, ...(how.saidFiles && how.saidFiles.length ? { attachments: how.saidFiles } : {}) }); state.pending = true; }
             paint(); paintCtx();
             [...runsBox.querySelectorAll('.ovse-row')].forEach((b) => b.classList.remove('is-on'));
@@ -3629,59 +3666,6 @@
             const i = state.runs.findIndex((x) => (x.ref || x.id) === (r.ref || r.id));
             if (i >= 0) { state.runs[i] = { ...state.runs[i], ...r }; paintRuns(); }
         }
-        /** How a new session runs, in plain sight (4.294.0; the owner: "you can't even edit these properly, or like edit
-         *  and configure them easily"): who, the model, where, and your own setup, each one tap from its picker. */
-        function howCard() {
-            // 4.311.0 (the owner, 11-18: "explain this better … I'm so confused"): one card, a row per choice, each with what
-            // it means in a line; a tap changes it.
-            // 4.334.0 (11-21: "not wordy … bigger fonts"): four tiles, the value large; the explanation moves to the tile's
-            // title and its accessible name, and to the picker it opens.
-            const box = el('div', 'ovse-how is-tiles'); box.setAttribute('role', 'group'); box.setAttribute('aria-label', 'How your next message runs');
-            const opts = options || fallbackOptions;
-            const p = ctxParts();
-            const code = coding(opts);
-            const agent = (opts.agents || []).find((x) => x.id === pick.agent);
-            const place = (opts.places || []).find((x) => placeKey(x) === pick.where);
-            const way = WAYS.find((x) => x.id === pick.way) || WAYS[0];
-            const m = pick.model;
-            const price = m && m.price && Number.isFinite(Number(m.price.in)) ? (2000 * Number(m.price.in) + 800 * Number(m.price.out)) / 1e6 : null;
-            const whoLine = pick.agent === 'auto' ? 'Actor answers and does things; coding work goes to Codes'
-                : code ? ((agent && agent.line) || 'A coding agent: it works in a repository and shows what it changed')
-                    : (chosen().kind === 'actor' ? way.line : (agent && agent.line) || '');
-            const rows = [
-                ['agent', code ? 'Coding agent' : 'Who answers', p.agent === 'Auto' ? 'Auto' : p.agent, whoLine, code ? 'code' : chosen().kind === 'actor' ? 'robot' : 'spark'],
-                ['model', 'Thinks with', p.model, !m ? 'The best model for what you ask, inside your free AI' : m.free || price === 0 ? 'Free to use' : price != null ? `About ${costWords(price)} a message` : 'Your choice of model', 'model'],
-                ['where', 'Runs on', p.where === 'Auto' ? 'Auto' : p.where, pick.where === 'auto' || !place ? (code ? 'A shared node, or your own computer when it is on' : 'Wherever it fits: OpenVibe, a shared node or your computer') : (place.line || ''), 'computer'],
-                ...(code ? [['effort', 'Effort', p.effort ? p.effort.replace(/ effort$/, '') : 'Auto', (EFFORTS.find((x) => x.id === (pick.effort || 'auto')) || EFFORTS[0]).line || '', 'think']] : []),
-            ];
-            const row = ([id, label, value, line, glyph], i, own) => {
-                const b = btn(`ovse-how-c${own ? ' is-own' : ''}`, `${label}: ${value || 'Auto'}.${line ? ` ${line}.` : ''} Change it`);
-                b.style.setProperty('--i', String(i));
-                if (line) b.title = line;
-                const tile = el('span', 'ovse-how-i'); tile.append(svg(glyph));
-                const t = el('span', 'ovse-how-t'); t.append(el('small', '', label), el('b', '', value || 'Auto'));
-                b.append(tile, t);
-                return b;
-            };
-            rows.forEach((x, i) => {
-                const b = row(x, i);
-                // 4.337.0: the coding agent picked is not set up for you: the tile says so, and a tap opens its setup.
-                const unready = x[0] === 'agent' && agent && agent.kind === 'harness' && agent.available === false;
-                if (unready) {
-                    b.classList.add('is-warn');
-                    b.setAttribute('aria-label', `${agent.name} is not set up for you yet. Set it up`);
-                    b.querySelector('.ovse-how-t').append(el('em', 'ovse-how-warn', agent.badge === 'Sign in' ? 'Sign in' : 'Set it up'));
-                }
-                b.addEventListener('click', () => (unready ? harnessSetup(agent) : openCtx(x[0])));
-                box.append(b);
-            });
-            const own = row(['own', 'Your AI', 'Set it up', 'Use your own keys, Vibes or computer instead of the free AI', 'tune'], rows.length, true);
-            own.addEventListener('click', () => yourAI());
-            box.append(own);
-            // Drawn at once from what is known; once, when the Frame's choices first arrive, again with their names.
-            if (!options) loadOptions().then(() => { if (box.isConnected && options) box.replaceWith(howCard()); }).catch(() => {});
-            return box;
-        }
         /** The free AI is spent (the owner's phone, 11-17: "should guide the user to set up their different coding agents or
          *  the harnesses … or set it up on the shared node or their own computer … rather than just being a lame ass
          *  message"): what happened in one line, and each way to keep going now, the raw words folded below. */
@@ -3724,6 +3708,7 @@
             state.held = held || null;
             state.gen++; state.ref = null; state.run = null; state.steps = new Map(); state.live = ''; state.queue = []; state.stack = []; state.pending = false;
             wrap.classList.add('is-blank');
+            if (composeSlot.parentNode !== ctxRow) ctxRow.insertBefore(composeSlot, ctxB);
             thread.textContent = '';
             const hi = el('div', 'ovse-hello');
             const c = chosen();
@@ -3735,7 +3720,7 @@
             const helloL = c.kind === 'code' ? 'Build, fix or explain code, on a shared node or your computer.'
                 : c.kind === 'actor' && c.id === 'actor' ? 'Ask, search or get something done.' : null;
             hi.append(big, el('b', 'ovse-hello-t', helloT), el('p', 'ovse-hello-l', helloL || o.line || 'Ask, search, make or code.'));
-            thread.append(hi, howCard());
+            startHead.replaceChildren(hi); startRows.replaceChildren();
             // Admins and the owner start groups (4.302.0, plan §AD.19): people and agents in one thread.
             groupsAllowed().then((ok) => {
                 if (!ok || !hi.isConnected) return;
@@ -3743,20 +3728,27 @@
                 g.title = 'People and agents in one thread: Actor, Codes and any harness, with a shared space';
                 g.append(el('b', '', 'Start a group'));
                 g.addEventListener('click', () => startGroup(g));
-                hi.after(g);
+                startRows.append(g);
             });
-            // 4.310.0 (the owner's phone, 11-18: Code mode offered "Remind me to stretch"): a coding session offers coding.
-            const CODE_STARTERS = [['code', 'Fix the failing test in my repository'], ['search', 'Explain how this codebase is laid out'], ['check', 'Add tests for the newest change'],
-                ['spark', 'Make a small web page that shows the weather'], ['file', 'Review my last commit and say what to improve']];
-            const starters = c.kind === 'code' ? CODE_STARTERS : o.starters;
-            // 4.334.0 (the owner, 11-21: "do we even need that? … use the placeholder text type thing that we use for other
-            // places, like search"): the ideas turn in the box itself and come up as chips when it is focused.
-            const ideas = [...new Set([...(Array.isArray(starters) ? starters : []).map((x) => (Array.isArray(x) ? x[1] : String(x))),
-                ...(c.kind === 'code' ? [] : Array.isArray(o.examples) ? o.examples : [])].map((x) => String(x || '').trim()).filter(Boolean))].slice(0, 12);
+            // Visible suggestions only prefill the existing box; they never start anything.
+            const CODE_STARTERS = [['code', 'Fix the failing test in my repository'], ['search', 'Explain how this codebase is laid out'], ['check', 'Add tests for the newest change'], ['file', 'Review my last commit and say what to improve']];
+            const DEFAULT_STARTERS = [['clock', 'Plan my week'], ['search', 'Find a dinner idea'], ['file', 'Write a short note'], ['spark', 'Explain a topic']];
+            const items = c.kind === 'code' ? CODE_STARTERS : [...(Array.isArray(o.starters) ? o.starters : []), ...(Array.isArray(o.examples) ? o.examples : []), ...DEFAULT_STARTERS];
+            const seen = new Set();
+            for (const item of items) {
+                const word = String(Array.isArray(item) ? item[1] || '' : item || '').trim();
+                if (!word || seen.has(word)) continue;
+                seen.add(word);
+                const b = btn('ovse-starter', word, Array.isArray(item) ? item[0] : 'spark', word);
+                b.addEventListener('click', () => { const t = boxText(); if (t) { t.value = word; t.dispatchEvent(new Event('input', { bubbles: true })); t.focus({ preventScroll: true }); } });
+                startRows.append(b);
+                if (seen.size === 4) break;
+            }
             planBox.hidden = true;
             [...runsBox.querySelectorAll('.ovse-row')].forEach((b) => b.classList.remove('is-on'));
             paintHead(); paintCtx(); markChosen();
-            composer(o.placeholder || 'Ask anything, or describe what to build', { ideas });
+            composer(o.placeholder || 'Ask anything, or describe what to build');
+            foot.scrollTop = 0;
             emit('session.blank', {});
         }
         let prefillGen = 0;
