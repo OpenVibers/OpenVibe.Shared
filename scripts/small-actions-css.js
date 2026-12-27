@@ -6,7 +6,7 @@ const fs = require('fs');
 const path = require('path');
 const { hashAsset } = require('../assets');
 const ROOT = path.join(__dirname,'..');
-const FILES = ['theme-loader.css','kit.css','ov-save.css','ov-share.css','ov-views.css','ov-home.css','ov-user.css','user-card.css'];
+const FILES = ['kit.css','ov-save.css','ov-share.css','ov-views.css','ov-home.css','ov-user.css','user-card.css'];
 const file = 'ov-small-actions.css';
 const line = () => `@import url("./${file}?v=${hashAsset(fs.readFileSync(path.join(ROOT,file)))}");\n`;
 function run(check=false) {

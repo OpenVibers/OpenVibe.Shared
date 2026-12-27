@@ -13,7 +13,8 @@ const kit = require('../kit');
 if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) {
     console.log('small-actions-contrast-chrome: skipped (no Chrome; set CHROME_BIN)'); process.exit(0);
 }
-const CSS = ['theme-loader.css','kit.css','ov-save.css','ov-views.css','ov-home.css','ov-user.css','user-card.css'];
+// theme-loader.js links theme-loader.css and ov-small-actions.css side by side.
+const CSS = ['theme-loader.css','ov-small-actions.css','kit.css','ov-save.css','ov-views.css','ov-home.css','ov-user.css','user-card.css'];
 const icon = (cls='') => `<svg class="${cls}" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16v12H4zM8 10h8m-8 4h8"/></svg>`;
 const savedIcon = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6.5 3.8h11a1 1 0 0 1 1 1v15.4l-6.5-4.3-6.5 4.3V4.8a1 1 0 0 1 1-1Z" fill="var(--ovsv-fill, none)" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/></svg>';
 const states = [

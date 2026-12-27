@@ -34,18 +34,18 @@
 }
 /* The chosen theme wins over the device; with no named mode the system pair follows
  * the device. These declarations affect only the shared actions, never bare inputs. */
-:is([data-theme-mode="light"],html[data-theme="light"]) .ov-save.ov-save.ov-save:is(button,a,span,[role="button"]),
-:is([data-theme-mode="light"],html[data-theme="light"]) [data-ov-share-sheet][data-ov-share-sheet][data-ov-share-sheet]:is(button,a,span,[role="button"]),
-:is([data-theme-mode="light"],html[data-theme="light"]) .ov-view-count.ov-view-count.ov-view-count:is(button,a,span,[role="button"]),
-:is([data-theme-mode="light"],html[data-theme="light"]) .ovfd-act-b.ovfd-act-b.ovfd-act-b:is(button,a,span,[role="button"]),
-:is([data-theme-mode="light"],html[data-theme="light"]) .ovu-more [data-ov-small-action][data-ov-small-action]:is(button,a,span,[role="button"]),
-:is([data-theme-mode="light"],html[data-theme="light"]) .openvibe-usercard-actions [data-act="follow"][data-act="follow"]:where(button):is(button,a,span,[role="button"]) { color-scheme: light; }
-:is([data-theme-mode="dark"],html[data-theme="dark"]) .ov-save.ov-save.ov-save:is(button,a,span,[role="button"]),
-:is([data-theme-mode="dark"],html[data-theme="dark"]) [data-ov-share-sheet][data-ov-share-sheet][data-ov-share-sheet]:is(button,a,span,[role="button"]),
-:is([data-theme-mode="dark"],html[data-theme="dark"]) .ov-view-count.ov-view-count.ov-view-count:is(button,a,span,[role="button"]),
-:is([data-theme-mode="dark"],html[data-theme="dark"]) .ovfd-act-b.ovfd-act-b.ovfd-act-b:is(button,a,span,[role="button"]),
-:is([data-theme-mode="dark"],html[data-theme="dark"]) .ovu-more [data-ov-small-action][data-ov-small-action]:is(button,a,span,[role="button"]),
-:is([data-theme-mode="dark"],html[data-theme="dark"]) .openvibe-usercard-actions [data-act="follow"][data-act="follow"]:where(button):is(button,a,span,[role="button"]) { color-scheme: dark; }
+[data-theme-mode="light"] .ov-save.ov-save.ov-save:is(button,a,span,[role="button"]),
+[data-theme-mode="light"] [data-ov-share-sheet][data-ov-share-sheet][data-ov-share-sheet]:is(button,a,span,[role="button"]),
+[data-theme-mode="light"] .ov-view-count.ov-view-count.ov-view-count:is(button,a,span,[role="button"]),
+[data-theme-mode="light"] .ovfd-act-b.ovfd-act-b.ovfd-act-b:is(button,a,span,[role="button"]),
+[data-theme-mode="light"] .ovu-more [data-ov-small-action][data-ov-small-action]:is(button,a,span,[role="button"]),
+[data-theme-mode="light"] .openvibe-usercard-actions [data-act="follow"][data-act="follow"]:where(button):is(button,a,span,[role="button"]) { color-scheme: light; }
+[data-theme-mode="dark"] .ov-save.ov-save.ov-save:is(button,a,span,[role="button"]),
+[data-theme-mode="dark"] [data-ov-share-sheet][data-ov-share-sheet][data-ov-share-sheet]:is(button,a,span,[role="button"]),
+[data-theme-mode="dark"] .ov-view-count.ov-view-count.ov-view-count:is(button,a,span,[role="button"]),
+[data-theme-mode="dark"] .ovfd-act-b.ovfd-act-b.ovfd-act-b:is(button,a,span,[role="button"]),
+[data-theme-mode="dark"] .ovu-more [data-ov-small-action][data-ov-small-action]:is(button,a,span,[role="button"]),
+[data-theme-mode="dark"] .openvibe-usercard-actions [data-act="follow"][data-act="follow"]:where(button):is(button,a,span,[role="button"]) { color-scheme: dark; }
 
 .ov-save.ov-save.ov-save:is(button,a,span,[role="button"]):hover:not(.is-static):not(:is([aria-pressed="true"],.is-on,.is-done,[data-ov-small-action="following"])),
 [data-ov-share-sheet][data-ov-share-sheet][data-ov-share-sheet]:is(button,a,span,[role="button"]):hover:not(.is-static):not(:is([aria-pressed="true"],.is-on,.is-done,[data-ov-small-action="following"])),
