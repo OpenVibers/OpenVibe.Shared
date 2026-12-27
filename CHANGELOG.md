@@ -1,5 +1,9 @@
 # Changelog
 
+## 4.546.0 — 2026-12-27
+
+- In OpenVibe.Shared, have kit.share refuse to pass kind and id when the page says (#1234)
+
 ## 4.545.0 — 2026-12-27
 
 - Make footer.js keep the menu fields (cards, next, discover_ids, menu) the way navbar.js (#1241)
