@@ -14,7 +14,7 @@ const targets = new Set(Object.values(pkg.exports).map((t) => t.replace(/^\.\//,
 // The browser analytics collector is a standalone /shared script whose transport is configured by the site.
 // The Chrome watchdog and the agent-layer/limits coordination module are private implementation dependencies.
 // The devblog browser file is served as-is; its subpath is the server entry that loads the title kit beside it.
-// So is the footer's: './footer' is footer-server.js, which hands footer.js its stylesheet's text.
+// The footer browser file likewise (4.545.0): openvibe-shared/footer is footer-server.js, which hands it the drawings and the sheet.
 const privateModules = ['config-core.js', 'analytics/core.js', 'ov-terms.js', 'ov-analytics.js', 'browser-process.js', 'agent-routing.js', 'devblog.js', 'footer.js'];
 for (const f of modules) if (!privateModules.includes(f)) assert.ok(targets.has(f), `${f} is exported`);
 assert.ok(!targets.has('ov-terms.js'), 'the browser factory is not a public Node export');
@@ -31,6 +31,9 @@ assert.deepStrictEqual(example.mentions.map((term) => term.id), ['fixture']);
 // PR #1120 review (1): devblog.js is a browser file and may not require() its title kit; the server subpath brings it,
 // so a site that only requires openvibe-shared/devblog still draws a post's scene (nothing here loaded title-hand first).
 assert.strictEqual(require.resolve('openvibe-shared/devblog'), path.join(ROOT, 'devblog-server.js'));
+assert.strictEqual(require.resolve('openvibe-shared/footer'), path.join(ROOT, 'footer-server.js'), 'the footer subpath is its server entry');
+assert.strictEqual(require('openvibe-shared/footer'), require('../footer.js'), 'one footer, the same object in Node');
+assert.ok(require('openvibe-shared/footer').CSS.includes('.ovf'), 'the footer subpath carries the footer stylesheet in Node');
 {
     const blog = require('openvibe-shared/devblog');
     assert.strictEqual(blog, require('../devblog'), 'one kit, the same object in Node');
@@ -81,13 +84,4 @@ console.log(`package: ${Object.keys(pkg.exports).length} exports resolve`);
     assert.strictEqual(status.version, pkg.version, `STATUS.json version ${status.version} is not package.json's ${pkg.version}`);
     const line = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8').split('\n').find((l) => l.startsWith('**Status:**')) || '';
     assert.ok(line.includes(`v${pkg.version} `), `the README status line names v${pkg.version}: ${line.slice(0, 60)}`);
-}
-
-// 4.545.0 (#1226): footer.js is a browser file that reads no other; openvibe-shared/footer is footer-server.js, which hands
-// it the stylesheet's text in Node. A server that requires the subpath gets the same kit, CSS included.
-{
-    assert.strictEqual(require.resolve('openvibe-shared/footer'), path.join(ROOT, 'footer-server.js'));
-    const footer = require('openvibe-shared/footer');
-    assert.strictEqual(footer, require('../footer.js'), 'one footer kit, the same object in Node');
-    assert.ok(footer.CSS.includes('.ovf'), 'the server subpath carries the footer stylesheet');
 }
