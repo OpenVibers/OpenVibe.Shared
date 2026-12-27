@@ -6,7 +6,7 @@ const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 
-const footer = fs.readFileSync(path.join(__dirname, '..', 'footer.js'), 'utf8');
+const footer = require('../footer').CSS;
 const dock = fs.readFileSync(path.join(__dirname, '..', 'dock.css'), 'utf8');
 
 function rule(src, sel) {

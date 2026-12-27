@@ -12,6 +12,7 @@ const { parseHTML } = require('linkedom');
 const { hashAsset } = require('../assets');
 
 const SRC = fs.readFileSync(path.join(__dirname, '..', 'footer.js'), 'utf8');
+const SSR_CSS = require('../footer').CSS;
 const FILE_CSS = fs.readFileSync(path.join(__dirname, '..', 'footer.css'), 'utf8');
 function load(host = 'openvibe.live') {
     const ctx = vm.createContext({ console, URLSearchParams });
@@ -36,18 +37,18 @@ assert.ok(!/>\s*8 watching/.test(chip), 'the word "watching" is not shown (only 
 assert.ok(chip.includes('title="8 watching"'), 'the count keeps its meaning as a tooltip');
 assert.match(chip, /<svg[^>]*aria-hidden="true"[^>]*>[\s\S]*?<\/svg>8/, 'eye icon immediately before the watching count');
 assert.ok(chip.includes('ovf-pulse-watch'), 'the watching bit carries its class');
-assert.ok(/\.ovf-pulse-watch\s*\{[^}]*display:\s*inline-flex/.test(f.CSS), 'the watching bit aligns its icon and count');
-assert.ok(/\.ovf-pulse-watch svg/.test(f.CSS), 'the eye icon is sized by the footer CSS');
+assert.ok(/\.ovf-pulse-watch\s*\{[^}]*display:\s*inline-flex/.test(SSR_CSS), 'the watching bit aligns its icon and count');
+assert.ok(/\.ovf-pulse-watch svg/.test(SSR_CSS), 'the eye icon is sized by the footer CSS');
 
 // (2) The words: "8 watching" is text a screen reader reads, hidden from sight by .ovf-sr, not a tooltip only.
 assert.strictEqual(readable(chip), '2 Live · 8 watching', `the fallback line reads "2 Live · 8 watching": ${readable(chip)}`);
 assert.ok(chip.includes('8<span class="ovf-sr"> watching</span>'), 'the word is visually hidden, not dropped');
-assert.match(f.CSS, /\.ovf-sr\{position:absolute;width:1px;height:1px;[^}]*clip:rect\(0,0,0,0\)/, 'hidden from sight, kept for a screen reader');
+assert.match(SSR_CSS, /\.ovf-sr\{position:absolute;width:1px;height:1px;[^}]*clip:rect\(0,0,0,0\)/, 'hidden from sight, kept for a screen reader');
 
 // (1) The mounted footer links footer.css (never the inline CSS the server writes): it carries the same eye rules, the
 // 5 px between the eye and its count included, and its URL changes with it (FOOTER_REV is its current hash).
 for (const sel of ['.ovf-pulse-watch', '.ovf-pulse-watch svg', '.ovf-sr', '.ovf-network-pulse .ovf-live-note']) {
-    const rule = new RegExp(`(^|\\n)${sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\{[^}]*\\}`).exec(f.CSS);
+    const rule = new RegExp(`(^|\\n)${sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\{[^}]*\\}`).exec(SSR_CSS);
     assert.ok(rule, `${sel} has a rule in footer.js`);
     assert.ok(rule && FILE_CSS.includes(rule[0].trim()), `footer.css carries ${rule ? rule[0].trim() : sel}`);
 }

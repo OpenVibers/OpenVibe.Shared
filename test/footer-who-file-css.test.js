@@ -2,22 +2,17 @@
 // Review of #925: the who's-here card's rules lived only in footer.js's CSS string, which only ssr() writes into a page.
 // A footer drawn in the browser (init(), since #813) links footer.css instead, so every such site kept the old card:
 // names and "on Live · N watching" clipped at 390 px, no card surface, the old heading. Nothing compared the two copies.
-// Here every rule of the card in footer.js is in footer.css too, word for word (footer.css spells an :is() list out as one
-// selector per item, for has-rules-cost; those are compared item by item), and footer.css is loaded by the hash the release writes.
+// Compare actual inline SSR styling with the externally served stylesheet, including the indexed selectors
+// for the card's animated parts. A client-only footer still loads the file at its content hash.
 //   node test/footer-who-file-css.test.js
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
-const vm = require('vm');
 
 const SRC = fs.readFileSync(path.join(__dirname, '..', 'footer.js'), 'utf8');
 const FILE_CSS = fs.readFileSync(path.join(__dirname, '..', 'footer.css'), 'utf8');
-const ctx = vm.createContext({ console, URLSearchParams });
-ctx.globalThis = ctx; ctx.window = ctx;
-ctx.location = { protocol: 'https:', hostname: 'openvibe.live', origin: 'https://openvibe.live', pathname: '/', href: 'https://openvibe.live/' };
-ctx.localStorage = { getItem: () => null, setItem() {} };
-vm.runInContext(SRC, ctx);
-const CSS = ctx.OpenVibeFooter.CSS;
+// Inspect the actual style delivered without JavaScript as well as the browser-only sheet.
+const CSS = require('../footer').ssr({service:'report',variant:'full'}).match(/<style id="ovf-css">([\s\S]*?)<\/style>/)[1];
 const fileLines = new Set(FILE_CSS.split('\n').map((l) => l.trim()));
 
 // (1) Every plain rule of the card (a selector that starts with .ovf-who and has no :is() list) is in footer.css as is.
@@ -52,19 +47,16 @@ for (const [name, css] of [['footer.js', CSS], ['footer.css', FILE_CSS]]) {
     assert.match(css, /\n\.ovf-who-list\{[^}]*contain:inline-size/, `${name}: the member chips do not widen the card`);
 }
 
-// The card's entrance and its reduced/off motion: each item of footer.js's :is() list is in footer.css's spelled-out list,
-// the "Members here" / "Guests by site" heading included (Off removes its animation too).
-const lists = [
-    [/\n\.ovf-who\[open\] :is\(([^)]*)\)\{animation:ovf-rise/, (i) => `.ovf-who[open] :is(${i})`],
-    [/\nhtml\[data-ov-motion=reduced\] \.ovf-who\[open\] :is\(([^)]*)\)/, (i) => `html[data-ov-motion=reduced] .ovf-who[open] :is(${i})`],
-    [/\nhtml\[data-ov-motion=off\] \.ovf-who\[open\] :is\(([^)]*)\)/, (i) => `html[data-ov-motion=off] .ovf-who[open] :is(${i})`],
-];
-for (const [re, spelled] of lists) {
-    const m = re.exec(CSS);
-    assert.ok(m, `footer.js has ${re}`);
-    const items = m[1].split(',');
-    assert.ok(items.includes('.ovf-who-gh'), `the heading is in ${spelled('…')} in footer.js`);
-    for (const i of items) assert.ok(FILE_CSS.includes(spelled(i)), `footer.css has ${spelled(i)}`);
+// Confirm entrance, calm and off for every independently indexed element in both forms.
+for (const css of [CSS, FILE_CSS]) {
+    for (const [prefix, declaration] of [['', 'animation:ovf-rise'], ['html[data-ov-motion=reduced] ', 'animation-duration:'], ['html[data-ov-motion=off] ', 'animation:none']]) {
+        const rule=css.split('\n').find(line=>line.startsWith(prefix+'.ovf-who[open] :is(.ovf-who-facts)') && line.includes(declaration));
+        assert.ok(rule, 'card motion: '+declaration);
+        for(const part of ['facts','gh','split','split-l','list','more','each']) {
+            const name=part.startsWith('split')?'.ovf-'+part:'.ovf-who-'+part;
+            assert.ok(rule.includes(prefix+'.ovf-who[open] :is('+name+')'), 'motion for '+name);
+        }
+    }
 }
 
 // (3) A browser-drawn footer fetches footer.css by its hash, so no cache keeps the old card. The release writes that hash
