@@ -157,6 +157,7 @@
         if (el.classList.contains('ovg-draw')) el.firstChild.childNodes.forEach((n) => { if (n.setAttribute) n.setAttribute('pathLength', '1'); });
     }
     function draw(el) {
+        if (el.hasAttribute('data-ov-drawn') && el.querySelector('svg')) return;
         const own = el.getAttribute('data-ov-icon');
         if (own != null) return drawNative(el, own.trim());
         const brand = el.getAttribute('data-ov-brand');

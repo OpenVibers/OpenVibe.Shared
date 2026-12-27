@@ -165,6 +165,7 @@
     function serverNavWhileLoading() {
         const serverNav = serverNavbar();
         if (!serverNav) return null;
+        if (serverNav.hasAttribute('data-ov-hydrate')) return null;
         const styles = document.getElementById('openvibe-navbar-styles');
         return !styles?.sheet || styles.disabled || styles.sheet.disabled
             || (styles.media && !root.matchMedia(styles.media).matches) ? serverNav : null;
@@ -1951,7 +1952,7 @@
 
     function currentLinks() {
         const list = _runtimeLinks || _config.links || linksFor(_config.service);
-        const path = (typeof location !== 'undefined' && location.pathname) || '/';
+        const path = (typeof location !== 'undefined' && location.pathname) || _config.serverPath || '/';
         const activePage = _activePage;
         return list.map((l) => Object.assign({}, l, { active: l.active !== undefined ? l.active : (activePage ? l.page === activePage : (l.href === path && path !== '/')) }));
     }
@@ -2087,7 +2088,7 @@
     const TOKEN_KEY = 'ov_token';
 
     function currentHost() {
-        return (typeof location !== 'undefined' && location.hostname) || '';
+        return (typeof location !== 'undefined' && location.hostname) || _config.serverHost || '';
     }
 
     function onToolsDomain(host) {
@@ -2799,7 +2800,28 @@
         try { root.dispatchEvent(new CustomEvent('openvibe-viewer', { detail: v })); } catch { /* */ }
     }
 
+    function navbarMarkup(brand, links, u, loginHref) {
+        return `
+            ${brandHTML(brand)}
+            <div class="openvibe-navbar-links">
+                ${links.filter(l => !l.more).map(l => linkHTML(l, false)).join('')}${links.filter(l => l.more && !l.hidden).map(l => `<span class="ovnav-mi">${linkHTML(l, false)}</span>`).join('')}${links.some(l => l.more && !l.hidden) ? linkHTML({ id: 'ovnav-more', label: 'More', href: '#', children: links.filter(l => l.more) }, false) : ''}
+                ${networkLinksHTML(links)}
+                ${u && u.role === 'admin' && _config.adminLink !== false && !flatLinks(links).some(l => l.id === 'admin') ? `<a href="https://openvibe.network/admin">${navIcon('fa-shield-halved')} Admin</a>` : ''}
+            </div>
+            <div class="openvibe-navbar-spacer"></div>
+            <div class="openvibe-navbar-right">
+                ${u ? chipsHTML(_config.chips) + chipsAllHTML(_config.chips) : ''}
+                ${featuredPhoneHTML(links)}
+                ${links.length ? `<button type="button" class="ovnav-burger ovnav-orb" id="openvibe-burger" aria-label="Menu: this site, search and every OpenVibe site" data-ov-tip="Menu" data-ov-tip-sub="This site, search, every OpenVibe site" aria-haspopup="dialog" aria-expanded="false">${orbSVG()}</button>` : ''}
+                ${u ? `<span class="ovnav-avatar-wrap">${avatarImg(u, 64, 'openvibe-navbar-avatar', 'openvibe-avatar-btn')}<b class="ovnav-avatar-count" hidden></b></span>` :
+                    `<a class="openvibe-navbar-login" id="openvibe-login-btn" href="${escapeAttr(loginHref)}" aria-label="Sign in" data-ov-tip="Sign in"><svg class="ovsi" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle class="ovsi-o" cx="12" cy="12" r="11"/><g class="ovsi-p"><circle cx="12" cy="8.8" r="3.2"/><path d="M5.900 18.400c1.100-2.700 3.300-4.100 6.100-4.100s5 1.400 6.100 4.100"/></g><path class="ovsi-a" d="M5.500 12h8.500M11 8.500l3.500 3.500-3.500 3.500M15.500 6.500h2.500v11h-2.500"/></svg></a>`}
+            </div>
+            ${links.length ? `<div class="ovnav-drawer" id="openvibe-drawer" role="menu">${drawerOrder(links).map(l => linkHTML(l, true)).join('')}<div class="ovnav-drawer-net">${networkLinksHTML(links, true)}</div>${u ? '' : '<div class="ovnav-display" hidden></div>'}</div>` : ''}
+        `;
+    }
+
     let _navSig = '';
+    let _navContentSig = '';
     function render() {
         const waiting = serverNavWhileLoading();
         if (waiting) return waiting;
@@ -2811,7 +2833,8 @@
         // bar stays until the new one is known to differ; the same bar is never drawn twice, and a new one keeps the mark.
         const oldNav = _navEl;
 
-        const nav = document.createElement('nav');
+        const printedNav = !oldNav && serverNavbar()?.hasAttribute('data-ov-hydrate') ? serverNavbar() : null;
+        const nav = printedNav || document.createElement('nav');
         nav.className = 'openvibe-navbar';
         carried.forEach(c => { try { nav.classList.add(c); } catch { /* */ } });
         const svc = _config.service;
@@ -2841,32 +2864,22 @@
         if (_config.glyphs !== false) watchGlyphs(); watchMarkup(); avatarRescue(); watchScrollers(); if (_config.forms !== false) { watchForms(); watchTrending(); watchRings(); } if (_config.agents !== false) watchAgents();
         if (!root.__ovShareClick) { root.__ovShareClick = true; document.addEventListener('click', shareClick); }
         watchOverlays(); warmLinks();
-        nav.innerHTML = `
-            ${brandHTML(brand)}
-            <div class="openvibe-navbar-links">
-                ${links.filter(l => !l.more).map(l => linkHTML(l, false)).join('')}${links.filter(l => l.more && !l.hidden).map(l => `<span class="ovnav-mi">${linkHTML(l, false)}</span>`).join('')}${links.some(l => l.more && !l.hidden) ? linkHTML({ id: 'ovnav-more', label: 'More', href: '#', children: links.filter(l => l.more) }, false) : ''}
-                ${networkLinksHTML(links)}
-                ${u && u.role === 'admin' && _config.adminLink !== false && !flatLinks(links).some(l => l.id === 'admin') ? `<a href="https://openvibe.network/admin">${navIcon('fa-shield-halved')} Admin</a>` : ''}
-            </div>
-            <div class="openvibe-navbar-spacer"></div>
-            <div class="openvibe-navbar-right">
-                ${u ? chipsHTML(_config.chips) + chipsAllHTML(_config.chips) : ''}
-                ${featuredPhoneHTML(links)}
-                ${links.length ? `<button type="button" class="ovnav-burger ovnav-orb" id="openvibe-burger" aria-label="Menu: this site, search and every OpenVibe site" data-ov-tip="Menu" data-ov-tip-sub="This site, search, every OpenVibe site" aria-haspopup="dialog" aria-expanded="false">${orbSVG()}</button>` : ''}
-                ${u ? `<span class="ovnav-avatar-wrap">${avatarImg(u, 64, 'openvibe-navbar-avatar', 'openvibe-avatar-btn')}<b class="ovnav-avatar-count" hidden></b></span>` :
-                    `<a class="openvibe-navbar-login" id="openvibe-login-btn" href="${escapeAttr(loginHref)}" aria-label="Sign in" data-ov-tip="Sign in"><svg class="ovsi" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle class="ovsi-o" cx="12" cy="12" r="11"/><g class="ovsi-p"><circle cx="12" cy="8.8" r="3.2"/><path d="M5.900 18.400c1.100-2.700 3.300-4.100 6.100-4.100s5 1.400 6.100 4.100"/></g><path class="ovsi-a" d="M5.500 12h8.500M11 8.500l3.500 3.500-3.500 3.500M15.500 6.500h2.500v11h-2.500"/></svg></a>`}
-            </div>
-            ${links.length ? `<div class="ovnav-drawer" id="openvibe-drawer" role="menu">${drawerOrder(links).map(l => linkHTML(l, true)).join('')}<div class="ovnav-drawer-net">${networkLinksHTML(links, true)}</div>${u ? '' : '<div class="ovnav-display" hidden></div>'}</div>` : ''}
-        `;
+        const markup = navbarMarkup(brand, links, u, loginHref);
+        if (!printedNav) nav.innerHTML = markup;
         if (_config.glyphs !== false && /data-ov-icon|fa-solid/.test(nav.innerHTML)) loadGlyphs(true);
         if (_iconCacheDirty) storeIconCache();
         if (_config.className) String(_config.className).split(/\s+/).filter(Boolean).forEach(c => nav.classList.add(c));
         // The account panel is built after this check. A capitalization edit does not change
         // the canonical handle or account ID, but its visible label still needs to repaint.
         const accountKey = (a) => [a.id, subjectOf(a), a.username, ovAccountLabel(a), a.avatar_url, Boolean(a.is_anon), a.anon_number];
-        const sig = JSON.stringify([nav.innerHTML, u && [accountKey(u), u.role], accounts.map(accountKey), _config.className || '']);
+        const sig = JSON.stringify([markup, u && [accountKey(u), u.role], accounts.map(accountKey), _config.className || '']);
+        // The icon cache can change its SVG paths after preload. That changes markup without changing
+        // the bar's content; keep the server node and its original glyphs in place.
+        const contentSig = JSON.stringify([brand, links, u && [accountKey(u), u.role], accounts.map(accountKey), _config.className || '']);
+        if (oldNav && oldNav.isConnected && oldNav.hasAttribute('data-ov-hydrate') && contentSig === _navContentSig) return oldNav;
         if (oldNav && oldNav.isConnected && sig === _navSig) return oldNav;   // the same bar: nothing to redraw, nothing jumps
         _navSig = sig;
+        _navContentSig = contentSig;
         if (oldNav) {
             // The mark ov-mark.js already drew (and whose entrance already played) moves into the new bar unchanged.
             try {
@@ -3028,7 +3041,8 @@
         const focusedLink = previousFocus && serverNav?.contains(previousFocus) ? previousFocus.href : null;
         if (mount) {
             // Replace the crawlable server nav atomically; never leave duplicate landmarks.
-            if (mount.replaceChildren) mount.replaceChildren(nav);
+            if (mount.firstElementChild === nav) { /* server markup is already in place */ }
+            else if (mount.replaceChildren) mount.replaceChildren(nav);
             else { while (mount.firstChild) mount.removeChild(mount.firstChild); mount.appendChild(nav); }
         } else {
             // Behind the skip link, never in front of it (4.434.0; UI note #963: a re-render prepended the bar again, and
@@ -3434,6 +3448,19 @@
     }
 
     const OpenVibeNavbar = {
+        /** The same markup used by the browser, ready to print before its script runs. */
+        serverHTML(opts = {}) {
+            const previous = _config;
+            _config = { ...previous, ...opts };
+            try {
+                const brand = resolveBrand();
+                const links = currentLinks();
+                const user = _config.user || null;
+                const url = opts.serverUrl || `https://${currentHost() || 'openvibe.network'}${_config.serverPath || '/'}`;
+                const loginHref = resolveLoginHref(currentHost(), url);
+                return `<nav class="openvibe-navbar${_config.className ? ' ' + String(_config.className).split(/\s+/).filter(c => /^[a-zA-Z0-9_-]+$/.test(c)).join(' ') : ''}" aria-label="Site" data-ov-server-nav="true" data-ov-hydrate="true" data-compact="${escapeAttr(_config.compact || 'auto')}" data-service="${escapeAttr(_config.service)}">${navbarMarkup(brand, links, user, loginHref)}</nav>`;
+            } finally { _config = previous; }
+        },
         /** 4.466.0: load the colour picker now (ov-forms.js calls it for a colour input that arrives later). */
         loadColourPicker() { return loadColour(); },
         /** 4.243.0 (§Z.2): who is looking, for the menu, a site's own nav, mods and apps; also OV.viewer(). */
