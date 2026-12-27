@@ -63,7 +63,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('.ovse-actor-who,
                 page.setDefaultTimeout(30000); page.setDefaultNavigationTimeout(90000);
                 await page.route('https://**/*', route => route.fulfill({ contentType: 'text/html', body: '<p>Connect your agent</p>' }));
                 await page.goto(`http://127.0.0.1:${server.address().port}`, { waitUntil: 'domcontentloaded' });
-                const actor = page.locator('.ovse-actor:not(.ovse-ai-row):not(.ovse-codes) > .ovse-actor-who');
+                const actor = page.locator('.ovse-actor:not(.ovse-ai-row):not(.ovse-codes):not(.ovse-all) > .ovse-actor-who');
                 await actor.waitFor();
                 await page.waitForFunction(() => document.querySelectorAll('.ovse-row:not(.is-ghost)').length === 3);
                 const refresh = async () => {

@@ -880,7 +880,7 @@
         }
         // The pills filter sessions; the arrow opens every agent in the same sidebar.
         const agents = el('div', 'ovse-agents');
-        const foldB = btn('ovse-ib ovse-agents-fold', 'Choose an agent', 'fold');
+        const foldB = btn('ovse-ib ovse-agents-fold', 'Choose an agent', 'fold', 'Choose an agent');
         const agentPanel = el('section', 'ovse-agent-list'); agentPanel.hidden = true;
         agentPanel.id = `${drawer.id}-agents`; agentPanel.setAttribute('aria-label', 'Choose an agent');
         foldB.setAttribute('aria-controls', agentPanel.id); foldB.setAttribute('aria-expanded', 'false');
