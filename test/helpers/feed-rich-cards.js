@@ -37,3 +37,20 @@ const items = [
 // Original silent synthetic colour video, 120×68, one second, generated with ffmpeg.
 const silentVideo = Buffer.from('GkXfo59ChoEBQveBAULygQRC84EIQoKEd2VibUKHgQJChYECGFOAZwEAAAAAAAK+EU2bdLpNu4tTq4QVSalmU6yBoU27i1OrhBZUrmtTrIHWTbuMU6uEElTDZ1OsggEjTbuMU6uEHFO7a1OsggKo7AEAAAAAAABZAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAVSalmsCrXsYMPQkBNgIxMYXZmNjEuNy4xMDNXQYxMYXZmNjEuNy4xMDNEiYhAj0AAAAAAABZUrmvIrgEAAAAAAAA/14EBc8WIxcoCyoDtXLecgQAitZyDdW5kiIEAhoVWX1ZQOYOBASPjg4QF9eEA4JCwgXi6gUSagQJVsIRVuYEBElTDZ0B/c3OfY8CAZ8iZRaOHRU5DT0RFUkSHjExhdmY2MS43LjEwM3Nz2mPAi2PFiMXKAsqA7Vy3Z8ilRaOHRU5DT0RFUkSHmExhdmM2MS4xOS4xMDEgbGlidnB4LXZwOWfIoUWjiERVUkFUSU9ORIeTMDA6MDA6MDEuMDAwMDAwMDAwAB9DtnVA+ueBAKOvgQAAgIJJg0IAB3AENgA4JBwYSgAAMGAAAHyp///FUZ//4GQf//8uRlgyUpwkLACjlIEAZACGAECSnABQAAADYAAAWP9ao5SBAMgAhgBAkpwATuAAA2AAAFj/WqOUgQEsAIYAQJKcAFAAAANgAABY/1qjlIEBkACGAECSnABNQAADYAAAWP9ao5SBAfQAhgBAkpwAUAAAA2AAAFj/WqOUgQJYAIYAQJKcAE7gAANgAABY/1qjlIECvACGAECSnABQAAADYAAAWP9ao5SBAyAAhgBAkpwASiAAA2AAAFj/WqOUgQOEAIYAQJKcAFAAAANgAABY/1ocU7trkbuPs4EAt4r3gQHxggGo8IED', 'base64');
 module.exports = { items, thumb, row, silentVideo };
+
+// Group producers copy the first child's target and use the unfiltered size for the headline.
+function mixedPictures(kind, order = 'last') {
+    const site = {avatar:'network', banner:'network', pic:'pics', meme:'meme'}[kind];
+    const child = (key) => ({ id:`f:${site}:${kind}:${key}`, title:`${key} image`, url:`https://openvibe.${site}/example/${key}`, media:thumb(key) });
+    const held = child('withheld-marker');
+    if (kind === 'avatar') held.visibility = 'followers';
+    if (kind === 'banner') held.media.explicit = true;
+    if (kind === 'pic') held.unlisted = true;
+    if (kind === 'meme') held.audience = 'owner';
+    const safe = ['first','second','third'].map(child);
+    const members = order === 'only' ? [held] : order === 'one' ? [held,safe[0]] : order === 'absent' ? safe : order === 'first' ? [held,...safe] : [...safe,held];
+    return {...row(99,kind,site,`Posted ${members.length} pictures`,''),
+        id:members[0].id, url:members[0].url, media:members[0].media, title:`Posted ${members.length} pictures`, counts:{people:members.length},
+        group:{count:members.length,items:members}};
+}
+module.exports.mixedPictures = mixedPictures;

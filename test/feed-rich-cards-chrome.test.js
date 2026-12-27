@@ -5,7 +5,7 @@ const path = require('node:path');
 const os = require('node:os');
 const http = require('node:http');
 const h = require('../browser-harness');
-const { items, thumb, silentVideo } = require('./helpers/feed-rich-cards');
+const { items, thumb, silentVideo, mixedPictures } = require('./helpers/feed-rich-cards');
 const ROOT = path.join(__dirname,'..');
 if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('feed-rich-cards-chrome: skipped (no Chrome)'); process.exit(0); }
 const cols = ['light','dark','black'];
@@ -27,7 +27,7 @@ function page(list, theme) {
 let activeKey='';
 const server=http.createServer((req,res)=>{
  const u=new URL(req.url,'http://local'); let body,type,code=200;
- if(u.pathname==='/') { body=Buffer.from(page(u.searchParams.has('play')?play:items,u.searchParams.get('theme')||'dark'));type='text/html'; }
+ if(u.pathname==='/') { body=Buffer.from(page(u.searchParams.has('mixed')?['avatar','banner','pic','meme'].map(kind=>mixedPictures(kind,'first')):u.searchParams.has('play')?play:items,u.searchParams.get('theme')||'dark'));type='text/html'; }
  else if(['/ov-home.js','/ov-home.css','/shared/ov-home.css','/ov-embeds.js'].includes(u.pathname)) {const f=path.basename(u.pathname);body=fs.readFileSync(path.join(ROOT,f));type=f.endsWith('.js')?'application/javascript':'text/css';}
  else {body=Buffer.alloc(0);type='text/plain';code=404;}
  bytes.set(activeKey,(bytes.get(activeKey)||0)+body.length);
@@ -86,6 +86,15 @@ async function intercept(p,key,{hold=false}={}){
     assert.ok(links.active&&!links.nested&&links.href==='https://openvibe.pics/p/80','each gallery target is a genuine focusable link');
     console.log(`feed-rich-cards: ${key}, ${before.count} cards, ${total} B uncompressed responded incl page/JS/CSS/API/pics before scroll, CLS ${shifts.toFixed(4)}, no sideways scroll`);
    }finally{await p.close();await ctx.dispose();}
+  }
+  { const ctx=await browser.newContext(), p=await h.openPage(browser,ctx,{width:390,height:900});
+    try {
+     activeKey='mixed'; const asked=[]; p.on('Fetch.requestPaused',e=>asked.push(e.request.url)); await intercept(p,activeKey);
+     await p.goto(`${base}/?mixed=1`,{maxMs:8000});
+     await h.eventually(async()=>assert.equal(await p.evaluate("document.querySelectorAll('#feed .ovfd-reel a').length"),12));
+     assert.doesNotMatch(await p.evaluate("document.getElementById('feed').innerHTML"),/withheld-marker|Posted 4 pictures|4 people/);
+     assert.ok(!asked.some(url=>url.includes('withheld-marker')),'hidden media never requested');
+    } finally {await p.close(); await ctx.dispose();}
   }
   const ctx=await browser.newContext();const p=await h.openPage(browser,ctx,{width:1280,height:900});activeKey='playback';bytes.set(activeKey,0);await intercept(p,activeKey);
   try{

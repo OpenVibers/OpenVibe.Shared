@@ -2108,7 +2108,7 @@
         const ac = typeof AbortController === 'function' ? new AbortController() : null;
         const t = ac ? setTimeout(() => ac.abort(), 15000) : 0;   // 12-21: a request that never answers is a failure, with Retry
         return ovFetch(url, { credentials: 'omit', signal: ac ? ac.signal : undefined, headers: Object.assign({ Accept: 'application/json' }, signedIn(o) ? { Authorization: `Bearer ${o.token}` } : {}) })
-            .then((r) => (r.ok ? r.json() : null)).then((j) => (j && Array.isArray(j.items) ? j : null)).catch(() => null)
+            .then((r) => (r.ok ? r.json() : null)).then((j) => (j && Array.isArray(j.items) ? { ...j, items: j.items.map(visibleMediaGroup).filter(Boolean) } : null)).catch(() => null)
             .finally(() => clearTimeout(t));
     }
     // A preview is a video that starts by itself: Calm and Off both leave it to a tap, as does Data: Saver (plan 215;
@@ -2125,6 +2125,20 @@
         const withheld = (x) => x && ((x.visibility && x.visibility !== 'public') || (x.audience && !['public', 'everyone'].includes(x.audience))
             || ['private', 'unlisted', 'explicit', 'nsfw', 'sensitive'].some(k => x[k] != null && x[k] !== false));
         return !withheld(c) && !withheld(c?.media);
+    }
+    // A folded row inherits the first item's address, media and identity; its title and counts describe the
+    // unfiltered group. Project once at feed/search intake so the reel, fallback, actions and seen ID all agree.
+    function visibleMediaGroup(c) {
+        const rows = c?.group?.items;
+        if (!Array.isArray(rows) || !(photoKind(c.kind) || c.kind === 'video' || c.kind === 'clip')) return c;
+        const items = rows.filter(x => x && richAllowed(x));
+        if (items.length === rows.length) return c; // preserve the supplied total for an ordinary paged group
+        if (!items.length || !richAllowed({ ...c, media: null })) return null;
+        const first = items[0], n = items.length;
+        const word = { avatar: 'profile pictures', banner: 'banners', pic: 'pictures', meme: 'memes', video: 'videos', clip: 'clips' }[c.kind];
+        return { kind: c.kind, site: c.site, site_name: c.site_name, actor: c.actor, subject: c.subject, at: c.at,
+            id: first.id, url: first.url, media: first.media, title: n === 1 ? first.title : `${n} ${word}`,
+            ...(n === 1 ? {} : { group: { count: n, items } }) };
     }
     function stopPreview() {
         const box = activePreview; activePreview = null;
@@ -3908,7 +3922,7 @@
                 const t = ac ? setTimeout(() => ac.abort(), 15000) : 0;
                 try {
                     const r = await ovFetch(`${feedBase}/search?${qs}`, { credentials: 'omit', headers: headers(), signal: ac ? ac.signal : undefined });
-                    if (r.ok) { const j = await r.json(); if (Array.isArray(j.items)) found = j.items; }
+                    if (r.ok) { const j = await r.json(); if (Array.isArray(j.items)) found = j.items.map(visibleMediaGroup).filter(Boolean); }
                 } finally { clearTimeout(t); }
             } catch { /* the loaded cards remain searchable */ }
             if (current !== searchSeq) return;
