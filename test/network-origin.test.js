@@ -8,7 +8,7 @@ const page = (host, named, quiet = false) => ({
 });
 const endpoints = ['/api/frame', '/api/frame/hit', '/api/themes/me/active', '/api/frame/choices',
     '/api/frame/items/equipped', '/api/v1/me/friends', '/api/history', '/api/v1/changelog?limit=7',
-    '/shared/navbar.js?v=123'];
+    '/shared/navbar.js?v=123', '/avatar/u/usr_00000000000000000000000001?s=64', '/avatar/fixturelegacy?s=96'];
 for (const host of ['localhost', '127.0.0.1', '[::1]', 'preview.test', 'app.localhost']) {
     for (const endpoint of endpoints) {
         assert.equal(ovNetworkUrl('https://openvibe.network' + endpoint, page(host)), 'https://openvibe.network' + endpoint, 'unflagged loopback preserves intercepted public endpoint');

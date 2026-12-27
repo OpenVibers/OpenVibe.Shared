@@ -172,7 +172,9 @@
         const head = link(profile, 'ovpp-head');
         const pic = el('img', 'ovpp-pic');
         const subject = subjectOf(p);
-        pic.src = subject ? `${api()}/avatar/u/${subject}?s=96` : `${api()}/avatar/${encodeURIComponent(p.username)}?s=96`;
+        const avatar = ovNetworkUrl(subject ? `${api()}/avatar/u/${subject}?s=96` : `${api()}/avatar/${encodeURIComponent(p.username)}?s=96`);
+        // Like the navbar, keep a local picture when a quiet page has no named Network.
+        pic.src = avatar || 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><rect width="48" height="48" rx="24" fill="#64748b"/><circle cx="24" cy="17" r="8" fill="#fff"/><path d="M10 40a14 14 0 0 1 28 0" fill="#fff"/></svg>');
         pic.alt = ''; pic.width = 48; pic.height = 48;
         head.appendChild(pic);
         const who = el('span', 'ovpp-who');

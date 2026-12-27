@@ -2640,9 +2640,9 @@
         if (!user || user.is_anon || user.id === 'anon') return null;
         const network = /(^|\.)openvibe\.network$/.test(currentHost()) ? '' : 'https://openvibe.network';
         const subject = subjectOf(user);
-        if (subject) return `${network}/avatar/u/${subject}?s=${size}`;
+        if (subject) return ovNetworkUrl(`${network}/avatar/u/${subject}?s=${size}`);
         if (!user.username) return null;
-        return `${network}/avatar/${encodeURIComponent(user.username)}?s=${size}`;
+        return ovNetworkUrl(`${network}/avatar/${encodeURIComponent(user.username)}?s=${size}`);
     }
 
     function avatarSrc(user, size = 64) {
