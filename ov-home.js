@@ -3126,10 +3126,22 @@
                 const earned = (Array.isArray(item.rewards) ? item.rewards : []).slice(0, 8).map(achievementReward).filter(Boolean);
                 const words = earned.join(' · ');
                 if (words) { const rewards = h('small', 'ovfd-achievement-rewards', words); rewards.title = words; info.append(rewards); }
+                // Chat before its #1192 (public/web/chat.js questRowKey) tells a row it may fold into apart only by the
+                // old markup: .ovfd-achievement-info > b, every reward as it came in .ovfd-achievement-rewards > li, and the
+                // href of .ovfd-achievement-try. The compact row keeps that key, hidden (no box, not read out), until every
+                // Chat in use reads data-ov-achievement-id.
+                const given = (Array.isArray(item.rewards) ? item.rewards : []).slice(0, 8);
+                if (given.length) {
+                    const key = h('span', 'ovfd-achievement-key'); key.setAttribute('hidden', '');
+                    const old = h('ul', 'ovfd-achievement-rewards');
+                    for (const reward of given) old.append(h('li', '', String(reward).slice(0, 160)));
+                    key.append(old); info.append(key);
+                }
                 row.append(sign, info);
                 if (target) {
                     const action = item.kind === 'quest' ? 'Try it' : 'View';
                     const go = h('span', 'ovfd-achievement-try', action);
+                    go.setAttribute('href', target);   // the same old key (Chat reads it with getAttribute); the row is the link
                     go.append(glyph('chev')); go.setAttribute('aria-hidden', 'true'); row.append(go);
                     // The link's name says what the row shows: its title (even when only the card's heading draws it),
                     // what it gave and what a press does.
