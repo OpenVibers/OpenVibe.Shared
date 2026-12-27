@@ -114,7 +114,6 @@ html[data-ov-motion=off] .ovse-agents.is-turning > .ovse-actor, html[data-ov-mot
 .ovse-mode[aria-checked="true"] { color: var(--on-accent, #fff); background: var(--ovse-acc); box-shadow: 0 6px 16px -10px var(--ovse-acc); }
 .ovse-mode:active { transform: scale(.95); }
 @media (max-width: 420px) { .ovse-mode { padding: 0 9px; } .ovse-mode[aria-checked="false"] span { display: none; } }
-}
 /* 4.296.0: Your AI, the one setup menu */
 .ovse-ai-row { margin-top: 6px; border-style: dashed; }
 .ovse-ai-face { flex: none; width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; color: var(--accent-light, var(--accent, #3b82f6));
@@ -610,35 +609,6 @@ a.ovse-out-row:hover { background: color-mix(in srgb, var(--ovse-acc) 11%, trans
 .ovse.is-blank .ovse-hello { gap: 10px; padding: 8px 8px 2px; }
 .ovse.is-blank .ovse-hello-face:not(.is-actor) { width: 72px; height: 72px; border-radius: 26px; }
 .ovse.is-blank .ovse-hello-face:not(.is-actor) .ovse-g { width: 36px; height: 36px; }
-/* 4.334.0: the choices as tiles (two across on a phone, four on a wide screen). */
-.ovse-how.is-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; width: min(560px, 100%); box-sizing: border-box; margin: 20px auto 6px; padding: 0; border: 0; background: none; }
-.ovse.is-wide .ovse-how.is-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); width: min(820px, 100%); }
-.ovse-how.is-tiles .ovse-how-c { display: grid; grid-template-columns: 40px minmax(0, 1fr); align-items: center; gap: 10px; width: 100%; max-width: none; min-height: 70px; box-sizing: border-box; padding: 12px; border: 1px solid var(--ovse-line); border-radius: 18px; background: var(--ovse-card); text-align: left; animation: ovse-in .35s cubic-bezier(.2,.8,.2,1) both; animation-delay: calc(60ms + var(--i, 0) * 45ms); transition: border-color .15s, background-color .15s, transform .15s; }
-.ovse-how.is-tiles .ovse-how-c:hover { border-color: color-mix(in srgb, var(--ovse-acc) 55%, var(--ovse-line)); background: color-mix(in srgb, var(--ovse-acc) 6%, var(--ovse-card)); }
-.ovse-how.is-tiles .ovse-how-c:active { transform: scale(.97); }
-.ovse-how.is-tiles .ovse-how-c:focus-visible { outline: 2px solid var(--ovse-acc); outline-offset: 2px; }
-.ovse-how.is-tiles .ovse-how-i { width: 40px; height: 40px; border-radius: 13px; }
-.ovse-how.is-tiles .ovse-how-i .ovse-g { width: 22px; height: 22px; }
-.ovse-how.is-tiles .ovse-how-t { gap: 2px; }
-.ovse-how.is-tiles .ovse-how-t small { font-size: 12.5px; color: var(--ovse-mute); }
-/* 4.415.0 (UI notes 546, 611: the hello's Runs on tile still read "ov-node-0…" at 390 px, 89 px of word in 83; 4.412.0's two
-   lines sat above this rule and lost to it): a tile's value takes two lines, broken where it can ("ov-" / "node-01"). */
-.ovse-how.is-tiles .ovse-how-t b { max-width: none; font-size: 16.5px; line-height: 1.2; overflow: hidden; white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
-.ovse-how.is-tiles .ovse-how-c.is-own { border-style: dashed; }
-.ovse-how.is-tiles .ovse-how-c.is-own .ovse-how-i { background: transparent; border: 1px dashed var(--ovse-line); }
-html[data-ov-motion=off] .ovse-how.is-tiles .ovse-how-c { animation: none; transition: none; }
-/* 4.386.0 (UI notes #172 #174, Codex 12-09 at 320 px: "Set it…" and "Cod…" cut, the tiles running under the
-   composer): Your AI alone on its row takes the row; on a small phone the tiles are tighter and a value may take two
-   lines rather than be cut. */
-.ovse-how.is-tiles .ovse-how-c.is-own:last-child:nth-child(odd) { grid-column: 1 / -1; }
-.ovse.is-wide .ovse-how.is-tiles .ovse-how-c.is-own:last-child:nth-child(odd) { grid-column: auto; }
-@media (max-width: 380px) {
-  .ovse-how.is-tiles { gap: 8px; margin-top: 14px; }
-  .ovse-how.is-tiles .ovse-how-c { grid-template-columns: 34px minmax(0, 1fr); gap: 8px; min-height: 60px; padding: 9px 10px; }
-  .ovse-how.is-tiles .ovse-how-i { width: 34px; height: 34px; border-radius: 11px; }
-  .ovse-how.is-tiles .ovse-how-i .ovse-g { width: 20px; height: 20px; }
-  .ovse-how.is-tiles .ovse-how-t b { font-size: 15px; white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
-}
 .ovse-starters { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 8px; margin-top: 10px; }
 .ovse-starter { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 10px 14px; border: 1px solid var(--ovse-line); border-radius: 16px; background: var(--ovse-card); text-align: left; cursor: pointer; animation: ovse-in .35s cubic-bezier(.2,.8,.2,1) both; animation-delay: calc(80ms + var(--i, 0) * 45ms); transition: border-color .15s, transform .15s; }
 .ovse-starter:hover { border-color: color-mix(in srgb, var(--ovse-acc) 50%, var(--ovse-line)); transform: translateY(calc(-1px * var(--ov-move, 1))); }
@@ -717,6 +687,7 @@ html[data-ov-motion="off"] .ovse-road { animation: none; transition: none; }
   .ovse-ctxrow .ovse-modes { padding: 1px; }
   .ovse-ctxrow .ovse-mode { min-height: 44px; min-width: 44px; justify-content: center; }
   .ovse-ctxrow :is(.ovse-ctx),.ovse-ctxrow :is(.ovse-road),.ovse-ctxrow :is(.ovse-level) { min-height: 44px; min-width: 44px; justify-content: center; }
+}
 .ovse-cost { flex: none; color: var(--ovse-mute); font-size: 12.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .ovse-ctxinfo { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ovse-mute); font-size: 12.5px; padding-left: 4px; }
 .ovse-plainbox { display: flex; align-items: flex-end; gap: 8px; padding: 6px 6px 6px 14px; border-radius: 22px; border: 1px solid var(--ovse-line); background: var(--ovse-card); }
@@ -830,3 +801,91 @@ html[data-ov-motion="off"] .ovse *, html[data-ov-motion="off"] .ovse-sheet, html
 .ovse-child-st.is-ok { color: var(--success-text, var(--success, #22c55e)); } .ovse-child-st.is-bad { color: var(--danger-text, var(--danger, #ef4444)); }
 .ovse-child small.ovse-child-wait, .ovse-child small.ovse-child-answer, .ovse-child small.ovse-child-meta { white-space: normal; overflow: visible; overflow-wrap: anywhere; }
 .ovse-child small.ovse-child-wait { color: var(--warning-text, var(--warning, #f5a524)); } .ovse-child small.ovse-child-answer { color: var(--ovse-fg); }
+
+/* Vibe's start is a writing surface, not a settings page. Keep the same live-session controls and
+   the shared Kit segmented-radio semantics; only the blank layout changes order. */
+.ovse-start-head, .ovse-starters { display: none; }
+.ovse.is-blank .ovse-main { grid-template-rows: auto minmax(0, 1fr); }
+.ovse.is-blank .ovse-main > .ovse-body { display: none; }
+.ovse.is-blank .ovse-main > .ovse-foot {
+  grid-row: 2; display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 8px;
+  overflow-y: auto; overscroll-behavior: contain; min-height: 0; max-width: 720px; padding: 16px 12px max(16px, env(safe-area-inset-bottom, 0px));
+}
+.ovse.is-blank .ovse-foot > :not(.ovse-ctxrow) { flex: none; }
+.ovse.is-blank .ovse-start-head { display: block; order: 0; }
+.ovse.is-blank .ovse-hello { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 10px; padding: 6px 0 0; text-align: center; }
+.ovse.is-blank .ovse-hello-t { font-size: clamp(22px, 5.6vw, 32px); line-height: 1.18; }
+.ovse.is-blank .ovse-hello-l { flex-basis: 100%; max-width: none; margin: 0; font-size: 14px; }
+.ovse.is-blank .ovse-hello-face:not(.is-actor), .ovse.is-blank .ovse-hello-face .ovse-face { width: 42px; height: 42px; border-radius: 50%; flex: none; }
+.ovse.is-blank .ovse-hello-face:not(.is-actor) .ovse-g { width: 24px; height: 24px; }
+.ovse.is-blank .ovse-hello-face { animation: none; box-shadow: none; }
+.ovse.is-blank .ovse-ctxrow { display: contents; }
+.ovse.is-blank .ovse-modes { order: 1; align-self: center; }
+.ovse.is-blank .ovse-slash { position: relative; left: auto; right: auto; bottom: auto; order: 2; max-height: min(220px, 36dvh); }
+.ovse.is-blank .ovse-compose { order: 3; flex: none; min-width: 0; }
+.ovse.is-blank .ovse-mention { order: 4; }
+.ovse.is-blank .ovse-ctx { order: 5; }
+.ovse.is-blank .ovse-ctxrow > :is(.ovse-road, .ovse-cost) { display: none; }
+.ovse.is-blank .ovse-starters { order: 6; display: grid; grid-template-columns: minmax(0,1fr); margin: 2px 0 0; gap: 2px; align-items: start; }
+.ovse.is-blank .ovse-starter { min-height: 44px; min-width: 0; padding: 8px 10px; border: 0; border-radius: 10px; background: transparent; color: var(--ovse-dim); }
+.ovse.is-blank .ovse-starter:hover { color: var(--ovse-fg); background: color-mix(in srgb, var(--ovse-fg) 6%, transparent); transform: none; }
+.ovse.is-blank .ovse-starter span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ovse.is-blank .ovse-group-start { min-height: 44px; justify-self: center; }
+.ovse.is-blank .ovse-ctx { background: transparent; border: 0; box-shadow: none; min-width: 44px; min-height: 44px;
+  border-radius: 10px; justify-content: center; align-self: center; flex-wrap: nowrap; padding: 4px 8px; }
+.ovse.is-blank .ovse-ctx.is-warn { color: var(--warning-text, var(--warning, #f59e0b)); }
+.ovse.is-blank .ovse-ctx:hover { background: color-mix(in srgb, var(--ovse-fg) 6%, transparent); }
+.ovse.is-blank .ovse-ctx > span { color: inherit; overflow-wrap: anywhere; white-space: normal; text-align: left; }
+.ovse.is-blank .ovse-ctx > span :is(em,i) { display: inline !important; }
+.ovse-ctx-route { flex: none; color: var(--ovse-mute); font-size: 12px; max-width: 46%; white-space: normal; text-align: left; }
+.ovse.is-blank .ovse-ctx.is-warn .ovse-ctx-route { color: inherit; }
+
+/* Shared Kit Segmented control in the same four radiobuttons. The four edges have identical 4px insets;
+   even the narrow view has the words, and the selected one never changes the available width. */
+.ovse .ovse-ctxrow { flex-wrap: wrap; }
+.ovse .ovse-modes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; padding: 4px;
+  width: min(100%, 380px); box-sizing: border-box; min-width: 0; border: 0; border-radius: 999px; background: color-mix(in srgb, var(--ovse-fg) 6%, transparent); }
+.ovse .ovse-ctxrow .ovse-mode { display: flex; align-items: center; justify-content: center; min-width: 0; width: 100%;
+  min-height: 36px; height: 36px; margin: 0; padding: 0 4px; gap: 4px; box-sizing: border-box; font-size: 13px; transform: none; }
+.ovse .ovse-ctxrow .ovse-mode span { display: block !important; white-space: nowrap; padding: 0; min-height: 0; overflow: visible; font-size: inherit; color: inherit; }
+.ovse .ovse-mode .ovse-g { display: block; width: 15px; height: 15px; margin: 0; }
+@container ovse-foot (max-width: 330px) { .ovse .ovse-ctxrow .ovse-mode { gap: 3px; padding-inline: 1px; } .ovse .ovse-mode .ovse-g { width: 13px; height: 13px; } }
+
+/* The drawer never trades a person's name for two letters. Four real face/name buttons (including All),
+   then a separately reachable Details control for the existing full cards and their controls. */
+.ovse-drawer { container: ovse-drawer / inline-size; }
+.ovse-dhead { gap: 6px; }
+.ovse-dhead .ovse-new { flex: none; min-width: 44px; min-height: 44px; height: 44px; display: grid; grid-auto-flow: column;
+  place-items: center; justify-content: center; gap: 6px; padding: 0 10px; }
+@container ovse-drawer (max-width: 310px) {
+  .ovse-dhead .ovse-new { width: 44px; padding: 0; }
+  .ovse-dhead .ovse-new > span { display: none; }
+}
+.ovse .ovse-find { height: 44px; min-height: 44px; }
+.ovse .ovse-agents.is-folded { display: grid; grid-template-columns: repeat(var(--ovse-face-count,4), minmax(0, 1fr)); align-items: stretch; gap: 4px; }
+.ovse .ovse-agents.is-folded > .ovse-actor:not([hidden]) { min-width: 0; display: flex; align-items: stretch; padding: 0; border: 0; border-radius: 12px;
+  background: none; box-shadow: none; }
+.ovse .ovse-agents.is-folded .ovse-actor-who { display: grid; justify-items: center; align-content: start; gap: 5px; width: 100%; min-width: 0; min-height: 64px; padding: 4px 1px; text-align: center; }
+.ovse .ovse-agents.is-folded .ovse-actor.is-on .ovse-actor-who { background: color-mix(in srgb, var(--ovse-acc) 12%, transparent); }
+.ovse .ovse-agents.is-folded .ovse-actor-t, .ovse .ovse-agents.is-folded .ovse-actor-top { display: block; width: 100%; min-width: 0; }
+.ovse .ovse-agents.is-folded .ovse-actor-top b { display: block; white-space: normal; overflow-wrap: anywhere; overflow: visible; text-overflow: clip; font-size: 12.5px; line-height: 1.2; }
+.ovse .ovse-agents.is-folded :is(.ovse-face,.ovse-codes-face,.ovse-ai-face) { width: 36px; height: 36px; border-radius: 50%; }
+.ovse .ovse-agents.is-folded > .ovse-agents-fold, .ovse .ovse-agents > .ovse-agents-fold { display: flex; grid-column: 1 / -1; align-items: center; justify-content: center;
+  justify-self: stretch; width: 100%; min-width: 44px; height: 44px; min-height: 44px; gap: 7px; }
+.ovse .ovse-agents.is-list { grid-template-columns: minmax(0,1fr); }
+.ovse .ovse-agents.is-list .ovse-actor-who { grid-template-columns: 44px minmax(0,1fr); align-items: center; text-align: start; justify-items: start; }
+.ovse .ovse-all { border: 0; background: transparent; }
+.ovse .ovse-actor-who, .ovse .ovse-row { min-height: 44px; }
+
+/* A button's grid cell, rather than its baseline/padding, centers its glyph in every state. */
+.ovse .ovse-ib, .ovse-sheet .ovse-ib, .ovse .ovse-send, .ovse .ovt-composer.ovc-v2 .ovt-c-tools > .ovt-btn, .ovse .ovt-composer.ovc-v2 .ovt-send--round {
+  display: grid; place-items: center; flex: none; box-sizing: border-box; width: 44px; min-width: 44px; height: 44px; min-height: 44px; margin: 0; padding: 0; }
+.ovse .ovse-ib > svg, .ovse-sheet .ovse-ib > svg, .ovse .ovse-send > svg, .ovse .ovt-composer.ovc-v2 :is(.ovt-btn,.ovt-send--round) > svg { display: block; flex: none; margin: 0; translate: none; }
+.ovse .ovt-composer.ovc-v2 .ovt-send--round:hover > svg, .ovse .ovt-composer.ovc-v2 .ovt-c-tools > .ovt-btn:hover, .ovse .ovt-composer.ovc-v2 .ovt-c-tools > .ovt-btn:active { translate: none; }
+.ovse .ovse-ib .ovse-g, .ovse-sheet .ovse-ib .ovse-g { width: 18px; height: 18px; }
+.ovse .ovse-agents-fold .ovse-g { transform-origin: center center; }
+@media (pointer: coarse) {
+    .ovse .ovse-ctxrow .ovse-mode { min-height: 44px; height: 44px; min-width: 44px; }
+    .ovse .ovse-ctxrow :is(.ovse-ctx,.ovse-road,.ovse-level) { min-height: 44px; min-width: 44px; }
+}
+html[data-ov-motion="off"] .ovse .ovse-mode, html[data-ov-motion="off"] .ovse .ovse-starter { transition: none; animation: none; }
