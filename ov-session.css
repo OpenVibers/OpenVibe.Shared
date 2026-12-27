@@ -842,14 +842,29 @@ html[data-ov-motion="off"] .ovse *, html[data-ov-motion="off"] .ovse-sheet, html
 
 /* Shared Kit Segmented control in the same four radiobuttons. The four edges have identical 4px insets;
    even the narrow view has the words, and the selected one never changes the available width. */
-.ovse .ovse-ctxrow { flex-wrap: wrap; }
-.ovse .ovse-modes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; padding: 4px;
+.ovse.is-blank .ovse-modes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; padding: 4px;
   width: min(100%, 380px); box-sizing: border-box; min-width: 0; border: 0; border-radius: 999px; background: color-mix(in srgb, var(--ovse-fg) 6%, transparent); }
-.ovse .ovse-ctxrow .ovse-mode { display: flex; align-items: center; justify-content: center; min-width: 0; width: 100%;
+.ovse .ovse-ctxrow .ovse-mode { display: flex; align-items: center; justify-content: center; min-width: 0;
   min-height: 36px; height: 36px; margin: 0; padding: 0 4px; gap: 4px; box-sizing: border-box; font-size: 13px; transform: none; }
-.ovse .ovse-ctxrow .ovse-mode span { display: block !important; white-space: nowrap; padding: 0; min-height: 0; overflow: visible; font-size: inherit; color: inherit; }
+.ovse .ovse-ctxrow .ovse-mode span { white-space: nowrap; padding: 0; min-height: 0; overflow: visible; font-size: inherit; color: inherit; }
+.ovse.is-blank .ovse-ctxrow .ovse-mode { width: 100%; }
+.ovse.is-blank .ovse-ctxrow .ovse-mode span { display: block !important; }
 .ovse .ovse-mode .ovse-g { display: block; width: 15px; height: 15px; margin: 0; }
-@container ovse-foot (max-width: 330px) { .ovse .ovse-ctxrow .ovse-mode { gap: 3px; padding-inline: 1px; } .ovse .ovse-mode .ovse-g { width: 13px; height: 13px; } }
+/* In a running session the modes and the context, level and road share one line. Only the context text gives way. */
+.ovse:not(.is-blank) .ovse-ctxrow { flex-wrap: nowrap; }
+.ovse:not(.is-blank) .ovse-modes { display: inline-flex; flex: none; flex-wrap: nowrap; width: auto; min-width: 0; }
+.ovse:not(.is-blank) .ovse-ctxrow .ovse-mode { flex: none; width: auto; padding-inline: 8px; }
+.ovse:not(.is-blank) .ovse-ctx .ovse-g { flex: none; }
+@container ovse-foot (max-width: 600px) {
+  .ovse:not(.is-blank) .ovse-ctxrow { gap: 4px; }
+  .ovse:not(.is-blank) .ovse-ctxrow .ovse-mode span { display: none; }
+  .ovse:not(.is-blank) .ovse-level { padding: 0; justify-content: center; }
+  .ovse:not(.is-blank) .ovse-level span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .ovse:not(.is-blank) .ovse-ctxrow > .ovse-cost { display: none; }
+  .ovse:not(.is-blank) .ovse-road { gap: 0; padding: 0 5px; }
+  .ovse:not(.is-blank) .ovse-road > span { display: none; }
+}
+@container ovse-foot (max-width: 330px) { .ovse.is-blank .ovse-ctxrow .ovse-mode { gap: 3px; padding-inline: 1px; } .ovse.is-blank .ovse-mode .ovse-g { width: 13px; height: 13px; } }
 
 /* The drawer never trades a person's name for two letters. Four real face/name buttons (including All),
    then a separately reachable Details control for the existing full cards and their controls. */
