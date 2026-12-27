@@ -68,6 +68,34 @@ const measure = `(() => {
                 assert.ok(expectedRoutes.every(url=>seen.includes(url)));assert.deepEqual(errors,[]);
                 await p.evaluate("document.querySelector('#feed details summary').click()");
                 await h.eventually(async()=>assert.ok(await p.evaluate("document.querySelector('#feed details').open && !document.querySelector('#feed details .ovfd-achievement-sign img') && !document.querySelector('#feed details .ovfd-achievement-sign svg').hasAttribute('hidden')")));
+                // A rewardless level/item repeats its title only in the heading. Verify the actual
+                // accessibility tree, not just the attribute, and initials inside profile links.
+                const examples = [
+                    { service:'games', kind:'game', achievementKind:'level', title:'Reached level 2', url:'https://openvibe.games/games/fixture' },
+                    { service:'inventory', kind:'item', achievementKind:'item', title:'Earned a fixture item', url:'https://inventory.openvibe.network/items/fixture' },
+                    { service:'games', kind:'game', achievementKind:'level', title:'Reached level 3', url:'https://openvibe.games/games/rewarded-fixture', rewards:['50 XP'] },
+                ];
+                await p.evaluate(`(() => { const host=document.body.appendChild(document.createElement('main'));host.id='accessibility';host.style.maxWidth='700px';host.style.margin='auto';
+                    for(const x of ${JSON.stringify(examples)}) {
+                        const data={...fixtureCard,id:'f:'+x.service+':'+x.achievementKind+':fixture',kind:x.kind,site:x.service,title:x.title,url:x.url,
+                            actor:{name:'Fixture Person',handle:'fixture'},achievements:[{id:'fixture-'+x.achievementKind,kind:x.achievementKind,title:x.title,url:x.url,rewards:x.rewards||[]}]};
+                        host.append(OpenVibeHome.card(data,{token:null}));
+                    } })()`);
+                const controls=await p.evaluate(`[...document.querySelectorAll('#accessibility .ovfd-achievement-card')].map(c=>{
+                    const row=c.querySelector('a.ovfd-achievement-item'),face=c.querySelector('a.ovfd-achievement-face'),s=row.querySelector('.ovfd-achievement-sign').getBoundingClientRect();
+                    return {href:row.href,label:row.getAttribute('aria-label'),underline:getComputedStyle(face).textDecorationLine,initial:face.querySelector('.ovfd-face').textContent,
+                        h:row.getBoundingClientRect().height,sign:[s.width,s.height],rewardless:!row.querySelector('.ovfd-achievement-title,.ovfd-achievement-rewards')};
+                })`);
+                const ax=await p.send('Accessibility.getFullAXTree'), names=ax.nodes.filter(n=>!n.ignored&&n.role?.value==='link').map(n=>n.name?.value);
+                console.log(width,theme,'AX rewardless',controls.map(x=>x.label), 'computed initial decoration',controls.map(x=>x.underline), 'names',names.filter(x=>x&&/Reached level|Earned a fixture/.test(x)));
+                for(let n=0;n<examples.length;n++){
+                    const x=examples[n],r=controls[n],name=x.title+': View';
+                    assert.equal(r.href,x.url);assert.equal(r.initial,'F');assert.equal(r.underline,'none');assert.equal(r.rewardless,!x.rewards);
+                    assert.equal(r.label,name);assert.ok(names.includes(name),'row is named in real AX tree: '+name);
+                    assert.ok(r.h>=56);assert.deepEqual(r.sign,[40,40]);
+                }
+                assert.ok(card.achievements.every(a=>names.includes(a.title+': Try it')),'quest links retain their complete title and action in AX');
+                assert.ok(await p.evaluate('document.documentElement.scrollWidth<=innerWidth+1'));
                 console.log(width,theme,'list',m.list,'gap',m.gap,'rows',m.rows.map(r=>r.h),'emblems loaded',m.rows.every(r=>r.loaded),'overflow',m.docOverflow);
             }finally{await p.close();await context.dispose();}
         }

@@ -1083,7 +1083,7 @@ html:not([data-ov-motion="off"]) .ovh-tray .ovh-app:nth-child(n + 9) { animation
 .ovfd-achievement-card{box-sizing:border-box;width:100%;min-width:0}
 .ovfd-achievement{padding:12px 12px 2px;min-width:0;color:var(--text-primary,inherit)}
 .ovfd-achievement-head{margin-bottom:6px}
-.ovfd-achievement-face{flex:none}
+.ovfd-achievement-face{flex:none;text-decoration:none}
 .ovfd-achievement-head .ovfd-who{flex:1;min-width:0}
 .ovfd-achievement h3{font:inherit;font-weight:700;margin:0;line-height:1.4;overflow-wrap:anywhere;text-box-trim:none}
 .ovfd-achievement-person{color:inherit;text-decoration:none}

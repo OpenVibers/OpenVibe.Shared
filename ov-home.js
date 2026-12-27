@@ -3128,12 +3128,9 @@
                     const action = item.kind === 'quest' ? 'Try it' : 'View';
                     const go = h('span', 'ovfd-achievement-try', action);
                     go.append(glyph('chev')); go.setAttribute('aria-hidden', 'true'); row.append(go);
-                    // The sign and the go label are for the eye only, so a row whose title sits in the heading (a single
-                    // level, badge or item) would be a link with no name when it has no rewards. Name it here instead.
-                    if (!titled || !info.textContent.trim()) {
-                        const named = String(item.title || c.title || '').replace(/\s+/g, ' ').trim().slice(0, 200);
-                        row.setAttribute('aria-label', [[named, words].filter(Boolean).join(', '), action].filter(Boolean).join(' – '));
-                    }
+                    // Every full-row link has the same title and action, even when the card
+                    // heading already names a rewardless item. Its rewards remain visible text.
+                    row.setAttribute('aria-label', String(item.title || c.title || 'Achievement') + ': ' + action);
                 }
                 return row;
             };
