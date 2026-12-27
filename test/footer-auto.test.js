@@ -4,7 +4,7 @@
 // on a site's front page (and the paths it names in fullOn), the one quiet line everywhere else, on the server as in the
 // browser, and a claim still wins.
 const assert = require('assert');
-const footer = require('../footer');
+const footer = require('../footer-server');
 
 assert.strictEqual(footer.autoFor('/', ['/']), 'full');
 assert.strictEqual(footer.autoFor('/?ref=x', ['/']), 'full', 'a query is not another page');

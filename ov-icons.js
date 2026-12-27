@@ -264,6 +264,12 @@ html[data-ov-motion=off] .ov-icon .ovi-comet{display:none}`;
         return registry[n] ? n : (registry[ALIASES[n]] ? ALIASES[n] : 'ov');
     }
 
+    // The product drawing without its surrounding ring, for small labels. Use exactly the
+    // same shape, solid variant and optical centre as the menu tile.
+    function bareGlyph(name) {
+        const key = resolve(name), def = registry[key], [dx, dy] = def.offset || OFFSETS[key] || [0, 0];
+        return `<svg viewBox="${-dx} ${-dy} 24 24" aria-hidden="true">${glyphMarkup(key, def, false)}</svg>`;
+    }
     /** Markup for one icon (usable server-side: no DOM needed). Glyph is scaled 24→22 and centred in the 48 box. */
     function svg(name, size) {
         const key = resolve(name); const def = registry[key];
@@ -370,7 +376,7 @@ html[data-ov-motion=off] .ov-icon .ovi-comet{display:none}`;
         if (typeof document !== 'undefined') document.querySelectorAll(`.ov-icon[data-icon="${name}"]`).forEach((el) => { el.removeAttribute('data-ovi'); mountOne(el); });
     }
 
-    const api = { names: () => Object.keys(registry), register, mount, set, svg, sprite, use, resolve, app, appHtml, hue, CSS, APP_CSS };
+    const api = { names: () => Object.keys(registry), register, mount, set, svg, bareGlyph, sprite, use, resolve, app, appHtml, hue, CSS, APP_CSS };
     root.OpenVibeIcons = api;
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     if (typeof document === 'undefined') return;
@@ -378,6 +384,7 @@ html[data-ov-motion=off] .ov-icon .ovi-comet{display:none}`;
     function init() {
         cssLink('ov-icons-css', 'ov-icons.css', CSS_REV['ov-icons.css']);
         mount();
+        if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function' && typeof Event === 'function') window.dispatchEvent(new Event('openvibe-icons-ready'));
         try {
             new MutationObserver((muts) => {
                 for (const m of muts) {

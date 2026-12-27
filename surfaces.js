@@ -51,24 +51,29 @@
         if (top && top.el && !top.el.contains(e.target)) e.preventDefault();
     };
 
+    // iOS alone needs the page taken out of the flow to hold still behind a sheet; everywhere else overflow: hidden does it,
+    // without laying the whole page out again and putting its scroll back (2026-12-26: the menu's opening lagged).
+    const nav = root.navigator || {};
+    const IOS = /iP(hone|ad|od)/.test(nav.userAgent || '') || (nav.platform === 'MacIntel' && nav.maxTouchPoints > 1);
     function lock() {
         if (saved) return;
         const html = document.documentElement, body = document.body;
+        // Everything is read before anything is written, so the browser lays the page out once.
         const y = root.scrollY || html.scrollTop || 0;
-        saved = { y, htmlOverflow: html.style.overflow, htmlPadding: html.style.paddingRight,
-            bodyPosition: body.style.position, bodyTop: body.style.top, bodyLeft: body.style.left,
-            bodyRight: body.style.right, bodyWidth: body.style.width };
         const gap = Math.max(0, root.innerWidth - html.clientWidth);
-        if (gap) html.style.paddingRight = `${(parseFloat(getComputedStyle(html).paddingRight) || 0) + gap}px`;
-        html.style.overflow = 'hidden';
+        const pad = gap ? parseFloat(getComputedStyle(html).paddingRight) || 0 : 0;
         // Moving a playing video into a fixed-position body interrupts playback on some
         // mobile WebKit builds. Keep the media layer in its existing layout instead.
-        mediaLock = [...document.querySelectorAll('video, audio')].some((media) => !media.paused && !media.ended);
-        if (mediaLock) document.addEventListener('touchmove', blockBackdropScroll, { passive: false, capture: true });
-        else {
+        const playing = IOS && [...document.querySelectorAll('video, audio')].some((media) => !media.paused && !media.ended);
+        saved = { y, fixed: IOS && !playing, htmlOverflow: html.style.overflow, htmlPadding: html.style.paddingRight,
+            bodyPosition: body.style.position, bodyTop: body.style.top, bodyLeft: body.style.left,
+            bodyRight: body.style.right, bodyWidth: body.style.width };
+        html.style.overflow = 'hidden';
+        if (gap) html.style.paddingRight = `${pad + gap}px`;
+        if (saved.fixed) {
             body.style.position = 'fixed'; body.style.top = `-${y}px`;
             body.style.left = '0'; body.style.right = '0'; body.style.width = '100%';
-        }
+        } else { mediaLock = true; document.addEventListener('touchmove', blockBackdropScroll, { passive: false, capture: true }); }
     }
     function unlock() {
         if (!saved || sheets.size) return;
@@ -77,6 +82,7 @@
         if (mediaLock) document.removeEventListener('touchmove', blockBackdropScroll, true);
         mediaLock = false;
         html.style.overflow = s.htmlOverflow; html.style.paddingRight = s.htmlPadding;
+        if (!s.fixed) return;   // the page never moved
         body.style.position = s.bodyPosition; body.style.top = s.bodyTop;
         body.style.left = s.bodyLeft; body.style.right = s.bodyRight; body.style.width = s.bodyWidth;
         root.scrollTo(0, s.y);
