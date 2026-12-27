@@ -8,6 +8,41 @@
 
 (function (root) {
     'use strict';
+    // BEGIN network origin policy (scripts/build-network-origin.js)
+    function ovNetworkQuiet(scope = globalThis) {
+        return scope.OV_LOCAL_QUIET === true || scope.window?.OV_LOCAL_QUIET === true;
+    }
+    function ovNetworkNamed(scope) {
+        return (scope.document || scope.window?.document)?.documentElement?.getAttribute?.('data-ov-network') || scope.OV_NETWORK_ORIGIN;
+    }
+    function ovNetworkBase(value, scope) {
+        const here = scope.location || scope.window?.location;
+        try {
+            const base = new URL(value, here?.href || here?.origin);
+            return /^https?:$/.test(base.protocol) && !base.username && !base.password && !/(^|\.)openvibe\.network$/i.test(base.hostname) ? base : null;
+        } catch { return null; }
+    }
+    function ovNetworkUrl(input, scope = globalThis) {
+        if (!ovNetworkQuiet(scope)) return input;
+        const raw = typeof input === 'string' ? input : input?.url || input?.href;
+        if (typeof raw !== 'string' || !/^(?:https?:)?\/\/openvibe\.network(?::\d+)?(?:[/?#]|$)/i.test(raw)) return input;
+        const named = ovNetworkNamed(scope);
+        const base = typeof named === 'string' && named.trim() && ovNetworkBase(named.trim(), scope);
+        if (!base) return null;
+        try {
+            const asked = new URL(raw, 'https://openvibe.network');
+            const next = base.origin + base.pathname.replace(/\/+$/, '') + asked.pathname + asked.search + asked.hash;
+            if (typeof input === 'string') return next;
+            if (typeof Request === 'function' && input instanceof Request) return new Request(next, input);
+            return new URL(next);
+        } catch { return null; }
+    }
+    function ovNetworkFetch(fetcher, input, ...args) {
+        const url = ovNetworkUrl(input);
+        return url === null ? Promise.reject(new TypeError('Network unavailable on this quiet page')) : fetcher(url, ...args);
+    }
+    function ovFetch(...args) { return ovNetworkFetch((...xs) => fetch(...xs), ...args); }
+    // END network origin policy
     // BEGIN username helpers (scripts/build-usernames.js)
     function ovAccountLabel(p) {
         const u = p?.username, d = p?.display_name;
@@ -150,7 +185,7 @@
             if (_config.token) headers['Authorization'] = `Bearer ${_config.token}`;
             // At most eight seconds: a click never waits on a service that is restarting (11-03).
             const signal = typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined;
-            const request = fetch(`${_config.apiBase}/api/users/${userId}/card`, { headers, credentials: 'include', cache: 'no-store', signal })
+            const request = ovFetch(`${_config.apiBase}/api/users/${userId}/card`, { headers, credentials: 'include', cache: 'no-store', signal })
                 .then(res => res.ok ? res.json() : null).catch(() => null)
                 .finally(() => { if (_cache.get(userId) === request) _cache.delete(userId); });
             _cache.set(userId, request);

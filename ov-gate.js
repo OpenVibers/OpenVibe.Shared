@@ -29,6 +29,41 @@
  */
 (function (root) {
     'use strict';
+    // BEGIN network origin policy (scripts/build-network-origin.js)
+    function ovNetworkQuiet(scope = globalThis) {
+        return scope.OV_LOCAL_QUIET === true || scope.window?.OV_LOCAL_QUIET === true;
+    }
+    function ovNetworkNamed(scope) {
+        return (scope.document || scope.window?.document)?.documentElement?.getAttribute?.('data-ov-network') || scope.OV_NETWORK_ORIGIN;
+    }
+    function ovNetworkBase(value, scope) {
+        const here = scope.location || scope.window?.location;
+        try {
+            const base = new URL(value, here?.href || here?.origin);
+            return /^https?:$/.test(base.protocol) && !base.username && !base.password && !/(^|\.)openvibe\.network$/i.test(base.hostname) ? base : null;
+        } catch { return null; }
+    }
+    function ovNetworkUrl(input, scope = globalThis) {
+        if (!ovNetworkQuiet(scope)) return input;
+        const raw = typeof input === 'string' ? input : input?.url || input?.href;
+        if (typeof raw !== 'string' || !/^(?:https?:)?\/\/openvibe\.network(?::\d+)?(?:[/?#]|$)/i.test(raw)) return input;
+        const named = ovNetworkNamed(scope);
+        const base = typeof named === 'string' && named.trim() && ovNetworkBase(named.trim(), scope);
+        if (!base) return null;
+        try {
+            const asked = new URL(raw, 'https://openvibe.network');
+            const next = base.origin + base.pathname.replace(/\/+$/, '') + asked.pathname + asked.search + asked.hash;
+            if (typeof input === 'string') return next;
+            if (typeof Request === 'function' && input instanceof Request) return new Request(next, input);
+            return new URL(next);
+        } catch { return null; }
+    }
+    function ovNetworkFetch(fetcher, input, ...args) {
+        const url = ovNetworkUrl(input);
+        return url === null ? Promise.reject(new TypeError('Network unavailable on this quiet page')) : fetcher(url, ...args);
+    }
+    function ovFetch(...args) { return ovNetworkFetch((...xs) => fetch(...xs), ...args); }
+    // END network origin policy
     const CSS_REV = { 'ov-gate.css': 'bf45ff864e85' };
     // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
@@ -130,7 +165,7 @@
         for (const store of [root.localStorage, root.sessionStorage]) { const all = read(store, STORE); delete all[kind]; write(store, STORE, all); }
         if (account) delete account[kind];
         const s = session;
-        if (s && s.token) fetch(`${apiBase()}/api/v1/me/confirmations/${encodeURIComponent(kind)}`, { method: 'DELETE', headers: { Authorization: `Bearer ${s.token}` }, credentials: 'omit' }).catch(() => {});
+        if (s && s.token) ovFetch(`${apiBase()}/api/v1/me/confirmations/${encodeURIComponent(kind)}`, { method: 'DELETE', headers: { Authorization: `Bearer ${s.token}` }, credentials: 'omit' }).catch(() => {});
         try { root.sessionStorage.removeItem(ACCOUNT); } catch { /* */ }
         apply();
     }
@@ -141,9 +176,9 @@
         const headers = { Authorization: `Bearer ${s.token}`, 'Content-Type': 'application/json' };
         const body = JSON.stringify({ confirm: true, site: root.location ? root.location.hostname : '' });
         try {
-            let r = await fetch(`${apiBase()}/api/v1/me/confirmations/${encodeURIComponent(kind)}`, { method: 'PUT', headers, body, credentials: 'omit' });
+            let r = await ovFetch(`${apiBase()}/api/v1/me/confirmations/${encodeURIComponent(kind)}`, { method: 'PUT', headers, body, credentials: 'omit' });
             // Before Network serves confirmations, 18+ goes to the account's own flag (the one OpenVibe.AI reads).
-            if (r.status === 404 && kind === 'adult') r = await fetch(`${apiBase()}/api/v1/me/adult`, { method: 'PUT', headers, body: JSON.stringify({ confirm: true }), credentials: 'omit' });
+            if (r.status === 404 && kind === 'adult') r = await ovFetch(`${apiBase()}/api/v1/me/adult`, { method: 'PUT', headers, body: JSON.stringify({ confirm: true }), credentials: 'omit' });
             if (r.ok) { account = Object.assign(account || {}, { [kind]: { confirmed_at: new Date().toISOString() } }); cacheAccount(); }
             return r.ok;
         } catch { return false; }
@@ -160,10 +195,10 @@
         if (c && c.subject === subject && Date.now() - c.at < ACCOUNT_MS) { account = c.kinds || {}; settle(); return; }
         const headers = { Authorization: `Bearer ${session.token}` };
         try {
-            const r = await fetch(`${apiBase()}/api/v1/me/confirmations`, { headers, credentials: 'omit' });
+            const r = await ovFetch(`${apiBase()}/api/v1/me/confirmations`, { headers, credentials: 'omit' });
             if (r.ok) account = ((await r.json()) || {}).confirmations || {};
             else if (r.status === 404) {
-                const a = await fetch(`${apiBase()}/api/v1/me/adult`, { headers, credentials: 'omit' });
+                const a = await ovFetch(`${apiBase()}/api/v1/me/adult`, { headers, credentials: 'omit' });
                 const body = a.ok ? await a.json() : null;
                 account = body && body.adult ? { adult: { confirmed_at: body.confirmed_at } } : {};
             } else account = account || {};

@@ -2,6 +2,57 @@
 
 (function (root) {
     'use strict';
+    // BEGIN network origin policy (scripts/build-network-origin.js)
+    function ovNetworkQuiet(scope = globalThis) {
+        return scope.OV_LOCAL_QUIET === true || scope.window?.OV_LOCAL_QUIET === true;
+    }
+    function ovNetworkNamed(scope) {
+        return (scope.document || scope.window?.document)?.documentElement?.getAttribute?.('data-ov-network') || scope.OV_NETWORK_ORIGIN;
+    }
+    function ovNetworkBase(value, scope) {
+        const here = scope.location || scope.window?.location;
+        try {
+            const base = new URL(value, here?.href || here?.origin);
+            return /^https?:$/.test(base.protocol) && !base.username && !base.password && !/(^|\.)openvibe\.network$/i.test(base.hostname) ? base : null;
+        } catch { return null; }
+    }
+    function ovNetworkUrl(input, scope = globalThis) {
+        if (!ovNetworkQuiet(scope)) return input;
+        const raw = typeof input === 'string' ? input : input?.url || input?.href;
+        if (typeof raw !== 'string' || !/^(?:https?:)?\/\/openvibe\.network(?::\d+)?(?:[/?#]|$)/i.test(raw)) return input;
+        const named = ovNetworkNamed(scope);
+        const base = typeof named === 'string' && named.trim() && ovNetworkBase(named.trim(), scope);
+        if (!base) return null;
+        try {
+            const asked = new URL(raw, 'https://openvibe.network');
+            const next = base.origin + base.pathname.replace(/\/+$/, '') + asked.pathname + asked.search + asked.hash;
+            if (typeof input === 'string') return next;
+            if (typeof Request === 'function' && input instanceof Request) return new Request(next, input);
+            return new URL(next);
+        } catch { return null; }
+    }
+    function ovConfigureNetwork(value, scope = globalThis) {
+        if (!ovNetworkQuiet(scope) || ovNetworkNamed(scope) || typeof value !== 'string' || !value.trim()) return false;
+        const base = ovNetworkBase(value.trim(), scope);
+        if (!base) return false;
+        scope.OV_NETWORK_ORIGIN = base.origin + base.pathname.replace(/\/+$/, '');
+        return true;
+    }
+    function ovNetworkFetch(fetcher, input, ...args) {
+        const url = ovNetworkUrl(input);
+        return url === null ? Promise.reject(new TypeError('Network unavailable on this quiet page')) : fetcher(url, ...args);
+    }
+    function ovNetworkBeacon(input, ...args) {
+        const url = ovNetworkUrl(input);
+        return url !== null && typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function'
+            ? navigator.sendBeacon(url, ...args) : false;
+    }
+    function ovNetworkAsset(input) {
+        return ovNetworkQuiet() && typeof input === 'string' && input.startsWith('https://openvibe.network/shared/')
+            ? input.slice('https://openvibe.network'.length) : input;
+    }
+    function ovFetch(...args) { return ovNetworkFetch((...xs) => fetch(...xs), ...args); }
+    // END network origin policy
     // BEGIN username helpers (scripts/build-usernames.js)
     function ovAccountLabel(p) {
         const u = p?.username, d = p?.display_name;
@@ -897,7 +948,7 @@
     }
     function sibling(name) {
         const m = /^(https?:\/\/[^?#]*\/)navbar\.js(?:[?#]|$)/.exec(_selfSrc);
-        return `${m ? m[1] : 'https://openvibe.network/shared/'}${name}`;
+        return `${m ? m[1] : ovNetworkAsset('https://openvibe.network/shared/')}${name}`;
     }
     /** nav-icons.js next to this navbar.js (same origin, same release), else the network's copy. */
     function iconsUrl() {
@@ -1311,7 +1362,7 @@
         function refresh() {
             if (inflight || typeof fetch === 'undefined') return inflight || Promise.resolve(null);
             // asked for crawlers too: it draws the links between our sites, some twenty on every page
-            inflight = fetch('https://openvibe.network/api/frame?host=' + encodeURIComponent(host()), { credentials: 'omit' })
+            inflight = ovFetch('https://openvibe.network/api/frame?host=' + encodeURIComponent(host()), { credentials: 'omit' })
                 .then(r => (r.ok ? r.json() : null)).then(clean)
                 .then(d => { if (d) { try { localStorage.setItem(KEY, JSON.stringify({ at: Date.now(), host: host(), data: d })); } catch { /* */ } } return d; })
                 .catch(() => null);
@@ -1339,7 +1390,7 @@
             if (navigator.globalPrivacyControl || navigator.doNotTrack === '1' || !/^https:$/.test(location.protocol)) return;
             const hit = 'https://openvibe.network/api/frame/hit';
             let sent = false;
-            const send = () => { if (sent) return; sent = true; try { if (navigator.sendBeacon) navigator.sendBeacon(_config.user && !_config.user.is_anon ? `${hit}?in=1` : hit); } catch { /* */ } };
+            const send = () => { if (sent) return; sent = true; try { if (navigator.sendBeacon) ovNetworkBeacon(_config.user && !_config.user.is_anon ? `${hit}?in=1` : hit); } catch { /* */ } };
             // A page that knows its person, and a browser with no token at all (a guest), count now; only a browser
             // that may be signed in waits for the shared sign-in state, never longer than 2.5 s.
             if (_config.user || _config.auth === 'external' || !resolveToken()) return send();
@@ -1375,7 +1426,7 @@
         const m = _config.messages, u = _config.user;
         if (!m || !m.__default || !u || u.is_anon || !_config.token || typeof fetch !== 'function' || Date.now() - _unreadAt < 60000) return;
         _unreadAt = Date.now();
-        fetch(`${String(_config.dockChatBase || 'https://openvibe.chat').replace(/\/+$/, '')}/api/dm/unread`, { headers: { Authorization: `Bearer ${_config.token}` }, credentials: 'omit' })
+        ovFetch(`${String(_config.dockChatBase || 'https://openvibe.chat').replace(/\/+$/, '')}/api/dm/unread`, { headers: { Authorization: `Bearer ${_config.token}` }, credentials: 'omit' })
             .then((r) => (r.ok ? r.json() : null)).then((b) => { if (b && _config.messages.__default) OpenVibeNavbar.setMessages(Number(b.unread) || 0); }).catch(() => {});
     }
 
@@ -1598,7 +1649,7 @@
         const showVibes = (v, scale = 0) => { if (isFinite(v)) chip('#openvibe-vibes', `<a href="https://openvibe.live/#vibes" title="Your Vibes">${navIcon('fa-wallet')} ${(v / Math.pow(10, scale)).toLocaleString(undefined, { minimumFractionDigits: scale, maximumFractionDigits: scale })} <small>Vibes</small></a>`); };
         // Both balances from the Network in one request (it asks Billing): every site's connect-src allows
         // openvibe.network and none allowed billing.openvibe.network, so Vibes never showed (2026-10-28).
-        const both = await fetch(`${_config.apiBase}/api/coins/me?with=vibes`, { headers: auth, credentials: 'include' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+        const both = await ovFetch(`${_config.apiBase}/api/coins/me?with=vibes`, { headers: auth, credentials: 'include' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
         if (both) {
             const bal = Number(both.balance ?? (both.wallet && both.wallet.balance));
             if (isFinite(bal)) chip('#openvibe-wallet', `<a href="https://openvibe.network/my#coins" title="OpenCoins">${navIcon('fa-coins')} ${bal.toLocaleString()} <small>OpenCoins</small></a>`);
@@ -2148,7 +2199,7 @@
         const controller = new AbortController();
         const deadline = setTimeout(() => controller.abort(), 8000);
         try {
-            const res = await fetch('/api/auth/logout', {
+            const res = await ovFetch('/api/auth/logout', {
                 method: 'POST', mode: 'same-origin', credentials: 'same-origin', cache: 'no-store',
                 redirect: 'error', signal: controller.signal,
             });
@@ -2179,7 +2230,7 @@
     /** GET {apiBase}/api/auth/me with the Bearer token. */
     async function fetchMe(token) {
         try {
-            const res = await fetch(`${_config.apiBase}/api/auth/me`, {
+            const res = await ovFetch(`${_config.apiBase}/api/auth/me`, {
                 headers: { Authorization: `Bearer ${token}` },
             });
             if (res.ok) {
@@ -2208,7 +2259,7 @@
     /** Same-origin session refresh — mounted by the tools gateway (POST /auth/refresh). */
     async function gatewayRefresh() {
         try {
-            const res = await fetch('/auth/refresh', { method: 'POST', credentials: 'same-origin' });
+            const res = await ovFetch('/auth/refresh', { method: 'POST', credentials: 'same-origin' });
             if (!res.ok) return null;
             const data = await res.json();
             return data && data.token ? data : null;
@@ -2218,7 +2269,7 @@
     /** Network-side refresh — accepts tokens expired up to 7 days ago (grace). */
     async function networkRefresh(token) {
         try {
-            const res = await fetch(`${_config.apiBase}/api/auth/refresh`, {
+            const res = await ovFetch(`${_config.apiBase}/api/auth/refresh`, {
                 method: 'POST',
                 headers: { Authorization: `Bearer ${token}` },
             });
@@ -2286,7 +2337,7 @@
         // browser's stored token is stale or was never shared with the page).
         if (_config.sessionUrl) {
             try {
-                const res = await fetch(_config.sessionUrl, { credentials: 'include' });
+                const res = await ovFetch(_config.sessionUrl, { credentials: 'include' });
                 if (res.ok) {
                     const data = await res.json();
                     const user = (data && (data.user || data)) || null;
@@ -2296,7 +2347,7 @@
                         // same-origin, no-store endpoint for the Dock and the notification bell.
                         if (!token && _config.tokenUrl) {
                             try {
-                                const tokenRes = await fetch(_config.tokenUrl, { credentials: 'same-origin', cache: 'no-store' });
+                                const tokenRes = await ovFetch(_config.tokenUrl, { credentials: 'same-origin', cache: 'no-store' });
                                 if (tokenRes.ok) token = (await tokenRes.json()).token || null;
                             } catch { /* the account menu still works without the Dock */ }
                         }
@@ -2376,7 +2427,7 @@
      * The SDK returns guests with sso=none instead of showing an interactive login page.
      */
     function maybeSilentLogin() {
-        if (!_config.silentLogin || typeof location === 'undefined') return false;
+        if (!_config.silentLogin || typeof location === 'undefined' || (ovNetworkQuiet() && ovNetworkUrl(_config.apiBase) !== _config.apiBase)) return false;
         // A sign-out here (the 'guest' cookie) is final. A round trip that once found no session (the 'guest' kept in
         // storage: a visit before signing in) is not: arriving from another OpenVibe site, where the person may well be
         // signed in now, earns one quiet round trip (11-14, the owner: openvibe.tours showed Sign in though every other
@@ -2417,6 +2468,7 @@
 
     /** Ask the network (hidden iframe + postMessage) whether this browser is signed in there. */
     function checkNetworkSession(timeoutMs = 4000) {
+        if (ovNetworkQuiet() && ovNetworkUrl(_config.apiBase) !== _config.apiBase) return Promise.resolve(null);
         return new Promise((resolve) => {
             let done = false, frame = null, timer = null;
             const finish = (v) => { if (done) return; done = true; clearTimeout(timer); window.removeEventListener('message', onMsg); try { frame?.remove(); } catch { /* */ } resolve(v); };
@@ -2462,7 +2514,7 @@
             if (!root.OpenVibeQuestGuide) return;
             void root.OpenVibeQuestGuide.startFromLocation({ load: async (id) => {
                 try {
-                    const response = await fetch(`https://openvibe.quest/api/v1/quests/today/steps/${encodeURIComponent(id)}`, {
+                    const response = await ovFetch(`https://openvibe.quest/api/v1/quests/today/steps/${encodeURIComponent(id)}`, {
                         headers: { Authorization: `Bearer ${_config.token}` }, credentials: 'omit',
                     });
                     return response.ok ? response.json() : null;
@@ -2588,9 +2640,9 @@
         if (!user || user.is_anon || user.id === 'anon') return null;
         const network = /(^|\.)openvibe\.network$/.test(currentHost()) ? '' : 'https://openvibe.network';
         const subject = subjectOf(user);
-        if (subject) return `${network}/avatar/u/${subject}?s=${size}`;
+        if (subject) return ovNetworkUrl(`${network}/avatar/u/${subject}?s=${size}`);
         if (!user.username) return null;
-        return `${network}/avatar/${encodeURIComponent(user.username)}?s=${size}`;
+        return ovNetworkUrl(`${network}/avatar/${encodeURIComponent(user.username)}?s=${size}`);
     }
 
     function avatarSrc(user, size = 64) {
@@ -2690,7 +2742,7 @@
         }
         const same = () => _config.user === u && (_config.token || null) === token;
         const failed = () => { if (!same() || _walletData) return; _walletData = false; if (_navEl) render(); };
-        fetch(`${(_config.frameBase || 'https://openvibe.network/api/frame').replace(/\/+$/, '')}/wallet/api/v1/me/wallet`,
+        ovFetch(`${(_config.frameBase || 'https://openvibe.network/api/frame').replace(/\/+$/, '')}/wallet/api/v1/me/wallet`,
             token ? { headers: { Authorization: `Bearer ${token}` }, credentials: 'omit' } : { credentials: 'include' })
             .then(async (r) => { if (!r.ok) return failed(); const data = await r.json(); if (!same()) return;
                 _walletData = data; if (_navEl) render();
@@ -3103,7 +3155,7 @@
         _visitSent = true;
         const key = 'ov_sw_visit_' + _config.service;
         try { if (Date.now() - Number(localStorage.getItem(key) || 0) < 30 * 60000) return; localStorage.setItem(key, String(Date.now())); } catch { /* storage off: still record */ }
-        fetch('https://openvibe.network/api/themes/me/sites/visit', { method: 'POST', headers: { Authorization: `Bearer ${_config.token}`, 'Content-Type': 'application/json' }, credentials: 'include', keepalive: true, body: JSON.stringify({ site: _config.service }) }).catch(() => {});
+        ovFetch('https://openvibe.network/api/themes/me/sites/visit', { method: 'POST', headers: { Authorization: `Bearer ${_config.token}`, 'Content-Type': 'application/json' }, credentials: 'include', keepalive: true, body: JSON.stringify({ site: _config.service }) }).catch(() => {});
     }
     // The site's name opens its pages (ov-drop.js); with a modifier key it is a link.
     function hookPages(nav) {
@@ -3412,6 +3464,7 @@
 
         init(opts = {}) {
             if (opts.user) { _userEpoch++; opts = { ...opts, user: sessionPerson(opts.user) }; }
+            ovConfigureNetwork(opts.apiBase);
             Object.assign(_config, opts);
             // Balances and Messages on every site unless it says false or brings its own (4.130.0).
             if (opts.wallet === undefined) _config.wallet = true;

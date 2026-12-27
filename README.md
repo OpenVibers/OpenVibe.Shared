@@ -1437,3 +1437,7 @@ complex directory queries, or custom Node startup preloads) run normally.
 does not seed a differently configured run. Keep required main checks full.
 Live's PGlite preload is not supported for reuse; the install/dependency cache
 is separate and unchanged.
+
+### Local browser Network address
+
+Standalone Shared browser widgets use the same generated Network-origin resolver. A fixture that needs quiet sets **`window.OV_LOCAL_QUIET = true` before the shared scripts**. With that single opt-in, default requests to openvibe.network follow the ordinary unavailable fallback immediately, without a request. To exercise the Network-dependent UI in that quiet fixture, also name a local Network with `data-ov-network="http://127.0.0.1:4910"` on HTML (or `window.OV_NETWORK_ORIGIN` before the scripts). Existing explicit local `apiBase` options still work; navbar, footer and theme loader remember one in quiet mode if there is no page-level choice. Without the quiet flag, even a localhost, loopback or .test page uses its original request addresses and caller-provided transport, so existing fixtures can intercept public URLs themselves. Visitor links stay unchanged. Server-rendered `frame.shippedScript({ base: '' })` can explicitly load local assets. Regenerate/check the independent browser copies with `node scripts/build-network-origin.js` / `--check`.

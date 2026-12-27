@@ -42,6 +42,36 @@
     }
 }(typeof self !== 'undefined' ? self : this, function (createParser, browserDocument) {
     'use strict';
+    // BEGIN network origin policy (scripts/build-network-origin.js)
+    function ovNetworkQuiet(scope = globalThis) {
+        return scope.OV_LOCAL_QUIET === true || scope.window?.OV_LOCAL_QUIET === true;
+    }
+    function ovNetworkNamed(scope) {
+        return (scope.document || scope.window?.document)?.documentElement?.getAttribute?.('data-ov-network') || scope.OV_NETWORK_ORIGIN;
+    }
+    function ovNetworkBase(value, scope) {
+        const here = scope.location || scope.window?.location;
+        try {
+            const base = new URL(value, here?.href || here?.origin);
+            return /^https?:$/.test(base.protocol) && !base.username && !base.password && !/(^|\.)openvibe\.network$/i.test(base.hostname) ? base : null;
+        } catch { return null; }
+    }
+    function ovNetworkUrl(input, scope = globalThis) {
+        if (!ovNetworkQuiet(scope)) return input;
+        const raw = typeof input === 'string' ? input : input?.url || input?.href;
+        if (typeof raw !== 'string' || !/^(?:https?:)?\/\/openvibe\.network(?::\d+)?(?:[/?#]|$)/i.test(raw)) return input;
+        const named = ovNetworkNamed(scope);
+        const base = typeof named === 'string' && named.trim() && ovNetworkBase(named.trim(), scope);
+        if (!base) return null;
+        try {
+            const asked = new URL(raw, 'https://openvibe.network');
+            const next = base.origin + base.pathname.replace(/\/+$/, '') + asked.pathname + asked.search + asked.hash;
+            if (typeof input === 'string') return next;
+            if (typeof Request === 'function' && input instanceof Request) return new Request(next, input);
+            return new URL(next);
+        } catch { return null; }
+    }
+    // END network origin policy
 
     const WORD = /[\p{L}\p{N}_]/u;
     const SKIP = new Set(['a', 'code', 'pre', 'kbd', 'samp', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'button', 'label',
@@ -404,7 +434,7 @@
             const a = event && event.target && typeof event.target.closest === 'function'
                 ? event.target.closest('a[data-ov-term]') : null;
             if (!a || typeof a.getAttribute !== 'function') return;
-            const url = clickBeaconUrl(a.getAttribute('data-ov-term'), base);
+            const url = ovNetworkUrl(clickBeaconUrl(a.getAttribute('data-ov-term'), base));
             const nav = navOption || (typeof navigator !== 'undefined' ? navigator : null);
             if (nav && (nav.doNotTrack === '1' || nav.globalPrivacyControl === true)) return;
             if (!url || seen.has(url)) return;

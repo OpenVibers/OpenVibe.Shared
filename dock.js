@@ -15,6 +15,45 @@
  */
 (function (root) {
     'use strict';
+    // BEGIN network origin policy (scripts/build-network-origin.js)
+    function ovNetworkQuiet(scope = globalThis) {
+        return scope.OV_LOCAL_QUIET === true || scope.window?.OV_LOCAL_QUIET === true;
+    }
+    function ovNetworkNamed(scope) {
+        return (scope.document || scope.window?.document)?.documentElement?.getAttribute?.('data-ov-network') || scope.OV_NETWORK_ORIGIN;
+    }
+    function ovNetworkBase(value, scope) {
+        const here = scope.location || scope.window?.location;
+        try {
+            const base = new URL(value, here?.href || here?.origin);
+            return /^https?:$/.test(base.protocol) && !base.username && !base.password && !/(^|\.)openvibe\.network$/i.test(base.hostname) ? base : null;
+        } catch { return null; }
+    }
+    function ovNetworkUrl(input, scope = globalThis) {
+        if (!ovNetworkQuiet(scope)) return input;
+        const raw = typeof input === 'string' ? input : input?.url || input?.href;
+        if (typeof raw !== 'string' || !/^(?:https?:)?\/\/openvibe\.network(?::\d+)?(?:[/?#]|$)/i.test(raw)) return input;
+        const named = ovNetworkNamed(scope);
+        const base = typeof named === 'string' && named.trim() && ovNetworkBase(named.trim(), scope);
+        if (!base) return null;
+        try {
+            const asked = new URL(raw, 'https://openvibe.network');
+            const next = base.origin + base.pathname.replace(/\/+$/, '') + asked.pathname + asked.search + asked.hash;
+            if (typeof input === 'string') return next;
+            if (typeof Request === 'function' && input instanceof Request) return new Request(next, input);
+            return new URL(next);
+        } catch { return null; }
+    }
+    function ovNetworkFetch(fetcher, input, ...args) {
+        const url = ovNetworkUrl(input);
+        return url === null ? Promise.reject(new TypeError('Network unavailable on this quiet page')) : fetcher(url, ...args);
+    }
+    function ovNetworkAsset(input) {
+        return ovNetworkQuiet() && typeof input === 'string' && input.startsWith('https://openvibe.network/shared/')
+            ? input.slice('https://openvibe.network'.length) : input;
+    }
+    function ovFetch(...args) { return ovNetworkFetch((...xs) => fetch(...xs), ...args); }
+    // END network origin policy
     // BEGIN username helpers (scripts/build-usernames.js)
     function ovAccountLabel(p) {
         const u = p?.username, d = p?.display_name;
@@ -104,7 +143,7 @@
 
     const state = () => (doc && doc.state) || DEFAULT_STATE;
     const counts = () => (doc && doc.counts) || {};
-    const sibling = (name) => (typeof o.sibling === 'function' ? o.sibling(name) : `https://openvibe.network/shared/${name}`);
+    const sibling = (name) => (typeof o.sibling === 'function' ? o.sibling(name) : ovNetworkAsset(`https://openvibe.network/shared/${name}`));
     // 12-23 (plan 46): every file the Dock fetches from beside itself goes by its content hash (DOCK_REV), the Chat look,
     // the picker and the composer too; without it a release reached a phone from a day-old edge copy.
     const siblingRev = (name) => sibling(name) + (DOCK_REV[name] ? `?v=${DOCK_REV[name]}` : '');
@@ -121,7 +160,7 @@
         const base = String(o.apiBase || 'https://openvibe.network').replace(/\/+$/, '');
         const t = await tokenOf();
         const headers = { accept: 'application/json', ...(init.body ? { 'content-type': 'application/json' } : {}), ...(t ? { authorization: `Bearer ${t}` } : {}) };
-        const r = await fetch(base + path, { ...init, headers, credentials: 'omit' });
+        const r = await ovFetch(base + path, { ...init, headers, credentials: 'omit' });
         return r.ok ? r.json() : null;
     }
     /** A token may be a string, a sync function or an async function (the extension refreshes it). */
@@ -280,7 +319,7 @@
         if (!t) { if (live()) clear(); return; }
         let body, refused = false;
         try {
-            const r = await fetch(`${frameBase()}/session-reports/unread`, { headers: { accept: 'application/json', authorization: `Bearer ${t}` }, credentials: 'omit', cache: 'no-store' });
+            const r = await ovFetch(`${frameBase()}/session-reports/unread`, { headers: { accept: 'application/json', authorization: `Bearer ${t}` }, credentials: 'omit', cache: 'no-store' });
             refused = r.status === 401 || r.status === 403;
             body = r.ok ? await r.json() : null;
         } catch { body = null; }
@@ -532,7 +571,7 @@
         const t = await tokenOf();
         if (active && !active()) return null;
         const headers = { accept: 'application/json', ...(init.body ? { 'content-type': init.type || 'application/json' } : {}), ...(t ? { authorization: `Bearer ${t}` } : {}) };
-        return fetch(chatBase() + path, { ...rest, headers, credentials: 'omit' }).then(async (r) => {
+        return ovFetch(chatBase() + path, { ...rest, headers, credentials: 'omit' }).then(async (r) => {
             // 4.260.0: a refused token is renewed once and asked again (the owner, 11-15: "All my chat messages
             // disappeared": the token ran out during a Network deploy and the tab said "Sign in to Chat").
             if (r.status === 401 && !renewed && t && typeof o.renew === 'function' && (!active || active())) {
@@ -710,7 +749,7 @@
     async function friendsCall(path, init = {}) {
         const t = await tokenOf();
         if (!t) throw new Error('signed out');
-        const r = await fetch(`https://openvibe.network/api/v1/me/friends${path}`, { ...init, credentials: 'omit', headers: { accept: 'application/json', ...(init.body ? { 'content-type': 'application/json' } : {}), authorization: `Bearer ${t}` } });
+        const r = await ovFetch(`https://openvibe.network/api/v1/me/friends${path}`, { ...init, credentials: 'omit', headers: { accept: 'application/json', ...(init.body ? { 'content-type': 'application/json' } : {}), authorization: `Bearer ${t}` } });
         const b = await r.json().catch(() => ({}));
         if (!r.ok) { const e = new Error(b.detail || b.error || `HTTP ${r.status}`); e.status = r.status; throw e; }
         return b;
@@ -1799,7 +1838,7 @@
         const t = await tokenOf();
         if (!t) return;
         try {
-            const r = await fetch(`${String(o.apiBase || 'https://openvibe.network').replace(/\/+$/, '')}/api/v1/me/dock`, { headers: { authorization: `Bearer ${t}`, accept: 'application/json' }, credentials: 'omit' });
+            const r = await ovFetch(`${String(o.apiBase || 'https://openvibe.network').replace(/\/+$/, '')}/api/v1/me/dock`, { headers: { authorization: `Bearer ${t}`, accept: 'application/json' }, credentials: 'omit' });
             if (r.status === 404) { off = true; store({ off: Date.now() + 864e5 }); paintStatus(); return; }
             const next = r.ok ? await r.json() : null;
             if (!next || !next.state) return;

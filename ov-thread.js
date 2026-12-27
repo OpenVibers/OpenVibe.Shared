@@ -19,6 +19,15 @@
  */
 (function (root) {
     'use strict';
+    // BEGIN network origin policy (scripts/build-network-origin.js)
+    function ovNetworkQuiet(scope = globalThis) {
+        return scope.OV_LOCAL_QUIET === true || scope.window?.OV_LOCAL_QUIET === true;
+    }
+    function ovNetworkAsset(input) {
+        return ovNetworkQuiet() && typeof input === 'string' && input.startsWith('https://openvibe.network/shared/')
+            ? input.slice('https://openvibe.network'.length) : input;
+    }
+    // END network origin policy
     if (root.OVThread) return;
     var fine = root.matchMedia && root.matchMedia('(hover: hover) and (pointer: fine)').matches;
     // Motion off (html[data-ov-motion=off], theme-loader.js) is the only setting that skips an effect; Calm plays it.
@@ -34,7 +43,7 @@
         var m = /^(https?:\/\/[^?#]*\/)ov-thread(?:\.[0-9a-f]{6,})?\.js(?:[?#]|$)/.exec(selfSrc);
         var s = document.createElement('script');
         s.async = true;
-        s.src = (m ? m[1] : 'https://openvibe.network/shared/') + 'ov-combo.js' + (THREAD_REV['ov-combo.js'] ? '?v=' + THREAD_REV['ov-combo.js'] : '');
+        s.src = (m ? m[1] : ovNetworkAsset('https://openvibe.network/shared/')) + 'ov-combo.js' + (THREAD_REV['ov-combo.js'] ? '?v=' + THREAD_REV['ov-combo.js'] : '');
         document.head.appendChild(s);
     }
     // 4.247.0 (§Z.9): a video in a comment plays in the network's one player (player.js on video[data-ov-player]).
@@ -43,7 +52,7 @@
         if (loadPlayer.on || !document.querySelector('[data-ovc-thread] video[data-ov-player]')) return;
         loadPlayer.on = true;
         var m = /^(https?:\/\/[^?#]*\/)ov-thread(?:\.[0-9a-f]{6,})?\.js(?:[?#]|$)/.exec(selfSrc);
-        var base = m ? m[1] : 'https://openvibe.network/shared/';
+        var base = m ? m[1] : ovNetworkAsset('https://openvibe.network/shared/');
         if (!document.querySelector('link[rel="stylesheet"][href*="player.css"]')) {
             var l = document.createElement('link');
             l.rel = 'stylesheet';
@@ -63,7 +72,7 @@
         var m = /^(https?:\/\/[^?#]*\/)ov-thread(?:\.[0-9a-f]{6,})?\.js(?:[?#]|$)/.exec(selfSrc);
         var s = document.createElement('script');
         s.async = true;
-        s.src = (m ? m[1] : 'https://openvibe.network/shared/') + 'ov-composer.js' + (THREAD_REV['ov-composer.js'] ? '?v=' + THREAD_REV['ov-composer.js'] : '');
+        s.src = (m ? m[1] : ovNetworkAsset('https://openvibe.network/shared/')) + 'ov-composer.js' + (THREAD_REV['ov-composer.js'] ? '?v=' + THREAD_REV['ov-composer.js'] : '');
         s.addEventListener('load', function () { var list = loadComposer.waiting; loadComposer.waiting = []; list.forEach(function (fn) { try { fn(); } catch (e) { /* one box's failure never holds the page */ } }); }, { once: true });
         document.head.appendChild(s);
     }
