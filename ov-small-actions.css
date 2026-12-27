@@ -1,0 +1,81 @@
+/* One opaque, mode-aware pair for shared controls that sit on somebody else's surface.
+ * Canvas and CanvasText are a pair from one colour scheme, not a card colour from one
+ * palette and ink from another. A site may supply no variables, only one, a translucent
+ * card, or a locally different surface: none can split these controls' colours.
+ *
+ * The real widget classes also keep their own size, glyph and behaviour. The specificity
+ * beats their former colour-only state rules and the ordinary host button/link rules.
+ * Do not fade between opposing inks (the middle of a crossfade is unreadable). */
+:is(.ov-save, [data-ov-share-sheet], .ov-view-count, .ovfd-act-b,
+    .ovfd-post > .ovfd-acts .ovfd-act-b, .ovu-more [data-ov-small-action],
+    .openvibe-usercard-actions button[data-act="follow"]):is(button,a,span,[role="button"]) {
+    color-scheme: light dark;
+    --ov-action-paper: Canvas;
+    --ov-action-ink: CanvasText;
+    background: var(--ov-action-paper);
+    background: color-mix(in srgb, var(--ov-action-paper) 94%, var(--ov-action-ink));
+    color: var(--ov-action-ink);
+    border: 1px solid var(--ov-action-ink);
+    box-sizing: border-box;
+    opacity: 1;
+    filter: none;
+    box-shadow: none;
+    text-shadow: none;
+    transition: transform .12s ease;
+}
+/* The chosen theme wins over the device; with no named mode the system pair follows
+ * the device. These declarations affect only the shared actions, never bare inputs. */
+:is([data-theme-mode="light"],html[data-theme="light"]) :is(.ov-save,[data-ov-share-sheet],.ov-view-count,.ovfd-act-b,.ovfd-post > .ovfd-acts .ovfd-act-b,.ovu-more [data-ov-small-action],.openvibe-usercard-actions button[data-act="follow"]):is(button,a,span,[role="button"]) { color-scheme: light; }
+:is([data-theme-mode="dark"],html[data-theme="dark"]) :is(.ov-save,[data-ov-share-sheet],.ov-view-count,.ovfd-act-b,.ovfd-post > .ovfd-acts .ovfd-act-b,.ovu-more [data-ov-small-action],.openvibe-usercard-actions button[data-act="follow"]):is(button,a,span,[role="button"]) { color-scheme: dark; }
+
+:is(.ov-save,[data-ov-share-sheet],.ov-view-count,.ovfd-act-b,.ovfd-post > .ovfd-acts .ovfd-act-b,.ovu-more [data-ov-small-action],.openvibe-usercard-actions button[data-act="follow"]):is(button,a,span,[role="button"]):hover:not(.is-static):not(:is([aria-pressed="true"],.is-on,.is-done,[data-ov-small-action="following"])) {
+    background: var(--ov-action-paper);
+    background: color-mix(in srgb, var(--ov-action-paper) 85%, var(--ov-action-ink));
+    color: var(--ov-action-ink);
+    border-color: var(--ov-action-ink);
+}
+:is(.ov-save,[data-ov-share-sheet],.ov-view-count,.ovfd-act-b,.ovfd-post > .ovfd-acts .ovfd-act-b,.ovu-more [data-ov-small-action],.openvibe-usercard-actions button[data-act="follow"]):is(button,a,span,[role="button"]):active:not(.is-static):not(:is([aria-pressed="true"],.is-on,.is-done,[data-ov-small-action="following"])) {
+    background: color-mix(in srgb, var(--ov-action-paper) 78%, var(--ov-action-ink));
+}
+:is(.ov-save,[data-ov-share-sheet],.ov-view-count,.ovfd-act-b,.ovfd-post > .ovfd-acts .ovfd-act-b,.ovu-more [data-ov-small-action],.openvibe-usercard-actions button[data-act="follow"]):is(button,a,span,[role="button"]):is([aria-pressed="true"],.is-on,.is-done,[data-ov-small-action="following"]) {
+    background: var(--ov-action-ink);
+    background: color-mix(in srgb, var(--ov-action-ink) 94%, var(--ov-action-paper));
+    color: var(--ov-action-paper);
+    border-color: var(--ov-action-paper);
+    /* An inverse selection also needs a boundary on the opposite-coloured page. */
+    box-shadow: 0 0 0 1px var(--ov-action-ink);
+}
+:is(.ov-save,[data-ov-share-sheet],.ov-view-count,.ovfd-act-b,.ovfd-post > .ovfd-acts .ovfd-act-b,.ovu-more [data-ov-small-action],.openvibe-usercard-actions button[data-act="follow"]):is(button,a,span,[role="button"]):is([aria-pressed="true"],.is-on,.is-done,[data-ov-small-action="following"]):hover {
+    background: color-mix(in srgb, var(--ov-action-ink) 85%, var(--ov-action-paper));
+}
+:is(.ov-save,[data-ov-share-sheet],.ov-view-count,.ovfd-act-b,.ovfd-post > .ovfd-acts .ovfd-act-b,.ovu-more [data-ov-small-action],.openvibe-usercard-actions button[data-act="follow"]):is(button,a,span,[role="button"]):is([aria-pressed="true"],.is-on,.is-done,[data-ov-small-action="following"]):active {
+    background: color-mix(in srgb, var(--ov-action-ink) 78%, var(--ov-action-paper));
+}
+:is(.ov-save,[data-ov-share-sheet],.ov-view-count,.ovfd-act-b,.ovfd-post > .ovfd-acts .ovfd-act-b,.ovu-more [data-ov-small-action],.openvibe-usercard-actions button[data-act="follow"]):is(button,a,span,[role="button"]):focus-visible {
+    /* The inner ring survives a card's overflow clipping; the outer two tones
+     * also remain visible on a light or dark neighbouring surface. */
+    outline: 2px solid currentColor;
+    outline-offset: -4px;
+    box-shadow: 0 0 0 2px var(--ov-action-paper), 0 0 0 4px var(--ov-action-ink);
+}
+:is(.ov-save,[data-ov-share-sheet],.ov-view-count,.ovfd-act-b,.ovfd-post > .ovfd-acts .ovfd-act-b,.ovu-more [data-ov-small-action],.openvibe-usercard-actions button[data-act="follow"]):is(button,a,span,[role="button"]):is(:disabled,[aria-disabled="true"]) { cursor: default; opacity: 1; filter: none; }
+:is(.ov-save,[data-ov-share-sheet],.ov-view-count,.ovfd-act-b,.ovfd-post > .ovfd-acts .ovfd-act-b,.ovu-more [data-ov-small-action],.openvibe-usercard-actions button[data-act="follow"]):is(button,a,span,[role="button"]):is([aria-busy="true"],[data-state="busy"]) { cursor: progress; opacity: 1; filter: none; }
+html.ov-theme-fade :is(.ov-save,[data-ov-share-sheet],.ov-view-count,.ovfd-act-b,.ovu-more [data-ov-small-action],.openvibe-usercard-actions button[data-act="follow"]),
+html.ov-theme-fade :is(.ov-save,[data-ov-share-sheet],.ov-view-count,.ovfd-act-b,.ovu-more [data-ov-small-action],.openvibe-usercard-actions button[data-act="follow"]) * { transition-property: transform !important; }
+
+/* The eye is an icon, not subdued decorative text; count text inherits the same ink
+ * on hover. A static count remains inline. Interactive targets use the touch floor. */
+.ov-view-count.ov-view-count .ov-view-eye { opacity: 1; }
+.ov-view-count.ov-view-count .ov-view-num, .ov-view-count.ov-view-count[role="button"]:hover .ov-view-num { color: inherit; }
+.ov-view-count.ov-view-count { border-radius: 6px; padding: 2px 5px; }
+@media (pointer: coarse) {
+    :is(.ov-save,[data-ov-share-sheet],.ov-view-count[role="button"],.ovfd-post > .ovfd-acts .ovfd-act-b:not(.is-static),.ovu-more [data-ov-small-action],.openvibe-usercard-actions button[data-act="follow"]):is(button,a,span,[role="button"]) {
+        min-height: 44px;
+        min-width: 44px;
+    }
+}
+html[data-ov-motion="off"] :is(.ov-save,[data-ov-share-sheet],.ov-view-count,.ovfd-act-b,.ovfd-post > .ovfd-acts .ovfd-act-b,.ovu-more [data-ov-small-action],.openvibe-usercard-actions button[data-act="follow"]):is(button,a,span,[role="button"]) { transform: none; translate: none; transition: none; }
+html[data-ov-contrast="more"] :is(.ov-save,[data-ov-share-sheet],.ov-view-count,.ovfd-act-b,.ovfd-post > .ovfd-acts .ovfd-act-b,.ovu-more [data-ov-small-action],.openvibe-usercard-actions button[data-act="follow"]):focus-visible { outline: 3px solid currentColor !important; outline-offset: -5px !important; }
+@media (forced-colors: active) {
+    :is(.ov-save,[data-ov-share-sheet],.ov-view-count,.ovfd-act-b,.ovu-more [data-ov-small-action],.openvibe-usercard-actions button[data-act="follow"]) { forced-color-adjust: auto; }
+}

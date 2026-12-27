@@ -1,3 +1,4 @@
+@import url("./ov-small-actions.css?v=bf6293e41303");
 /* openvibe-shared/ov-home.css — the look ov-home.js uses, loaded beside it so a strict style-src shows it. */
 .ovh { list-style: none; padding: 2px 4px 6px; }
 .ovh-sec { display: flex; align-items: center; gap: 8px; padding: 10px 6px 4px; font-size: 12px; font-weight: 800; letter-spacing: .07em; text-transform: uppercase; color: var(--text-muted, #93a0b4); }
@@ -856,9 +857,7 @@ html[data-ov-motion=off] .ovfd-reel-i{animation:none}
 .ovfd-post>.ovfd-acts{position:static;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:2px;padding:2px 6px 4px;margin:0 6px;border-top:1px solid color-mix(in srgb,var(--text-primary,#e8ecf3) 7%,transparent);background:none}
 .ovfd-post>.ovfd-acts .ovfd-act-b{min-height:40px;min-width:0;padding:0 8px;justify-content:center;gap:6px;font-size:13px;margin:0}
 .ovfd-post.is-line>.ovfd-acts{padding-top:0;padding-bottom:2px}
-.ovfd-post>.ovfd-acts .ovfd-act-views{color:var(--text-muted,#93a0b4)}
 .ovfd-post>.ovfd-acts .ovfd-act-n:empty{display:none}
-.ovfd-post>.ovfd-acts .ovfd-act-b.is-done{color:var(--accent,#2dd4bf)}
 /* 12-12: the head runs the card's full width (the icons left the corner for the row under it). */
 .ovfd-post>.ovfd-card{--ovfd-px:12px;border-radius:18px 18px 0 0;padding:12px var(--ovfd-px) 8px}
 
@@ -869,13 +868,12 @@ html[data-ov-motion=off] .ovfd-reel-i{animation:none}
 @container (max-width:340px){.ovfd-sitename .ovfd-dom{display:none}.ovfd-sitename .ovfd-sn{display:inline}}
 .ovfd-text.is-lede{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
 .ovfd-acts{display:flex;align-items:center;gap:4px;padding:2px 6px 6px;border-top:1px solid color-mix(in srgb,var(--text-primary,#e8ecf3) 6%,transparent)}
-.ovfd-act-b{all:unset;box-sizing:border-box;display:inline-flex;align-items:center;gap:7px;min-height:40px;padding:0 12px;border-radius:999px;cursor:pointer;font-size:13.5px;font-weight:650;color:var(--text-secondary,#a8b3c4);text-decoration:none;transition:background-color .2s,color .2s,transform .18s cubic-bezier(.3,1.4,.4,1)}
+.ovfd-act-b{all:unset;box-sizing:border-box;display:inline-flex;align-items:center;gap:7px;min-height:40px;padding:0 12px;border-radius:999px;cursor:pointer;font-size:13.5px;font-weight:650;text-decoration:none;transition:transform .18s cubic-bezier(.3,1.4,.4,1)}
 .ovfd-act-b .ovfd-gl{width:19px;height:19px}
 .ovfd-act-b:last-child{margin-left:auto}
 .ovfd-act-b.is-static{cursor:default}
 .ovfd-act-b:not(.is-static):active{transform:scale(.94)}
-.ovfd-act-b:focus-visible{outline:2px solid var(--accent,#3b82f6);outline-offset:2px}
-@media (hover:hover){.ovfd-act-b:not(.is-static):hover{color:var(--accent-light,#93c5fd);background:color-mix(in srgb,var(--accent,#3b82f6) 12%,transparent)}.ovfd-post:hover{background:color-mix(in srgb,var(--text-primary,#e8ecf3) 6%,transparent)}}
+@media (hover:hover){.ovfd-post:hover{background:color-mix(in srgb,var(--text-primary,#e8ecf3) 6%,transparent)}}
 .ovfd-group.is-deals{gap:6px}
 .ovfd-group.is-deals .ovfd-group-i{align-items:center;gap:10px;padding:6px;border-radius:12px;background:color-mix(in srgb,var(--text-primary,#e8ecf3) 4%,transparent)}
 .ovfd-group.is-deals .ovfd-group-i::before{display:none}
@@ -968,7 +966,6 @@ html[data-ov-motion=off] :is(.ovfd-chip),html[data-ov-motion=off] :is(.ovfd-act-
 @container (max-width:250px){.ovfd .ov-site-chip .ovsc-long{display:none}.ovfd .ov-site-chip .ovsc-short{display:inline}}
 .ovfd-brand{display:inline}
 .ovfd-like{position:relative;overflow:visible}
-.ovfd-like.is-on{color:#f43f5e}
 .ovfd-like.is-on .ovfd-gl{fill:currentColor}
 .ovfd-like .ovfd-gl{transition:transform .2s cubic-bezier(.2,1.6,.4,1)}
 .ovfd-like:hover .ovfd-gl{transform:scale(calc(1 + .12 * var(--ov-move,1)))}

@@ -88,6 +88,7 @@ const event = (type, extras = {}) => { const e = new window.Event(type, { bubble
         const labels = [...host.querySelectorAll('.ovu-more a, .ovu-more button')].map((b) => b.textContent);
         assert.deepStrictEqual(labels, ['Message', 'Follow', 'Block'], 'Network\'s actions, not a foreign address');
         assert.ok(host.querySelector('.ovu-more button').className.includes('is-main'), 'Follow leads');
+        assert.equal(host.querySelector('.ovu-more button').getAttribute('data-ov-small-action'), 'follow', 'Follow uses the shared readable pair');
         host.querySelector('.ovu-more button').dispatchEvent(event('click'));
         await new Promise((r) => setImmediate(r)); await new Promise((r) => setImmediate(r));
         const put = sent.find((c) => c.options && c.options.method === 'PUT');

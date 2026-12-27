@@ -1,0 +1,10 @@
+'use strict';
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const { FILES,file,line,run }=require('../scripts/small-actions-css');
+const files=require('../files');
+assert.ok(files.STYLES.includes(file),'sites serve the canonical stylesheet');
+assert.deepEqual(run(true),[],'standalone widget imports carry the current source hash');
+for(const name of FILES)assert.ok(fs.readFileSync(path.join(__dirname,'..',name),'utf8').startsWith(line()),name);
+console.log('small-actions-css: one shared, revisioned stylesheet for all independent widget loads');
