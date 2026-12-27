@@ -3034,7 +3034,11 @@
         joinMeta(meta, [brandOf(c), timeEl(c.at, { relative: true, site: c.site_name || c.site })]);
         const list = h('div', 'ovfd-achievement-list');
         body.append(heading, meta, list);
+        // Network's answer for this ref, once it has refused it (no longer public, deleted, or every achievement withheld):
+        // the card keeps its place but no longer names anyone or anything, until a later read finds it public again.
+        let withheld = false;
         const draw = () => {
+            if (withheld) { heading.textContent = 'This achievement is no longer shared'; list.textContent = ''; return; }
             const items = c.achievements.filter(richAllowed);
             const name = c.actor && (c.actor.name || c.actor.display_name || c.actor.username);
             const expanded = !!list.querySelector('details[open]');
@@ -3061,6 +3065,7 @@
         draw();
         const el = withTalk(body, c, url, o, c.kind || 'quest');
         el.classList.add('ovfd', 'ovfd-achievement-card');
+        const withhold = () => { withheld = true; c.achievements = []; draw(); };
         let busy = false, pending = false;
         const refresh = async () => {
             if (busy) { pending = true; return; } busy = true;
@@ -3070,17 +3075,24 @@
                 const headers = { Accept: 'application/json', 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) };
                 const base = `${o.frameBase || FRAME}/comments`;
                 const ref = cardRef(c);
-                if (ref?.service === 'quest' && ref.type === 'achievement') {
-                    const canonical = await ovFetch(`https://openvibe.network/api/v1/feed/items/ref?${new URLSearchParams(ref)}`, { credentials: 'omit', cache: 'no-store' });
-                    if (canonical.ok) {
-                        const item = (await canonical.json()).item;
-                        if (current() && richAllowed(item) && Array.isArray(item?.achievements) && item.achievements.length) {
-                            c.achievements = [...new Map([...c.achievements, ...item.achievements].map((a) => [a.id, a])).values()].slice(0, 100);
-                            if (item.by) c.actor = { ...c.actor, name: item.by };
-                            draw();
-                        }
+                // Every achievement card (a Quest group, a Games level or unlock, an Inventory item) is read again from
+                // Network's public ref: 404 is its answer for anything withdrawn, made private or whose person is gone.
+                // That answer is sent without a token, so it clears the card even after an account switch or once the card
+                // has left the page. A failed read (5xx, no network) is not a refusal: the last confirmed card stays.
+                const canonical = ref ? await ovFetch(`https://openvibe.network/api/v1/feed/items/ref?${new URLSearchParams(ref)}`, { credentials: 'omit', cache: 'no-store' }) : null;
+                const refused = !!canonical && [403, 404, 410].includes(canonical.status);
+                const item = canonical?.ok ? (await canonical.json())?.item : null;
+                if (refused || (item && !richAllowed(item))) { withhold(); return; }
+                if (item && Array.isArray(item.achievements) && item.achievements.length) {
+                    const merged = [...new Map([...(withheld ? [] : c.achievements), ...item.achievements].map((a) => [a.id, a])).values()].slice(0, 100);
+                    if (!merged.some(richAllowed)) { withhold(); return; }
+                    if (current()) {
+                        withheld = false; c.achievements = merged;
+                        if (item.by) c.actor = { ...c.actor, name: item.by };
+                        draw();
                     }
                 }
+                if (withheld) return;
                 const res = await ovFetch(`${base}/resolve`, { method: 'POST', credentials: 'omit', headers, body: JSON.stringify({ ref: cardRef(c) }) });
                 if (!res.ok) return;
                 const data = await res.json(); const thread = data.thread;
@@ -3100,9 +3112,13 @@
         };
         el.addEventListener('ov-achievement-data', (event) => {
             const next = event.detail;
-            if (next?.id === c.id && Array.isArray(next.achievements)) { c.achievements = next.achievements.slice(0, 100); c.actor = next.actor; draw(); }
+            if (withheld || next?.id !== c.id || !Array.isArray(next.achievements)) return;
+            // The same rule as a new card: data that is not public, or names nothing public, withholds this one.
+            if (!richAllowed(next) || !next.achievements.some(richAllowed)) { withhold(); return; }
+            c.achievements = next.achievements.slice(0, 100); c.actor = next.actor; draw();
         });
-        achievementCards.add({ el, id: c.id, refresh, grow: (item) => { if (item && c.achievements.length < 100 && !c.achievements.some((x) => x.id === item.id)) { c.achievements.push(item); draw(); } } });
+        // A completion that arrives after Network refused the group does not bring its names back; only a public read does.
+        achievementCards.add({ el, id: c.id, refresh, grow: (item) => { if (!withheld && item && c.achievements.length < 100 && !c.achievements.some((x) => x.id === item.id)) { c.achievements.push(item); draw(); } } });
         // The caller inserts the returned node synchronously.
         setTimeout(() => { if (el.isConnected) { refresh(); watchAchievements(); } }, 0);
         return el;
