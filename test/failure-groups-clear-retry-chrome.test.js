@@ -14,11 +14,20 @@ const failure = { service: 'ai', id: 'run_draft', kind: 'ai_run', skill: 'blog.d
     title: 'Draft a blog post', href: 'https://ai.openvibe.services/runs/run_draft', updated_at: at, actions: ['open', 'retry'],
     run_error: { code: 'ai.resting', words: 'AI was resting.', next: 'Try again later.', action: 'retry_later' },
     failure_count: 19, failures: Array.from({ length: 19 }, (_, i) => ({ id: `run_${i}`, at, href: `https://ai.openvibe.services/runs/run_${i}` })) };
+// summary-only: a failure from a service or an older Network that gives its reason only as the summary.
+const summaryOnly = { service: 'codes', id: 'job_disk', kind: 'code_task', bucket: 'failed', state: 'failed', title: 'Build the site',
+    href: 'https://codes.openvibe.services/jobs/job_disk', updated_at: at, actions: ['open'], summary: 'The build stopped: the disk is full.' };
+// same-id-separate-services: two services may use one id, and their dated receipts may share ids too.
+const receipts = (host) => Array.from({ length: 3 }, (_, i) => ({ id: `try_${i}`, at, href: `https://${host}/runs/try_${i}` }));
+const alpha = { ...failure, service: 'ai', id: 'run_same', failure_count: 3, failures: receipts('ai.openvibe.services') };
+const beta = { ...failure, service: 'codes', id: 'run_same', kind: 'code_task', title: 'Build the site', failure_count: 3, failures: receipts('codes.openvibe.services'),
+    run_error: { code: 'codes.busy', words: 'Codes was busy.', next: 'Try again later.', action: 'retry_later' } };
+let fixture = null;
 let cleared = false, reads = 0, retries = 0, clears = 0, holdNext = false, held = null, holdRetry = false;
 const heldRetries = [];
 const answerRetries = (status) => { for (const res of heldRetries.splice(0)) { res.writeHead(status, { 'content-type': 'application/json' }); res.end(status === 200 ? '{}' : '{"title":"Retry did not start"}'); } };
-const snapshot = () => ({ buckets: { running: [], waiting: [], scheduled: [], done: [], failed: cleared ? [] : [failure] },
-    counts: { running: 0, waiting: 0, scheduled: 0, done: 0, failed: cleared ? 0 : 1 }, sources: {}, generated_at: new Date().toISOString() });
+const snapshot = () => ({ buckets: { running: [], waiting: [], scheduled: [], done: [], failed: cleared ? [] : fixture || [failure] },
+    counts: { running: 0, waiting: 0, scheduled: 0, done: 0, failed: cleared ? 0 : (fixture || [failure]).length }, sources: {}, generated_at: new Date().toISOString() });
 const html = (mode, theme, readonly) => `<!doctype html><html data-theme="${theme}"><meta charset="utf-8"><link rel="stylesheet" href="/dock.css"><meta name="viewport" content="width=device-width,initial-scale=1">
 <style>html{font:15px system-ui;--accent:#2563eb;--accent-light:#2563eb;--on-accent:#fff;--bg-primary:#fff;--bg-secondary:#f3f4f7;--bg-elevated:#fff;--text-primary:#171923;--text-secondary:#4b5264;--text-muted:#5a6273;--border:#d4d8e1;background:var(--bg-primary);color:var(--text-primary)}
 html[data-theme=dark]{--accent:#3b82f6;--accent-light:#93c5fd;--bg-primary:#15161d;--bg-secondary:#1d1f27;--bg-elevated:#1d1f27;--text-primary:#ececf1;--text-secondary:#b6b6c0;--text-muted:#a0a7b7;--border:#414550}body{margin:0;padding:16px;box-sizing:border-box}#panel{max-width:420px;margin:auto;border:1px solid var(--border);border-radius:18px}h1{font-size:20px}</style>
@@ -55,7 +64,7 @@ const server = http.createServer((req, res) => {
     const browser = await h.launch({ tmpDir: fs.mkdtempSync(path.join(os.tmpdir(), 'ov-failure-groups-')) });
     try {
         for (const width of [390, 1280]) for (const theme of ['dark', 'light']) for (const mode of ['center', 'dock']) {
-            cleared = false; reads = retries = clears = 0;
+            cleared = false; fixture = null; reads = retries = clears = 0;
             const context = await browser.newContext();
             const p = await h.openPage(browser, context, { width, height: 900 });
             const base = `http://127.0.0.1:${server.address().port}/?mode=${mode}&theme=${theme}`;
@@ -120,12 +129,32 @@ const server = http.createServer((req, res) => {
                 answerRetries(500); holdRetry = false;
                 assert.ok(await wait(`!document.querySelector('${retry}').disabled`), 'a failed retry gives the repainted row its button back');
                 if (mode === 'center') assert.match(await p.evaluate(`document.querySelector('${row} .ovac-err').textContent`), /Retry did not start/);
+                // summary-only: no run_error and no error, so the summary is the reason shown, not nothing or a generic line.
+                fixture = [summaryOnly];
+                await p.goto(base);
+                assert.ok(await wait(`document.querySelector('${row}')`), 'summary-only loaded');
+                assert.match(await p.evaluate(`document.querySelector('${row}').textContent`), /The build stopped: the disk is full\./, 'summary-only: the given reason shows');
+                // same-id-separate-services and dated-link-focus: only alpha's repeats are open and its second dated
+                // receipt has focus; a repaint keeps exactly that, by service, id and receipt, not by id alone.
+                fixture = [alpha, beta];
+                await p.goto(base);
+                assert.ok(await wait(`document.querySelectorAll('${row}').length === 2`), 'both services listed');
+                const alphaRow = `${row}[data-service="ai"]`, betaRow = `${row}[data-service="codes"]`;
+                await p.evaluate(`document.querySelector('${alphaRow} ${details} summary').click()`);
+                await p.evaluate(`window.oldLink = document.querySelectorAll('${alphaRow} ${details} a')[1]; window.oldLink.focus()`);
+                assert.ok(await p.evaluate('document.activeElement === window.oldLink'), 'the second dated link has focus');
+                await p.evaluate(mode === 'center' ? `document.querySelector('[data-act="refresh"]').click()` : 'ui.refresh()');
+                assert.ok(await wait(`!window.oldLink.isConnected && document.querySelector('${alphaRow} ${details}')`), 'the repaint replaced the rows');
+                assert.ok(await p.evaluate(`document.querySelector('${alphaRow} ${details}').open`), 'same-id-separate-services: alpha stays open');
+                assert.equal(await p.evaluate(`document.querySelector('${betaRow} ${details}').open`), false, 'same-id-separate-services: beta stays closed');
+                assert.ok(await p.evaluate(`document.activeElement === document.querySelectorAll('${alphaRow} ${details} a')[1]`), 'dated-link-focus: the same receipt link keeps focus');
+                fixture = null;
                 await p.goto(base + '&readonly=1');
                 assert.ok(await wait(`document.querySelector('${details}')`));
                 assert.equal(await p.evaluate(`document.querySelectorAll('${retry}').length`), 0, 'read-only cannot retry');
                 assert.ok(await p.evaluate(`!document.querySelector('${clear}') || document.querySelector('${clear}').hidden`), 'read-only cannot clear');
-            } finally { if (held) held(); holdNext = false; holdRetry = false; answerRetries(200); await p.close(); await context.dispose(); }
-            console.log(`${mode}: ${width}px ${theme}, grouping, retry, clear, focus and read-only passed`);
+            } finally { if (held) held(); fixture = null; holdNext = false; holdRetry = false; answerRetries(200); await p.close(); await context.dispose(); }
+            console.log(`${mode}: ${width}px ${theme}, grouping, retry, clear, summary reason, focus by receipt, identity by service and read-only passed`);
         }
     } finally { await browser.close(); await new Promise(resolve => server.close(resolve)); }
 })().catch(err => { console.error(err); server.close(); process.exitCode = 1; });

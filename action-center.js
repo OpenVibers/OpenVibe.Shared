@@ -110,6 +110,23 @@
     const pendingHere = new Set();
     const actionKey = (service, id) => `${service}\n${id}`;
     const rowFor = (list, service, id) => [...list.querySelectorAll('.ovac-item')].find((r) => r.dataset.service === service && r.dataset.id === id) || null;
+    // What a repaint keeps: which repeats are open and which control has focus. A row is known by service and id (two
+    // services may share an id); a control inside it by what it is: the repeats summary, an action, one dated receipt
+    // or the title. The new nodes get the old state back, so a refresh neither closes a list nor drops the focus.
+    const rowKey = (row) => actionKey(row.dataset.service, row.dataset.id);
+    const controlKey = (n) => n.tagName === 'SUMMARY' ? 'summary' : n.dataset.do ? `do\n${n.dataset.do}` : n.dataset.receipt != null ? `receipt\n${n.dataset.receipt}` : n.classList.contains('ovac-title') ? 'title' : null;
+    function keepState(list) {
+        const opened = new Set([...list.querySelectorAll('.ovac-repeats[open]')].map((d) => rowKey(d.closest('.ovac-item'))));
+        const f = document.activeElement, from = f && f !== list && list.contains(f) ? f.closest('.ovac-item') : null;
+        const fromKey = from && rowKey(from), what = from && controlKey(f);
+        return () => {
+            for (const row of list.querySelectorAll('.ovac-item')) {
+                const key = rowKey(row);
+                if (opened.has(key)) row.querySelector('.ovac-repeats')?.setAttribute('open', '');
+                if (what && key === fromKey) [...row.querySelectorAll('summary, [data-do], [data-receipt], .ovac-title')].find((n) => controlKey(n) === what)?.focus();
+            }
+        };
+    }
     /** A site's Dock passes no scopes (full behaviour); the extension passes its read-only set. */
     const canDecide = (o = opts) => !Array.isArray(o && o.scopes) || o.scopes.includes('actions.decide');
 
@@ -217,8 +234,9 @@
             : canDecide(o) && it.bucket === 'failed' && it.actions.includes('retry') ? `<div class="ovac-btns"><button type="button" data-do="retry">${svg(G.refresh)}Try again</button></div>` : '';
         const busy = pending.has(actionKey(it.service, it.id));
         const shown = busy ? btns.replace(/<button type="button"/g, '<button type="button" disabled aria-busy="true"') : btns;
-        const text = it.bucket === 'failed' ? (it.run_error && it.run_error.words) || it.error : it.summary;
-        const repeats = it.failure_count > 1 ? `<details class="ovac-repeats"><summary>${it.failure_count} times · last ${esc(ago(it.updated_at))}</summary><ul>${(it.failures || []).map((f) => `<li><a href="${esc(f.href)}">${esc(ago(f.at))}</a></li>`).join('')}</ul></details>` : '';
+        // A failure says why in run_error (Network), else error, else the summary an older Network or a service gave.
+        const text = it.bucket === 'failed' ? (it.run_error && it.run_error.words) || it.error || it.summary : it.summary;
+        const repeats = it.failure_count > 1 ? `<details class="ovac-repeats"><summary>${it.failure_count} times · last ${esc(ago(it.updated_at))}</summary><ul>${(it.failures || []).map((f) => `<li><a href="${esc(f.href)}" data-receipt="${esc(f.id || f.href || '')}">${esc(ago(f.at))}</a></li>`).join('')}</ul></details>` : '';
         return `<article class="ovac-item" data-bucket="${esc(it.bucket)}" data-service="${esc(it.service)}" data-id="${esc(it.id)}" style="--ovac-tone:${tone}">
             <span class="ovac-glyph">${svg(G[KIND_GLYPH[it.kind]] || G.spark)}</span>
             <div class="ovac-body"><a class="ovac-title" href="${esc(it.href)}">${esc(it.title)}</a>${text ? `<p class="ovac-sum">${esc(text)}</p>` : ''}
@@ -228,10 +246,7 @@
     function paint() {
         if (!el) return;
         const list = el.querySelector('.ovac-list');
-        const opened = new Set([...list.querySelectorAll('.ovac-repeats[open]')].map((d) => d.closest('.ovac-item').dataset.id));
-        const focused = document.activeElement;
-        const focusedId = focused?.closest?.('.ovac-item')?.dataset.id;
-        const focusSelector = focused?.tagName === 'SUMMARY' ? 'summary' : focused?.dataset?.do ? '[data-do="' + focused.dataset.do + '"]' : null;
+        const restore = keepState(list);
         const note = el.querySelector('.ovac-note');
         if (!data) { list.innerHTML = '<div class="ovac-wait"><span></span></div>'; note.hidden = true; return; }
         if (data.error) {
@@ -255,10 +270,7 @@
             const [t, s] = EMPTY[tab] || EMPTY.running;
             list.innerHTML = `<div class="ovac-empty">${svg(G.spark)}<b>${esc(t)}</b>${esc(s)}</div>`;
         } else list.innerHTML = items.map((it) => itemHTML(it)).join('');
-        for (const row of list.querySelectorAll('.ovac-item')) {
-            if (opened.has(row.dataset.id)) row.querySelector('.ovac-repeats')?.setAttribute('open', '');
-            if (row.dataset.id === focusedId && focusSelector) row.querySelector(focusSelector)?.focus();
-        }
+        restore();
         const when = el.querySelector('[data-role="when"]');
         when.textContent = data.generated_at ? `Updated ${ago(data.generated_at)}` : '';
     }
@@ -381,8 +393,10 @@
                 list.innerHTML = `<div class="ovac-empty">${svg(G.spark)}<b>${esc(h)}</b>${esc(p)}</div>`;
                 return;
             }
+            const restore = keepState(list);
             list.innerHTML = groups.map(([b, items]) => (groups.length > 1 ? `<h4 class="ovac-group" data-bucket="${b}">${esc(b === 'waiting' ? 'Needs you' : SHORT[b])}<span>${items.length}</span></h4>` : '')
                 + items.map((it) => itemHTML(it, mo, pending)).join('')).join('');
+            restore();
         };
         const refresh = async () => {
             if (gone || busy) return;

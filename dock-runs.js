@@ -51,7 +51,8 @@
             if (it.bucket === 'running') { st = 'Running'; line = it.step || it.summary || 'Working'; }
             else if (it.bucket === 'waiting') { st = 'Waiting'; line = it.summary || 'Your answer is needed'; }
             else if (it.bucket === 'scheduled') { st = 'Scheduled'; line = it.next_run_at ? until(it.next_run_at) : 'Time pending'; }
-            else if (it.bucket === 'failed') { st = 'Failed'; line = error ? `${error.words} ${error.next}` : 'This run could not finish. Open it for details.'; }
+            // A failure says why in run_error (Network), else error, else the summary an older Network or a service gave.
+            else if (it.bucket === 'failed') { st = 'Failed'; line = (error && error.words ? [error.words, error.next].filter(Boolean).join(' ') : it.error || it.summary) || 'This run could not finish. Open it for details.'; }
             else line = [it.summary, cash(it.cost_usd), it.duration_ms != null ? `${Math.round(it.duration_ms / 1000)}s` : ''].filter(Boolean).join(' · ');
             const ln = h('span', 'ovdk-run-line'); ln.append(h('span', 'ovdk-run-st', st), document.createTextNode(line)); body.append(ln);
             if (it.model) { const model = h('span', 'ovdk-run-model'); const mark = root.OpenVibeAIMarks && root.OpenVibeAIMarks.mark(it.maker, it.model); if (mark) model.append(mark); model.append(String(it.model)); body.append(model); }
@@ -91,7 +92,7 @@
                 const details = h('details', 'ovdk-run-repeats');
                 details.append(h('summary', '', `${it.failure_count} times · last ${ago(it.updated_at)}`));
                 const attempts = h('ul');
-                for (const failure of it.failures || []) { const li = h('li'); const a = h('a', '', ago(failure.at)); a.href = failure.href; li.append(a); attempts.append(li); }
+                for (const failure of it.failures || []) { const li = h('li'); const a = h('a', '', ago(failure.at)); a.href = failure.href; a.dataset.receipt = failure.id || failure.href || ''; li.append(a); attempts.append(li); }
                 details.append(attempts); body.append(details);
             }
             if (acts.childNodes.length) body.append(acts); li.append(ic, body); if (more) li.append(more); if (root.OVGlyphs) root.OVGlyphs.swap(li); return li;
@@ -130,7 +131,19 @@
                 tile.append(h('small', '', label), n, sub); tiles.append(tile); }); box.append(tiles);
             const recent = [...(doc.buckets.done || []), ...(doc.buckets.failed || [])].sort((a,b) => String(b.updated_at).localeCompare(String(a.updated_at))).slice(0,3); if (recent.length) { box.append(h('h3', '', 'Last results')); rows(recent, box); }
             skills(box); return box; }
-        function paint() { if (gone || !doc) return; const focusedId = document.activeElement?.closest?.('.ovdk-run')?.dataset.id; const focusedSummary = document.activeElement?.tagName === 'SUMMARY'; const opened = new Set([...panel.querySelectorAll('.ovdk-run-repeats[open]')].map((d) => d.closest('.ovdk-run').dataset.id)); panel.textContent = ''; const items = all(); const filters = h('div', 'ovdk-run-filters'); for (const [id,label] of [['all','All'], ...STAGES]) { const b = h('button', '', label); b.type='button'; b.setAttribute('aria-pressed', String(filter===id)); b.addEventListener('click', () => { filter=id; o.save({agent_filter:id}); paint(); }); filters.append(b); } panel.append(filters);
+        // What a repaint keeps: which repeats are open and which control has focus. A row is known by service and id (two
+        // services may share an id); a control inside it by what it is: the repeats summary, an action, one dated
+        // receipt or the title. Only a row's own controls count, never those of the repeats folded under it.
+        const rowKey = (r) => `${r.dataset.service}\n${r.dataset.id}`;
+        const controlKey = (n) => n.tagName === 'SUMMARY' ? (n.parentNode.classList.contains('ovdk-run-more') ? 'more' : 'summary') : n.dataset.do ? `do\n${n.dataset.do}` : n.dataset.receipt != null ? `receipt\n${n.dataset.receipt}` : n.classList.contains('ovdk-run-title') ? 'title' : null;
+        const own = (r, sel) => [...r.querySelectorAll(sel)].filter((n) => n.closest('.ovdk-run') === r);
+        function keepState() {
+            const opened = new Set([...panel.querySelectorAll('.ovdk-run-repeats[open]')].map((d) => rowKey(d.closest('.ovdk-run'))));
+            const f = document.activeElement, from = f && f !== panel && panel.contains(f) ? f.closest('.ovdk-run') : null;
+            const fromKey = from && rowKey(from), what = from && controlKey(f);
+            return () => { for (const r of panel.querySelectorAll('.ovdk-run')) { const key = rowKey(r); if (opened.has(key)) own(r, '.ovdk-run-repeats')[0]?.setAttribute('open', ''); if (what && key === fromKey) own(r, 'summary, [data-do], [data-receipt], .ovdk-run-title').find((n) => controlKey(n) === what)?.focus(); } };
+        }
+        function paint() { if (gone || !doc) return; const restore = keepState(); panel.textContent = ''; const items = all(); const filters = h('div', 'ovdk-run-filters'); for (const [id,label] of [['all','All'], ...STAGES]) { const b = h('button', '', label); b.type='button'; b.setAttribute('aria-pressed', String(filter===id)); b.addEventListener('click', () => { filter=id; o.save({agent_filter:id}); paint(); }); filters.append(b); } panel.append(filters);
             if (canDecide && (doc.buckets.failed || []).length) {
                 const clear = h('button', 'ovdk-run-clear', 'Clear failures'); clear.type = 'button';
                 clear.addEventListener('click', async () => {
@@ -148,7 +161,7 @@
             }
             if (filter==='all' && !(doc.counts.running || doc.counts.waiting)) panel.append(overview());
             else { const shown = filter==='all' ? items : (doc.buckets[filter] || []); if (shown.length) rows(shown,panel); else panel.append(h('p','ovdk-none','No runs in this view.')); }
-            for (const row of panel.querySelectorAll('.ovdk-run')) { if (opened.has(row.dataset.id)) row.querySelector('.ovdk-run-repeats')?.setAttribute('open', ''); if (focusedSummary && row.dataset.id === focusedId) row.querySelector('.ovdk-run-repeats summary')?.focus(); }
+            restore();
             const foot = o.foot || h('div','ovdk-foot'); foot.textContent=''; const allLink = h('a','','All runs'); allLink.href='https://openvibe.actor/tasks'; const give = h('a','','Give an agent a task'); give.href='https://openvibe.actor/skills'; foot.append(allLink,give); if (!o.foot) panel.append(foot); }
         function schedule() { clearTimeout(timer); if (!gone && !clearing && o.active() && doc && doc.counts) timer = setTimeout(refresh, 15000); }
         async function refresh() {
