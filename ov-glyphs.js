@@ -28,6 +28,15 @@
  */
 (function () {
     'use strict';
+    // BEGIN network origin policy (scripts/build-network-origin.js)
+    function ovNetworkQuiet(scope = globalThis) {
+        return scope.OV_LOCAL_QUIET === true || scope.window?.OV_LOCAL_QUIET === true;
+    }
+    function ovNetworkAsset(input) {
+        return ovNetworkQuiet() && typeof input === 'string' && input.startsWith('https://openvibe.network/shared/')
+            ? input.slice('https://openvibe.network'.length) : input;
+    }
+    // END network origin policy
     if (typeof window === 'undefined' || window.OVGlyphs) return;
     // 12-16 (the Stage editor's strict style-src): the glyph look is ov-glyphs.css beside it, never an injected <style>.
     const CSS_REV = { 'ov-glyphs.css': 'a183c98b2164' };
@@ -89,7 +98,7 @@
         brandState = 1;
         // No backslashes here: this text is inside a template literal.
         const base = SRC ? SRC.split(/[?#]/)[0] : '';
-        const dir = base && /ov-glyphs[.]js$/.test(base) ? base.slice(0, base.lastIndexOf('/') + 1) : 'https://openvibe.network/shared/';
+        const dir = base && /ov-glyphs[.]js$/.test(base) ? base.slice(0, base.lastIndexOf('/') + 1) : ovNetworkAsset('https://openvibe.network/shared/');
         const sc = document.createElement('script');
         sc.src = dir + 'brands.js' + (BRANDS_REV ? '?v=' + BRANDS_REV : '');
         sc.async = true;

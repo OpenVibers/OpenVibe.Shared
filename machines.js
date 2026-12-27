@@ -2,6 +2,40 @@
  * Network token through OpenVibeNavbar and may declare data-needs for filtering. */
 (function (root) {
   'use strict';
+  // BEGIN network origin policy (scripts/build-network-origin.js)
+  function ovNetworkQuiet(scope = globalThis) {
+      return scope.OV_LOCAL_QUIET === true || scope.window?.OV_LOCAL_QUIET === true;
+  }
+  function ovNetworkNamed(scope) {
+      return (scope.document || scope.window?.document)?.documentElement?.getAttribute?.('data-ov-network') || scope.OV_NETWORK_ORIGIN;
+  }
+  function ovNetworkBase(value, scope) {
+      const here = scope.location || scope.window?.location;
+      try {
+          const base = new URL(value, here?.href || here?.origin);
+          return /^https?:$/.test(base.protocol) && !base.username && !base.password && !/(^|\.)openvibe\.network$/i.test(base.hostname) ? base : null;
+      } catch { return null; }
+  }
+  function ovNetworkUrl(input, scope = globalThis) {
+      if (!ovNetworkQuiet(scope)) return input;
+      const raw = typeof input === 'string' ? input : input?.url || input?.href;
+      if (typeof raw !== 'string' || !/^(?:https?:)?\/\/openvibe\.network(?::\d+)?(?:[/?#]|$)/i.test(raw)) return input;
+      const named = ovNetworkNamed(scope);
+      const base = typeof named === 'string' && named.trim() && ovNetworkBase(named.trim(), scope);
+      if (!base) return null;
+      try {
+          const asked = new URL(raw, 'https://openvibe.network');
+          const next = base.origin + base.pathname.replace(/\/+$/, '') + asked.pathname + asked.search + asked.hash;
+          if (typeof input === 'string') return next;
+          if (typeof Request === 'function' && input instanceof Request) return new Request(next, input);
+          return new URL(next);
+      } catch { return null; }
+  }
+  function ovNetworkFetch(fetcher, input, ...args) {
+      const url = ovNetworkUrl(input);
+      return url === null ? Promise.reject(new TypeError('Network unavailable on this quiet page')) : fetcher(url, ...args);
+  }
+  // END network origin policy
   const CSS_REV = { 'machines.css': '20294525f39c' };
   // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
   const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
@@ -169,7 +203,7 @@
       state = 'loading'; paint();
       try {
         const api = options.apiBase || host.getAttribute('data-api-base') || 'https://openvibe.network';
-        const response = await (options.fetch || fetch)(`${api.replace(/\/$/, '')}/api/v1/machines`, { headers: { authorization: `Bearer ${token}`, accept: 'application/json' }, credentials: 'omit' });
+        const response = await ovNetworkFetch(options.fetch || fetch, `${api.replace(/\/$/, '')}/api/v1/machines`, { headers: { authorization: `Bearer ${token}`, accept: 'application/json' }, credentials: 'omit' });
         if (!response.ok) throw new Error(`Link returned ${response.status}`);
         const data = await response.json();
         machines = (Array.isArray(data.machines) ? data.machines : []).filter((m) => m && typeof m.id === 'string' && needsMachine(m, needs));

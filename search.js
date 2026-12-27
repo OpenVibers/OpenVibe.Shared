@@ -39,6 +39,50 @@
  */
 (function (root) {
     'use strict';
+    // BEGIN network origin policy (scripts/build-network-origin.js)
+    function ovNetworkQuiet(scope = globalThis) {
+        return scope.OV_LOCAL_QUIET === true || scope.window?.OV_LOCAL_QUIET === true;
+    }
+    function ovNetworkNamed(scope) {
+        return (scope.document || scope.window?.document)?.documentElement?.getAttribute?.('data-ov-network') || scope.OV_NETWORK_ORIGIN;
+    }
+    function ovNetworkBase(value, scope) {
+        const here = scope.location || scope.window?.location;
+        try {
+            const base = new URL(value, here?.href || here?.origin);
+            return /^https?:$/.test(base.protocol) && !base.username && !base.password && !/(^|\.)openvibe\.network$/i.test(base.hostname) ? base : null;
+        } catch { return null; }
+    }
+    function ovNetworkUrl(input, scope = globalThis) {
+        if (!ovNetworkQuiet(scope)) return input;
+        const raw = typeof input === 'string' ? input : input?.url || input?.href;
+        if (typeof raw !== 'string' || !/^(?:https?:)?\/\/openvibe\.network(?::\d+)?(?:[/?#]|$)/i.test(raw)) return input;
+        const named = ovNetworkNamed(scope);
+        const base = typeof named === 'string' && named.trim() && ovNetworkBase(named.trim(), scope);
+        if (!base) return null;
+        try {
+            const asked = new URL(raw, 'https://openvibe.network');
+            const next = base.origin + base.pathname.replace(/\/+$/, '') + asked.pathname + asked.search + asked.hash;
+            if (typeof input === 'string') return next;
+            if (typeof Request === 'function' && input instanceof Request) return new Request(next, input);
+            return new URL(next);
+        } catch { return null; }
+    }
+    function ovNetworkFetch(fetcher, input, ...args) {
+        const url = ovNetworkUrl(input);
+        return url === null ? Promise.reject(new TypeError('Network unavailable on this quiet page')) : fetcher(url, ...args);
+    }
+    function ovNetworkBeacon(input, ...args) {
+        const url = ovNetworkUrl(input);
+        return url !== null && typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function'
+            ? navigator.sendBeacon(url, ...args) : false;
+    }
+    function ovNetworkAsset(input) {
+        return ovNetworkQuiet() && typeof input === 'string' && input.startsWith('https://openvibe.network/shared/')
+            ? input.slice('https://openvibe.network'.length) : input;
+    }
+    function ovFetch(...args) { return ovNetworkFetch((...xs) => fetch(...xs), ...args); }
+    // END network origin policy
     // BEGIN username helpers (scripts/build-usernames.js)
     function ovAccountLabel(p) {
         const u = p?.username, d = p?.display_name;
@@ -225,7 +269,7 @@
         const stop = typeof AbortController === 'function' ? new AbortController() : null;
         const timer = stop ? setTimeout(() => stop.abort(), 10000) : 0;
         try {
-            const r = await fetch(feedSeenUrl(), { method, credentials: 'omit', signal: stop ? stop.signal : undefined, headers: { Authorization: `Bearer ${ctx.token}`, accept: 'application/json' } });
+            const r = await ovFetch(feedSeenUrl(), { method, credentials: 'omit', signal: stop ? stop.signal : undefined, headers: { Authorization: `Bearer ${ctx.token}`, accept: 'application/json' } });
             if (feedAccount() !== who) return null;
             if (r.status === 401 && !retried && await freshToken()) return feedSeenCall(method, who, true);
             const j = r.ok ? await r.json() : null;
@@ -329,7 +373,7 @@
             if (mine && Array.isArray(mine.searches)) mine.searches = [q, ...mine.searches.filter((x) => !sameText(x, q))].slice(0, 8);
             try { if (historyKey()) sessionStorage.removeItem(historyKey()); } catch { /* */ }
             try {
-                fetch(historyApi(), { method: 'POST', credentials: 'omit', keepalive: true, headers: { Authorization: `Bearer ${ctx.token}`, 'Content-Type': 'application/json' },
+                ovFetch(historyApi(), { method: 'POST', credentials: 'omit', keepalive: true, headers: { Authorization: `Bearer ${ctx.token}`, 'Content-Type': 'application/json' },
                     body: JSON.stringify({ type: 'search', service: 'search', title: String(q).slice(0, 200), url: `${API}/?q=${encodeURIComponent(String(q).slice(0, 200))}` }) }).catch(() => {});
             } catch { /* kept in this browser only */ }
         },
@@ -338,7 +382,7 @@
             if (!signedIn()) return;
             if (mine) mine.searches = [];
             try { if (historyKey()) sessionStorage.removeItem(historyKey()); } catch { /* */ }
-            try { fetch(historyApi('/type/search'), { method: 'DELETE', credentials: 'omit', headers: { Authorization: `Bearer ${ctx.token}` } }).catch(() => {}); } catch { /* */ }
+            try { ovFetch(historyApi('/type/search'), { method: 'DELETE', credentials: 'omit', headers: { Authorization: `Bearer ${ctx.token}` } }).catch(() => {}); } catch { /* */ }
         },
     };
 
@@ -347,7 +391,7 @@
         u.searchParams.set('q', String(q).slice(0, 100));
         if (owner) u.searchParams.set('owner', owner);
         u.searchParams.set('limit', String(limit));
-        const res = await fetch(u, { signal, credentials: 'omit', headers: { accept: 'application/json' } });
+        const res = await ovFetch(u, { signal, credentials: 'omit', headers: { accept: 'application/json' } });
         if (!res.ok) { if (strict) throw new Error(`suggest ${res.status}`); return []; }
         const d = await res.json();
         return (d.suggestions || []).map((s) => ({ owner: s.owner, type: s.type, id: s.id, title: String(s.title || '').slice(0, 160), url: safeUrl(s.canonical_url), site: siteOf(s.canonical_url) })).filter((s) => s.url && s.title);
@@ -422,7 +466,7 @@
         if (!signedIn() || !mine || !mine.cursor) return Promise.resolve([]);
         const account = historyKey(), page = mine;
         historyMore = (async () => {
-            const read = () => fetch(historyApi(`?limit=40&cursor=${encodeURIComponent(mine.cursor)}`), { headers: { Authorization: `Bearer ${ctx.token}` }, credentials: 'omit' });
+            const read = () => ovFetch(historyApi(`?limit=40&cursor=${encodeURIComponent(mine.cursor)}`), { headers: { Authorization: `Bearer ${ctx.token}` }, credentials: 'omit' });
             let r = await read();
             if (r.status === 401 && await freshToken()) r = await read();
             if (!r.ok) return [];
@@ -447,7 +491,7 @@
             // The places, and the account's own recent searches (4.252.0), side by side.
             const read = () => {
                 const auth = { headers: { Authorization: `Bearer ${ctx.token}` }, credentials: 'omit' };
-                return Promise.all([fetch(historyApi('?limit=60'), auth), fetch(historyApi('?type=search&limit=8'), auth).catch(() => null)]);
+                return Promise.all([ovFetch(historyApi('?limit=60'), auth), ovFetch(historyApi('?type=search&limit=8'), auth).catch(() => null)]);
             };
             let [r, s] = await read();
             if (r.status === 401 && await freshToken()) [r, s] = await read();
@@ -479,7 +523,7 @@
     async function loadCatalog() {
         try { const c = JSON.parse(sessionStorage.getItem('ov_catalog2') || 'null'); if (c && Date.now() - c.at < 30 * 60000) return c.data; } catch { /* */ }
         try {
-            const r = await fetch(CATALOG_URL, { credentials: 'omit' }); if (!r.ok) return null;
+            const r = await ovFetch(CATALOG_URL, { credentials: 'omit' }); if (!r.ok) return null;
             const j = await r.json();
             const ok = (u) => { try { const x = new URL(u); return x.protocol === 'https:' ? x.href : null; } catch { return null; } };
             const data = {
@@ -1278,14 +1322,14 @@
     function pushFeeds(on) {
         if (!signedInCtx() || typeof fetch !== 'function') return;
         clearTimeout(feedsPut);
-        feedsPut = setTimeout(() => { fetch(feedsUrl(), { method: 'PUT', headers: { Authorization: `Bearer ${ctx.token}`, 'Content-Type': 'application/json' }, credentials: 'omit', body: JSON.stringify({ on: on.slice(0, FEEDS_SYNC) }) }).catch(() => {}); }, 800);
+        feedsPut = setTimeout(() => { ovFetch(feedsUrl(), { method: 'PUT', headers: { Authorization: `Bearer ${ctx.token}`, 'Content-Type': 'application/json' }, credentials: 'omit', body: JSON.stringify({ on: on.slice(0, FEEDS_SYNC) }) }).catch(() => {}); }, 800);
     }
     const saveFeeds = (on) => { saveFeedsLocal(on); pushFeeds(on); };
     async function syncFeeds() {
         if (feedsSynced || !signedInCtx() || typeof fetch !== 'function') return;
         feedsSynced = true;
         try {
-            const r = await fetch(feedsUrl(), { headers: { Authorization: `Bearer ${ctx.token}` }, credentials: 'omit' });
+            const r = await ovFetch(feedsUrl(), { headers: { Authorization: `Bearer ${ctx.token}` }, credentials: 'omit' });
             if (!r.ok) return;
             const j = await r.json();
             const local = feedPref();
@@ -1303,7 +1347,7 @@
     function loadPulse() {
         try { const c = JSON.parse(sessionStorage.getItem('ov_pulse') || 'null'); if (c && Date.now() - c.at < 30000) { pulseData = c.data; return Promise.resolve(c.data); } } catch { /* */ }
         if (pulseInflight) return pulseInflight;
-        pulseInflight = fetch('https://openvibe.network/api/frame/pulse', { credentials: 'omit' })
+        pulseInflight = ovFetch('https://openvibe.network/api/frame/pulse', { credentials: 'omit' })
             .then((r) => (r.ok ? r.json() : null)).catch(() => null).then((d) => {
                 pulseData = d;
                 try {
@@ -1325,7 +1369,7 @@
         // A read already on its way is as new as a fresh one.
         if (changesLoading) return changesLoading;
         const asked = Date.now();
-        changesLoading = fetch('https://openvibe.network/api/v1/changelog?limit=100', { credentials: 'omit', cache: 'no-store', headers: { accept: 'application/json' } }).then((r) => (r.ok ? r.json() : null)).then((d) => {
+        changesLoading = ovFetch('https://openvibe.network/api/v1/changelog?limit=100', { credentials: 'omit', cache: 'no-store', headers: { accept: 'application/json' } }).then((r) => (r.ok ? r.json() : null)).then((d) => {
             if (!d || !Array.isArray(d.entries)) return null;
             changesData = d.entries; changesAt = asked;
             try { sessionStorage.setItem('ov_changes', JSON.stringify({ at: asked, data: d.entries })); } catch { /* */ }
@@ -1713,7 +1757,7 @@
     function guestLib() {
         if (root.OpenVibeGuestAsk) return Promise.resolve(root.OpenVibeGuestAsk);
         if (guestLoading) return guestLoading;
-        const src = typeof ctx.sibling === 'function' ? ctx.sibling('ov-guest-ask.js') : 'https://openvibe.network/shared/ov-guest-ask.js';
+        const src = typeof ctx.sibling === 'function' ? ctx.sibling('ov-guest-ask.js') : ovNetworkAsset('https://openvibe.network/shared/ov-guest-ask.js');
         guestLoading = new Promise((resolve, reject) => {
             const sc = document.createElement('script'); sc.src = src; sc.async = true;
             sc.onload = () => (root.OpenVibeGuestAsk ? resolve(root.OpenVibeGuestAsk) : reject(new Error('ov-guest-ask.js')));
@@ -1842,7 +1886,7 @@
         try {
             // 4.242.0: through the Frame (every site's connect-src allows openvibe.network, most refuse openvibe.actor).
             const url = ctx.actorBase ? `${String(ctx.actorBase).replace(/\/+$/, '')}/api/v1/me/actor` : `${ctx.runsBase || ctx.apiBase || 'https://openvibe.network'}/api/frame/actor`;
-            const r = await fetch(url, { credentials: 'omit', headers: { Accept: 'application/json', Authorization: `Bearer ${ctx.token}` } });
+            const r = await ovFetch(url, { credentials: 'omit', headers: { Accept: 'application/json', Authorization: `Bearer ${ctx.token}` } });
             actorInfo = r.ok ? await r.json() : null;
         } catch { actorInfo = null; }
         actorAt = Date.now();
@@ -1866,10 +1910,10 @@
         const net = ctx.runsBase || ctx.apiBase || 'https://openvibe.network';
         const [a, runs, faces] = await Promise.all([
             loadActor(),
-            fetch(`${net}/api/frame/runs?limit=20`, { credentials: 'omit', headers: { Accept: 'application/json', Authorization: `Bearer ${ctx.token}` } })
+            ovFetch(`${net}/api/frame/runs?limit=20`, { credentials: 'omit', headers: { Accept: 'application/json', Authorization: `Bearer ${ctx.token}` } })
                 .then((r) => (r.ok ? r.json() : { runs: [] })).then((d) => (Array.isArray(d.runs) ? d.runs : [])).catch(() => []),
             // 4.242.0: your agents (Experts) with their faces, while they work or ask you something.
-            fetch(`${net}/api/frame/actor/faces`, { credentials: 'omit', headers: { Accept: 'application/json', Authorization: `Bearer ${ctx.token}` } })
+            ovFetch(`${net}/api/frame/actor/faces`, { credentials: 'omit', headers: { Accept: 'application/json', Authorization: `Bearer ${ctx.token}` } })
                 .then((r) => (r.ok ? r.json() : { agents: [] })).then((d) => (Array.isArray(d.agents) ? d.agents : [])).catch(() => []),
         ]);
         agentFaces = faces;
@@ -2756,7 +2800,7 @@
         for (let i = 0; i < list.length; i += 6) {
             await Promise.all(list.slice(i, i + 6).map(async (id) => {
                 try {
-                    const r = await fetch(historyApi(`/${encodeURIComponent(id)}`), { method: 'DELETE', headers: { Authorization: `Bearer ${ctx.token}` }, credentials: 'omit' });
+                    const r = await ovFetch(historyApi(`/${encodeURIComponent(id)}`), { method: 'DELETE', headers: { Authorization: `Bearer ${ctx.token}` }, credentials: 'omit' });
                     if (r.ok || r.status === 404) gone.push(id);
                 } catch { /* kept: it says so */ }
             }));
@@ -2984,7 +3028,7 @@
         if (owner) u.searchParams.set('owner', owner);
         u.searchParams.set('depth', depth);
         u.searchParams.set('limit', String(limit));
-        return fetch(u.href, { headers: ctx.token ? { Authorization: `Bearer ${ctx.token}` } : {}, credentials: 'omit', signal })
+        return ovFetch(u.href, { headers: ctx.token ? { Authorization: `Bearer ${ctx.token}` } : {}, credentials: 'omit', signal })
             .then((r) => (r.ok ? r.json() : null)).catch(() => null);
     }
     const SCOPES_OF = { all: ['network'], openvibe: ['network'], video: ['video'], news: ['news'], products: ['products'], mine: ['mine'], web: [] };
@@ -3093,7 +3137,7 @@
         const li = a.closest('[data-sec]');
         const sec = li ? li.getAttribute('data-sec') : '';
         const peers = li ? Array.prototype.indexOf.call(li.querySelectorAll('a[data-i]'), a) : -1;
-        try { navigator.sendBeacon(b, new Blob([JSON.stringify({ host: location.hostname, section: sec, pos: peers, to: hostOf(it.url), kind: it.kind })], { type: 'text/plain' })); } catch { /* */ }
+        try { ovNetworkBeacon(b, new Blob([JSON.stringify({ host: location.hostname, section: sec, pos: peers, to: hostOf(it.url), kind: it.kind })], { type: 'text/plain' })); } catch { /* */ }
     }
 
     // ── The button becomes its tab (ask 334; the owner, 11-10: "when you click this button, I want it to animate into the

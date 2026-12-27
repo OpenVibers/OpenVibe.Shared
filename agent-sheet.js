@@ -12,6 +12,41 @@
 // ═══════════════════════════════════════════════════════════════
 (function (root) {
     'use strict';
+    // BEGIN network origin policy (scripts/build-network-origin.js)
+    function ovNetworkQuiet(scope = globalThis) {
+        return scope.OV_LOCAL_QUIET === true || scope.window?.OV_LOCAL_QUIET === true;
+    }
+    function ovNetworkNamed(scope) {
+        return (scope.document || scope.window?.document)?.documentElement?.getAttribute?.('data-ov-network') || scope.OV_NETWORK_ORIGIN;
+    }
+    function ovNetworkBase(value, scope) {
+        const here = scope.location || scope.window?.location;
+        try {
+            const base = new URL(value, here?.href || here?.origin);
+            return /^https?:$/.test(base.protocol) && !base.username && !base.password && !/(^|\.)openvibe\.network$/i.test(base.hostname) ? base : null;
+        } catch { return null; }
+    }
+    function ovNetworkUrl(input, scope = globalThis) {
+        if (!ovNetworkQuiet(scope)) return input;
+        const raw = typeof input === 'string' ? input : input?.url || input?.href;
+        if (typeof raw !== 'string' || !/^(?:https?:)?\/\/openvibe\.network(?::\d+)?(?:[/?#]|$)/i.test(raw)) return input;
+        const named = ovNetworkNamed(scope);
+        const base = typeof named === 'string' && named.trim() && ovNetworkBase(named.trim(), scope);
+        if (!base) return null;
+        try {
+            const asked = new URL(raw, 'https://openvibe.network');
+            const next = base.origin + base.pathname.replace(/\/+$/, '') + asked.pathname + asked.search + asked.hash;
+            if (typeof input === 'string') return next;
+            if (typeof Request === 'function' && input instanceof Request) return new Request(next, input);
+            return new URL(next);
+        } catch { return null; }
+    }
+    function ovNetworkFetch(fetcher, input, ...args) {
+        const url = ovNetworkUrl(input);
+        return url === null ? Promise.reject(new TypeError('Network unavailable on this quiet page')) : fetcher(url, ...args);
+    }
+    function ovFetch(...args) { return ovNetworkFetch((...xs) => fetch(...xs), ...args); }
+    // END network origin policy
     const CSS_REV = { 'agent-sheet.css': '8ca8e666ae41' };
     // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
@@ -105,7 +140,7 @@
                 if (!t) return { ok: false, status: 401 };
                 const headers = { accept: 'application/json', authorization: `Bearer ${t}` };
                 if (json) headers['content-type'] = 'application/json';
-                const r = await fetch(path, { method, headers, credentials: 'omit', body: json ? JSON.stringify(json) : undefined });
+                const r = await ovFetch(path, { method, headers, credentials: 'omit', body: json ? JSON.stringify(json) : undefined });
                 return { ok: r.ok, status: r.status, body: r.status === 204 ? null : await r.json().catch(() => null) };
             } catch { return { ok: false, status: 0 }; }
         }
@@ -117,7 +152,7 @@
             try {
                 const t = typeof opts.token === 'function' ? await opts.token() : opts.token;
                 if (!t) return null;
-                const r = await fetch(url, { headers: { accept: 'application/json', authorization: `Bearer ${t}` }, credentials: 'omit' });
+                const r = await ovFetch(url, { headers: { accept: 'application/json', authorization: `Bearer ${t}` }, credentials: 'omit' });
                 if (!r.ok) return null;
                 const b = await r.json().catch(() => null);
                 const s = b && (b.sheet || b);
@@ -322,7 +357,7 @@
             try {
                 const t = typeof opts.token === 'function' ? await opts.token() : opts.token;
                 if (!t) { failed('Sign in to see your agent.'); return; }
-                const r = await fetch(url, { headers: { accept: 'application/json', authorization: `Bearer ${t}` }, credentials: 'omit' });
+                const r = await ovFetch(url, { headers: { accept: 'application/json', authorization: `Bearer ${t}` }, credentials: 'omit' });
                 const b = await r.json().catch(() => null);
                 if (gone) return;
                 if (!r.ok || !b) { failed(r.status === 404 ? 'This agent is not there any more.' : 'Its sheet could not be read just now.'); return; }

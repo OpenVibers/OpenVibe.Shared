@@ -795,7 +795,7 @@ function room({ room: key, hero: h = {}, proof, rails, scenes, explore, dev, faq
 // More on OpenVibe's live strip: up to four things happening across the network, filled in the browser from Network's
 // Frame (the same data the menu shows: who is live, the sites' trending cards). Text only; https links only; nothing
 // shows when Network does not answer. A page that renders network() includes this once: `<script>${sc.NETWORK_JS}</script>`.
-const NETWORK_JS = "(function(){try{var box=document.querySelector('[data-ov-now]');if(!box||!window.fetch)return;var here=location.hostname;"
+const NETWORK_JS = "(function(){" + Object.values(require('./network-origin')).map(fn => fn.toString()).join(';') + ";const fetch=(...args)=>ovNetworkFetch((...xs)=>globalThis.fetch(...xs),...args);try{var box=document.querySelector('[data-ov-now]');if(!box||!window.fetch)return;var here=location.hostname;"
     + "function ok(u){try{var x=new URL(u);return x.protocol==='https:'&&x.hostname!==here?x.href:null}catch(e){return null}}"
     + "function row(tag,name,title,href,live){var a=document.createElement('a');a.href=href;var s=document.createElement('span');s.textContent=tag;if(live)s.className='live';a.appendChild(s);var t=document.createElement('em');t.style.fontStyle='normal';t.textContent=title;a.appendChild(t);box.appendChild(a)}"
     + "Promise.all([fetch('https://openvibe.network/api/frame/pulse',{credentials:'omit'}).then(function(r){return r.ok?r.json():null}).catch(function(){return null}),fetch('https://openvibe.network/api/frame?v=2',{credentials:'omit',headers:{accept:'application/json'}}).then(function(r){return r.ok?r.json():null}).catch(function(){return null})]).then(function(v){var n=0,p=v[0],f=v[1];"

@@ -1,21 +1,43 @@
-/*
- * openvibe-shared/notification-live.js — the notification badge's realtime feed (roadmap WS-E task 3, WS-F task 1;
- * ADR-005 amendment 2). notification-ui.js loads it on demand when a site turns it on (navbar notificationsRealtime).
- * For every (re)connect it asks Network for a realtime ticket (POST <api>/api/v1/realtime/ticket: Bearer token, or the
- * cookie on openvibe.network itself) and opens Events' stream with it, without credentials:
- *   <stream_url>?topics=network.notification.*&ticket=<ticket>[&last_event_id=<cursor>]
- * Events streams only the person's own network.notification.created events (subject visibility); one whose subject is
- * not the ticket's is ignored all the same. Each calls onNotification(payload); `event: gap` calls onGap.
- * The cursor is the last SSE id Events sent (opaque, handed back as it came); an event already heard (by event_id) is
- * skipped. A ticket opens one stream: errors close it and reconnect with a fresh ticket from the cursor, backing off 2 s to 15 min
- * with jitter. Stops (the caller's polling is all there is) after 10 failures in a row, on a Content-Security-Policy
- * refusal, when signed out (401/403) or when Network has realtime off (404/503). Hidden 5 min: closed; shown: resumed.
- * `topics` (optional) adds exact event types of the person's own to the same stream (the menu's network.feed.seen):
- * each, when its subject is the ticket's, calls onEvent(event); nothing else ever reaches onEvent.
- * OVNotificationLive.create({ ticketUrl, token, credentials, topics, onNotification, onEvent, onGap, onState }) → { start, stop, restart, state }
- */
+/* Realtime notifications (WS-E/F, ADR-005): one Network ticket per EventSource connection, exact subject/topics,
+ * opaque cursor, dedupe and backoff; hidden 5 min pauses and signed-out/off stops. Details in README.
+ * OVNotificationLive.create({ ticketUrl, token, credentials, topics, onNotification, onEvent, onGap, onState })
+ * → { start, stop, restart, state }. */
 (function (root) {
     'use strict';
+    // BEGIN network origin policy (scripts/build-network-origin.js)
+    function ovNetworkQuiet(scope = globalThis) {
+        return scope.OV_LOCAL_QUIET === true || scope.window?.OV_LOCAL_QUIET === true;
+    }
+    function ovNetworkNamed(scope) {
+        return (scope.document || scope.window?.document)?.documentElement?.getAttribute?.('data-ov-network') || scope.OV_NETWORK_ORIGIN;
+    }
+    function ovNetworkBase(value, scope) {
+        const here = scope.location || scope.window?.location;
+        try {
+            const base = new URL(value, here?.href || here?.origin);
+            return /^https?:$/.test(base.protocol) && !base.username && !base.password && !/(^|\.)openvibe\.network$/i.test(base.hostname) ? base : null;
+        } catch { return null; }
+    }
+    function ovNetworkUrl(input, scope = globalThis) {
+        if (!ovNetworkQuiet(scope)) return input;
+        const raw = typeof input === 'string' ? input : input?.url || input?.href;
+        if (typeof raw !== 'string' || !/^(?:https?:)?\/\/openvibe\.network(?::\d+)?(?:[/?#]|$)/i.test(raw)) return input;
+        const named = ovNetworkNamed(scope);
+        const base = typeof named === 'string' && named.trim() && ovNetworkBase(named.trim(), scope);
+        if (!base) return null;
+        try {
+            const asked = new URL(raw, 'https://openvibe.network');
+            const next = base.origin + base.pathname.replace(/\/+$/, '') + asked.pathname + asked.search + asked.hash;
+            if (typeof input === 'string') return next;
+            if (typeof Request === 'function' && input instanceof Request) return new Request(next, input);
+            return new URL(next);
+        } catch { return null; }
+    }
+    function ovNetworkFetch(fetcher, input, ...args) {
+        const url = ovNetworkUrl(input);
+        return url === null ? Promise.reject(new TypeError('Network unavailable on this quiet page')) : fetcher(url, ...args);
+    }
+    // END network origin policy
     if (typeof document === 'undefined' || root.OVNotificationLive) return;
     const TYPE_RE = /^network\.notification\./;
     const SUBJECT_RE = /^usr_[0-9A-HJKMNP-TV-Z]{26}$/;
@@ -43,7 +65,7 @@
             let tk;
             try {
                 const tok = typeof o.token === 'function' ? await o.token() : o.token;
-                const r = await root.fetch(o.ticketUrl, { method: 'POST', credentials: o.credentials || 'omit', cache: 'no-store', headers: tok ? { Authorization: `Bearer ${tok}` } : {} });
+                const r = await ovNetworkFetch((...args) => root.fetch(...args), o.ticketUrl, { method: 'POST', credentials: o.credentials || 'omit', cache: 'no-store', headers: tok ? { Authorization: `Bearer ${tok}` } : {} });
                 if (g !== gen) return;
                 if (r.status === 401 || r.status === 403) return halt('signed-out');
                 if (r.status === 404 || r.status === 501 || r.status === 503) return halt('unavailable');

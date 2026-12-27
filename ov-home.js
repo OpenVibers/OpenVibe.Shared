@@ -20,6 +20,46 @@
 // ═══════════════════════════════════════════════════════════════
 (function (root) {
     'use strict';
+    // BEGIN network origin policy (scripts/build-network-origin.js)
+    function ovNetworkQuiet(scope = globalThis) {
+        return scope.OV_LOCAL_QUIET === true || scope.window?.OV_LOCAL_QUIET === true;
+    }
+    function ovNetworkNamed(scope) {
+        return (scope.document || scope.window?.document)?.documentElement?.getAttribute?.('data-ov-network') || scope.OV_NETWORK_ORIGIN;
+    }
+    function ovNetworkBase(value, scope) {
+        const here = scope.location || scope.window?.location;
+        try {
+            const base = new URL(value, here?.href || here?.origin);
+            return /^https?:$/.test(base.protocol) && !base.username && !base.password && !/(^|\.)openvibe\.network$/i.test(base.hostname) ? base : null;
+        } catch { return null; }
+    }
+    function ovNetworkUrl(input, scope = globalThis) {
+        if (!ovNetworkQuiet(scope)) return input;
+        const raw = typeof input === 'string' ? input : input?.url || input?.href;
+        if (typeof raw !== 'string' || !/^(?:https?:)?\/\/openvibe\.network(?::\d+)?(?:[/?#]|$)/i.test(raw)) return input;
+        const named = ovNetworkNamed(scope);
+        const base = typeof named === 'string' && named.trim() && ovNetworkBase(named.trim(), scope);
+        if (!base) return null;
+        try {
+            const asked = new URL(raw, 'https://openvibe.network');
+            const next = base.origin + base.pathname.replace(/\/+$/, '') + asked.pathname + asked.search + asked.hash;
+            if (typeof input === 'string') return next;
+            if (typeof Request === 'function' && input instanceof Request) return new Request(next, input);
+            return new URL(next);
+        } catch { return null; }
+    }
+    function ovNetworkFetch(fetcher, input, ...args) {
+        const url = ovNetworkUrl(input);
+        return url === null ? Promise.reject(new TypeError('Network unavailable on this quiet page')) : fetcher(url, ...args);
+    }
+    function ovNetworkBeacon(input, ...args) {
+        const url = ovNetworkUrl(input);
+        return url !== null && typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function'
+            ? navigator.sendBeacon(url, ...args) : false;
+    }
+    function ovFetch(...args) { return ovNetworkFetch((...xs) => fetch(...xs), ...args); }
+    // END network origin policy
     // BEGIN username helpers (scripts/build-usernames.js)
     function ovAccountLabel(p) {
         const u = p?.username, d = p?.display_name;
@@ -169,7 +209,7 @@
             flushPut();
         };
         let req;
-        try { req = fetch(homeUrl(o), { method: 'PUT', credentials: 'omit', headers: { Authorization: `Bearer ${o.token}`, 'Content-Type': 'application/json' }, body }); } catch { req = null; }
+        try { req = ovFetch(homeUrl(o), { method: 'PUT', credentials: 'omit', headers: { Authorization: `Bearer ${o.token}`, 'Content-Type': 'application/json' }, body }); } catch { req = null; }
         Promise.resolve(req).then((r) => Promise.resolve(r && r.ok && typeof r.json === 'function' ? r.json() : null).then((j) => done(r, j), () => done(r, null)), () => done(null, null));
     }
     let remoteAsked = false;
@@ -177,7 +217,7 @@
         if (remoteAsked || !signedIn(o) || typeof fetch !== 'function') return null;
         remoteAsked = true;
         try {
-            const r = await fetch(homeUrl(o), { credentials: 'omit', headers: { Authorization: `Bearer ${o.token}` } });
+            const r = await ovFetch(homeUrl(o), { credentials: 'omit', headers: { Authorization: `Bearer ${o.token}` } });
             if (!r.ok) return null;
             const j = await r.json();
             if (!j || !Array.isArray(j.home)) return null;
@@ -615,7 +655,7 @@
     }
     function askPlans(o) {
         if (!_plansAsk) {
-            _plansAsk = fetch(`${o.apiBase || 'https://openvibe.network'}/api/me/usage`, { credentials: 'omit', headers: { Accept: 'application/json', Authorization: `Bearer ${o.token}` } })
+            _plansAsk = ovFetch(`${o.apiBase || 'https://openvibe.network'}/api/me/usage`, { credentials: 'omit', headers: { Accept: 'application/json', Authorization: `Bearer ${o.token}` } })
                 .then((r) => (r.ok ? r.json() : null)).catch(() => null).then((got) => { _plansGot = got || { agents: [] }; return _plansGot; });
         }
         return _plansAsk;
@@ -1686,7 +1726,7 @@
         const url = o.actorBase ? `${String(o.actorBase).replace(/\/+$/, '')}/api/v1/me/actor` : o.frameBase ? `${String(o.frameBase).replace(/\/+$/, '')}/actor` : `${String(o.apiBase || 'https://openvibe.network').replace(/\/+$/, '')}/api/frame/actor`;
         let a = null;
         try {
-            const r = await fetch(url, { credentials: 'omit', headers: { Accept: 'application/json', Authorization: `Bearer ${o.token}` } });
+            const r = await ovFetch(url, { credentials: 'omit', headers: { Accept: 'application/json', Authorization: `Bearer ${o.token}` } });
             if (r.ok) a = await r.json();
         } catch { a = null; }
         if (!box.isConnected) return;
@@ -1759,7 +1799,7 @@
             if (signedIn(o)) composer(compose, o);
             else if (known(o)) shareRow(compose, o);
         });
-        fetch(`${o.apiBase || 'https://openvibe.network'}/api/v1/frame/today`, { credentials: 'omit', headers: { Accept: 'application/json' } })
+        ovFetch(`${o.apiBase || 'https://openvibe.network'}/api/v1/frame/today`, { credentials: 'omit', headers: { Accept: 'application/json' } })
             .then((r) => (r.ok ? r.json() : null)).then((t) => { if (t && today.isConnected) paintToday(today, t); }).catch(() => {});
     }
     // "Share what's new" where this site cannot post for the person: a row that opens OpenVibe.Community's Feed, whose
@@ -1802,7 +1842,7 @@
         const auth = { Authorization: `Bearer ${o.token}` };
         const upload = async (url, f) => {
             const fd = new FormData(); fd.append('file', f, f.name || 'file');
-            const r = await fetch(url, { method: 'POST', credentials: 'omit', headers: auth, body: fd });
+            const r = await ovFetch(url, { method: 'POST', credentials: 'omit', headers: auth, body: fd });
             const j = await r.json().catch(() => ({}));
             const id = (j.attachment && (j.attachment.media_id || j.attachment.id)) || j.id;
             if (!r.ok || !id) throw new Error(j.detail || `${f.name || 'File'} did not upload.`);
@@ -1844,7 +1884,7 @@
                     const url = v.files.length ? `${o.frameBase || FRAME}/posts` : `${o.frameBase || FRAME}/status`;
                     const body = v.files.length ? { text: v.text, pictures, attachments } : { text: v.text };
                     try {
-                        const r = await fetch(url, { method: 'POST', credentials: 'omit', headers: Object.assign({ 'Content-Type': 'application/json' }, auth), body: JSON.stringify(body) });
+                        const r = await ovFetch(url, { method: 'POST', credentials: 'omit', headers: Object.assign({ 'Content-Type': 'application/json' }, auth), body: JSON.stringify(body) });
                         const j = await r.json().catch(() => ({}));
                         if (!r.ok) throw new Error(j.detail || 'It did not post. Try again in a moment.');
                         // The composer takes the sent pictures away (ovc:file-removed drops their fields); a picture
@@ -1978,7 +2018,7 @@
         return `${o.frameBase || FRAME}/wall?${p}`;
     }
     function loadPulse(o, cursor) {
-        return fetch(pulseUrl(o, cursor), { credentials: 'omit', headers: Object.assign({ Accept: 'application/json' }, signedIn(o) ? { Authorization: `Bearer ${o.token}` } : {}) })
+        return ovFetch(pulseUrl(o, cursor), { credentials: 'omit', headers: Object.assign({ Accept: 'application/json' }, signedIn(o) ? { Authorization: `Bearer ${o.token}` } : {}) })
             .then((r) => (r.ok ? r.json() : null)).catch(() => null);
     }
     function timeline(el, o) {
@@ -2098,7 +2138,7 @@
         if (!url) return Promise.resolve(null);
         const ac = typeof AbortController === 'function' ? new AbortController() : null;
         const t = ac ? setTimeout(() => ac.abort(), 15000) : 0;   // 12-21: a request that never answers is a failure, with Retry
-        return fetch(url, { credentials: 'omit', signal: ac ? ac.signal : undefined, headers: Object.assign({ Accept: 'application/json' }, signedIn(o) ? { Authorization: `Bearer ${o.token}` } : {}) })
+        return ovFetch(url, { credentials: 'omit', signal: ac ? ac.signal : undefined, headers: Object.assign({ Accept: 'application/json' }, signedIn(o) ? { Authorization: `Bearer ${o.token}` } : {}) })
             .then((r) => (r.ok ? r.json() : null)).then((j) => (j && Array.isArray(j.items) ? j : null)).catch(() => null)
             .finally(() => clearTimeout(t));
     }
@@ -2391,8 +2431,8 @@
             while (queue.length) {
                 const body = JSON.stringify({ ids: queue.splice(0, 20), session });
                 let ok = false;
-                try { ok = !!(navigator.sendBeacon && navigator.sendBeacon(url, new Blob([body], { type: 'text/plain' }))); } catch { ok = false; }
-                if (!ok) { try { fetch(url, { method: 'POST', body, keepalive: true, credentials: 'omit', headers: { 'Content-Type': 'text/plain' } }).catch(() => {}); } catch { /* a view lost, never the page */ } }
+                try { ok = !!(navigator.sendBeacon && ovNetworkBeacon(url, new Blob([body], { type: 'text/plain' }))); } catch { ok = false; }
+                if (!ok) { try { ovFetch(url, { method: 'POST', body, keepalive: true, credentials: 'omit', headers: { 'Content-Type': 'text/plain' } }).catch(() => {}); } catch { /* a view lost, never the page */ } }
             }
         };
         const counted = (card, id) => {
@@ -2599,7 +2639,7 @@
                     like.setAttribute('aria-pressed', String(on)); like.classList.toggle('is-on', on);
                     const n = Math.max(0, (Number(String(like.lastChild.textContent).replace(/\D/g, '')) || 0) + (on ? 1 : -1));
                     like.lastChild.textContent = n ? count(n) : 'Like';
-                    try { await fetch(`${base}/${encodeURIComponent(m.id)}/votes`, { method: 'POST', credentials: 'omit', headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...auth() }, body: JSON.stringify({ value: on ? 1 : 0 }) }); } catch { /* stays as shown */ }
+                    try { await ovFetch(`${base}/${encodeURIComponent(m.id)}/votes`, { method: 'POST', credentials: 'omit', headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...auth() }, body: JSON.stringify({ value: on ? 1 : 0 }) }); } catch { /* stays as shown */ }
                 });
                 acts.append(like);
                 if (!nested && signedIn(o)) { const rp = h('button', 'ovfd-cm-a'); rp.type = 'button'; rp.append(glyph('reply'), h('span', '', 'Reply')); rp.addEventListener('click', () => replyTo(m)); acts.append(rp); }
@@ -2613,7 +2653,7 @@
         const fallback = () => { wrap.remove(); document.removeEventListener('keydown', esc, true); try { location.assign(`${url}#comments`); } catch { /* */ } };
         (async () => {
             try {
-                const r = await fetch(`${base}/resolve`, { method: 'POST', credentials: 'omit', headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...auth() }, body: JSON.stringify({ ref }) });
+                const r = await ovFetch(`${base}/resolve`, { method: 'POST', credentials: 'omit', headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...auth() }, body: JSON.stringify({ ref }) });
                 if (!r.ok) return fallback();
                 // Network answers { created, thread: { id, … } } (Community's resolve). Read it there: the old read took the
                 // id from the top, found none and left for the item's page on every card (the owner's phone, 12-12: the
@@ -2621,7 +2661,7 @@
                 const got = await r.json();
                 thread = got && got.thread && typeof got.thread === 'object' ? got.thread : null;
                 if (!thread || !/^cth_/.test(String(thread.id || ''))) return fallback();
-                const t = await fetch(`${base}/threads/${encodeURIComponent(thread.id)}?sort=old&limit=50`, { credentials: 'omit', headers: { Accept: 'application/json', ...auth() } });
+                const t = await ovFetch(`${base}/threads/${encodeURIComponent(thread.id)}?sort=old&limit=50`, { credentials: 'omit', headers: { Accept: 'application/json', ...auth() } });
                 if (!t.ok) return fallback();
                 const d = await t.json();
                 const items = Array.isArray(d.comments) ? d.comments : [];
@@ -2640,7 +2680,7 @@
             if (!message || !thread) return;
             send.disabled = true; box.disabled = true; err.hidden = true;
             try {
-                const r = await fetch(`${base}/threads/${encodeURIComponent(thread.id)}/comments`, { method: 'POST', credentials: 'omit', headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...auth() },
+                const r = await ovFetch(`${base}/threads/${encodeURIComponent(thread.id)}/comments`, { method: 'POST', credentials: 'omit', headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...auth() },
                     body: JSON.stringify({ message, ...(parent ? { parent_id: parent.id } : {}) }) });
                 const j = await r.json().catch(() => ({}));
                 if (!r.ok) throw new Error(j.detail || j.error || 'That did not send');
@@ -2803,11 +2843,11 @@
             const base = `${o.frameBase || FRAME}/comments`;
             const headers = { 'Content-Type': 'application/json', Accept: 'application/json', Authorization: `Bearer ${o.token}` };
             try {
-                const r = await fetch(`${base}/resolve`, { method: 'POST', credentials: 'omit', headers, body: JSON.stringify({ ref }) });
+                const r = await ovFetch(`${base}/resolve`, { method: 'POST', credentials: 'omit', headers, body: JSON.stringify({ ref }) });
                 const body = r.ok ? await r.json() : null;
                 const thread = body && (body.thread || body);
                 if (!thread || !/^cth_/.test(String(thread.id || ''))) throw new Error('no thread');
-                const v = await fetch(`${base}/threads/${encodeURIComponent(thread.id)}/section-reactions`, { method: 'POST', credentials: 'omit', headers,
+                const v = await ovFetch(`${base}/threads/${encodeURIComponent(thread.id)}/section-reactions`, { method: 'POST', credentials: 'omit', headers,
                     body: JSON.stringify({ section_id: 'item', value: on ? 1 : 0 }) });
                 if (!v.ok) throw new Error(String(v.status));
                 likedHere.set(key, { on, n: total });
@@ -3465,7 +3505,7 @@
         siteLinesAsk = (async () => {
             try { const c = JSON.parse(sessionStorage.getItem('ovfd-sites') || 'null'); if (c && Date.now() - c.at < 5 * 60000 && c.sites) return c.sites; } catch { /* */ }
             try {
-                const r = await fetch(url, { credentials: 'omit', headers: { Accept: 'application/json' } });
+                const r = await ovFetch(url, { credentials: 'omit', headers: { Accept: 'application/json' } });
                 const j = r.ok ? await r.json() : null;
                 const sites = {};
                 for (const [k, v] of Object.entries((j && j.sites) || {})) {
@@ -3602,7 +3642,7 @@
             showExamples(shortcuts.keys(), (label, button) => search(label, shortcuts.get(label), button));
         } else {
             showExamples(fallbackExamples);
-            fetch(`${feedBase}/examples`, { credentials: 'omit', headers: headers() }).then((r) => r.ok ? r.json() : null).then((j) => {
+            ovFetch(`${feedBase}/examples`, { credentials: 'omit', headers: headers() }).then((r) => r.ok ? r.json() : null).then((j) => {
                 const values = j && Array.isArray(j.examples) ? j.examples.map((x) => x && x.text).filter((x) => typeof x === 'string' && x.trim()) : [];
                 if (values.length) showExamples([...values, ...fallbackExamples]);
             }).catch(() => {});
@@ -3703,7 +3743,7 @@
                 const ac = typeof AbortController === 'function' ? new AbortController() : null;
                 const t = ac ? setTimeout(() => ac.abort(), 15000) : 0;
                 try {
-                    const r = await fetch(`${feedBase}/search?${qs}`, { credentials: 'omit', headers: headers(), signal: ac ? ac.signal : undefined });
+                    const r = await ovFetch(`${feedBase}/search?${qs}`, { credentials: 'omit', headers: headers(), signal: ac ? ac.signal : undefined });
                     if (r.ok) { const j = await r.json(); if (Array.isArray(j.items)) found = j.items; }
                 } finally { clearTimeout(t); }
             } catch { /* the loaded cards remain searchable */ }

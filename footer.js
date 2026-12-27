@@ -45,6 +45,52 @@
     if (typeof window !== 'undefined') window.OpenVibeFooter = api;           // browser
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
     'use strict';
+    // BEGIN network origin policy (scripts/build-network-origin.js)
+    function ovNetworkQuiet(scope = globalThis) {
+        return scope.OV_LOCAL_QUIET === true || scope.window?.OV_LOCAL_QUIET === true;
+    }
+    function ovNetworkNamed(scope) {
+        return (scope.document || scope.window?.document)?.documentElement?.getAttribute?.('data-ov-network') || scope.OV_NETWORK_ORIGIN;
+    }
+    function ovNetworkBase(value, scope) {
+        const here = scope.location || scope.window?.location;
+        try {
+            const base = new URL(value, here?.href || here?.origin);
+            return /^https?:$/.test(base.protocol) && !base.username && !base.password && !/(^|\.)openvibe\.network$/i.test(base.hostname) ? base : null;
+        } catch { return null; }
+    }
+    function ovNetworkUrl(input, scope = globalThis) {
+        if (!ovNetworkQuiet(scope)) return input;
+        const raw = typeof input === 'string' ? input : input?.url || input?.href;
+        if (typeof raw !== 'string' || !/^(?:https?:)?\/\/openvibe\.network(?::\d+)?(?:[/?#]|$)/i.test(raw)) return input;
+        const named = ovNetworkNamed(scope);
+        const base = typeof named === 'string' && named.trim() && ovNetworkBase(named.trim(), scope);
+        if (!base) return null;
+        try {
+            const asked = new URL(raw, 'https://openvibe.network');
+            const next = base.origin + base.pathname.replace(/\/+$/, '') + asked.pathname + asked.search + asked.hash;
+            if (typeof input === 'string') return next;
+            if (typeof Request === 'function' && input instanceof Request) return new Request(next, input);
+            return new URL(next);
+        } catch { return null; }
+    }
+    function ovConfigureNetwork(value, scope = globalThis) {
+        if (!ovNetworkQuiet(scope) || ovNetworkNamed(scope) || typeof value !== 'string' || !value.trim()) return false;
+        const base = ovNetworkBase(value.trim(), scope);
+        if (!base) return false;
+        scope.OV_NETWORK_ORIGIN = base.origin + base.pathname.replace(/\/+$/, '');
+        return true;
+    }
+    function ovNetworkFetch(fetcher, input, ...args) {
+        const url = ovNetworkUrl(input);
+        return url === null ? Promise.reject(new TypeError('Network unavailable on this quiet page')) : fetcher(url, ...args);
+    }
+    function ovNetworkAsset(input) {
+        return ovNetworkQuiet() && typeof input === 'string' && input.startsWith('https://openvibe.network/shared/')
+            ? input.slice('https://openvibe.network'.length) : input;
+    }
+    function ovFetch(...args) { return ovNetworkFetch((...xs) => fetch(...xs), ...args); }
+    // END network origin policy
     // BEGIN username helpers (scripts/build-usernames.js)
     function ovAccountLabel(p) {
         const u = p?.username, d = p?.display_name;
@@ -108,7 +154,7 @@
         function refresh() {
             if (typeof window === 'undefined' || typeof document === 'undefined') return Promise.resolve(null);   // server-side render: never call out
             if (inflight || typeof fetch === 'undefined') return inflight || Promise.resolve(null);
-            inflight = fetch('https://openvibe.network/api/frame?host=' + encodeURIComponent(host()), { credentials: 'omit' })
+            inflight = ovFetch('https://openvibe.network/api/frame?host=' + encodeURIComponent(host()), { credentials: 'omit' })
                 .then(r => (r.ok ? r.json() : null)).then(clean)
                 .then(d => { if (d) { try { localStorage.setItem(KEY, JSON.stringify({ at: Date.now(), host: host(), data: d })); } catch { /* */ } } return d; })
                 .catch(() => null);
@@ -452,7 +498,7 @@
         // Without one in the record, the Network's /avatar/<username>: the picture the account has now (navbar.js, the same rule).
         const media = /^https:\/\/openvibe\.media\/o\/med_[0-9A-Za-z]{10,40}$/.test(user.avatar_url || '');
         const subject = subjectOf(user);
-        const sized = media ? `${user.avatar_url}?w=64&fmt=webp` : (subject ? `${NETWORK_URL}/avatar/u/${subject}?s=32` : (user.username && !user.is_anon ? `${NETWORK_URL}/avatar/${encodeURIComponent(user.username)}?s=32` : ''));
+        const sized = ovNetworkUrl(media ? `${user.avatar_url}?w=64&fmt=webp` : (subject ? `${NETWORK_URL}/avatar/u/${subject}?s=32` : (user.username && !user.is_anon ? `${NETWORK_URL}/avatar/${encodeURIComponent(user.username)}?s=32` : '')));
         const avatar = sized
             ? `<img src="${esc(sized)}" alt="" width="${media ? 64 : 32}" height="${media ? 64 : 32}" loading="lazy" decoding="async" data-ov-initial="${esc(String(name).charAt(0).toUpperCase())}">`
             : `<span>${esc(String(name).charAt(0).toUpperCase())}</span>`;
@@ -482,7 +528,7 @@
             const token = storedToken();
             if (!token) return;
             try {
-                const res = await fetch(`${cfg.apiBase}/api/auth/me`, { headers: { Authorization: 'Bearer ' + token }, credentials: 'include' });
+                const res = await ovFetch(`${cfg.apiBase}/api/auth/me`, { headers: { Authorization: 'Bearer ' + token }, credentials: 'include' });
                 if (!res.ok) return;
                 const data = await res.json();
                 user = data.user || data;
@@ -1046,7 +1092,7 @@ html[data-ov-motion=off] .ovf-who[open] :is(.ovf-who-facts,.ovf-who-gh,.ovf-spli
         if (typeof fetch === 'undefined' || (typeof document !== 'undefined' && document.hidden)) return;
         if (_pulse && Date.now() - _pulseAt < PULSE_MS - 1000) { paintPulse(); return; }
         if (CRAWLER) return;
-        fetch(PULSE_URL, { credentials: 'omit' }).then(r => (r.ok ? r.json() : null)).then((p) => {
+        ovFetch(PULSE_URL, { credentials: 'omit' }).then(r => (r.ok ? r.json() : null)).then((p) => {
             if (!p || typeof p !== 'object') { pulseFailed(); return; }
             const n = (v) => (Number.isFinite(Number(v)) && v !== null ? Math.max(0, Math.floor(Number(v))) : null);
             _pulse = { live_now: n(p.live_now), watching: n(p.watching), sites: n(p.sites), views_7d: n(p.views_7d) };
@@ -1062,7 +1108,7 @@ html[data-ov-motion=off] .ovf-who[open] :is(.ovf-who-facts,.ovf-who-gh,.ovf-spli
         const site = (_cfg.service || detectService() || '');
         if (CRAWLER) return;
         const url = site ? `${ONLINE_URL}?site=${encodeURIComponent(site)}` : ONLINE_URL;
-        fetch(url, { credentials: 'omit' }).then(r => (r.ok ? r.json() : null)).then((o) => {
+        ovFetch(url, { credentials: 'omit' }).then(r => (r.ok ? r.json() : null)).then((o) => {
             const clean = cleanOnline(o);
             if (!clean || !onlineHTML(clean)) { readPulse(); return; }
             _online = clean;
@@ -1110,7 +1156,7 @@ html[data-ov-motion=off] .ovf-who[open] :is(.ovf-who-facts,.ovf-who-gh,.ovf-spli
         if (_shippedLoading || document.querySelector('script[data-ov-shipped-src]')) return;
         _shippedLoading = true;
         const sc = document.createElement('script');
-        let src = `${NETWORK_URL}/shared/shipped.js`;
+        let src = ovNetworkAsset(`${NETWORK_URL}/shared/shipped.js`);
         try { if (OWN_SRC) src = new URL('shipped.js', OWN_SRC).href; } catch { /* */ }
         sc.src = src + (FOOTER_REV['shipped.js'] ? `?v=${FOOTER_REV['shipped.js']}` : '');
         sc.defer = true;
@@ -1119,6 +1165,7 @@ html[data-ov-motion=off] .ovf-who[open] :is(.ovf-who-facts,.ovf-who-gh,.ovf-spli
     }
 
     function init(cfg = {}) {
+        ovConfigureNetwork(cfg.apiBase);
         _cfg = { ...DEFAULTS, ..._cfg, ...cfg };
         _cfg.service = _cfg.service || detectService();
         injectCSS();

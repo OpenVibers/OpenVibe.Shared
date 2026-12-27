@@ -17,6 +17,41 @@
  */
 (function (root) {
     'use strict';
+    // BEGIN network origin policy (scripts/build-network-origin.js)
+    function ovNetworkQuiet(scope = globalThis) {
+        return scope.OV_LOCAL_QUIET === true || scope.window?.OV_LOCAL_QUIET === true;
+    }
+    function ovNetworkNamed(scope) {
+        return (scope.document || scope.window?.document)?.documentElement?.getAttribute?.('data-ov-network') || scope.OV_NETWORK_ORIGIN;
+    }
+    function ovNetworkBase(value, scope) {
+        const here = scope.location || scope.window?.location;
+        try {
+            const base = new URL(value, here?.href || here?.origin);
+            return /^https?:$/.test(base.protocol) && !base.username && !base.password && !/(^|\.)openvibe\.network$/i.test(base.hostname) ? base : null;
+        } catch { return null; }
+    }
+    function ovNetworkUrl(input, scope = globalThis) {
+        if (!ovNetworkQuiet(scope)) return input;
+        const raw = typeof input === 'string' ? input : input?.url || input?.href;
+        if (typeof raw !== 'string' || !/^(?:https?:)?\/\/openvibe\.network(?::\d+)?(?:[/?#]|$)/i.test(raw)) return input;
+        const named = ovNetworkNamed(scope);
+        const base = typeof named === 'string' && named.trim() && ovNetworkBase(named.trim(), scope);
+        if (!base) return null;
+        try {
+            const asked = new URL(raw, 'https://openvibe.network');
+            const next = base.origin + base.pathname.replace(/\/+$/, '') + asked.pathname + asked.search + asked.hash;
+            if (typeof input === 'string') return next;
+            if (typeof Request === 'function' && input instanceof Request) return new Request(next, input);
+            return new URL(next);
+        } catch { return null; }
+    }
+    function ovNetworkFetch(fetcher, input, ...args) {
+        const url = ovNetworkUrl(input);
+        return url === null ? Promise.reject(new TypeError('Network unavailable on this quiet page')) : fetcher(url, ...args);
+    }
+    function ovFetch(...args) { return ovNetworkFetch((...xs) => fetch(...xs), ...args); }
+    // END network origin policy
     if (root.OpenVibeHistory) return;
 
     const DEFAULT_API = 'https://openvibe.network';
@@ -74,7 +109,7 @@
             meta: entry.meta && typeof entry.meta === 'object' ? entry.meta : null,
         };
         try {
-            const res = await fetch(`${api(opts)}/api/history`, {
+            const res = await ovFetch(`${api(opts)}/api/history`, {
                 method: 'POST', keepalive: true,
                 headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${t}` },
                 body: JSON.stringify(body),
@@ -91,7 +126,7 @@
         if (opts && opts.service) q.set('service', opts.service);
         if (opts && opts.type) q.set('type', opts.type);
         try {
-            const res = await fetch(`${api(opts)}/api/history?${q}`, { headers: { Authorization: `Bearer ${t}` } });
+            const res = await ovFetch(`${api(opts)}/api/history?${q}`, { headers: { Authorization: `Bearer ${t}` } });
             if (!res.ok) return [];
             const data = await res.json();
             return (data && data.items) || [];
@@ -101,13 +136,13 @@
     async function clear(opts) {
         const t = token(opts);
         if (!t) return false;
-        try { const res = await fetch(`${api(opts)}/api/history`, { method: 'DELETE', headers: { Authorization: `Bearer ${t}` } }); return res.ok; } catch { return false; }
+        try { const res = await ovFetch(`${api(opts)}/api/history`, { method: 'DELETE', headers: { Authorization: `Bearer ${t}` } }); return res.ok; } catch { return false; }
     }
 
     async function remove(id, opts) {
         const t = token(opts);
         if (!t) return false;
-        try { const res = await fetch(`${api(opts)}/api/history/${encodeURIComponent(id)}`, { method: 'DELETE', headers: { Authorization: `Bearer ${t}` } }); return res.ok; } catch { return false; }
+        try { const res = await ovFetch(`${api(opts)}/api/history/${encodeURIComponent(id)}`, { method: 'DELETE', headers: { Authorization: `Bearer ${t}` } }); return res.ok; } catch { return false; }
     }
 
     root.OpenVibeHistory = { record, recent, clear, remove, ICONS };
