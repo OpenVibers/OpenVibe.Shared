@@ -1050,3 +1050,8 @@ html[data-ov-motion=off] .ovfd-blog-more>li{animation:none}
 .ovfd-inline .ovfd-sheet-list{max-height:360px;overflow:auto}.ovfd-inline .ovfd-sheet-f{min-width:0}.ovfd-inline textarea{min-width:0}
 
 .ovfd-achievement-try{color:var(--accent-light,var(--accent,#5b9dff));text-underline-offset:3px}.ovfd-achievement-try:focus-visible,.ovfd-achievement summary:focus-visible{outline:2px solid var(--accent,#5b9dff);outline-offset:2px}
+
+/* A card's product destinations stay separate from its shared interaction row. */
+.ovfd-destinations{display:flex;flex-wrap:wrap;gap:0 16px;padding:0 14px 4px;font-size:13px}
+.ovfd-destinations a{display:inline-flex;align-items:center;min-height:44px;color:var(--text-secondary);text-decoration:none}
+.ovfd-destinations a:hover,.ovfd-destinations a:focus-visible{color:var(--text-primary);text-decoration:underline}
