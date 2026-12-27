@@ -952,7 +952,7 @@ ${head}
 ${require('./app-icon').headTags({ site: site.id })}
 <script src="/shared/theme-loader.js" defer></script><style>${CSS}</style></head><body>
 ${require('./frame').noscriptNav({ name: site.name })}
-<main>${article(kind, site)}</main>${require('./footer').ssr({ service: site.service || site.id || 'network', variant: 'compact' })}
+<main>${article(kind, site)}</main>${require('./footer-server').ssr({ service: site.service || site.id || 'network', variant: 'compact' })}
 <script src="/shared/navbar.js" defer></script><script src="/shared/footer.js" defer></script>${kind === 'how-it-works' ? '<script src="/shared/ov-glyphs.js" defer></script>' : ''}
 <script>addEventListener('DOMContentLoaded',function(){var t=null;try{t=(document.cookie.match(/(?:^|; )ov_token=([^;]*)/)||[])[1]||localStorage.getItem('ov_token')}catch(e){}
 try{OpenVibeNavbar.init({service:${JSON.stringify(site.service || site.id || 'network')},apiBase:'https://openvibe.network',token:t?decodeURIComponent(t):null})}catch(e){}
