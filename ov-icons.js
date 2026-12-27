@@ -384,6 +384,12 @@ html[data-ov-motion=off] .ov-icon .ovi-comet{display:none}`;
     function init() {
         cssLink('ov-icons-css', 'ov-icons.css', CSS_REV['ov-icons.css']);
         mount();
+        // The footer a server printed holds a letter where each site's mark goes (footer.js, placeGlyph): the marks are drawn in their place,
+        // and nothing else is touched (somebody may have a group open or a link focused).
+        document.querySelectorAll('.ovf-glyph[data-ovf-pending]').forEach((el) => {
+            const svg = bareGlyph(el.dataset.icon);
+            if (svg) { el.innerHTML = svg; el.removeAttribute('data-ovf-pending'); }
+        });
         if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function' && typeof Event === 'function') window.dispatchEvent(new Event('openvibe-icons-ready'));
         try {
             new MutationObserver((muts) => {

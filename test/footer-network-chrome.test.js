@@ -7,6 +7,10 @@ const frame={nav:sites,groups:directory.groups,footer:{blurb:'',discover:[{name:
 const online={total:25,members:4,guests:21,people:[{username:'fixture',name:'Fixture member',site:'Report'}],live:{channels:1,watching:3,first:[{name:'Fixture stream',url:'https://openvibe.live/@fixture'}]},counts:[{id:'people',label:'People today',value:105,series:[90,101,105],url:'https://openvibe.report/'},{id:'views',label:'Views this week',value:900,series:[500,880,900],url:'https://openvibe.report/'},{id:'joined',label:'Joined this week',series:[20,30,42],value:42,icon:'members',url:'https://openvibe.network/stats'},{id:'posts',label:'Threads and pastes today',series:[3,9],value:9,icon:'clipboard',url:'https://openvibe.community/'},{id:'money',label:'Money',value:99,url:'https://openvibe.report/money'}],today:{people:105,peak:30,peak_at:'2026-12-26T08:00:00Z'},views_7d:900,guests_list:[{label:'Guest 4821',site:'Report',doing:'reading stats',url:'https://openvibe.report/'}],guest_sites:[{name:'Report',n:12,url:'https://openvibe.report/',doing:'reading stats'},{name:'Live',n:9,url:'https://openvibe.live/',doing:'watching streams'}]};
 const ssr=footer.buildHTML(cfg);
 if (!process.env.OV_FOOTER_BASELINE) {
+ // 12-27: the whole look and 55 drawings stood in the HTML of every page of every site (64 KB, 10 KB on the wire). A server prints the links only.
+ const page=footer.ssr({service:'news',variant:'full'}), wire=require('node:zlib').brotliCompressSync(page).length;
+ assert.ok(page.length<24*1024&&wire<3.5*1024,'the printed footer is its links: '+page.length+' bytes, '+wire+' on the wire');
+ assert.ok(!/<style/.test(page)&&/^<link id="ovf-css" rel="stylesheet" href="\/shared\/footer\.css\?v=[0-9a-f]{12}"><footer /.test(page),'its look comes from the cache, asked for right before it');
  for(const site of sites) assert.ok(ssr.includes('href="'+site.url+'"'), 'SSR contains '+site.id);
  assert.equal((ssr.match(/>How OpenVibe works<\/a>/g)||[]).length,1,'legal once');
 }
@@ -29,10 +33,11 @@ function glyphGeometry() {
  const footer=document.querySelector('#ov-footer'), folds=[...footer.querySelectorAll('details')].filter(d=>!d.open);
  folds.forEach(d=>d.open=true);
  try {
-  const failures=[], ids=new Set(), marks=[...footer.querySelectorAll('.ovf-glyph')];
+  let waiting=0; const failures=[], ids=new Set(), marks=[...footer.querySelectorAll('.ovf-glyph')];
   const fits=(r,b)=>r.width>0&&r.height>0&&r.left>=b.left-.05&&r.right<=b.right+.05&&r.top>=b.top-.05&&r.bottom<=b.bottom+.05&&Math.abs((r.left+r.right-b.left-b.right)/2)<=1&&Math.abs((r.top+r.bottom-b.top-b.bottom)/2)<=1;
   for(const el of marks){
    const box=el.getBoundingClientRect(); if (!box.width||!box.height)continue;
+   if(el.hasAttribute('data-ovf-pending')){if(el.closest('[data-ovf-site]'))ids.add(el.dataset.icon);waiting++;if(Math.abs(box.width-18)>.05||Math.abs(box.height-18)>.05)failures.push(el.dataset.icon+': its place is '+box.width+'x'+box.height);continue;}
    const svg=el.querySelector('svg'),ink=svg?.querySelector('.ovi-glyph'),r=svg?.getBoundingClientRect(),g=ink?.getBoundingClientRect();
    if(el.closest('[data-ovf-site]'))ids.add(el.dataset.icon);
    if(Math.abs(box.width-18)>.05||Math.abs(box.height-18)>.05||!r||!g||!fits(r,box)||!fits(g,box))
@@ -40,7 +45,7 @@ function glyphGeometry() {
   }
   const art=[...footer.querySelectorAll('[data-ovf-site]')].map(a=>a.querySelector('.ovi-glyph')?.innerHTML||'');
   const clipped=[...footer.querySelectorAll('[data-ovf-site]>span:last-child')].filter(n=>n.scrollWidth>n.clientWidth+1).map(n=>n.textContent);
-  return {count:ids.size,failures,clipped,art};
+  return {count:ids.size,failures,clipped,art,waiting};
  } finally {folds.forEach(d=>d.open=false);}
 }
 function measure(){const f=document.querySelector('#ov-footer'),r=f.getBoundingClientRect(),pulse=f.querySelector('[data-ovf-pulse]'),vis=e=>!!e.getClientRects().length&&getComputedStyle(e).visibility!=='hidden'&&(!e.closest('details:not([open])')||e===e.closest('details:not([open])').querySelector(':scope>summary'));return {height:r.height,pulse:pulse?.getBoundingClientRect().height,overflow:document.documentElement.scrollWidth>innerWidth+1,links:[...f.querySelectorAll('[data-ovf-site]')].map(e=>e.getAttribute('data-ovf-site')),all:f.querySelectorAll('a[href]').length,guest:!!f.querySelector('[data-ovf-guest]:not([hidden])'),account:f.querySelectorAll('.ovf-account-links a').length,targets:[...f.querySelectorAll('a,summary,button')].filter(vis).filter(e=>e.tabIndex>=0).map(e=>({name:e.textContent.trim().slice(0,70),h:e.getBoundingClientRect().height,w:e.getBoundingClientRect().width})),stats:[...f.querySelectorAll('[data-ovf-stat]')].map(e=>e.dataset.ovfStat),shift:window.__shifts.reduce((a,b)=>a+b,0),asked:__asked.slice()};}
@@ -57,7 +62,7 @@ try{for(const width of (process.env.OV_FOOTER_BASELINE?[1280]:(process.env.OV_FO
  const scripts=await page.evaluate('Boolean(window.OpenVibeIcons && window.OVGlyphs && window.OpenVibeNavbar)');assert.ok(scripts,label+' real icon, glyph and navbar scripts ran');
  const pre=await page.evaluate('window.__preFooter'),post=await page.evaluate('('+glyphGeometry.toString()+')()');
  for(const [phase,m] of [['hydrated',post],['first paint',pre]]){assert.equal(m.count,sites.length,label+' '+phase+' measured every site');assert.deepEqual(m.failures.slice(0,4),[],label+' '+phase+' every drawing fits and is centred');if(width===1280)assert.deepEqual(m.clipped,[],label+' '+phase+' every full site name fits');}
- const canonical=await page.evaluate(`[...document.querySelectorAll('[data-ovf-site]')].map(a=>{const t=document.createElement('template');t.innerHTML=OpenVibeIcons.svg(a.dataset.ovfSite);return t.content.querySelector('.ovi-glyph').innerHTML})`);assert.deepEqual(pre.art,canonical,label+' exact menu art before scripts');assert.deepEqual(post.art,canonical,label+' exact menu art after scripts');
+ const canonical=await page.evaluate(`[...document.querySelectorAll('[data-ovf-site]')].map(a=>{const t=document.createElement('template');t.innerHTML=OpenVibeIcons.svg(a.dataset.ovfSite);return t.content.querySelector('.ovi-glyph').innerHTML})`);assert.ok(pre.waiting>=sites.length&&post.waiting===0,label+' the places wait for their marks, and none is left waiting: '+pre.waiting+' '+post.waiting);assert.deepEqual(post.art,canonical,label+' exact menu art after scripts');
  assert.ok(await page.evaluate(`(()=>{const links=[...document.querySelectorAll('[data-ovf-site]')],marks=links.map(a=>a.querySelector('.ovf-glyph'));return marks.every((m,i)=>m.dataset.icon===links[i].dataset.ovfSite&&OpenVibeIcons.resolve(m.dataset.icon)!=='ov')&&new Set(marks.map(m=>getComputedStyle(m).color)).size>20})()`),label+' site keys and distinct colours');
 
  if(width>=1200){assert.ok(await page.evaluate(`(()=>{const css=q=>getComputedStyle(document.querySelector(q)),g=css('.ovf-grid'),a=css('[data-ovf-site]'),head=css('.ovf-site-group h2');return g.rowGap==='24px'&&g.columnGap==='28px'&&a.columnGap==='8px'&&a.fontSize==='13.5px'&&head.fontSize==='12px'&&css('[data-ovf-site][aria-current]').backgroundColor==='rgba(0, 0, 0, 0)'})()`),label+' desktop spacing and unplated current place');}
