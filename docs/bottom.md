@@ -22,6 +22,19 @@ thing the person is looking at. `bottom.js` measures the difference and writes i
 | `--ovb-base` | `max(--ovb-bar, env(safe-area-inset-bottom))`: where the first docked part starts |
 | `--ovb-dock` | `--ovb-base + --ovb-mini`: how far anything above all of them sits from the bottom edge |
 
+### Page ends
+
+On a phone, `--ovb-page-clearance` (the old `--ovnav-appbar-h` is an alias) is the visible app
+bar's measured border-box height, including the safe-area inset. The app bar's natural height
+is the first-paint fallback. The shared page reserve looks at a document's trailing content
+or an independently scrolling main/role=main (a custom scrollport can use `data-ov-page-scroll`).
+It adds only missing end padding, preserves the page's own inline or responsive padding,
+and sets the actual scrollport's bottom scroll padding for anchors and focus. It does not
+stack another bar-height spacer on a page with enough trailing room. The reserve is removed
+when the app bar is hidden, including typing, sheets, fullscreen, desktop and embedded pages;
+other fixed parts can use the same variable. Its geometry is refreshed on layout/visibility
+changes, not on every scroll.
+
 `navbar.js` loads `bottom.js` on every page before the bar and the small player draw. Every rule that uses
 these variables keeps its old value as the fallback, so a page that did not get `bottom.js` keeps the bar it had.
 
