@@ -1,5 +1,19 @@
 # Changelog
 
+## 4.549.0 — 2026-12-27
+
+- Somebody who is not signed in is an anon, in every word people read (#1238)
+- Feed cards show the thing itself: the page, the picture, the post, right in the card (#1229)
+- Build the accessible phone deck with Mute always visible, using the layouts API (#1240)
+- One search-and-filter bar for every site: ov-find (#1225)
+- The Vibe panel: one clear start, straight rows, and pickers that fit their place (#1228)
+- Keep the footer status strip in three phone rows (#1277)
+- Recently shipped shows real changes, never version lines (#1281)
+
+## 4.548.0 — 2026-12-27
+
+- Render finished navbar on the first paint (#1242)
+
 ## 4.547.0 — 2026-12-27
 
 - Main is red: package.test.js knows footer.js is a browser file now (#1250)

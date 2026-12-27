@@ -51,7 +51,18 @@ if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) {
             await p.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: mode }] });
             await p.goto(`http://127.0.0.1:${server.address().port}/`, { maxMs: 8000 });
             for (let i = 0; i < 100; i++) { if (await p.evaluate("document.querySelectorAll('.ovfd-post').length >= 8")) break; await new Promise((r) => setTimeout(r, 50)); }
-            await p.evaluate("Promise.race([Promise.all([...document.querySelectorAll('.ovfd-media img')].map(i => { i.loading = 'eager'; return i.decode(); })), new Promise((_, reject) => setTimeout(() => reject(new Error('fixture pictures did not load')), 15000))])");
+            // Only an image near the viewport receives a src. Exercise that real loading path.
+            await p.evaluate(`(async () => {
+                const pictures = [...document.querySelectorAll('.ovfd-media img')];
+                if (!pictures.length) throw new Error('no fixture pictures');
+                for (const picture of pictures) {
+                    picture.scrollIntoView({block:'center'});
+                    for (let n=0; n<100 && !picture.getAttribute('src'); n++) await new Promise(r=>setTimeout(r,50));
+                    if (!picture.getAttribute('src')) throw new Error('visible picture did not request its source');
+                    await Promise.race([picture.decode(), new Promise((_, reject)=>setTimeout(()=>reject(new Error('fixture picture did not load')),5000))]);
+                }
+                window.scrollTo(0,0);
+            })()`);
             assert.ok(await p.evaluate("[...document.querySelectorAll('.ovfd-media img')].some(i => i.complete && i.naturalWidth === 600 && i.getBoundingClientRect().height > 100)"), 'the actual picture is drawn');
             const got = JSON.parse(await p.evaluate(`JSON.stringify({theme:document.documentElement.getAttribute('data-theme-mode'),overflow:document.documentElement.scrollWidth-innerWidth,cards:[...document.querySelectorAll('.ovfd-post')].map(c=>({text:c.textContent,main:c.querySelector('.ovfd-card')?.href,links:[...c.querySelectorAll('.ovfd-destinations a')].map(a=>({text:a.textContent,href:a.href,height:a.getBoundingClientRect().height,font:parseFloat(getComputedStyle(a).fontSize)}))}))})`));
             assert.equal(got.theme, mode);

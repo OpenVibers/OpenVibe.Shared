@@ -95,6 +95,7 @@ const server = http.createServer((req, res) => {
                 title: a && (a.querySelector('.ovfd-title') || {}).textContent,
                 ledeLines: lede ? Math.round(lede.getBoundingClientRect().height / lh) : 0,
                 art: blogs.map((c) => !!c.querySelector(':scope > a.ovfd-card .ovfd-media .ovfd-art')),
+                media: blogs.map((c) => !!c.querySelector(':scope > a.ovfd-card .ovfd-media')),
                 hrefs,
                 // The cover against the post a person sees (Ask 52's edge rule) and against the words beside it.
                 fit: (() => { const m = a && a.querySelector(':scope > .ovfd-media'); const t = a && a.querySelector('.ovfd-title'); if (!m || !t) return null;
@@ -110,7 +111,8 @@ const server = http.createServer((req, res) => {
         assert.ok(wide.cover, 'with its cover');
         assert.strictEqual(wide.title, 'Post 1: what changed in the feed this week and why', 'its title');
         assert.strictEqual(wide.ledeLines, 2, `and two lines of its words (${wide.ledeLines})`);
-        assert.deepStrictEqual(wide.art, [false, false, true], "a cover where there is one, the site's art where there is none (never an update line)");
+        assert.deepStrictEqual(wide.art, [false, false, false], 'a cover where present, no decorative empty hero when absent (never an update line)');
+        assert.equal(wide.media[2],false,'the blog without a cover has no media frame');
         const order = [...items].sort((x, y) => Date.parse(y.at) - Date.parse(x.at)).map((x) => x.url);
         assert.deepStrictEqual(wide.hrefs, order, 'every item, in time order, none dropped');
         assert.ok(wide.sw <= wide.cw, `no sideways scroll at 1280 (${wide.sw} > ${wide.cw})`);
