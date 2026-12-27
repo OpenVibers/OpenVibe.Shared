@@ -1,9 +1,9 @@
 'use strict';
-// openvibe-shared/footer on a server: footer.js with what a browser already has beside it, the product drawings (ov-icons.js) and the text
-// of footer.css, so ssr() prints the whole footer. footer.js itself stays a browser file that reads no other.
+// openvibe-shared/footer on a server: ssr() prints every link of the footer, 3 KB on the wire; the look (footer.css) and the product drawings
+// (ov-icons.js) come from the browser's cache. CSS is the stylesheet's text, for a page that must carry it itself.
 const fs = require('fs');
 const path = require('path');
 const footer = require('./footer.js');
 
-footer.forServer({ icons: require('./ov-icons'), css: fs.readFileSync(path.join(__dirname, 'footer.css'), 'utf8') });
+footer.forServer({ css: fs.readFileSync(path.join(__dirname, 'footer.css'), 'utf8') });
 module.exports = footer;
