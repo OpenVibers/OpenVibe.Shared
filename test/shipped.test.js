@@ -226,7 +226,10 @@ const data = {
     const onlyBumps = { entries: [mixed.entries[0], mixed.entries[1]] };
     const list3 = document.createElement('section');
     shipped.render(list3, onlyBumps, { service: 'wiki', limit: 5 });
-    assert.strictEqual(list3.querySelectorAll('li').length, 2, 'only pin bumps shipped: shown anyway, never an empty block');
+    assert.strictEqual(list3.querySelectorAll('li').length, 0, 'only pin bumps: no rows');
+    assert.strictEqual(list3.hidden, true, 'only pin bumps: hide the block');
+    shipped.renderLatest(pill2, onlyBumps, { service: 'wiki' });
+    assert.strictEqual(pill2.hidden, true, 'only pin bumps: hide the chip');
     assert.ok(shippedCss.includes('.ov-shipped-ic svg{width:20px;height:20px}'), 'a 20 px rocket in its 32 px tile (12-12)');
 console.log('shipped: all checks passed');
 })().catch((e) => { console.error(e); process.exit(1); });
