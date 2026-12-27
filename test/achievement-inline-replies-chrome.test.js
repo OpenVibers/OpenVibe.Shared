@@ -42,7 +42,9 @@ window.fetch = async (url, options = {}) => {
         return result({ comment: c });
     }
     reads.push(t.id);
-    return result({ thread: view(t), comments: t.comments, viewer: { signed_in: true, can_comment: true } });
+    // Community lists one page of the oldest rows and counts the whole thread (comments/service.js list()).
+    const limit = Number(new URL(u, location.href).searchParams.get('limit')) || 50, rows = t.comments.slice(0, limit);
+    return result({ thread: view(t), comments: rows, next_cursor: t.comments.length > limit ? String(rows[rows.length - 1].id) : null, viewer: { signed_in: true, can_comment: true } });
 };
 </script><script src="/shared/ov-home.js"></script><script>
 for (let i = 0; i < 2; i++) cards.append(OpenVibeHome.card(JSON.parse(JSON.stringify(card)), { token: 'test-viewer', user: { username: 'reader' } }));
@@ -126,6 +128,31 @@ const server = http.createServer((req, res) => {
             assert.deepStrictEqual(await p.evaluate(state), { box: 'Refused draft', ids: [1, 2], count: '2' }, 'a refused reply keeps its draft');
             await p.close();
         }
-        console.log('achievement-inline-replies-chrome: 390/1280 dark/light, seven quests, inline reply/like sync, live growth keeps draft and focus, one thread per ref, refresh during submit');
+        {
+            // refresh-at-page-boundary: the thread holds 50 replies; reply 51 is stored, a refresh during its send reads a count
+            // of 51 with only the oldest 50 rows, then the answer arrives. One row for it, the newer draft kept, and 51, not 52.
+            const p = await h.openPage(browser, await browser.newContext(), { width: 390, height: 1100 });
+            await p.goto(`http://127.0.0.1:${server.address().port}/`, { maxMs: 10000 });
+            await p.evaluate(`{ const t = threadFor({ service: 'quest', type: 'achievement', id: '${group}' }); for (let i = 0; i < 50; i++) t.comments.push({ id: nextComment++, message: 'Earlier ' + (i + 1), author: { display_name: 'Someone', username: 'someone' }, created_at: new Date().toISOString(), upvotes: 0 }); cards.textContent = ''; cards.append(OpenVibeHome.card(JSON.parse(JSON.stringify(card)), { token: 'test-viewer', user: { username: 'reader' } })); document.querySelector('.ovfd-reply').click() }`);
+            await wait(p, "!!document.querySelector('.ovfd-inline textarea:not([disabled])') && !!document.querySelector('.ovfd-inline form').__ovc && document.querySelectorAll('.ovfd-sheet-list .ovfd-cm-wrap').length === 50");
+            const state = "({ box: document.querySelector('.ovfd-inline textarea').value, ids: [...document.querySelectorAll('.ovfd-sheet-list .ovfd-cm-wrap')].map(w => w.__id), count: document.querySelector('.ovfd-reply .ovfd-act-n').textContent })";
+            const upTo = (n) => Array.from({ length: n }, (_, i) => i + 1);
+            assert.deepStrictEqual(await p.evaluate(state), { box: '', ids: upTo(50), count: '50' }, 'the first page and the whole count');
+            await p.evaluate("{ holdPost = true; const f = document.querySelector('.ovfd-inline form'); f.querySelector('textarea').value = 'Reply 51'; f.dispatchEvent(new Event('submit', { bubbles:true, cancelable:true })) }");
+            await wait(p, "typeof releasePost === 'function'");
+            // Mark the painted rows, so the wait below sees the refresh's own repaint.
+            await p.evaluate(`document.querySelector('.ovfd-sheet-list .ovfd-cm-wrap').dataset.before = '1'; emit({ source: 'community', event_type: 'community.achievement.changed', visibility: 'public', payload: { ref: { service: 'quest', type: 'achievement', id: '${group}' } } })`);
+            await wait(p, "!document.querySelector('.ovfd-sheet-list [data-before]') && document.querySelectorAll('.ovfd-sheet-list .ovfd-cm-wrap').length === 50");
+            assert.deepStrictEqual(await p.evaluate(state), { box: 'Reply 51', ids: upTo(50), count: '51' }, 'the refresh counts the stored reply beyond its page');
+            await p.evaluate("{ holdPost = false; holdResolve = true; window.before = refs.length; const box = document.querySelector('.ovfd-inline textarea'); box.value = 'next draft'; box.dispatchEvent(new Event('input')); releasePost() }");
+            await wait(p, 'refs.length > before');
+            assert.deepStrictEqual(await p.evaluate(state), { box: 'next draft', ids: upTo(51), count: '51' }, 'the late answer past the page adds one row and no second count');
+            // No read during this send: the answer is the only news of reply 52 and counts it once.
+            await p.evaluate("{ const f = document.querySelector('.ovfd-inline form'); f.querySelector('textarea').value = 'Reply 52'; f.dispatchEvent(new Event('submit', { bubbles:true, cancelable:true })) }");
+            await wait(p, "document.querySelector('.ovfd-sheet-list').textContent.includes('Reply 52')");
+            assert.deepStrictEqual(await p.evaluate(state), { box: '', ids: upTo(52), count: '52' }, 'a genuinely new reply over the page counts once');
+            await p.close();
+        }
+        console.log('achievement-inline-replies-chrome: 390/1280 dark/light, seven quests, inline reply/like sync, live growth keeps draft and focus, one thread per ref, refresh during submit, refresh at the page boundary');
     } finally { await browser.close(); server.close(); }
 })().catch((e) => { console.error(e); process.exit(1); });

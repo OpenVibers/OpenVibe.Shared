@@ -2600,7 +2600,7 @@
         scrim.addEventListener('click', () => close()); x.addEventListener('click', () => close());
         box.addEventListener('input', () => { send.disabled = !box.value.trim(); box.style.height = 'auto'; box.style.height = `${Math.min(box.scrollHeight, 160)}px`; });
         box.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (!send.disabled) form.requestSubmit ? form.requestSubmit() : form.dispatchEvent(new Event('submit', { cancelable: true })); } });
-        let thread = null, parent = null, total = 0, readRevision = 0, sending = false;
+        let thread = null, parent = null, total = 0, readRevision = 0, sending = false, readWhileSending = false;
         const replyTo = (m) => { parent = m; to.hidden = false; to.textContent = ''; const name = String(ovAccountLabel(m) || ovAccountLabel(m.author) || 'them').slice(0, 60); to.append(h('span', '', `Replying to ${name}`)); const un = h('button', 'ovfd-sheet-un', 'Cancel'); un.type = 'button'; un.addEventListener('click', () => { parent = null; to.hidden = true; }); to.append(un); box.focus(); };
         function row(m, nested) {
             const li = h('article', `ovfd-cm${nested ? ' is-reply' : ''}`);
@@ -2662,6 +2662,9 @@
                 if (!current()) return;
                 const items = Array.isArray(d.comments) ? d.comments : [];
                 total = Number(d.thread && d.thread.comment_count) || items.length;
+                // Community counts the whole thread but lists one page of it: whether this count already holds the reply
+                // on its way cannot be told from the rows, so its answer must not add to it.
+                if (sending) readWhileSending = true;
                 if (typeof onCount === 'function') onCount(total);
                 list.textContent = '';
                 if (!items.length) list.append(h('p', 'ovh-note ovfd-sheet-none', 'No comments yet. Say the first thing.'));
@@ -2679,7 +2682,7 @@
             if (!message || !thread || sending) return;
             // The reply goes where it was aimed when sent, whatever is picked while it travels.
             const aim = parent;
-            ++readRevision; sending = true;
+            ++readRevision; sending = true; readWhileSending = false;
             send.disabled = true; box.disabled = true; err.hidden = true;
             try {
                 const r = await ovFetch(`${base}/threads/${encodeURIComponent(thread.id)}/comments`, { method: 'POST', credentials: 'omit', headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...auth() },
@@ -2700,7 +2703,9 @@
                         if (at && !rs) { rs = h('div', 'ovfd-cm-replies'); at.append(rs); }
                         (rs || list).append(row(mine, !!rs));
                     } else list.append(row(mine));
-                    total += 1; if (typeof onCount === 'function') onCount(total);
+                    // Counted once: only when no read painted during the send. After one that did, the count stays the read's
+                    // (it may already hold this reply, e.g. past the 50 rows it lists) until the refresh below reads it again.
+                    if (!readWhileSending) { total += 1; if (typeof onCount === 'function') onCount(total); }
                 }
                 // Only the text that was sent is cleared: a newer draft typed meanwhile stays.
                 if (box.value === typed) { box.value = ''; box.style.height = ''; }
