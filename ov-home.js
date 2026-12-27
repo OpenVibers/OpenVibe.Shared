@@ -2759,6 +2759,28 @@
     // is the item's own (Network opens it for any public item, Network #1337) and, on the forum, a thread on Around
     // OpenVibe (Community #571). 4.456.0: every card has the row (withTalk); a run or the site's numbers have their views
     // and share, and the comments and heart of the thing they show first (withActs).
+    // Destinations are navigation only. Sharing an object requires its owning service's public reference.
+    function profilePicture(c) {
+        return /^f:network:avatar:/.test(String(c.id || ''))
+            && /^https:\/\/openvibe\.pics\/faces\/med_[0-9A-Za-z]{26}$/.test(String(c.url || ''));
+    }
+    function pictureDestinations(c) {
+        const row = h('nav', 'ovfd-destinations'); row.setAttribute('aria-label', 'Explore this picture');
+        const link = (label, url) => { const a = h('a', '', label); a.href = url; row.append(a); };
+        if (profilePicture(c)) {
+            // No source image is passed without a separate, explicit reuse permission.
+            link('Make one like it', 'https://openvibe.studio/photo');
+            if (/^usr_[0-9A-HJKMNP-TV-Z]{26}$/.test(String(c.subject || ''))) link('More by them', `https://openvibe.pics/new-faces?by=${c.subject}`);
+        } else {
+            const destination = { pic: 'pics', meme: 'meme', video: 'video', clip: 'video', deal: 'deals', paste: 'community', news: 'news' }[c.kind];
+            if (!destination) return null;
+            let host; try { host = new URL(c.url).hostname; } catch { return null; }
+            if (host === `openvibe.${destination}` || (c.kind === 'deal' && host === 'openvibe.coupons')) return null;
+            row.setAttribute('aria-label', 'Explore more');
+            link(`More on OpenVibe.${destination[0].toUpperCase() + destination.slice(1)}`, `https://openvibe.${destination}/`);
+        }
+        return row.children.length ? row : null;
+    }
     function withTalk(el, c, url, o, kind) {
         if (!el) return el;
         // 4.456.0 (the owner: "the community posts need the comment and share and other buttons, like ideally everything in
@@ -2770,6 +2792,7 @@
         const line = el.classList && el.classList.contains('ovfd-act');
         const post = h('article', `ovfd-post ovfd-k-${kind.replace(/[^a-z]/g, '')}${line ? ' is-line' : ''}${isBlogPost(c) ? ' ovfd-blog' : ''}`);
         post.append(el, actsOf(c, url, o));
+        const destinations = pictureDestinations(c); if (destinations) post.append(destinations);
         return post;
     }
     /**
@@ -2784,6 +2807,7 @@
         const post = h('article', `ovfd-post ovfd-k-${String(c.kind || 'post').replace(/[^a-z]/g, '')} is-run${isBlogPost(c) ? ' ovfd-blog' : ''}`);
         if (el.querySelectorAll) el.querySelectorAll(':scope > .ovfd-counts .ovfd-views').forEach((v) => { const box = v.parentElement; v.remove(); if (box && !box.childElementCount) box.remove(); });
         post.append(el, actsOf(target, url, o, { talk: !!focus }));
+        const destinations = pictureDestinations(c); if (destinations) post.append(destinations);
         return post;
     }
     // The likes a person gave on this page (card id → { on, n }), so a card drawn again (the menu's feed, then the page's)
@@ -2904,7 +2928,8 @@
         } else if (personOf(c)) {
             const p = personOf(c);
             who.append(nameOf(c, p, o));
-            joinMeta(meta, [brandOf(c), cardTime(c)]);
+            const onPics = profilePicture(c);
+            joinMeta(meta, [brandOf(onPics ? { ...c, url: 'https://openvibe.network/', site: 'network' } : c), onPics ? 'On OpenVibe.Pics' : '', cardTime(c)]);
         } else {
             // Nobody behind it (a site's own card, or a picture whose author the feed does not know yet): the site's name,
             // then what it is and when, never "Community · Community".
@@ -3003,6 +3028,7 @@
             // Views and who watched live are cells of the row under the card (12-12), not a line inside it.
             const post = h('article', `ovfd-post ovfd-k-${kind.replace(/[^a-z]/g, '')}`);
             post.append(a, actsOf(c, url, o));
+            const destinations = pictureDestinations(c); if (destinations) post.append(destinations);
             return post;
         }
         // A run of deals says its views once, over its rows (4.261.0); the count row would say the same again.
