@@ -41,4 +41,24 @@ for (const prefix of ['u.', '']) {
     assert.deepEqual(initials.map(e => auditSource('`<span>${' + e + '}</span>`').length), [0, 0, 0], 'initials remain exempt');
 }
 assert.deepEqual(auditSource('`<span data-ov-handle>@${u.username.toLowerCase()}</span>`'), [], 'explicit handles remain exempt');
+// Every source form makes the same decision. Keep separate receiver identities so a
+// display name belonging to one person cannot excuse another person's bare handle.
+const decisions = [
+    ['u.display_name ? u.display_name : u.username', 0],
+    ['u.display_name ? u.username : u.display_name', 1],
+    ['u.display_name ? u.display_name : other.username', 1],
+    ['other.display_name ? u.display_name : u.username', 1],
+    ['u.username.slice()', 1], ['u.username.slice(0)', 1], ['u.username.substring(0)', 1],
+    ['u.username.substring()', 1], ['u.username.slice(0).toUpperCase()', 1],
+    ['u.username.slice(0, u.username.length)', 1],
+    ['u.username.charAt(0)', 0], ['u.username.slice(0, 2)', 0], ['u.username.substring(0, 1)', 0],
+];
+for (const [file, render] of [
+    ['view.js', e => 'html`<span>${' + e + '}</span>`'],
+    ['row.js', e => 'label.textContent = ' + e + ';'],
+    ['row.ejs', e => '<span><%= ' + e + ' %></span>'],
+]) {
+    assert.deepEqual(decisions.map(([e]) => auditSource(render(e), file).length), decisions.map(([, count]) => count), file);
+}
+assert.deepEqual(auditSource('<span data-ov-handle><%= u.username.slice(0) %></span>', 'row.ejs'), []);
 console.log('Visible text rejects bare handles, including username-first fallbacks; addresses and explicit handles remain valid');
