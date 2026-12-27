@@ -680,6 +680,12 @@ no photo goes anywhere else. Another site's address mounts nothing.
   drop an answer still on its way, and an account change empties every box. A failed or unreadable answer says so; it
   is never shown as "Nothing recognised".
 
+**OpenVibe Find for existing result lists.** The same opt-in assets also expose `window.OpenVibeFind` (distinct
+from `OVFind` above). `OpenVibeFind.mount(box, {fields, onChange})` enhances a typed search/filter descriptor,
+and `require('openvibe-shared/ov-find').OpenVibeFind.form(spec)` renders its native GET form. See
+[the Kit's Find section](docs/kit.md#search-and-filter-openvibefind) for the types, URL codec, saved views,
+layer and responsive sidebar. Existing link/photo Find mounts keep their original API.
+
 **The notification bell in realtime (1.22.0, off by default).** `OpenVibeNavbar.init({ notificationsRealtime: true })`, or `OpenVibeNotifications.init({ realtime: true })` where a site mounts the bell itself, makes the bell hear the person's new notifications as they happen. It uses Network's `network.notification.created` over OpenVibe.Events' realtime stream (ADR-005 amendment 2).
 - **Loading.** notification-ui.js then loads `notification-live.js` from its own directory, so serve it beside notification-ui.js (it is in `files.js`).
 - **Each (re)connect.** It asks Network for a two-minute ticket (`POST https://openvibe.network/api/v1/realtime/ticket`) with the page's Bearer token, or with the session cookie on openvibe.network itself. It then opens the ticket's stream URL (now `https://openvibe.events/realtime/stream?topics=network.notification.*&ticket=…`) without credentials, resuming with `last_event_id`.
