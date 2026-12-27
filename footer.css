@@ -237,7 +237,9 @@ html[data-ov-motion=off] .ovf-who[open] :is(.ovf-who-facts),html[data-ov-motion=
 .ovf-status>.ovf-shipped b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;-webkit-line-clamp:unset;line-clamp:unset}
 .ovf-pulse,.ovf-pulse.is-waiting{min-height:100px}
 .ovf-numbers{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);min-height:56px;gap:4px}
-.ovf-numbers .ovf-stat{grid-template-columns:auto minmax(0,1fr)}
+/* A quarter of a 320px phone is about 71px: the number never pushes its graph to nothing or its label into the next cell. */
+.ovf-numbers .ovf-stat{grid-template-columns:minmax(0,max-content) minmax(16px,1fr)}
+.ovf-numbers .ovf-stat b{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .ovf-numbers .ovf-stat svg{width:min(40px,100%)}
 .ovf-footer-end,.ovf-end{gap:4px 10px}.ovf-context .ovf-related{display:grid;gap:0}.ovf-context .ovf-related a{min-height:44px;justify-content:flex-start}
 .ovf-guest{flex-wrap:wrap}

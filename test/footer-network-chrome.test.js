@@ -22,7 +22,9 @@ const server=http.createServer((req,res)=>{
  const member=u.searchParams.get('member')==='yes'; const noData=u.searchParams.get('data')==='none';
  const theme=u.searchParams.get('theme');
  const strip=u.searchParams.get('strip')==='yes';
- const pulseData=strip?{...online,live:{channels:0,watching:0,first:[]},counts:online.counts.filter(c=>c.id!=='posts')}:online;
+ const big=u.searchParams.get('big')==='yes';
+ const bigData={...online,today:{...online.today,people:100000000},views_7d:12345678,counts:online.counts.map(c=>c.id==='joined'?{...c,value:99999999}:c.id==='posts'?{...c,value:1234567890}:c)};
+ const pulseData=big?bigData:strip?{...online,live:{channels:0,watching:0,first:[]},counts:online.counts.filter(c=>c.id!=='posts')}:online;
  const shippedData={entries:[{service:'report',subject:'A deliberately long shipped title that must stay on one line while all the footer numbers remain visible on a narrow phone',deployed_at:'2026-12-26T08:00:00Z'}]};
  const args={...cfg,user:member?{username:'fixture',id:5}:null};
  res.setHeader('Content-Type','text/html');
@@ -94,9 +96,47 @@ async function topStrip(browser){
   console.log(label,JSON.stringify({before:before.height,mid:mid.height,after:after.height,shift:after.shift,icon:g.icon.width,rows:g.figures.map(f=>f.top)}));await page.close();
  }
 }
+// 12-27 review: eight-figure counts read "100000k" in a quarter-width phone cell, so the number ran over its cell, the
+// graph beside it had no width left and the label overlapped the next count. Each part stays inside its own link.
+function statGeometry(){
+ const rect=e=>{const r=e.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:r.width,height:r.height}};
+ return [...document.querySelectorAll('.ovf-numbers .ovf-stat')].map(a=>{const b=a.querySelector('b'),label=a.querySelector('span'),svg=a.querySelector('svg');return {id:a.dataset.ovfStat,text:b.textContent,a:rect(a),b:rect(b),label:rect(label),svg:rect(svg),bFull:b.scrollWidth<=b.clientWidth+1};});
+}
+async function bigCounts(browser){
+ const inside=(p,c)=>c.left>=p.left-.5&&c.right<=p.right+.5&&c.top>=p.top-.5&&c.bottom<=p.bottom+.5;
+ for(const width of [320,390])for(const theme of ['paper','vibe']){
+  const label='big counts '+width+' '+theme,page=await h.openPage(browser,await browser.newContext(),{width,height:900});
+  await page.send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:5});
+  await page.goto('http://127.0.0.1:'+server.address().port+'/?big=yes&theme='+theme,{maxMs:8000});
+  await wait(page,'document.querySelector("#ov-footer").hasAttribute("data-ovf-live")');
+  await page.evaluate('document.querySelector("#ov-footer").scrollIntoView()');
+  await wait(page,'!!window.__reply');await page.evaluate('window.__reply()');
+  await wait(page,'!document.querySelector("[data-ovf-pulse]").classList.contains("is-waiting")');
+  await page.evaluate('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))');
+  const s=await page.evaluate('('+statGeometry.toString()+')()'),g=JSON.stringify(s);
+  assert.deepEqual(s.map(x=>x.id+' '+x.text),['people 100m','joined 100m','views 12m','posts 1.2b'],label+' compact large counts');
+  assert.ok(s.every(x=>Math.abs(x.a.top-s[0].a.top)<1),label+' four counts in one row '+g);
+  for(const [i,x] of s.entries()){
+   assert.ok(inside(x.a,x.b)&&x.bFull,label+' '+x.id+' number whole and inside its link '+g);
+   assert.ok(inside(x.a,x.label),label+' '+x.id+' label inside its link '+g);
+   assert.ok(x.svg.width>=16&&inside(x.a,x.svg),label+' '+x.id+' graph keeps a width '+g);
+   if(i)assert.ok(s[i-1].a.right<=x.a.left+.5,label+' '+x.id+' does not overlap its neighbour '+g);
+  }
+  // Whatever a number says, the cell cuts it rather than spilling it: a figure wider than any compact count.
+  await page.evaluate('document.querySelectorAll(".ovf-numbers .ovf-stat b").forEach(b=>b.textContent="1,234,567,890");new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))');
+  const w=await page.evaluate('('+statGeometry.toString()+')()'),wg=JSON.stringify(w);
+  for(const [i,x] of w.entries()){
+   assert.ok(inside(x.a,x.b)&&inside(x.a,x.label),label+' '+x.id+' a wide number stays in its link '+wg);
+   assert.ok(x.svg.width>=16&&inside(x.a,x.svg),label+' '+x.id+' a wide number leaves its graph '+wg);
+   if(i)assert.ok(w[i-1].a.right<=x.a.left+.5,label+' '+x.id+' a wide number does not overlap its neighbour '+wg);
+  }
+  assert.equal(await page.evaluate('document.documentElement.scrollWidth>innerWidth+1'),false,label+' no horizontal scroll');
+  await page.close();
+ }
+}
 const wait=(page,expr)=>h.eventually(async()=>assert.ok(await page.evaluate(expr),expr),{timeout:12000,every:50});
 (async()=>{await new Promise(r=>server.listen(0,'127.0.0.1',r));const tmpDir=fs.mkdtempSync(path.join(os.tmpdir(),'ov-fnet-'));const browser=await h.launch({tmpDir,args:['--no-proxy-server','--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1']});
-try{await topStrip(browser);for(const width of (process.env.OV_FOOTER_BASELINE?[1280]:(process.env.OV_FOOTER_WIDTHS?process.env.OV_FOOTER_WIDTHS.split(',').map(Number):[320,390,768,1280,1900])))for(const theme of ['paper','vibe'])for(const member of [false,true])for(const noData of (process.env.OV_FOOTER_BASELINE?[false]:[false,true])){
+try{await bigCounts(browser);await topStrip(browser);for(const width of (process.env.OV_FOOTER_BASELINE?[1280]:(process.env.OV_FOOTER_WIDTHS?process.env.OV_FOOTER_WIDTHS.split(',').map(Number):[320,390,768,1280,1900])))for(const theme of ['paper','vibe'])for(const member of [false,true])for(const noData of (process.env.OV_FOOTER_BASELINE?[false]:[false,true])){
  const page=await h.openPage(browser,await browser.newContext(),{width,height:900});if(width<=768)await page.send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:5});
  await page.goto('http://127.0.0.1:'+server.address().port+'/?theme='+theme+'&member='+(member?'yes':'no')+'&data='+(noData?'none':'yes'),{maxMs:8000});await wait(page,'document.querySelector("#ov-footer").hasAttribute("data-ovf-live")');
  await page.evaluate('document.querySelector("#ov-footer").scrollIntoView();');await wait(page,'!!window.__reply');
