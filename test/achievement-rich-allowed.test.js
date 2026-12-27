@@ -206,6 +206,63 @@ const shown = (el, what) => { assert.match(el.outerHTML, /Go live/, what); asser
     assert.equal(controls(late), 3, 'public again after the late like');
     assert.equal(late.querySelector('.ovfd-like').getAttribute('aria-pressed'), 'false', 'the late like is not kept');
 
+    // late-like-after-restore: viewer A's like is still on its way when the item is withdrawn, then made public again
+    // while Community is down; A's receipt lands only after that. It belongs to the old card: neither A's rebuilt row
+    // nor a same-ref copy drawn for viewer B says liked or counts it, until each viewer's own Community answer does.
+    const voteFor = (viewer) => (viewer === 'Bearer viewer-a' ? { up: 1, mine: 1 } : { up: 1, mine: 0 });
+    const viewerVotes = (id) => ({ ...talk(id), votes: () => json(200, { sections: { item: voteFor(lastAuth()) } }) });
+    const lastAuth = () => calls[calls.length - 1].options.headers?.Authorization;
+    const restoredId = 'f:quest:achievement:restored';
+    const heldA = root.OpenVibeHome._card(card({ id: restoredId }), { token: 'viewer-a' }); document.body.append(heldA);
+    let releaseA; talks.set('restored', { ...talk('restored'), votes: () => new Promise((r) => { releaseA = r; }) });
+    heldA.querySelector('.ovfd-like').dispatchEvent(new Event('click')); await settle();
+    assert.ok(releaseA, "A's like is on its way");
+    answers.set('quest:achievement:restored', json(404, {})); await refreshAll();
+    neutral(heldA, 'withdrawn while A liked');
+    answers.set('quest:achievement:restored', json(200, publicItem(restoredId))); talks.set('restored', { resolve: json(503, {}) });
+    await refreshAll();
+    assert.equal(controls(heldA), 3, 'public again with Community down');
+    releaseA(json(200, {})); await settle();
+    const pressed = (el) => [el.querySelector('.ovfd-like').getAttribute('aria-pressed'), el.querySelector('.ovfd-like').textContent];
+    assert.deepEqual(pressed(heldA), ['false', ''], "A's restored row keeps nothing of the old receipt");
+    const copyB = root.OpenVibeHome._card(card({ id: restoredId }), { token: 'viewer-b' }); document.body.append(copyB);
+    assert.deepEqual(pressed(copyB), ['false', ''], "B's same-ref copy is not liked and counts nothing from A's old receipt");
+    const copyA = root.OpenVibeHome._card(card({ id: restoredId }), { token: 'viewer-a' }); document.body.append(copyA);
+    assert.deepEqual(pressed(copyA), ['false', ''], "A's own new copy waits for a confirmation too: the receipt was the old card's");
+    // Each viewer's own confirmation then says it: A liked it, B did not, one like.
+    talks.set('restored', viewerVotes('restored')); await refreshAll();
+    assert.deepEqual(pressed(copyB), ['false', '1'], "B's confirmation: not B's like, one like");
+    assert.deepEqual(pressed(copyA), ['true', '1'], "A's confirmation: A's like");
+    const lateB = root.OpenVibeHome._card(card({ id: restoredId }), { token: 'viewer-b' }); document.body.append(lateB);
+    assert.equal(pressed(lateB)[0], 'false', "a copy drawn for B after A's confirmation is not pressed from A's answer");
+
+    // The same like, the account switched while it waited: A's receipt is not kept for B.
+    let viewer = 'viewer-a'; root.OpenVibeNavbar = { viewerToken: () => viewer };
+    const switchId = 'f:quest:achievement:switched';
+    const shared = root.OpenVibeHome._card(card({ id: switchId }), {}); document.body.append(shared);
+    let releaseSwitch; talks.set('switched', { ...talk('switched'), votes: () => new Promise((r) => { releaseSwitch = r; }) });
+    shared.querySelector('.ovfd-like').dispatchEvent(new Event('click')); await settle();
+    assert.ok(releaseSwitch, "A's like on the switched card is on its way");
+    viewer = 'viewer-b'; talks.set('switched', { resolve: json(503, {}) });
+    releaseSwitch(json(200, {})); await settle();
+    const switchedB = root.OpenVibeHome._card(card({ id: switchId }), {}); document.body.append(switchedB);
+    assert.deepEqual(pressed(switchedB), ['false', ''], "after the switch B's copy shows nothing of A's receipt");
+    await refreshAll();
+    assert.deepEqual(pressed(shared), ['false', ''], "the switched card's own heart, Community down, no longer says A's like");
+    // An item that came with A's own like (c.liked) says it for A, and not once the account is B.
+    viewer = 'viewer-a';
+    const own = root.OpenVibeHome._card(card({ id: 'f:quest:achievement:own', liked: true, counts: { likes: 3 } }), {}); document.body.append(own);
+    assert.deepEqual(pressed(own), ['true', '3'], "A's item, liked by A");
+    viewer = 'viewer-b'; await refreshAll();
+    assert.deepEqual(pressed(own), ['false', '3'], 'B sees the public count only');
+    // An item that came liked, refused, then public again while Community is down: its old like is not drawn again.
+    const came = root.OpenVibeHome._card(card({ id: 'f:quest:achievement:came', liked: true, counts: { likes: 2 } }), { token: 'viewer-a' }); document.body.append(came);
+    assert.deepEqual(pressed(came), ['true', '2'], 'it came liked');
+    answers.set('quest:achievement:came', json(404, {})); await refreshAll(); neutral(came, 'a liked item refused');
+    answers.set('quest:achievement:came', json(200, publicItem('f:quest:achievement:came'))); await refreshAll();
+    assert.deepEqual(pressed(came), ['false', ''], 'public again: not the like it came with');
+    delete root.OpenVibeNavbar;
+
     // Order: an older public answer that comes back late does not outlive a newer refusal, and a newer public answer
     // after an older refusal shows it again.
     let release; const older = mount('quest:achievement:order');

@@ -2910,9 +2910,13 @@
         const destinations = pictureDestinations(c); if (destinations) post.append(destinations);
         return post;
     }
-    // The likes a person gave on this page (card id → { on, n }), so a card drawn again (the menu's feed, then the page's)
-    // says the same.
+    // The likes a person gave on this page (card id → { on, n, viewer }), so a card drawn again (the menu's feed, then the
+    // page's) says the same, for the same viewer only. `likeEras` counts each card id's refusals: a like answer that
+    // started before one belongs to the card that was refused and is dropped, never kept for the card made public again.
     const likedHere = new Map();
+    const likeEras = new Map();
+    const likeViewers = new WeakMap();   // each heart → the viewer it was drawn for
+    const keptLike = (key, viewer) => { const kept = likedHere.get(key); return kept && viewer && kept.viewer === viewer ? kept : null; };
     /** A burst of little hearts from a button (4.456.0): Calm moves them less, Off draws none. */
     function burst(btn) {
         if (typeof document === 'undefined') return;
@@ -2936,11 +2940,11 @@
     function likeButton(c, o) {
         const ref = cardRef(c);
         const key = String(c.id || '');
-        const kept = likedHere.get(key);
+        const kept = keptLike(key, o.token);
         let on = kept ? kept.on : (c.liked === true || Number(c.counts && c.counts.liked) > 0);
         let total = kept ? kept.n : Math.max(0, Number(c.counts && c.counts.likes) || 0);
         let busy = false;
-        const b = h('button', 'ovfd-act-b ovfd-like'); b.type = 'button';
+        const b = h('button', 'ovfd-act-b ovfd-like'); b.type = 'button'; likeViewers.set(b, o.token);
         const n = h('span', 'ovfd-act-n');
         b.append(glyph('heart'), n);
         const paint = () => {
@@ -2962,6 +2966,7 @@
             }
             busy = true;
             const was = { on, total };
+            const viewer = o.token, at = likeEras.get(key) || 0;
             on = !on; total = Math.max(0, total + (on ? 1 : -1)); paint();
             if (on) burst(b);
             const base = `${o.frameBase || FRAME}/comments`;
@@ -2974,7 +2979,9 @@
                 const v = await ovFetch(`${base}/threads/${encodeURIComponent(thread.id)}/section-reactions`, { method: 'POST', credentials: 'omit', headers,
                     body: JSON.stringify({ section_id: 'item', value: on ? 1 : 0 }) });
                 if (!v.ok) throw new Error(String(v.status));
-                likedHere.set(key, { on, n: total });
+                // Changed while it waited (another account, or the card refused since): this answer says nothing now.
+                if (o.token !== viewer || (likeEras.get(key) || 0) !== at) return;
+                likedHere.set(key, { on, n: total, viewer });
                 if (Array.isArray(c.achievements)) refreshAchievements(c.id);
             } catch {
                 on = was.on; total = was.total; paint();
@@ -3069,8 +3076,11 @@
         // box) and its action row with the counts it read. Any read still on its way belongs to the old card (`era`) and
         // paints nothing; only a later public read builds the row again, from that read's own counts.
         let era = 0;
+        const born = o.token;   // c.liked, if the item came with one, is this viewer's
         const withhold = () => {
-            withheld = true; era += 1; c.achievements = []; c.counts = {}; likedHere.delete(String(c.id || ''));
+            const key = String(c.id || '');
+            withheld = true; era += 1; c.achievements = []; c.counts = {}; delete c.liked;
+            likedHere.delete(key); likeEras.set(key, (likeEras.get(key) || 0) + 1);
             el.querySelectorAll('.ovfd-inline, .ovfd-acts').forEach((x) => x.remove());
             draw();
         };
@@ -3080,6 +3090,13 @@
             try {
                 const token = o.token, at = era;
                 const current = () => el.isConnected && o.token === token && era === at && !withheld;
+                // Another account since the heart was drawn: it says nothing of the old viewer's like, even if Community
+                // does not answer now.
+                const heart = el.querySelector('.ovfd-like');
+                if (heart && likeViewers.get(heart) !== token) {
+                    if (token !== born) { delete c.liked; if (c.counts) delete c.counts.liked; }
+                    heart.replaceWith(likeButton(c, o));
+                }
                 const headers = { Accept: 'application/json', 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) };
                 const base = `${o.frameBase || FRAME}/comments`;
                 const ref = cardRef(c);
@@ -3113,7 +3130,7 @@
                 if (votes.ok) {
                     const v = (await votes.json()).sections?.item || {}; const total = Number(v.up) || 0;
                     if (!current()) return;
-                    c.counts = { ...c.counts, likes: total, comments: n }; likedHere.set(String(c.id), { on: v.mine === 1, n: total });
+                    c.counts = { ...c.counts, likes: total, comments: n }; likedHere.set(String(c.id), { on: v.mine === 1, n: total, viewer: token });
                     const old = el.querySelector('.ovfd-like'); if (old) old.replaceWith(likeButton(c, o));
                 }
                 if (current()) el.dispatchEvent(new Event('ov-achievement-refresh'));
