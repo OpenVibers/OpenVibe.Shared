@@ -307,6 +307,14 @@
         updates: null,               // this site's update log; default: openvibe.network/updates?site=<host>
     };
 
+    // A site's options over the defaults. An option the site left undefined (a config object passed through with a
+    // key it never set) keeps the default: the network list goes away only when a site says showNetwork: false.
+    function withDefaults(...parts) {
+        const out = { ...DEFAULTS };
+        for (const part of parts) for (const [k, v] of Object.entries(part || {})) if (v !== undefined) out[k] = v;
+        return out;
+    }
+
     let _cfg = { ...DEFAULTS };
     let _mounted = null;
     const _claims = new Map();   // key → 'compact' | 'full' (claim())
@@ -421,7 +429,7 @@
     }
 
     function buildHTML(cfg) {
-        const c = { ...DEFAULTS, ...(cfg || {}) };
+        const c = withDefaults(cfg);
         const service = c.service || detectService();
         const brand = c.brandName || brandFor(service);
         const frame = c._frame = c._frame || OVFrame.get(() => { try { render(); } catch { /* */ } });
@@ -477,7 +485,7 @@
     /** The multi-column footer: the brand, the site's own links, the network, popular tools, legal, the account row and the bar. */
     function fullBody(c, { network, nav, discover, brand, tagline, legal, compact = false }) {
         const fold = (label, heading, body, count, extra = '', preview = '') => `
-            <nav class="ovf-col${extra}" aria-label="${esc(label)}"><details class="ovf-fold" open><summary><h2>${esc(heading)}</h2><span class="ovf-fold-n">${preview || (esc(String(count)) + (count === 1 ? ' link' : ' links'))}</span></summary>
+            <nav class="ovf-col${extra}" aria-label="${esc(label)}"><details class="ovf-fold"><summary><h2>${esc(heading)}</h2><span class="ovf-fold-n">${preview || (esc(String(count)) + (count === 1 ? ' link' : ' links'))}</span></summary>
                 <div class="ovf-fold-body">${body}</div></details></nav>`;
         const cols = (c.links || []).filter(group => group && String(group.heading || '').trim() && Array.isArray(group.items) && group.items.length)
             .map(group => fold(group.heading, group.heading, group.items.map(linkTag).join(''), group.items.length)).join('');
@@ -498,7 +506,7 @@
         const own = famCol || cols ? `<div class="ovf-cols ovf-own">${famCol}${cols}</div>` : '';
         return `<div class="ovf-inner${compact ? ' ovf-inner--expanded' : ''}">${c.pulse === false ? (compact ? '' : shippedLine(c)) : `<div class="ovf-status"><div class="ovf-pulse is-waiting" data-ovf-pulse></div>${compact ? '' : shippedLine(c)}</div>`}
             ${fam ? own : ''}
-            ${c.showNetwork ? `<section class="ovf-network" aria-label="The OpenVibe network"><header><h2>The network</h2><a href="${NETWORK_URL}/sites">All places</a>${linkTag(AGENTS_LINK)}</header><div class="ovf-grid">${directory}</div></section>` : ''}
+            ${c.showNetwork !== false ? `<section class="ovf-network" aria-label="The OpenVibe network"><header><h2>The network</h2><a href="${NETWORK_URL}/sites">All places</a>${linkTag(AGENTS_LINK)}</header><div class="ovf-grid">${directory}</div></section>` : ''}
             <div class="ovf-context">${fam ? '' : own}${related}${guest}</div>
             <div class="ovf-footer-end"><div class="ovf-end">${compact ? '' : `<a class="ovf-brand" href="/">${mark(c.service, 28)}<span>${esc(brand)}</span></a>`}<p class="ovf-tagline">${esc(tagline)}</p>
                 <div class="ovf-social">${SOCIAL.map(s => `<a href="${s.url}" target="_blank" rel="noopener" aria-label="${s.name}" title="${s.name}">${icon(s.icon)}</a>`).join('')}<a href="${esc(c.sitemap)}" aria-label="Sitemap" title="Sitemap">${icon('sitemap')}</a></div>
@@ -553,9 +561,10 @@
     }
 
     // ── Phones: the columns fold ───────────────────────────────
-    // The server and the first render write every column open (no script: everything shows). On a phone the client
-    // folds them, except the ones the person opened themselves, which stay open through any later render.
-    // Wider than a phone (a phone turned sideways too) every column opens again and its heading is only a heading.
+    // The server and every render write each column folded, the same markup for every visitor and crawler: a phone is
+    // short before any script, and nothing moves when the script takes over. Wider than a phone the stylesheet shows a
+    // folded column's links (footer.css, ::details-content), so a page without script still shows them all; here the
+    // client opens them there, and on a phone keeps open only the ones the person opened, through any later render.
     const _openFolds = new Set();
     let _phoneQuery = null;
     function foldOnPhones(el) {
@@ -591,6 +600,10 @@
         const variant = shownVariant(_cfg.variant);
         // An opened "More from OpenVibe" stays open through a re-render (a claim, the Frame's first answer).
         const open = !!(_mounted.querySelector && _mounted.querySelector('details.ovf-expand[open]'));
+        // On a phone a column is open only because the person opened it, also one opened before the script arrived.
+        try {
+            if (window.matchMedia('(max-width: 560px)').matches) _mounted.querySelectorAll('details.ovf-fold[open]').forEach((d) => { const nav = d.closest('nav'); if (nav) _openFolds.add(nav.getAttribute('aria-label')); });
+        } catch { /* no window: nothing was opened */ }
         _mounted.className = 'ovf ' + (_mounted.dataset.extraClass || '');
         _mounted.setAttribute('data-variant', variant);
         _mounted.innerHTML = buildHTML({ ..._cfg, variant, _open: open });
@@ -946,7 +959,7 @@
 
     function init(cfg = {}) {
         ovConfigureNetwork(cfg.apiBase);
-        _cfg = { ...DEFAULTS, ..._cfg, ...cfg };
+        _cfg = withDefaults(_cfg, cfg);
         _cfg.service = _cfg.service || detectService();
         injectCSS();
         const el = typeof _cfg.mount === 'string' ? document.querySelector(_cfg.mount) : _cfg.mount;
@@ -1069,7 +1082,7 @@
      *   ssr({ service, variant, links, mountId }) → '<style>…</style><footer id="ov-footer" …>…</footer>'
      */
     function ssr(cfg = {}) {
-        const c = { ...DEFAULTS, ...cfg };
+        const c = withDefaults(cfg);
         if (c.variant === 'auto') c.variant = autoFor(cfg.path, c.fullOn);   // the request's path, on the server
         const id = String(cfg.mountId || 'ov-footer').replace(/[^\w-]/g, '');
         // The look comes from the browser's cache too (28 KB that every page carried): a stylesheet right before the footer holds back only what

@@ -10,6 +10,8 @@
 .ovf-fold>summary::-webkit-details-marker{display:none}
 .ovf-fold-body{display:flex;flex-direction:column;gap:8px;margin-top:8px}
 .ovf-fold-n{display:none}
+@media not (max-width:560px){.ovf-fold::details-content{content-visibility:visible}}
+@supports not selector(::details-content){.ovf-fold>summary{pointer-events:auto;cursor:pointer}}
 .ovf-col a{color:var(--text-secondary,#b6bdd2);font-size:.86rem;text-decoration:none;line-height:1.4;width:fit-content;min-width:44px;min-height:44px;display:inline-flex;align-items:center;transition:color .15s,transform .15s}
 .ovf-col a:hover{color:var(--accent,#60a5fa);filter:brightness(1.08)}
 @media (pointer:coarse){.ovf-col a{display:inline-flex;align-items:center;min-height:44px}.ovf-col .ovf-social a{--t:44px}.ovf-legal-inline a,.ovf-compact-links a{position:relative}.ovf-legal-inline a::after,.ovf-compact-links a::after{content:'';position:absolute;left:-5px;right:-5px;top:-15px;bottom:-15px}}
