@@ -77,6 +77,8 @@ const SHEET = `(() => { const s = document.querySelector('.ovse-sheet.is-in'); i
         await p.evaluate("document.querySelector('.ovse-menu').click()");
         await until(p, "!!document.querySelector('.ovse-ai-row .ovse-actor-who')");
         await p.evaluate("document.querySelector('.ovse-ai-row .ovse-actor-who').click()");
+        await until(p, "!!document.querySelector('.ovse-ai-settings')");
+        await p.evaluate("document.querySelector('.ovse-ai-settings').click()");
         const got = await until(p, `(() => { const s = document.querySelector('.ovse-sheet.is-in'); if (!s || !s.querySelector('.ovse-yai-r.is-unfold')) return null;
             // The class starts the slide, so its presence does not mean viewport geometry is ready.
             const style = getComputedStyle(s);

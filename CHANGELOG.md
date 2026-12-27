@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Actor and Your AI filter sessions, the arrow opens the agent chooser, and the selected agent stays chosen after a reload. Connection instructions and retry buttons explain what to do when an agent is unavailable.
+- Session buttons keep clicks through background refreshes. Search says “Search your sessions,” and phone navbar controls receive their own taps beside the balances button.
+- The session menu stays on screen when its stylesheet arrives after its first opening.
+
 ## 4.542.0 — 2026-12-26
 
 - Save, Follow and share buttons can be read on every site and theme (#1217)
