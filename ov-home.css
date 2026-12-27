@@ -855,7 +855,11 @@ html[data-ov-motion=off] .ovfd-reel-i{animation:none}
 /* 12-11: reply and share are icons in the card's top corner, not a row of their own (the owner: "more compact in the corner"). */
 .ovfd-post{position:relative}
 .ovfd-post>.ovfd-acts{position:static;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:2px;padding:2px 6px 4px;margin:0 6px;border-top:1px solid color-mix(in srgb,var(--text-primary,#e8ecf3) 7%,transparent);background:none}
-.ovfd-post>.ovfd-acts .ovfd-act-b{min-height:40px;min-width:0;padding:0 8px;justify-content:center;gap:6px;font-size:13px;margin:0}
+.ovfd-post>.ovfd-acts .ovfd-act-b{min-height:44px;min-width:44px;padding:0 6px;justify-content:center;gap:4px;font-size:13px;margin:0}
+.ovfd-post>.ovfd-acts .ovfd-act-b[hidden]{display:none}
+.ovfd-post>.ovfd-acts .ovfd-act-metric{position:relative;white-space:nowrap}
+.ovfd-post:has(.ovfd-act-metric:is(:hover,:focus-visible,.is-showing)){overflow:visible;z-index:1}
+.ovfd-post>.ovfd-acts .ovfd-act-metric:is(:hover,:focus-visible,.is-showing)::after{content:attr(data-label);position:absolute;z-index:2;bottom:calc(100% + 4px);left:0;max-width:min(220px,85vw);width:max-content;padding:5px 8px;border-radius:8px;background:var(--text-primary,#e8ecf3);color:var(--bg-primary,#0b1220);box-shadow:0 2px 8px #0004;font-size:12px;line-height:1.3;pointer-events:none;white-space:normal}
 .ovfd-post.is-line>.ovfd-acts{padding-top:0;padding-bottom:2px}
 .ovfd-post>.ovfd-acts .ovfd-act-n:empty{display:none}
 /* 12-12: the head runs the card's full width (the icons left the corner for the row under it). */
@@ -868,7 +872,7 @@ html[data-ov-motion=off] .ovfd-reel-i{animation:none}
 @container (max-width:340px){.ovfd-sitename .ovfd-dom{display:none}.ovfd-sitename .ovfd-sn{display:inline}}
 .ovfd-text.is-lede{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
 .ovfd-acts{display:flex;align-items:center;gap:4px;padding:2px 6px 6px;border-top:1px solid color-mix(in srgb,var(--text-primary,#e8ecf3) 6%,transparent)}
-.ovfd-act-b{all:unset;box-sizing:border-box;display:inline-flex;align-items:center;gap:7px;min-height:40px;padding:0 12px;border-radius:999px;cursor:pointer;font-size:13.5px;font-weight:650;text-decoration:none;transition:transform .18s cubic-bezier(.3,1.4,.4,1)}
+.ovfd-act-b{all:unset;box-sizing:border-box;display:inline-flex;align-items:center;gap:7px;min-height:44px;padding:0 12px;border-radius:999px;cursor:pointer;font-size:13.5px;font-weight:650;text-decoration:none;transition:transform .18s cubic-bezier(.3,1.4,.4,1)}
 .ovfd-act-b .ovfd-gl{width:19px;height:19px}
 .ovfd-act-b:last-child{margin-left:auto}
 .ovfd-act-b.is-static{cursor:default}
@@ -1030,3 +1034,8 @@ html[data-ov-motion=off] .ovfd-aiwork>.ovfd-card:hover{transform:none}
 html[data-ov-motion=reduced] .ovfd-blog-more>li{animation-name:ovfd-blog-fade;animation-duration:.3s}
 @media (prefers-reduced-motion:reduce){html:not([data-ov-motion]) .ovfd-blog-more>li{animation-name:ovfd-blog-fade;animation-duration:.3s}}
 html[data-ov-motion=off] .ovfd-blog-more>li{animation:none}
+
+/* A card's product destinations stay separate from its shared interaction row. */
+.ovfd-destinations{display:flex;flex-wrap:wrap;gap:0 16px;padding:0 14px 4px;font-size:13px}
+.ovfd-destinations a{display:inline-flex;align-items:center;min-height:44px;color:var(--text-secondary);text-decoration:none}
+.ovfd-destinations a:hover,.ovfd-destinations a:focus-visible{color:var(--text-primary);text-decoration:underline}

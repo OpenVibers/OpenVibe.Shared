@@ -1,5 +1,9 @@
 # Changelog
 
+## 4.543.0 — 2026-12-26
+
+- Show recording views beside live audience in feed cards (#1224)
+
 ## 4.542.0 — 2026-12-26
 
 - Save, Follow and share buttons can be read on every site and theme (#1217)

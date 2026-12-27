@@ -95,7 +95,7 @@
         return true;
     };
 
-    const CSS_REV = { 'ov-home.css': 'c02d7dbfe496' };
+    const CSS_REV = { 'ov-home.css': '730913bb949c' };
     // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function cssLink(id, file, rev, d) {
@@ -2482,13 +2482,24 @@
         });
         return row;
     }
+    /** The largest count among those the feed really knows (a number, 0 included); null when none is known. */
+    function mostKnown(list) {
+        let best = null;
+        for (const v of list) {
+            if (v == null || v === '' || typeof v === 'boolean') continue;
+            const n = Number(v);
+            if (Number.isFinite(n) && n >= 0 && (best == null || n > best)) best = n;
+        }
+        return best;
+    }
     /** The person just saw this card: its views say one more (once a page, like the view the beacon sends). */
     function bumpViews(card) {
-        const s = card && card.querySelector && card.querySelector('.ovfd-views');
+        const s = card && card.querySelector && (card.querySelector(':scope > .ovfd-acts .ovfd-views') || card.querySelector('.ovfd-views'));
         if (!s || s.dataset.bumped) return;
         const v = (Number(s.dataset.n) || 0) + 1;
         s.dataset.n = String(v); s.dataset.bumped = '1';
-        s.setAttribute('aria-label', `${num(v)} views`); s.title = `${num(v)} views`;
+        s.hidden = false;
+        s.setAttribute('aria-label', `${num(v)} ${v === 1 ? 'view' : 'views'}`); s.title = s.getAttribute('aria-label'); s.dataset.label = s.title;
         if (s.lastChild && s.lastChild.nodeType === 3) s.lastChild.nodeValue = count(v);
     }
     /** A length as people read it: 5203 → 1:26:43, 95 → 1:35; a length already written ("12:04") stays. */
@@ -2706,13 +2717,23 @@
         const row = h('div', 'ovfd-acts');
         // 12-12 (the owner's phone: "use full width", "move views x comment share here", circling the icons in the corner):
         // one row under the card, views first, then comments, likes and share, each a cell of the row.
-        // The views cell is the card's .ovfd-views (0 included, as every card says its views; bumpViews adds the person's
-        // own look to its last text), unless the card says who watched it live and nobody viewed it since.
-        const seen = Math.max(0, Number(n.views) || 0);
-        const live = Math.max(0, Number(n.watchers) || 0);
-        if (seen || !live) { const vw = h('span', 'ovfd-act-b is-static ovfd-act-views ovfd-views'); vw.dataset.n = String(seen); vw.append(glyph('eye'), document.createTextNode(count(seen))); vw.setAttribute('aria-label', `${num(seen)} views`); vw.title = `${num(seen)} views`; row.append(vw); }
-        // Who watched it live (a stream, its recording): its own cell and face, never a second eye beside the views.
-        if (live) { const wt = h('span', 'ovfd-act-b is-static ovfd-act-views'); wt.append(glyph('people'), document.createTextNode(count(live))); wt.setAttribute('aria-label', `${num(live)} watched`); wt.title = `${num(live)} watched it live`; row.append(wt); }
+        // Separate cells at the left. A known zero waits for this person's view; an unknown count has no cell.
+        const metric = (icon, value, label, extra = '') => {
+            const b = h('button', `ovfd-act-b ovfd-act-views ovfd-act-metric ${extra}`.trim());
+            b.type = 'button'; b.append(glyph(icon), document.createTextNode(count(value)));
+            b.setAttribute('aria-label', label); b.title = label; b.dataset.label = label;
+            b.addEventListener('click', () => { b.classList.add('is-showing'); setTimeout(() => b.classList.remove('is-showing'), 2400); });
+            return b;
+        };
+        const shown = mostKnown([n.views]);
+        const knownViews = shown != null;
+        const seen = knownViews ? shown : 0;
+        const live = n.watchers != null && Number.isFinite(Number(n.watchers)) ? Math.max(0, Number(n.watchers)) : 0;
+        if (knownViews) {
+            const vw = metric('eye', seen, `${num(seen)} ${seen === 1 ? 'view' : 'views'}`, 'ovfd-views');
+            vw.dataset.n = String(seen); vw.hidden = seen === 0; row.append(vw);
+        }
+        if (live) row.append(metric('people', live, `${num(live)} ${live === 1 ? 'person' : 'people'} watched it live`));
         // 12-12 (the owner's phone on an ended "went live" card: "live chat data + add chat replay"): its chat, from Network's
         // ended-stream analytics, a cell that opens the replay (Network points an ended stream's card at /replay/<id>,
         // where the chat replays beside the recording).
@@ -2759,6 +2780,28 @@
     // is the item's own (Network opens it for any public item, Network #1337) and, on the forum, a thread on Around
     // OpenVibe (Community #571). 4.456.0: every card has the row (withTalk); a run or the site's numbers have their views
     // and share, and the comments and heart of the thing they show first (withActs).
+    // Destinations are navigation only. Sharing an object requires its owning service's public reference.
+    function profilePicture(c) {
+        return /^f:network:avatar:/.test(String(c.id || ''))
+            && /^https:\/\/openvibe\.pics\/faces\/med_[0-9A-Za-z]{26}$/.test(String(c.url || ''));
+    }
+    function pictureDestinations(c) {
+        const row = h('nav', 'ovfd-destinations'); row.setAttribute('aria-label', 'Explore this picture');
+        const link = (label, url) => { const a = h('a', '', label); a.href = url; row.append(a); };
+        if (profilePicture(c)) {
+            // No source image is passed without a separate, explicit reuse permission.
+            link('Make one like it', 'https://openvibe.studio/photo');
+            if (/^usr_[0-9A-HJKMNP-TV-Z]{26}$/.test(String(c.subject || ''))) link('More by them', `https://openvibe.pics/new-faces?by=${c.subject}`);
+        } else {
+            const destination = { pic: 'pics', meme: 'meme', video: 'video', clip: 'video', deal: 'deals', paste: 'community', news: 'news' }[c.kind];
+            if (!destination) return null;
+            let host; try { host = new URL(c.url).hostname; } catch { return null; }
+            if (host === `openvibe.${destination}` || (c.kind === 'deal' && host === 'openvibe.coupons')) return null;
+            row.setAttribute('aria-label', 'Explore more');
+            link(`More on OpenVibe.${destination[0].toUpperCase() + destination.slice(1)}`, `https://openvibe.${destination}/`);
+        }
+        return row.children.length ? row : null;
+    }
     function withTalk(el, c, url, o, kind) {
         if (!el) return el;
         // 4.456.0 (the owner: "the community posts need the comment and share and other buttons, like ideally everything in
@@ -2770,6 +2813,7 @@
         const line = el.classList && el.classList.contains('ovfd-act');
         const post = h('article', `ovfd-post ovfd-k-${kind.replace(/[^a-z]/g, '')}${line ? ' is-line' : ''}${isBlogPost(c) ? ' ovfd-blog' : ''}`);
         post.append(el, actsOf(c, url, o));
+        const destinations = pictureDestinations(c); if (destinations) post.append(destinations);
         return post;
     }
     /**
@@ -2780,10 +2824,13 @@
         if (!el) return el;
         const items = c && c.group && Array.isArray(c.group.items) ? c.group.items : [];
         const focus = items.find((x) => cardRef(x)) || null;
-        const target = focus ? { ...focus, counts: { ...(focus.counts || {}), views: Number(c.counts && c.counts.views) || Number(focus.counts && focus.counts.views) || 0 } } : { ...c, id: '' };
+        // A known zero is a count (it waits for the first look); no known count at all stays none, so the row omits it.
+        const runViews = mostKnown([c.counts && c.counts.views, focus && focus.counts && focus.counts.views]);
+        const target = focus ? { ...focus, counts: { ...(focus.counts || {}), ...(runViews != null ? { views: runViews } : {}) } } : { ...c, id: '' };
         const post = h('article', `ovfd-post ovfd-k-${String(c.kind || 'post').replace(/[^a-z]/g, '')} is-run${isBlogPost(c) ? ' ovfd-blog' : ''}`);
         if (el.querySelectorAll) el.querySelectorAll(':scope > .ovfd-counts .ovfd-views').forEach((v) => { const box = v.parentElement; v.remove(); if (box && !box.childElementCount) box.remove(); });
         post.append(el, actsOf(target, url, o, { talk: !!focus }));
+        const destinations = pictureDestinations(c); if (destinations) post.append(destinations);
         return post;
     }
     // The likes a person gave on this page (card id → { on, n }), so a card drawn again (the menu's feed, then the page's)
@@ -2904,7 +2951,8 @@
         } else if (personOf(c)) {
             const p = personOf(c);
             who.append(nameOf(c, p, o));
-            joinMeta(meta, [brandOf(c), cardTime(c)]);
+            const onPics = profilePicture(c);
+            joinMeta(meta, [brandOf(onPics ? { ...c, url: 'https://openvibe.network/', site: 'network' } : c), onPics ? 'On OpenVibe.Pics' : '', cardTime(c)]);
         } else {
             // Nobody behind it (a site's own card, or a picture whose author the feed does not know yet): the site's name,
             // then what it is and when, never "Community · Community".
@@ -3003,6 +3051,7 @@
             // Views and who watched live are cells of the row under the card (12-12), not a line inside it.
             const post = h('article', `ovfd-post ovfd-k-${kind.replace(/[^a-z]/g, '')}`);
             post.append(a, actsOf(c, url, o));
+            const destinations = pictureDestinations(c); if (destinations) post.append(destinations);
             return post;
         }
         // A run of deals says its views once, over its rows (4.261.0); the count row would say the same again.
@@ -3591,7 +3640,7 @@
         const add = (x, card, more = []) => { if (!card) return; list.append(card); seen.watch(card, x && x.id, more.map((one) => one && one.id)); };
         // A card of several items: seen once, all of them are, so its views are the most any of them has (never their sum,
         // which would count one person once per row). 4.535.0: "OpenVibe right now" and a site's updates always said 0.
-        const mostViews = (items) => items.reduce((n, x) => Math.max(n, Number(x.counts && x.counts.views) || 0), 0);
+        const mostViews = (items) => mostKnown(items.map((x) => x && x.counts && x.counts.views));
         const addAll = (items, card, acts) => add(items[0], withActs(card, { ...acts, url: items[0].url, counts: { views: mostViews(items) } }, safe(items[0].url) || acts.home, o), items.slice(1));
         // Names wear what their people wear (OpenVibe.Inventory through items.js, where the page has it).
         const decorate = () => {
