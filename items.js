@@ -69,7 +69,7 @@
     const USER_TTL_MS = 10 * 60 * 1000;
     const userCache = new Map();  // lower-case username → { at, subject | null }
     const TTL_MS = 60 * 1000;
-    const cache = new Map();      // subject → { at, slots }
+    const cache = new Map();      // subject → { at, slots, username, display_name }
     const waiting = new Map();    // subject → Promise
     let defsPromise = null;       // Map(definition id → { art, attributes })
     // Where the public reads come from. By default through Network's frame relay (4.246.0): every site's CSP allows
@@ -91,8 +91,11 @@
         const body = await getJson(equippedUrl(`subjects=${subjects.map(encodeURIComponent).join(',')}`));
         const now = Date.now();
         const got = new Map();
-        for (const set of (body && body.equipped) || []) if (set && SUBJECT.test(set.subject)) got.set(set.subject, set.slots || {});
-        for (const s of subjects) cache.set(s, { at: now, slots: got.get(s) || {} });
+        for (const set of (body && body.equipped) || []) if (set && SUBJECT.test(set.subject)) got.set(set.subject, set);
+        for (const s of subjects) {
+            const set = got.get(s) || {};
+            cache.set(s, { at: now, slots: set.slots || {}, username: set.username, display_name: set.display_name });
+        }
     }
 
     /** Equipped slots for each subject: Map(subject → { 'kind:slot': { token, definition_id, … } }). */
@@ -240,18 +243,45 @@
         for (const el of els) { const h = userCache.get(el.dataset.ovUser.toLowerCase()); if (h && h.subject && !el.dataset.ovSubject) el.dataset.ovSubject = h.subject; }
     }
 
+    // The equipped answer carries the public spelling too. Only case may change: a different display name,
+    // extra words or a length-changing Unicode fold never replaces the page's text. Keep its text nodes,
+    // markup, whitespace and attributes (especially href) intact. Typed/copyable handles opt out explicitly.
+    function spellName(el, person) {
+        if (!person || typeof person.display_name !== 'string' || !person.display_name) return;
+        if (el.closest('[data-ov-handle], input, textarea, select, code, pre, [contenteditable]:not([contenteditable="false"]), [data-clipboard-text], [data-copy]')) return;
+        const text = el.textContent;
+        const match = /^(\s*)(@?)(.*?)(\s*)$/.exec(text);
+        if (!match || match[3].length !== person.display_name.length || match[3].toLowerCase() !== person.display_name.toLowerCase()) return;
+        const next = match[1] + match[2] + person.display_name + match[4];
+        if (next === text) return;
+        let offset = 0;
+        function write(node) {
+            if (node.nodeType === 3) {
+                const length = node.nodeValue.length;
+                node.nodeValue = next.slice(offset, offset + length);
+                offset += length;
+            } else for (const child of node.childNodes) write(child);
+        }
+        write(el);
+    }
+
     async function decorate(node) {
         const scope = node || (root.document && root.document);
         if (!scope || !scope.querySelectorAll) return 0;
         try { await resolveUsers(scope); } catch { /* a name known only by its username stays plain */ }
         const els = [...scope.querySelectorAll('[data-ov-subject]')].filter((el) => !el.dataset.ovItems && SUBJECT.test(el.dataset.ovSubject || ''));
         if (!els.length) return 0;
+        const subjects = new Map(els.map((el) => [el, el.dataset.ovSubject]));
         for (const el of els) el.dataset.ovItems = '1';
         let sets;
         try { sets = await equipped(els.map((el) => el.dataset.ovSubject)); } catch { return 0; }
         const needsDefs = [...sets.values()].some((slots) => slotOf(slots, 'live.hat') || slotOf(slots, 'live.particle'));
         const defs = needsDefs ? await definitions() : new Map();
-        for (const el of els) apply(el, sets.get(el.dataset.ovSubject), defs);
+        for (const el of els) {
+            if (el.dataset.ovSubject !== subjects.get(el)) { delete el.dataset.ovItems; continue; }
+            spellName(el, cache.get(el.dataset.ovSubject));
+            apply(el, sets.get(el.dataset.ovSubject), defs);
+        }
         return els.length;
     }
 
