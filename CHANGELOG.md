@@ -1,5 +1,9 @@
 # Changelog
 
+## 4.555.0 — 2026-12-27
+
+- ov-emotes: My emotes set for the composer panel (chat-overhaul §3) (#913)
+
 ## 4.554.0 — 2026-12-27
 
 - Let shared actions use a paired row palette and hide Jump before its look (#1290)
