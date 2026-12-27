@@ -819,7 +819,9 @@ res.send(Find.form({ ...spec, values, count: rows.length }) + renderRows(rows) +
 - `views: [{label, icon, values}]` puts presets first. Saving a view explicitly keeps its search text
   and filters in this browser’s local storage, even with `history:false`; ordinary edits do not create
   saved views. More filters lets a person rename or delete a view. At 20 saved views, a new one can
-  replace the oldest only after confirmation. Use `storageKey` to distinguish bars on the same route.
+  replace the oldest only after confirmation. Bars on the same route have separate saved views by default. For anonymous bars with identical
+  fields, keep their mount order stable, or give each host a stable HTML id or explicit `storageKey`.
+  Giving two bars the same explicit key shares their views. An open bar follows changes from other tabs.
   `suggest(q)` may return an array or a promise of
   `{label, icon?, values}` patches, and stale suggestions are discarded. `onMic` optionally adds a
   microphone button; the caller implements it. Set `send:true` or a label to show an explicit submit button.

@@ -76,10 +76,84 @@ async function close(p, selector) {
 }
 async function click(p, sel) { await get(p,`document.querySelector(${JSON.stringify(sel)}).click()`); }
 async function input(p,sel,value) { await get(p,`(() => {const i=document.querySelector(${JSON.stringify(sel)});i.focus();i.value=${JSON.stringify(value)};i.dispatchEvent(new Event('input',{bubbles:true}));return true})()`); }
+// Mount real bars on synthetic loopback pages. Keep old row handlers for deliberately
+// stale actions; the other assertions wait for actual cross-tab storage notifications.
+function installSavedFixture() {
+    window.bar = key => {
+        const host = document.body.appendChild(document.createElement('div'));
+        const api = OpenVibeFind.mount(host,{fields:[],history:false,storageKey:key,onChange(){}});
+        const sec = () => host.querySelector('.ov-find-saved');
+        function open() { if (host.querySelector('.ov-find-panel').hidden) host.querySelector('.ov-find-toolbar > .ov-find-chip').click(); }
+        const btn = (node,label) => [...node.querySelectorAll('button')].find(b=>b.textContent===label);
+        return {
+            labels: () => [...host.querySelectorAll('.ov-find-presets button')].map(b=>b.textContent),
+            save(label) { api.set({q:label}); open(); sec().querySelector('input').value=label; return btn(sec(),'Save current filters').onclick(); },
+            confirm() { return btn(sec(),'Replace oldest').onclick(); },
+            offered() { return sec().querySelector('[role=status]').textContent; },
+            capture(label,op,next) {
+                open();
+                const row = [...sec().querySelectorAll('.ov-find-saved-row')].find(r=>r.querySelector('input').value===label);
+                const button = btn(row,op); return () => { if(next) row.querySelector('input').value=next; return button.onclick(); };
+            }
+        };
+    };
+}
+async function savedViewRaces(browser,base) {
+    async function fixture(ctx) {
+        const p = await h.openPage(browser,ctx,{width:390,height:700,block:['https://*']});
+        await p.goto(base+'/models',{maxMs:5000}); await get(p,'('+installSavedFixture.toString()+')()'); return p;
+    }
+    async function distinctBars() {
+        const ctx=await browser.newContext(), p=await fixture(ctx);
+        try {
+            await get(p,"window.a=bar();window.b=bar();a.save('one')");
+            await get(p,"b.save('two')");
+            await p.goto(base+'/models',{maxMs:5000}); await get(p,'('+installSavedFixture.toString()+')()');
+            assert.deepEqual(await get(p,'[bar().labels(),bar().labels()]'),[['one'],['two']],'same-route anonymous bars keep separate views after reload');
+            await get(p,"window.c=bar('same');window.d=bar('same');c.save('shared')");
+            assert.deepEqual(await get(p,'d.labels()'),['shared'],'explicit same key updates both bars in one document');
+        } finally { await p.close(); }
+    }
+    async function tabs() {
+        const ctx=await browser.newContext(), a=await fixture(ctx), b=await fixture(ctx);
+        try {
+            const key='ov-find.views:tabs';
+            const records=p=>get(p,'JSON.parse(localStorage.getItem('+JSON.stringify(key)+')||"[]").map(v=>v.label)');
+            const sync=(p,names)=>h.eventually(async()=>assert.deepEqual(await get(p,'v.labels()'),names),{timeout:3000,every:30});
+            await get(a,"window.v=bar('tabs');void 0"); await get(b,"window.v=bar('tabs');void 0");
+            for (const [p,q,first,second] of [[a,b,'A','B'],[b,a,'C','D']]) {
+                await get(p,'v.save('+JSON.stringify(first)+')'); await get(q,'v.save('+JSON.stringify(second)+')');
+            }
+            assert.deepEqual(await records(a),['A','B','C','D'],'stale saves survive both tab orders');
+            await sync(a,['A','B','C','D']); await sync(b,['A','B','C','D']);
+            await get(b,"window.renameB=v.capture('B','Rename','renamed');window.deleteD=v.capture('D','Delete');window.lateA=v.capture('A','Rename','resurrected');void 0");
+            await get(a,"v.capture('A','Delete')()"); await get(a,"v.capture('C','Rename','kept')()");
+            await get(b,'renameB()'); await get(b,'deleteD()'); await get(b,'lateA()');
+            assert.deepEqual(await records(b),['renamed','kept'],'a stale row renames/deletes by ID; missing A does not reappear');
+            await sync(a,['renamed','kept']);
+            // On secure contexts simultaneous tabs cannot each read 19 and both replace the list.
+            await get(a,"(async()=>{ for(let i=2;i<19;i++) await v.save('V'+i); })()");
+            await Promise.all([get(a,"v.save('cap-A')"),get(b,"v.save('cap-B')")]);
+            const rows=await records(a), won=rows.includes('cap-A');
+            assert.equal(rows.length,20); assert.equal(rows.includes('cap-B'),!won);
+            const waiter=won?b:a, other=won?a:b;
+            assert.match(await get(waiter,'v.offered()'),/renamed/);
+            await get(other,"v.capture('renamed','Delete')()"); await get(other,"v.save('extra')");
+            await get(waiter,'v.confirm()'); assert.match(await get(waiter,'v.offered()'),/kept/,'new oldest needs its own confirmation');
+            assert.ok((await records(waiter)).includes('kept')); await get(waiter,'v.confirm()');
+            const final=await records(a); assert.equal(final.length,20); assert.ok(final.includes('cap-A') && final.includes('cap-B') && final.includes('extra') && !final.includes('kept'));
+            await sync(other,final);
+        } finally { await a.close(); await b.close(); }
+    }
+    const errors=[];
+    for(const check of [distinctBars,tabs]) { try { await check(); } catch(e) { errors.push(check.name+': '+e.message); } }
+    assert.deepEqual(errors,[],'two independent saved-view fixtures');
+}
 (async()=>{
     await new Promise(r=>server.listen(0,'127.0.0.1',r));
     const base='http://127.0.0.1:'+server.address().port, tmp=fs.mkdtempSync(path.join(os.tmpdir(),'ov-find-filter-')), browser=await h.launch({tmpDir:tmp});
     try {
+        await savedViewRaces(browser,base);
         const ctx=await browser.newContext();
         // All commits bubble, including callback-driven ones. Canceling the default GET must not
         // suppress onChange. history:false lets this fixture detect even a same-page URL write.
@@ -99,17 +173,17 @@ async function input(p,sel,value) { await get(p,`(() => {const i=document.queryS
             }
             return out;
         })()`);
-        const capped=await get(checks,`(() => {
+        const capped=await get(checks,`(async () => {
             const key='ov-find.views:test-cap', read=()=>JSON.parse(localStorage.getItem(key));
             localStorage.setItem(key,JSON.stringify(Array.from({length:20},(_,i)=>({label:'View '+i,values:{q:'old '+i}}))));
             const host=document.body.appendChild(document.createElement('div'));
             const api=OpenVibeFind.mount(host,{fields:[],history:false,storageKey:'test-cap',onChange(){}});
             api.set({q:'explicitly saved'}); host.querySelector('.ov-find-toolbar > .ov-find-chip').click();
             const sec=()=>host.querySelector('.ov-find-saved'), btn=t=>[...sec().querySelectorAll('button')].find(b=>b.textContent===t);
-            sec().querySelector('input').value='New view'; btn('Save current filters').click();
+            sec().querySelector('input').value='New view'; await btn('Save current filters').onclick();
             const full=/full/i.test(sec().textContent), pending=read(), cancel=btn('Cancel'), replace=btn('Replace oldest');
-            if(cancel) cancel.click(); const declined=read(); btn('Save current filters').click();
-            if(btn('Replace oldest')) btn('Replace oldest').click(); const confirmed=read();
+            if(cancel) cancel.click(); const declined=read(); await btn('Save current filters').onclick();
+            if(btn('Replace oldest')) await btn('Replace oldest').onclick(); const confirmed=read();
             api.destroy();host.remove();localStorage.removeItem(key);
             return {full,offer:!!replace,pending,declined,confirmed};
         })()`);
@@ -118,7 +192,7 @@ async function input(p,sel,value) { await get(p,`(() => {const i=document.queryS
             {events:[['with callback',true,true],['without callback',true,true]],full:true,offer:true},'both event paths and visible full-list offer');
         assert.deepEqual(actual.callback,['with callback']); assert.deepEqual(actual.writes,[false,false]);
         assert.deepEqual(capped.pending,original); assert.deepEqual(capped.declined,original,'offering or declining cannot remove a view');
-        assert.deepEqual(capped.confirmed,[...original.slice(1),{label:'New view',values:{q:'explicitly saved'}}],'explicit replacement removes oldest only');
+        assert.deepEqual(capped.confirmed.map(({label,values})=>({label,values})),[...original.slice(1),{label:'New view',values:{q:'explicitly saved'}}],'explicit replacement removes oldest only');
         await checks.close();
         const first=root+' .ov-find-chip-set:nth-of-type(1) .ov-find-chip';
         const more=root+' .ov-find-toolbar > .ov-find-chip';
@@ -167,10 +241,10 @@ async function input(p,sel,value) { await get(p,`(() => {const i=document.queryS
                 await get(p,`document.querySelector('${root} input[role=switch]').click();document.querySelector('${root} input[value=chat]').click();document.querySelector('${root} input[value=new]').click()`);
                 assert.deepEqual(await get(p,'filter.values'),{maker:['openai'],vision:true,type:'chat',name:'A model',speed:200,rating:4.5,sort:'new',date:'2028-02-29'});
                 await input(p,root+' .ov-find-saved input','My filter');
-                await get(p,`[...document.querySelectorAll('${root} .ov-find-saved button')].find(b=>b.textContent==='Save current filters').click()`);
+                await get(p,`[...document.querySelectorAll('${root} .ov-find-saved button')].find(b=>b.textContent==='Save current filters').onclick()`);
                 assert.equal(await get(p,`[...document.querySelectorAll('${root} .ov-find-presets button')].at(-1).textContent`),'My filter');
                 await input(p,root+' .ov-find-saved-row input','Renamed');
-                await get(p,`[...document.querySelectorAll('${root} .ov-find-saved-row button')].find(b=>b.textContent==='Rename').click()`);
+                await get(p,`[...document.querySelectorAll('${root} .ov-find-saved-row button')].find(b=>b.textContent==='Rename').onclick()`);
                 await close(p,more);
                 await get(p,'filter.clear()'); assert.deepEqual(await get(p,'filter.values'),{});
                 await get(p,`[...document.querySelectorAll('${root} .ov-find-presets button')].find(b=>b.textContent==='Renamed').click()`);
@@ -188,7 +262,7 @@ async function input(p,sel,value) { await get(p,`(() => {const i=document.queryS
                 await p.goto(base+'/models?keep=yes&theme=dark&price_max=2&maker=openai',{maxMs:5000});
                 assert.deepEqual(await get(p,'filter.values'),{price:{max:2},maker:['openai']});
                 assert.equal(await get(p,`[...document.querySelectorAll('${root} .ov-find-presets button')].at(-1).textContent`),'Renamed','explicit preset persists across reload');
-                await open(p,more,width); await get(p,`[...document.querySelectorAll('${root} .ov-find-saved-row button')].find(b=>b.textContent==='Delete').click()`);
+                await open(p,more,width); await get(p,`[...document.querySelectorAll('${root} .ov-find-saved-row button')].find(b=>b.textContent==='Delete').onclick()`);
                 assert.equal(await get(p,`document.querySelectorAll('${root} .ov-find-saved-row').length`),0); await close(p,more);
             }
             await p.close();

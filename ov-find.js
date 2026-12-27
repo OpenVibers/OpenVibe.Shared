@@ -454,6 +454,7 @@
             return f.kind === 'switch' ? f.label : String(v);
         }
         let next = 0, active = null, layerLoad;
+        const anonymousBars = new Map();
         function layers() {
             if (root.OVSurfaces) return Promise.resolve(root.OVSurfaces);
             if (!layerLoad) layerLoad = new Promise((resolve) => {
@@ -483,11 +484,44 @@
             let committed = JSON.stringify(values), timer = 0, generation = 0, suggestionsRun = 0, panelRun = 0, destroyed = false;
             let count = Number.isSafeInteger(opts.count) && opts.count >= 0 ? opts.count : null;
             let managed = null, opener = null, panelField = null;
-            const keepKey = 'ov-find.views:' + (opts.storageKey || action.pathname + ':' + (host.id || ff.map((f) => f.id).join(',')));
-            let kept = [];
-            try { const stored = JSON.parse(root.localStorage.getItem(keepKey) || '[]'); if (Array.isArray(stored)) kept = stored.filter((v) => v && words(v.label) && v.values).slice(0, 20).map((v) => ({ label: words(v.label).slice(0, 60), values: normalize(opts, v.values) })); } catch { /* unavailable storage */ }
+            const baseKey = 'ov-find.views:' + (opts.storageKey || action.pathname + ':' + (host.id || ff.map(f => f.id).join(',')));
+            // Keep the original key for the first anonymous bar (and its pre-upgrade views).
+            // Other anonymous bars with the same field signature get independent slots.
+            const anonymous = !opts.storageKey && !host.id;
+            const slots = anonymous && (anonymousBars.get(baseKey) || new Set());
+            let slot = 0;
+            if (slots) { while (slots.has(slot)) slot++; slots.add(slot); anonymousBars.set(baseKey, slots); }
+            const keepKey = slot ? 'ov-find.views.bar:' + JSON.stringify([baseKey, slot]) : baseKey;
             const originals = Array.isArray(opts.views) ? opts.views.filter((v) => v && words(v.label)).map((v) => ({ label: words(v.label), icon: v.icon, values: normalize(opts, v.values) })) : [];
-            const saveKept = () => { try { root.localStorage.setItem(keepKey, JSON.stringify(kept)); } catch { /* current page still works */ } };
+            let kept = [], redrawSaved = null;
+            function readKept() {
+                const list = JSON.parse(root.localStorage.getItem(keepKey) || '[]');
+                if (!Array.isArray(list)) throw new Error('Invalid saved views');
+                return list.filter(v => v && words(v.label) && v.values).slice(0, 20)
+                    .map((v, i) => ({ ...v, id: typeof v.id === 'string' && v.id || 'legacy-' + i }));
+            }
+            try { kept = readKept(); } catch { /* storage may be unavailable */ }
+            function syncKept() {
+                try { kept = readKept(); } catch { return; }
+                drawPresets(); if (panelField === 'all') redrawSaved?.();
+            }
+            function storageChanged(e) {
+                if (e.storageArea === root.localStorage && (e.key === keepKey || e.key === null)) syncKept();
+            }
+            function localChanged(e) { if (e.detail === keepKey) syncKept(); }
+            function mutateViews(change, notice) {
+                const run = () => {
+                    if (destroyed) return;
+                    const rows = readKept();
+                    if (!change(rows)) return;
+                    root.localStorage.setItem(keepKey, JSON.stringify(rows));
+                    root.dispatchEvent(new CustomEvent('ov-find-views-updated', { detail: keepKey }));
+                };
+                // localStorage alone does not make a multi-tab read/modify/write atomic.
+                return Promise.resolve().then(() => root.navigator?.locks
+                    ? root.navigator.locks.request(keepKey, run) : run())
+                    .catch(() => { notice.textContent = 'Saved views could not be updated on this device.'; });
+            }
             const snapshot = () => normalize(opts, values);
             const visibleFields = ff.filter((f) => !f.more).slice(0, Number.isInteger(opts.visibleFields) ? Math.max(0, opts.visibleFields) : 4);
             const all = new Map(), bar = el('div', 'ov-find-bar'), rail = el('div', 'ov-find-rail'), chips = el('div', 'ov-find-chips');
@@ -656,27 +690,59 @@
                 const notice = el('p'); notice.setAttribute('role', 'status');
                 const confirm = el('div'), replace = button('Replace oldest'), cancel = button('Cancel');
                 confirm.hidden = true; confirm.append(replace, cancel);
-                const store = (replaceOldest) => {
-                    const label = words(name.value).slice(0, 60);
+                let offered = null;
+                const store = (replaceId) => {
+                    const label = words(name.value).slice(0, 60), values = snapshot();
                     if (!label) { notice.textContent = 'Enter a view name first.'; name.focus(); return; }
-                    if (replaceOldest) kept.shift();
-                    kept.push({ label, values: snapshot() }); saveKept(); drawPresets(); render(null);
-                    body.querySelector('.ov-find-saved input').focus();
+                    return mutateViews(rows => {
+                        if (rows.length >= 20) {
+                            if (!replaceId || rows[0].id !== replaceId) {
+                                offered = rows[0].id;
+                                notice.textContent = 'Your saved views are full (20). Replace the oldest view, “' + rows[0].label + '”?';
+                                confirm.hidden = false; cancel.focus(); return false;
+                            }
+                            rows.shift();
+                        }
+                        const id = Array.from(root.crypto.getRandomValues(new Uint32Array(4)), n => n.toString(16).padStart(8, '0')).join('');
+                        rows.push({ id, label, values }); offered = null; confirm.hidden = true;
+                        name.value = ''; notice.textContent = ''; name.focus(); return true;
+                    }, notice);
                 };
-                save.onclick = () => {
-                    if (kept.length < 20) { store(false); return; }
-                    notice.textContent = 'Your saved views are full (20). Replace the oldest view, “' + kept[0].label + '”?';
-                    confirm.hidden = false; cancel.focus();
-                };
-                cancel.onclick = () => { confirm.hidden = true; notice.textContent = ''; save.focus(); };
-                replace.onclick = () => { if (!confirm.hidden) store(true); };
+                save.onclick = () => store(null);
+                cancel.onclick = () => { offered = null; confirm.hidden = true; notice.textContent = ''; save.focus(); };
+                replace.onclick = () => { if (!confirm.hidden) return store(offered); };
                 sec.append(save, notice, confirm);
-                kept.forEach((v, idx) => {
-                    const row = el('div', 'ov-find-saved-row'), input = labelledInput(row, 'Saved view ' + (idx + 1), 'text', v.label, { maxLength: 60 });
-                    const rename = button('Rename'), del = button('Delete'); rename.onclick = () => { const label = words(input.value).slice(0, 60); if (!label) return; v.label = label; saveKept(); drawPresets(); };
-                    del.onclick = () => { kept.splice(idx, 1); saveKept(); drawPresets(); render(null); body.querySelector('.ov-find-saved input').focus(); };
-                    row.append(rename, del); sec.appendChild(row);
-                });
+                const nodes = new Map();
+                // Refresh the saved rows only. Keep an in-progress name/rename and its focus.
+                redrawSaved = () => {
+                    for (const [id, n] of nodes) if (!kept.some(v => v.id === id)) { n.row.remove(); nodes.delete(id); }
+                    kept.forEach((v, idx) => {
+                        let n = nodes.get(v.id);
+                        if (!n) {
+                            const row = el('div', 'ov-find-saved-row'), input = labelledInput(row, '', 'text', v.label, { maxLength: 60 });
+                            const rename = button('Rename'), del = button('Delete');
+                            rename.onclick = () => {
+                                const label = words(input.value).slice(0, 60);
+                                if (label) return mutateViews(rows => {
+                                    const target = rows.find(x => x.id === v.id);
+                                    if (!target) return false;
+                                    target.label = label; return true;
+                                }, notice);
+                            };
+                            del.onclick = () => mutateViews(rows => {
+                                const at = rows.findIndex(x => x.id === v.id);
+                                if (at < 0) return false;
+                                rows.splice(at, 1); return true;
+                            }, notice);
+                            row.append(rename, del); sec.appendChild(row);
+                            n = { row, input, label: v.label }; nodes.set(v.id, n);
+                        }
+                        n.row.querySelector('label span').textContent = 'Saved view ' + (idx + 1);
+                        if (n.input.value === n.label) n.input.value = v.label;
+                        n.label = v.label;
+                    });
+                };
+                redrawSaved();
                 body.appendChild(sec);
             }
             function render(f) {
@@ -732,8 +798,13 @@
             function outside(e) { if (opener && !panel.contains(e.target) && !opener.contains(e.target)) close(false); }
             function back() { if (!history) return; clearTimeout(timer); close(false); values = read(opts, root.location.search); count = null; refresh(); askSuggestions(); sendChange(true); }
             document.addEventListener('keydown', key, true); document.addEventListener('pointerdown', outside, true); root.addEventListener('popstate', back);
+            root.addEventListener('storage', storageChanged);
+            root.addEventListener('ov-find-views-updated', localChanged);
             const api = { get values() { return snapshot(); }, set(v) { close(); apply(v); askSuggestions(); }, clear: clearAll, setCount, close,
-                destroy() { destroyed = true; clearTimeout(timer); suggestionsRun++; generation++; close(false); document.removeEventListener('keydown', key, true); document.removeEventListener('pointerdown', outside, true); root.removeEventListener('popstate', back); box.removeEventListener('submit', submit); delete host.__ovFilter;
+                destroy() { destroyed = true; redrawSaved = null;
+                    root.removeEventListener('storage', storageChanged); root.removeEventListener('ov-find-views-updated', localChanged);
+                    if (slots) { slots.delete(slot); if (!slots.size) anonymousBars.delete(baseKey); }
+                    clearTimeout(timer); suggestionsRun++; generation++; close(false); document.removeEventListener('keydown', key, true); document.removeEventListener('pointerdown', outside, true); root.removeEventListener('popstate', back); box.removeEventListener('submit', submit); delete host.__ovFilter;
                     const t = el('template'); t.innerHTML = form({ ...opts, values: snapshot() });
                     const native = t.content.firstElementChild;
                     if (asForm) { box.noValidate = false; box.classList.remove('ov-find'); box.classList.add('ov-find-native'); box.removeAttribute('data-layout'); box.setAttribute('data-ov-find', native.getAttribute('data-ov-find')); box.replaceChildren(...native.childNodes); }
