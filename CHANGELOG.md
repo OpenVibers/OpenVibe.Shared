@@ -1,5 +1,13 @@
 # Changelog
 
+## 4.540.0 — 2026-12-26
+
+- Phone: the bar at the bottom never covers the end of a page (#1214)
+
+## 4.539.0 — 2026-12-26
+
+- Main is red: menu-feed-stream-chat times its items from yesterday's noon (#1216)
+
 ## 4.538.0 — 2026-12-26
 
 - Title by hand: names keep their own letters (ø, æ, å, é, ü …) (#1212)
