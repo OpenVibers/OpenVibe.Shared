@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Composer, notification and player icon controls use registry drawings and a generated grid cell; interaction feedback keeps their geometry steady.
+- Real Chrome icon-ink gates measure button/text alignment, row dimensions and stroke weight at phone and desktop widths in dark and light. The audit CLI saves viewport evidence and explicit coverage gaps.
+
 ## 4.542.0 — 2026-12-26
 
 - Save, Follow and share buttons can be read on every site and theme (#1217)

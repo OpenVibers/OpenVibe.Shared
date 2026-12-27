@@ -239,7 +239,7 @@
         // 4.69.0: an open book for fa-book-open (the closed one read as an empty square at 14 px).
         'book-open': '<path d="M12 6.3C10 4.8 7 4.3 3.5 4.9v13.2c3.5-0.6 6.5-0.1 8.5 1.4c2-1.5 5-2 8.5-1.4V4.9C17 4.3 14 4.8 12 6.3Z"/><path d="M12 6.3v13.2"/>',
         // A spinner is never drawn as one (the owner, 2026-10-31: nothing spins): three dots that take turns (ov-glyphs.js).
-        busy: '<path d="M4.7 12h0M12.1 12h0M19.4 12h0" stroke-width="4.2"/>',
+        busy: '<path d="M4.6 12h0" stroke-width="4.2"/><path d="M12 12h0" stroke-width="4.2"/><path d="M19.4 12h0" stroke-width="4.2"/>',
     };
     // ── Small sizes (4.69.0, plan L49; the owner, 2026-11-01: "really tiny icons… a solid colour rather than the border
     // lines… so all our icons look nice across sizes"). A solid drawing for the glyphs most often shown small: filled
@@ -361,8 +361,8 @@
         star: '<path d="M12 2.98L14.81 9.08L21.48 9.87L16.55 14.43L17.86 21.02L12 17.74L6.14 21.02L7.45 14.43L2.52 9.87L9.19 9.08Z"/>',
         bell: '<path d="M12 2.5a1.5 1.5 0 0 1 1.5 1.5v0.37a5.9 5.9 0 0 1 4.59 5.71v3.28c0 0.75 0.28 1.5 0.84 2.06l0.84 0.94a1.03 1.03 0 0 1 -0.75 1.78H4.98a1.03 1.03 0 0 1 -0.75 -1.78l0.84 -0.94c0.56 -0.56 0.84 -1.31 0.84 -2.06v-3.28a5.9 5.9 0 0 1 4.59 -5.71v-0.37A1.5 1.5 0 0 1 12 2.5ZM9.47 18.97h5.05a2.53 2.53 0 0 1 -5.05 0Z"/>',
         user: '<circle cx="12" cy="6.7" r="4.5"/><path d="M3.5 21c0-4.7 3.8-7.8 8.5-7.8s8.5 3.2 8.5 7.8Z"/>',
-        members: '<circle cx="9.1" cy="7.1" r="3.5"/><path d="M2.6 19.6c0-3.7 2.9-6.3 6.4-6.3s6.4 2.6 6.4 6.3Z"/><circle cx="16.5" cy="6.6" r="2.8"/><path d="M16.7 12.4c2.8 0.4 4.7 2.7 4.7 6.2V19.6h-4.3c0-2.8-1-5.1-2.7-6.5Z"/>',
-        chat: '<path d="M2.7 4.7A1.8 1.8 0 0 1 4.5 3h15.2a1.8 1.8 0 0 1 1.8 1.8v10.9a1.8 1.8 0 0 1-1.8 1.8H8.3L2.7 21.8Z"/>',
+        members: '<circle cx="9.1" cy="7.5" r="3.5"/><path d="M2.6 20c0-3.7 2.9-6.3 6.4-6.3s6.4 2.6 6.4 6.3Z"/><circle cx="16.5" cy="7" r="2.8"/><path d="M16.7 12.8c2.8 0.4 4.7 2.7 4.7 6.2V20h-4.3c0-2.8-1-5.1-2.7-6.5Z"/>',
+        chat: '<path d="M2.7 4.3A1.8 1.8 0 0 1 4.5 2.6h15.2a1.8 1.8 0 0 1 1.8 1.8v10.9a1.8 1.8 0 0 1-1.8 1.8H8.3L2.7 21.4Z"/>',
         eye: '<path fill-rule="evenodd" d="M12 5.3C6.4 5.3 2.6 12 2.6 12s3.9 6.7 9.4 6.7S21.5 12 21.5 12S17.6 5.3 12 5.3Zm0 3.3a3.3 3.3 0 1 1 0 6.7a3.3 3.3 0 0 1 0-6.7Z"/><circle cx="12" cy="12" r="1.6"/>',
         clock: '<path fill-rule="evenodd" d="M12.9 2.7a9.4 9.4 0 1 0 0 18.7a9.4 9.4 0 0 0 0-18.7ZM11.9 6.6h2.3v5l3.3 2l-1.1 2l-4.3-2.7Z"/>',
         pin: '<path fill-rule="evenodd" d="M12 2.8a7.1 7.1 0 0 0-7.1 7.1c0 5.5 7.1 11.8 7.1 11.8s7.1-6.3 7.1-11.8A7.1 7.1 0 0 0 12 2.8Zm0 4.5a2.5 2.5 0 1 1 0 5.1a2.5 2.5 0 0 1 0-5.1Z"/>',
@@ -633,6 +633,35 @@
         const n = Object.prototype.hasOwnProperty.call(EMOJI, k) ? EMOJI[k] : (Object.prototype.hasOwnProperty.call(EMOJI, k.replace(/\uFE0F/g, '')) ? EMOJI[k.replace(/\uFE0F/g, '')] : null);
         return n && path(n) ? n : null;
     };
+    // Native emoji have platform-specific bearings and unequal painted extents. Keep their
+    // optical normalization here with the other drawings, rather than offsets in a picker.
+    // The caller supplies its document; server imports never need a DOM or canvas package.
+    function emojiCanvas(doc, value, size = 26) {
+        const source = doc.createElement('canvas');
+        source.width = source.height = 128;
+        const ctx = source.getContext('2d', { willReadFrequently: true });
+        if (!ctx) return doc.createTextNode(value);
+        ctx.font = '64px system-ui';
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(value, 64, 64);
+        const pixels = ctx.getImageData(0, 0, 128, 128).data;
+        let left = 128, top = 128, right = -1, bottom = -1;
+        for (let y = 0; y < 128; y++) for (let x = 0; x < 128; x++) {
+            if (pixels[(y * 128 + x) * 4 + 3] < 16) continue;
+            left = Math.min(left, x); right = Math.max(right, x);
+            top = Math.min(top, y); bottom = Math.max(bottom, y);
+        }
+        if (right < left) return doc.createTextNode(value);
+        const canvas = doc.createElement('canvas'), scale = 2;
+        canvas.width = canvas.height = size * scale;
+        canvas.style.width = canvas.style.height = size + 'px';
+        canvas.setAttribute('data-icon', 'emoji'); canvas.setAttribute('aria-hidden', 'true');
+        const w = right - left + 1, h = bottom - top + 1;
+        const factor = (size - 2) * scale / Math.max(w, h);
+        canvas.getContext('2d').drawImage(source, left, top, w, h,
+            (canvas.width - w * factor) / 2, (canvas.height - h * factor) / 2, w * factor, h * factor);
+        return canvas;
+    }
     const fromFa = (fa) => { const n = String(fa || '').replace(/^fa-/, ''); return Object.prototype.hasOwnProperty.call(FA, n) && path(FA[n]) ? FA[n] : null; };
 
     const solid = (name) => (Object.prototype.hasOwnProperty.call(SOLID, name) ? SOLID[name] : '');
@@ -709,5 +738,5 @@
         return g && path(g) ? g : null;
     };
 
-    return { NAMES, META, FA, SOLID, EMOJI, fromEmoji, DRAWN: Object.freeze(Object.keys(DRAWN)), path, solid, inner, svg, fromFa, markup, fromFaClasses, FA_HOW, APP_GLYPH, forApp };
+    return { NAMES, META, FA, SOLID, EMOJI, fromEmoji, emojiCanvas, DRAWN: Object.freeze(Object.keys(DRAWN)), path, solid, inner, svg, fromFa, markup, fromFaClasses, FA_HOW, APP_GLYPH, forApp };
 });

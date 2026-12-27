@@ -210,6 +210,14 @@ The command writes `dist/img/manifest.json`, mapping paths such as `hero.jpg` to
 names as immutable. Shared does not transcode images: generate AVIF and WebP variants in the
 site build before using `widths`, or pass existing variants through `sources`.
 
+### Icon alignment in Chrome
+
+`openvibe-shared/icon-alignment` measures painted glyph and adjacent text bounds in real
+Chrome, with a one-CSS-pixel alignment limit. `ov-icon-alignment <url> --out <directory>`
+records the 390/1280 dark/light matrix, interaction states and exact finding crops.
+See [the icon alignment gate](docs/icon-alignment.md) for fixtures, explicit menu openers,
+coverage limits and the generated grid-cell recipe used by standalone controls.
+
 ### Local Chrome test cleanup
 
 `browser-harness.launch()` owns only the browser it starts. Keep `await browser.close()` in a

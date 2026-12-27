@@ -473,9 +473,9 @@
                 </div>
                 ${famCol}${cols}
                 ${c.showNetwork ? fold('The OpenVibe network', 'Network', `${networkLinks.map(linkTag).join('')}
-                    <a class="ovf-more" href="${NETWORK_URL}/sites" target="_blank" rel="noopener">Everything else ${icon('arrow')}</a>`, networkLinks.length + 1) : ''}
+                    <a class="ovf-more" href="${NETWORK_URL}/sites" target="_blank" rel="noopener"><span>Everything else</span> ${icon('arrow')}</a>`, networkLinks.length + 1) : ''}
                 ${popular.length ? fold('Popular tools', 'Popular tools', `${popular.slice(0, 6).concat(discover.slice(0, 2)).map(linkTag).join('')}
-                    <a class="ovf-more" href="https://openvibe.tools/all-tools">All tools ${icon('arrow')}</a>`, Math.min(popular.length, 6) + Math.min(discover.length, 2) + 1) : ''}
+                    <a class="ovf-more" href="https://openvibe.tools/all-tools"><span>All tools</span> ${icon('arrow')}</a>`, Math.min(popular.length, 6) + Math.min(discover.length, 2) + 1) : ''}
                 ${fold('Legal', 'Legal', `${HOW}${LEGAL.map(l => `<a href="${esc(legalHref(l, c))}">${esc(l.name)}</a>`).join('')}
                     ${reportLink()}`, LEGAL.length + 2)}
             </div>
@@ -555,10 +555,11 @@
 .ovf-fold>summary::-webkit-details-marker{display:none}
 .ovf-fold-body{display:flex;flex-direction:column;gap:8px;margin-top:8px}
 .ovf-fold-n{display:none}
+.ovf-more>span{text-box-trim:trim-both;text-box-edge:cap alphabetic}
 .ovf-col a{color:var(--text-secondary,#b6bdd2);font-size:.86rem;text-decoration:none;line-height:1.4;width:fit-content;min-width:44px;min-height:44px;display:inline-flex;align-items:center;transition:color .15s,transform .15s}
-.ovf-col a:hover{color:var(--accent,#60a5fa);transform:translateX(2px)}
+.ovf-col a:hover{color:var(--accent,#60a5fa);filter:brightness(1.08)}
 @media (pointer:coarse){.ovf-col a{display:inline-flex;align-items:center;min-height:44px}.ovf-col .ovf-social a{--t:44px}.ovf-legal-inline a,.ovf-compact-links a{position:relative}.ovf-legal-inline a::after,.ovf-compact-links a::after{content:'';position:absolute;left:-5px;right:-5px;top:-15px;bottom:-15px}}
-.ovf-more{font-weight:600;opacity:.85}.ovf-ic{flex:none;vertical-align:-.14em}.ovf-more .ovf-ic{width:18px;height:18px;font-size:18px;margin-left:4px;transition:transform .15s}.ovf-more:hover .ovf-ic{transform:translateX(3px)}.ovf-social .ovf-ic{font-size:17px}.ovf-account-links .ovf-ic{font-size:1.05em;opacity:.85}
+.ovf-more{font-weight:600;opacity:.85}.ovf-ic{flex:none;vertical-align:-.14em}.ovf-more .ovf-ic{width:18px;height:18px;font-size:18px;margin-left:4px;transition:transform .15s}.ovf-more:hover .ovf-ic{filter:brightness(1.08)}.ovf-social .ovf-ic{font-size:17px}.ovf-account-links .ovf-ic{font-size:1.05em;opacity:.85}
 .ovf-brand{position:relative;display:inline-flex;align-items:center;min-height:44px;gap:9px;color:var(--text-primary,#f1f4fb);font-family:'OV Brand',Nunito,Inter,-apple-system,BlinkMacSystemFont,sans-serif;font-size:1.12rem;font-weight:800;letter-spacing:-.1px;text-decoration:none}
 .ovf-brand--sm{font-size:.9rem}
 .ovf-brand::after{content:'';position:absolute;inset:-6px 0}
@@ -567,7 +568,7 @@
 .ovf-social a{--t:44px;width:var(--t);height:var(--t);border-radius:calc(var(--t) * .3);display:grid;place-items:center;place-content:center;color:var(--text-secondary,#b6bdd2);
   background:radial-gradient(130% 130% at 28% 18%,color-mix(in srgb,var(--text-secondary,#b6bdd2) 16%,transparent),color-mix(in srgb,var(--text-secondary,#b6bdd2) 6%,transparent) 72%);border:0;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--text-secondary,#b6bdd2) 16%,transparent),inset 0 1px 0 color-mix(in srgb,#fff 10%,transparent);transition:color .15s,box-shadow .15s,transform .15s}
 .ovf-social a svg,.ovf-social a .ovf-ic,.ovf-social a i{display:block;width:calc(var(--t) * .58);height:calc(var(--t) * .58);font-size:calc(var(--t) * .58)}
-.ovf-social a:hover{color:var(--accent,#60a5fa);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent,#60a5fa) 55%,transparent),inset 0 1px 0 color-mix(in srgb,#fff 12%,transparent);transform:translateY(-2px)}
+.ovf-social a:hover{color:var(--accent,#60a5fa);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent,#60a5fa) 55%,transparent),inset 0 1px 0 color-mix(in srgb,#fff 12%,transparent);filter:brightness(1.08)}
 .ovf-account{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 18px;
   margin-top:clamp(18px,2.5vw,26px);padding:10px 14px;border-radius:14px;
   background:color-mix(in srgb, var(--accent,#60a5fa) 8%, var(--bg-tertiary,#1a1b28));
@@ -583,7 +584,7 @@
 .ovf-account-links a{display:inline-flex;align-items:center;gap:6px;min-height:44px;box-sizing:border-box;padding:5px 11px;border-radius:999px;font-size:.78rem;font-weight:600;
   color:var(--text-secondary,#b6bdd2);background:var(--bg-secondary,#12131c);border:1px solid var(--border,rgba(255,255,255,.08));
   text-decoration:none;transition:color .15s,border-color .15s,transform .15s}
-.ovf-account-links a:hover{color:var(--accent,#60a5fa);border-color:var(--accent,#60a5fa);transform:translateY(-1px)}
+.ovf-account-links a:hover{color:var(--accent,#60a5fa);border-color:var(--accent,#60a5fa);filter:brightness(1.08)}
 .ovf-account-links i{font-size:.75rem;opacity:.8}
 .ovf-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;
   margin-top:clamp(20px,3vw,30px);padding-top:16px;border-top:1px solid var(--border,rgba(255,255,255,.08));
@@ -742,7 +743,7 @@ a.ovf-tile:active{transform:scale(.96)}
 }
 html[data-ov-motion=off] .ovf-col a:hover,html[data-ov-motion=off] .ovf-social a:hover,html[data-ov-motion=off] .ovf-account-links a:hover{transform:none}
 .ovf{-webkit-tap-highlight-color:transparent}
-:where(.ovf) :where(a):active, :where(.ovf) :where(button):active{scale:.97}
+:where(.ovf) :where(a):active, :where(.ovf) :where(button):active{filter:brightness(.9)}
 :where(.ovf) :where(a,button):focus-visible{outline:2px solid var(--accent-light,var(--accent,#3b82f6));outline-offset:2px;border-radius:4px}
 html[data-ov-motion=off] :where(.ovf) :where(a):active, html[data-ov-motion=off] :where(.ovf) :where(button):active{scale:none;opacity:.82}
 /* 4.422.0 (the owner's phone, 12-13: "compact and consolidate … transitions to all on expanded, add anims and effects"):
@@ -758,7 +759,7 @@ html[data-ov-motion=off] :where(.ovf) :where(a):active, html[data-ov-motion=off]
 @keyframes ovf-grow{from{transform:scaleX(0);opacity:.4}}
 .ovf-now>.ovf-who[open]~.ovf-tiles{animation:ovf-rise .44s .18s cubic-bezier(.2,.9,.3,1) both;grid-template-columns:repeat(auto-fit,minmax(min(100%,104px),1fr));gap:6px}
 .ovf-now>.ovf-who[open]~.ovf-tiles>.ovf-tile{min-height:52px;padding:8px 10px;column-gap:8px;transition:transform .2s ease,background-color .2s ease}
-.ovf-now>.ovf-who[open]~.ovf-tiles>.ovf-tile:hover{transform:translateY(calc(-2px * var(--ov-move,1)))}
+.ovf-now>.ovf-who[open]~.ovf-tiles>.ovf-tile:hover{filter:brightness(1.08)}
 .ovf-now>.ovf-who[open]~.ovf-tiles>.ovf-tile>b{font-size:1.12rem;font-variant-numeric:tabular-nums}
 .ovf-now>.ovf-who[open]~.ovf-tiles>.ovf-tile>span{font-size:12px}
 @media (max-width:440px){.ovf-now>.ovf-who[open]~.ovf-tiles>.ovf-tile{grid-template-columns:minmax(0,1fr)}.ovf-now>.ovf-who[open]~.ovf-tiles>.ovf-tile>:is(.ovf-ic,.ovf-dot,b,span,small){grid-column:1;grid-row:auto}}

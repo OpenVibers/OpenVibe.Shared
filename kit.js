@@ -323,7 +323,7 @@
         'align-left': '<path d="M4 5.9h16.6M4 10h10.4M4 14.3h16.6M4 18.5h10.4"/>',
         slash: '<path d="M3.6 3.6l16.7 16.7"/>',
         'book-open': '<path d="M12 6.3C10 4.8 7 4.3 3.5 4.9v13.2c3.5-0.6 6.5-0.1 8.5 1.4c2-1.5 5-2 8.5-1.4V4.9C17 4.3 14 4.8 12 6.3Z"/><path d="M12 6.3v13.2"/>',
-        busy: '<path d="M4.7 12h0M12.1 12h0M19.4 12h0" stroke-width="4.2"/>',
+        busy: '<path d="M4.6 12h0" stroke-width="4.2"/><path d="M12 12h0" stroke-width="4.2"/><path d="M19.4 12h0" stroke-width="4.2"/>',
     });
     // </generated:kit-glyphs>
     const ALL = Object.freeze({ ...P, ...MORE });
@@ -385,7 +385,7 @@
     // ── Controls ──
     /** A button or a link that looks like one. kind: 'primary' (default), 'quiet', 'danger', 'ghost'; small: a pill. */
     // 4.204.0, buttons that show what they do and what is happening (docs/kit.md#buttons): kind 'hero' | 'soft' | 'live'
-    // beside primary/quiet/ghost/danger; nudge (forward, back, add, open, down, refresh) moves the icon by meaning;
+    // beside primary/quiet/ghost/danger; nudge (forward, back, add, open, down, refresh) highlights the icon on hover;
     // iconEnd puts it after the words; attention marks the one next step; badge a count; dot ok|warn|bad|live; hold
     // (ms) makes a destructive button hold-to-confirm; pressed makes it a toggle.
     function button({ href = null, type = 'submit', label = '', icon: ic = '', iconEnd = '', kind = 'primary', small = false, name = null, value = null, attrs: extra = null,
@@ -420,9 +420,9 @@
      */
     /**
      * An icon in its tile (4.285.0; the owner, 11-16: "the background border … needs to be customized so it fits the icon
-     * better"): the glyph is 60 % of the tile, the corners scale with it (30 %), and the tile is a soft gradient of the
+     * better"): the glyph is 68 % of the tile, the corners scale with it (30 %), and the tile is a soft gradient of the
      * icon's own colour with an inner highlight, never an outer border. tone: accent | ok | warn | bad | muted, or hue (a
-     * number, an app's own colour). A glyph that reads off its centre (play, send, an arrow) is nudged by kit.css.
+     * number, an app's own colour). Optical corrections are shared with every renderer through glyphs.js.
      *   kit.tile('server', { size: 44 })   kit.tile('chip', { size: 48, tone: 'ok' })   kit.tile('chat', { hue: 210 })
      */
     function tile(name, { size = 40, tone = 'accent', hue = null, cls = '', label = '' } = {}) {
