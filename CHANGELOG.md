@@ -1,10 +1,9 @@
 # Changelog
 
-## Unreleased
+## 4.545.0 — 2026-12-27
 
-- Actor and Your AI filter sessions, the arrow opens the agent chooser, and the selected agent stays chosen after a reload. Connection instructions and retry buttons explain what to do when an agent is unavailable.
-- Session buttons keep clicks through background refreshes. Search says “Search your sessions,” and phone navbar controls receive their own taps beside the balances button.
-- The session menu stays on screen when its stylesheet arrives after its first opening.
+- Make footer.js keep the menu fields (cards, next, discover_ids, menu) the way navbar.js (#1241)
+- The footer: one calm piece that shows the network and leads into it (#1226)
 
 ## 4.544.0 — 2026-12-27
 
