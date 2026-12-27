@@ -42,10 +42,12 @@ const server = http.createServer((req,res)=>{
                     const v=await p.evaluate(`pick('${preset}');(()=>{const list=q('.ov-phone-deck-cards'),m=q('[data-part=mute]');
                         list.scrollTop=list.scrollHeight; const r=m.getBoundingClientRect(),b=list.getBoundingClientRect();
                         return [m.textContent,Math.abs(r.top-b.top)<=1,r.height,document.documentElement.scrollWidth<=innerWidth,
-                            getComputedStyle(m).animationName,calls.length,getComputedStyle(m).borderTopWidth]})()`);
+                            getComputedStyle(q('[data-part=sample0]')).animationName,calls.length,getComputedStyle(m).borderTopWidth,
+                            getComputedStyle(m).animationName]})()`);
                     assert.deepEqual(v.slice(0,2),['Mute',true]);assert.ok(v[2]>=(preset==='big'?64:44));
                     assert.equal(v[3],true);assert.equal(v[5],0);
-                    if(preset==='calm')assert.equal(v[4],'none');
+                    // Measure a card that animates: Mute never does, so it cannot show what Reduced motion removes.
+                    assert.equal(v[4],preset==='calm'?'none':'ov-phone-deck-in',preset);assert.equal(v[7],'none');
                     if(preset==='contrast')assert.equal(v[6],'2px');
                 }
                 await p.evaluate("q('select').focus()");
@@ -84,6 +86,39 @@ const server = http.createServer((req,res)=>{
                 assert.equal(await p.evaluate("q('button').disabled"),true);
             } finally {await p.close();await context.dispose();}
         }
-        console.log('phone deck: 390/1280 light/dark, three presets, pinned Mute, touch/keyboard, stale catalog and retry passed');
+        // present() on its own page: the preset is read from the saved parts, so a Network rename keeps it.
+        const context=await browser.newContext(),p=await h.openPage(browser,context,{width:390,height:800});
+        try {
+            await p.goto('http://127.0.0.1:'+server.address().port+'/');
+            const saved=await p.evaluate(`(async()=>{fail=false;const out={};for(const k of ['big','contrast','calm']){
+                pick(k);const n=calls.length;q('button').click();await new Promise(r=>setTimeout(r,0));
+                if(msg()!=='Your phone layout is active.')throw Error(k+': '+msg());out[k]=calls[n].body.layout;}return out})()`);
+            const run=(layout,c='cat')=>p.evaluate(`(()=>{const st=document.createElement('style');
+                st.textContent='@keyframes product-pulse{to{opacity:.9}}[data-ov-part]{animation:product-pulse 1s infinite}';
+                const deck=document.createElement('section');document.body.append(st,deck);
+                for(const part of cat.parts){const n=document.createElement('button');n.dataset.ovPart=part.id;n.textContent=part.name;deck.append(n);}
+                const mute=deck.lastChild;let cleanup;
+                try{cleanup=OVPhoneDeck.present(deck,{catalog:${c},layout:${JSON.stringify(layout)}});}catch(e){deck.remove();st.remove();return 'threw '+e.message}
+                const out=cleanup?[deck.dataset.phoneDeckPreset,mute.classList.contains('ov-phone-deck-active-mute'),
+                    getComputedStyle(mute).position,mute.getBoundingClientRect().top===deck.getBoundingClientRect().top,
+                    getComputedStyle(deck.firstChild).animationName]:null;
+                if(cleanup){cleanup();out.push(deck.className===''&&!mute.className&&!('phoneDeckPreset' in deck.dataset));}
+                deck.remove();st.remove();return out;})()`);
+            const renamed=(layout,name)=>({...layout,name,id:'${id}',revision:2,active:true});
+            assert.deepEqual(await run(saved.contrast),['contrast',true,'sticky',true,'product-pulse',true]);
+            assert.deepEqual(await run(renamed(saved.contrast,'Night layout')),['contrast',true,'sticky',true,'product-pulse',true],'rename-preserves-preset');
+            assert.deepEqual(await run(renamed(saved.contrast,'Phone deck: Big targets')),['contrast',true,'sticky',true,'product-pulse',true],'a preset name does not switch the preset');
+            assert.deepEqual(await run(renamed(saved.big,'Phone deck: Reduced motion')),['big',true,'sticky',true,'product-pulse',true]);
+            assert.deepEqual(await run(renamed(saved.calm,'Quiet')),['calm',true,'sticky',true,'none',true],'Reduced motion stops a part that animates');
+            const plain=await p.evaluate("({...OVArrangeCore.applyDefaults(cat,'phone'),name:'Phone deck: Big targets'})");
+            assert.equal(await p.evaluate(`OVArrangeCore.validate(cat,${JSON.stringify(plain)}).ok`),true);
+            assert.equal(await run(plain),null,'a layout the picker did not make is not presented by its name');
+            const moved={...saved.contrast,parts:saved.contrast.parts.map(x=>x.id==='sample0'?{...x,place:{...x.place,w:2}}:x)};
+            assert.equal(await run(moved),null,'a rearranged deck is the product\'s own layout again');
+            assert.equal(await run(saved.contrast,'{...cat,parts:[null,...cat.parts]}'),null,'a malformed catalog is unavailable, not an error');
+            await p.evaluate("handle.destroy();cat={...cat,parts:[null,...cat.parts]};handle=start()");
+            assert.deepEqual(await p.evaluate("[q('button').disabled,msg()]"),[true,'This catalog does not offer a phone layout with Mute.']);
+        } finally {await p.close();await context.dispose();}
+        console.log('phone deck: 390/1280 light/dark, three presets, pinned Mute, touch/keyboard, stale catalog, retry, rename and malformed catalog passed');
     } finally {if(browser)await browser.close();server.close();fs.rmSync(tmpDir,{recursive:true,force:true});}
 })().catch(e=>{console.error(e);process.exitCode=1;});
