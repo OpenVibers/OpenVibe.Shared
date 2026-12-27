@@ -2937,7 +2937,10 @@
         achievementStream.addEventListener('gap', () => refreshAchievements());
         achievementStream.onopen = () => refreshAchievements();
     }
-    if (typeof document !== 'undefined') {
+    // Hooked when the first achievement card is made, so a page (or a stubbed test) without one adds no listener.
+    let achievementHooks = false;
+    function hookAchievements() {
+        if (achievementHooks) return; achievementHooks = true;
         document.addEventListener('visibilitychange', () => {
             if (document.hidden && achievementStream) { achievementStream.close(); achievementStream = null; }
             else if (!document.hidden && achievementCards.size) { watchAchievements(); refreshAchievements(); }
@@ -2945,7 +2948,7 @@
         root.addEventListener('openvibe-auth-changed', () => refreshAchievements());
     }
     function achievementCard(c, options = {}) {
-        feedStyles();
+        feedStyles(); hookAchievements();
         const o = { ...options };
         // Pages use the same Network viewer token as the menu. It is never sent to a third party.
         if (!Object.prototype.hasOwnProperty.call(options, 'token')) {
@@ -3033,6 +3036,7 @@
         return el;
     }
     function enhanceAchievements(scope = document) {
+        if (!scope || typeof scope.querySelectorAll !== 'function') return;
         scope.querySelectorAll('[data-ov-achievement-card]').forEach((host) => {
             if (host.dataset.ovAchievementReady) return;
             let card; try { card = JSON.parse(host.getAttribute('data-ov-achievement-card')); } catch { return; }
@@ -3041,8 +3045,8 @@
             host.dataset.ovAchievementReady = '1'; host.replaceChildren(el);
         });
     }
-    if (typeof document !== 'undefined') {
-        if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => enhanceAchievements()); else setTimeout(() => enhanceAchievements(), 0);
+    if (typeof document.addEventListener === 'function') {
+        if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => enhanceAchievements()); else if (document.querySelector?.('[data-ov-achievement-card]')) setTimeout(() => enhanceAchievements(), 0);
         document.addEventListener('ov:boost:load', () => enhanceAchievements());
     }
     function feedCard(c, o) {
@@ -4177,5 +4181,5 @@
         if (typeof o.look === 'function') { try { o.look(box); } catch { /* the Display button stays a link */ } }
     }
     // glimpse: true says feed() takes { glimpse } (4.329.0); a page checks it before asking for one.
-    root.OpenVibeHome = { card: achievementCard, enhanceAchievements, home, wallTop, timeline, feed, loadPulse, youCard, actorCard: (box, o) => actor(box, o), _defaultHome: defaultHome, _groups: { mineOf, groupInto, takeOut, storeOf, layoutFrom }, _plans: { rows: plansRows, in: plansIn }, glimpse: true };
+    root.OpenVibeHome = { home, wallTop, timeline, feed, loadPulse, card: achievementCard, enhanceAchievements, youCard, actorCard: (box, o) => actor(box, o), _defaultHome: defaultHome, _groups: { mineOf, groupInto, takeOut, storeOf, layoutFrom }, _plans: { rows: plansRows, in: plansIn }, glimpse: true };
 })(typeof window !== 'undefined' ? window : globalThis);
