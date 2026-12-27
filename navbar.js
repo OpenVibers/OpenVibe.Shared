@@ -199,6 +199,7 @@
     function serverNavWhileLoading() {
         const serverNav = serverNavbar();
         if (!serverNav) return null;
+        if (serverNav.hasAttribute('data-ov-hydrate')) return null;
         const styles = document.getElementById('openvibe-navbar-styles');
         return !styles?.sheet || styles.disabled || styles.sheet.disabled
             || (styles.media && !root.matchMedia(styles.media).matches) ? serverNav : null;
@@ -1989,7 +1990,7 @@
 
     function currentLinks() {
         const list = _runtimeLinks || _config.links || linksFor(_config.service);
-        const path = (typeof location !== 'undefined' && location.pathname) || '/';
+        const path = (typeof location !== 'undefined' && location.pathname) || _config.serverPath || '/';
         const activePage = _activePage;
         return list.map((l) => Object.assign({}, l, { active: l.active !== undefined ? l.active : (activePage ? l.page === activePage : (l.href === path && path !== '/')) }));
     }
@@ -2125,7 +2126,7 @@
     const TOKEN_KEY = 'ov_token';
 
     function currentHost() {
-        return (typeof location !== 'undefined' && location.hostname) || '';
+        return (typeof location !== 'undefined' && location.hostname) || _config.serverHost || '';
     }
 
     function onToolsDomain(host) {
@@ -2837,49 +2838,8 @@
         try { root.dispatchEvent(new CustomEvent('openvibe-viewer', { detail: v })); } catch { /* */ }
     }
 
-    let _navSig = '';
-    function render() {
-        const waiting = serverNavWhileLoading();
-        if (waiting) return waiting;
-        syncViewer();
-        syncWalletChips();
-        // A site may put state classes on the bar (Live's transparent hero mode). A re-render must not lose them.
-        let carried = []; try { carried = Array.from((_navEl && _navEl.classList) || []).filter(c => c !== 'openvibe-navbar'); } catch { carried = []; }
-        // 4.250.0 (plan §AB.30; the owner: "loads multiple times and then jumps around … the logo will glitch"): the old
-        // bar stays until the new one is known to differ; the same bar is never drawn twice, and a new one keeps the mark.
-        const oldNav = _navEl;
-
-        const nav = document.createElement('nav');
-        nav.className = 'openvibe-navbar';
-        carried.forEach(c => { try { nav.classList.add(c); } catch { /* */ } });
-        const svc = _config.service;
-
-        const brand = resolveBrand();
-        if (typeof nav.setAttribute === 'function') { nav.setAttribute('data-compact', _config.compact || 'auto'); nav.setAttribute('data-service', svc); }
-        const links = currentLinks();
-
-        // With the hint saying account, the bar starts in the signed-in shape (a neutral avatar, the
-        // account's name only when the hint carries it). refreshAuthState replaces or clears it.
-        const hinted = !_config.user && !_hintSettled && _config.auth !== 'external' ? hintUser() : null;
-        if (hinted) _hintPainted = true;
-        const u = _config.user || hinted;
-        rememberAccount(u);
-        const accounts = getAccounts();
-        const isAnon = u && u.is_anon;
-        const loginHref = resolveLoginHref(currentHost(), pageHref());
-        const switcher = !!root.OpenVibeAccountSwitcher;   // in place on openvibe.network
-
-        // The OV brand mark is a drop-in (mounts every .ov-mark); never a second copy of a page's own tag.
-        if (!window.__ovMark && !document.getElementById('ov-mark-loader') && !(document.querySelector && document.querySelector('script[src*="/ov-mark.js"]'))) {
-            try { const sc = document.createElement('script'); sc.id = 'ov-mark-loader'; sc.src = siblingV('ov-mark.js'); sc.async = true; document.head.appendChild(sc); } catch { /* */ }
-        }
-        // The network's own icons in place of Font Awesome's (ov-glyphs.js, L32) on a page that uses Font Awesome: now,
-        // or the first time the page's own script adds one (L54 K4: a page with no icon at first pays nothing).
-        loadCompat();
-        if (_config.glyphs !== false) watchGlyphs(); watchMarkup(); avatarRescue(); watchScrollers(); if (_config.forms !== false) { watchForms(); watchTrending(); watchRings(); } if (_config.agents !== false) watchAgents();
-        if (!root.__ovShareClick) { root.__ovShareClick = true; document.addEventListener('click', shareClick); }
-        watchOverlays(); warmLinks();
-        nav.innerHTML = `
+    function navbarMarkup(brand, links, u, loginHref) {
+        return `
             ${brandHTML(brand)}
             <div class="openvibe-navbar-links">
                 ${links.filter(l => !l.more).map(l => linkHTML(l, false)).join('')}${links.filter(l => l.more && !l.hidden).map(l => `<span class="ovnav-mi">${linkHTML(l, false)}</span>`).join('')}${links.some(l => l.more && !l.hidden) ? linkHTML({ id: 'ovnav-more', label: 'More', href: '#', children: links.filter(l => l.more) }, false) : ''}
@@ -2896,22 +2856,88 @@
             </div>
             ${links.length ? `<div class="ovnav-drawer" id="openvibe-drawer" role="menu">${drawerOrder(links).map(l => linkHTML(l, true)).join('')}<div class="ovnav-drawer-net">${networkLinksHTML(links, true)}</div>${u ? '' : '<div class="ovnav-display" hidden></div>'}</div>` : ''}
         `;
+    }
+
+    // What a bar shows, without its drawings (an icon is a placeholder on the server and an SVG from a warm cache).
+    function barKey(markup, brand, links) {
+        const s = JSON.stringify([String(markup).replace(/<svg\b[\s\S]*?<\/svg>|<i\b[^>]*><\/i>/g, ''), brand, links,
+            (_config.chips || []).map(c => c && [c.id, c.icon, c.label, c.value, c.tone, c.title, !!c.hidden])]);
+        let h = 2166136261;
+        for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+        return (h >>> 0).toString(36) + '-' + s.length.toString(36);
+    }
+
+    let _navSig = '';
+    let _navContentSig = '';
+    function render() {
+        const waiting = serverNavWhileLoading();
+        if (waiting) return waiting;
+        syncViewer();
+        syncWalletChips();
+        // A site may put state classes on the bar (Live's transparent hero mode). A re-render must not lose them.
+        let carried = []; try { carried = Array.from((_navEl && _navEl.classList) || []).filter(c => c !== 'openvibe-navbar'); } catch { carried = []; }
+        // 4.250.0 (plan §AB.30; the owner: "loads multiple times and then jumps around … the logo will glitch"): the old
+        // bar stays until the new one is known to differ; the same bar is never drawn twice, and a new one keeps the mark.
+        const oldNav = _navEl;
+        const svc = _config.service;
+        const brand = resolveBrand();
+        const links = currentLinks();
+
+        // With the hint saying account, the bar starts in the signed-in shape (a neutral avatar, the
+        // account's name only when the hint carries it). refreshAuthState replaces or clears it.
+        const hinted = !_config.user && !_hintSettled && _config.auth !== 'external' ? hintUser() : null;
+        if (hinted) _hintPainted = true;
+        const u = _config.user || hinted;
+        rememberAccount(u);
+        const accounts = getAccounts();
+        const isAnon = u && u.is_anon;
+        const loginHref = resolveLoginHref(currentHost(), pageHref());
+        const switcher = !!root.OpenVibeAccountSwitcher;   // in place on openvibe.network
+        // A printed bar is taken over only when it shows what this render would draw (who is signed in, the chips, the
+        // links); another one is replaced like any old bar, so its controls and listeners always match.
+        const markup = navbarMarkup(brand, links, u, loginHref), key = barKey(markup, brand, links);
+        const printed = oldNav ? null : serverNavbar();
+        const printedNav = printed?.getAttribute?.('data-ov-hydrate') === key ? printed : null;
+        const nav = printedNav || document.createElement('nav');
+        nav.className = 'openvibe-navbar';
+        carried.forEach(c => { try { nav.classList.add(c); } catch { /* */ } });
+        if (typeof nav.setAttribute === 'function') { nav.setAttribute('data-compact', _config.compact || 'auto'); nav.setAttribute('data-service', svc); }
+        // A bar that follows a printed one keeps its first-paint look (and the same geometry) until navbar.css is here.
+        if (!printedNav && (printed || oldNav)?.hasAttribute?.('data-ov-hydrate')) nav.setAttribute('data-ov-hydrate', key);
+
+        // The OV brand mark is a drop-in (mounts every .ov-mark); never a second copy of a page's own tag.
+        if (!window.__ovMark && !document.getElementById('ov-mark-loader') && !(document.querySelector && document.querySelector('script[src*="/ov-mark.js"]'))) {
+            try { const sc = document.createElement('script'); sc.id = 'ov-mark-loader'; sc.src = siblingV('ov-mark.js'); sc.async = true; document.head.appendChild(sc); } catch { /* */ }
+        }
+        // The network's own icons in place of Font Awesome's (ov-glyphs.js, L32) on a page that uses Font Awesome: now,
+        // or the first time the page's own script adds one (L54 K4: a page with no icon at first pays nothing).
+        loadCompat();
+        if (_config.glyphs !== false) watchGlyphs(); watchMarkup(); avatarRescue(); watchScrollers(); if (_config.forms !== false) { watchForms(); watchTrending(); watchRings(); } if (_config.agents !== false) watchAgents();
+        if (!root.__ovShareClick) { root.__ovShareClick = true; document.addEventListener('click', shareClick); }
+        watchOverlays(); warmLinks();
+        if (!printedNav) nav.innerHTML = markup;
         if (_config.glyphs !== false && /data-ov-icon|fa-solid/.test(nav.innerHTML)) loadGlyphs(true);
         if (_iconCacheDirty) storeIconCache();
         if (_config.className) String(_config.className).split(/\s+/).filter(Boolean).forEach(c => nav.classList.add(c));
         // The account panel is built after this check. A capitalization edit does not change
         // the canonical handle or account ID, but its visible label still needs to repaint.
         const accountKey = (a) => [a.id, subjectOf(a), a.username, ovAccountLabel(a), a.avatar_url, Boolean(a.is_anon), a.anon_number];
-        const sig = JSON.stringify([nav.innerHTML, u && [accountKey(u), u.role], accounts.map(accountKey), _config.className || '']);
+        const sig = JSON.stringify([markup, u && [accountKey(u), u.role], accounts.map(accountKey), _config.className || '']);
+        // The icon cache can change its SVG paths after preload. That changes markup without changing
+        // the bar's content; keep the server node and its original glyphs in place while the rest is the same.
+        const contentSig = JSON.stringify([key, u && [accountKey(u), u.role], accounts.map(accountKey), _config.className || '']);
+        if (oldNav && oldNav.isConnected && oldNav.hasAttribute('data-ov-hydrate') && contentSig === _navContentSig) return oldNav;
         if (oldNav && oldNav.isConnected && sig === _navSig) return oldNav;   // the same bar: nothing to redraw, nothing jumps
         _navSig = sig;
-        if (oldNav) {
+        _navContentSig = contentSig;
+        const replaced = oldNav || (printed !== nav ? printed : null);
+        if (replaced) {
             // The mark ov-mark.js already drew (and whose entrance already played) moves into the new bar unchanged.
             try {
-                const was = oldNav.querySelector('.openvibe-navbar-brand .ov-mark[data-ov]'), now = nav.querySelector('.openvibe-navbar-brand .ov-mark');
+                const was = replaced.querySelector('.openvibe-navbar-brand .ov-mark[data-ov]'), now = nav.querySelector('.openvibe-navbar-brand .ov-mark');
                 if (was && now && typeof now.replaceWith === 'function' && was.getAttribute('data-variant') === now.getAttribute('data-variant') && was.getAttribute('data-size') === now.getAttribute('data-size')) now.replaceWith(was);
             } catch { /* a fresh mark then */ }
-            if (typeof oldNav.remove === 'function') oldNav.remove();
+            if (oldNav && typeof oldNav.remove === 'function') oldNav.remove();
         }
         if (_renderAbort) { _renderAbort.abort(); _panelQueue.length = 0; }
         _renderAbort = typeof AbortController === 'function' ? new AbortController() : null;
@@ -3066,7 +3092,8 @@
         const focusedLink = previousFocus && serverNav?.contains(previousFocus) ? previousFocus.href : null;
         if (mount) {
             // Replace the crawlable server nav atomically; never leave duplicate landmarks.
-            if (mount.replaceChildren) mount.replaceChildren(nav);
+            if (mount.firstElementChild === nav) { /* server markup is already in place */ }
+            else if (mount.replaceChildren) mount.replaceChildren(nav);
             else { while (mount.firstChild) mount.removeChild(mount.firstChild); mount.appendChild(nav); }
         } else {
             // Behind the skip link, never in front of it (4.434.0; UI note #963: a re-render prepended the bar again, and
@@ -3472,6 +3499,20 @@
     }
 
     const OpenVibeNavbar = {
+        /** The same markup used by the browser, ready to print before its script runs. */
+        serverHTML(opts = {}) {
+            const previous = _config;
+            _config = { ...previous, ...opts };
+            try {
+                const brand = resolveBrand();
+                const links = currentLinks();
+                const user = _config.user || null;
+                const url = opts.serverUrl || `https://${currentHost() || 'openvibe.network'}${_config.serverPath || '/'}`;
+                const loginHref = resolveLoginHref(currentHost(), url);
+                const markup = navbarMarkup(brand, links, user, loginHref);
+                return `<nav class="openvibe-navbar${_config.className ? ' ' + String(_config.className).split(/\s+/).filter(c => /^[a-zA-Z0-9_-]+$/.test(c)).join(' ') : ''}" aria-label="Site" data-ov-server-nav="true" data-ov-hydrate="${barKey(markup, brand, links)}" data-compact="${escapeAttr(_config.compact || 'auto')}" data-service="${escapeAttr(_config.service)}">${markup}</nav>`;
+            } finally { _config = previous; }
+        },
         /** 4.466.0: load the colour picker now (ov-forms.js calls it for a colour input that arrives later). */
         loadColourPicker() { return loadColour(); },
         /** 4.243.0 (§Z.2): who is looking, for the menu, a site's own nav, mods and apps; also OV.viewer(). */
