@@ -17,6 +17,7 @@ const targets = new Set(Object.values(pkg.exports).map((t) => t.replace(/^\.\//,
 // The footer browser file likewise (4.545.0): openvibe-shared/footer is footer-server.js, which hands it the drawings and the sheet.
 const privateModules = ['config-core.js', 'analytics/core.js', 'ov-terms.js', 'ov-analytics.js', 'browser-process.js', 'agent-routing.js', 'devblog.js', 'footer.js'];
 for (const f of modules) if (!privateModules.includes(f)) assert.ok(targets.has(f), `${f} is exported`);
+assert.strictEqual(require.resolve('openvibe-shared/footer'), path.join(ROOT, 'footer-server.js'));
 assert.ok(!targets.has('ov-terms.js'), 'the browser factory is not a public Node export');
 assert.ok(!targets.has('ov-analytics.js'), 'the browser collector is served from /shared, not a Node subpath');
 assert.ok(!targets.has('browser-process.js'), 'the Chrome watchdog is not a public Node export');

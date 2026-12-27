@@ -1,5 +1,15 @@
 # Changelog
 
+## 4.548.0 — 2026-12-27
+
+- Render finished navbar on the first paint (#1242)
+
+## 4.547.0 — 2026-12-27
+
+- Main is red: package.test.js knows footer.js is a browser file now (#1250)
+- Preserve display-name case centrally and guard visible names (#1230)
+- The footer costs a page 3 KB: links in the HTML, the look and the marks from the cache (#1248)
+
 ## 4.546.0 — 2026-12-27
 
 - In OpenVibe.Shared, have kit.share refuse to pass kind and id when the page says (#1234)

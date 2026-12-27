@@ -282,7 +282,7 @@
     function sideChatGuest(holder, channel) {
         if (holder.querySelector('.ovo-side-note')) return;
         const p = document.createElement('p'); p.className = 'ovo-side-note'; p.setAttribute('role', 'status');
-        p.appendChild(document.createTextNode('This browser keeps no sign-in inside the player, so you are reading as a guest. '));
+        p.appendChild(document.createTextNode('This browser keeps no sign-in inside the player, so you are reading as an anon. '));
         p.appendChild(channelLink(channel));
         holder.appendChild(p);
     }
