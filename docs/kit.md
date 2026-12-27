@@ -564,7 +564,7 @@ first time someone asks, so a page nobody searches pays nothing (and the navbar 
 
 | Tab | What it shows |
 | --- | --- |
-| For you | **Jump back in**: the places this person went lately anywhere on OpenVibe (their Network history, signed in). **On this site**: the site's own pages as chips. **Recent searches** (this device, can be cleared). **Your sites**: the sites they use most, or, for a guest, the most used across OpenVibe (the Frame's analytics ranking). |
+| For you | **Jump back in**: the places this person went lately anywhere on OpenVibe (their Network history, signed in). **On this site**: the site's own pages as chips. **Recent searches** (this device, can be cleared). **Your sites**: the sites they use most, or, for an anon, the most used across OpenVibe (the Frame's analytics ranking). |
 | Sites | Every open site by what people come to do (the Frame's groups), the one you are on marked. The phone drawer's "All sites" opens this tab. |
 | Tools | **Your tools** (from their history), **Most used on OpenVibe** (the Frame's analytics), the tool families, and every tool. |
 
@@ -623,7 +623,7 @@ button… better use of icons… compactness… data-driven"):
   grid shows eight; the rest are under **More**.
 - **The order follows use:** a place opened twice moves up. It is counted on this device only, in `ov-menu-use`, and
   never sent anywhere.
-- **One row at the foot:** Light, Dark, Auto, text size, animations and themes. Guests find the same controls at the
+- **One row at the foot:** Light, Dark, Auto, text size, animations and themes. Anons find the same controls at the
   foot of the phone drawer.
 
 A site's items can carry `short` (the grid's label: `{ label: 'Streamer setup', short: 'Setup' }`). `menu.sections`

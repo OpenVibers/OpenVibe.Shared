@@ -31,7 +31,7 @@ const TERMS = [
     'Found a problem? Tell us first',
     'OpenVibe is built in public and it isn’t finished. If something’s wrong, unsafe or untrue, tell us and we’ll fix it. You don’t need to be nice about it.',
     'A ticket on OpenVibe.Help, no account needed. This is the best way.',
-    'An unlisted paste on OpenVibe.Community, as a guest if you like. Good for logs, screenshots and long reports.',
+    'An unlisted paste on OpenVibe.Community, as an anon if you like. Good for logs, screenshots and long reports.',
     'A message in OpenVibe.Chat, to us or in the room.',
     'Your own agent can write it up and send it.',
     'For a security problem, please give us a fair chance to fix it before you publish it. If you want credit, you get credit. We don’t go after anybody for reporting something in good faith.',

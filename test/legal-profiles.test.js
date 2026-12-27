@@ -100,7 +100,7 @@ assert.doesNotMatch(legal.page('terms', { host: 'x.example', name: 'X', profile:
     assert.match(p, /direct messages and group messages, private rooms and private servers/, 'what is never included is named');
     assert.match(p, /Deleted, filtered and self-expiring messages never appear/, 'removed stays removed');
     assert.match(p, /Show my public chat messages in the public archive/, 'the switch is named');
-    assert.match(p, /Relayed viewers and guests/, 'the removal path for people without an account is stated');
+    assert.match(p, /Relayed viewers and anons/, 'the removal path for people without an account is stated');
     assert.strictEqual(legal.build('privacy', chat).updated, '2026-12-24', 'the date moves with the new words');
     const net = { id: 'network', host: 'openvibe.network', name: 'OpenVibe.Network', profile: 'account' };
     // 12-23: Network's brief link gave way to the chat log every site carries, in the same state as Chat's own page.

@@ -194,7 +194,7 @@ function page(o = {}) {
         '</head>',
         `<body${attrs(bodyAttributes)}>`,
         summary ? summary.body : '',
-        ...oneMount(frame.serverNav({ name, service: navbar.service, home: o.home, links: navbar.links }), o.body || ''),
+        ...oneMount(o.firstPaint ? frame.finishedNav({ name, service: navbar.service, home: o.home, links: navbar.links, navbar, url: o.canonical || o.url }) : frame.serverNav({ name, service: navbar.service, home: o.home, links: navbar.links }), o.firstPaint ? frame.inlineIcons(o.body || '') : o.body || ''),
         frame.footer({ ...(o.footer || { service: name, variant: 'compact' }), ...(/noindex/i.test(String(o.robots || '')) ? { structuredData: false } : {}) }),
         '</body>',
         '</html>',
