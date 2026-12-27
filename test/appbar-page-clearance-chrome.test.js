@@ -10,9 +10,9 @@ const ROOT = path.join(__dirname, '..');
 if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('appbar-page-clearance-chrome: skipped (no Chrome; set CHROME_BIN)'); process.exit(0); }
 
 function page(kind, theme) {
-    const own = kind === 'own', inner = kind === 'inner', short = kind === 'short';
-    const filler = short ? '80px' : kind === 'button' ? '840px' : '1600px';
-    const last = kind === 'button' ? '<button id="end">Send the report</button>' : '<p id="end">Last lines of the page.</p>';
+    const own = kind === 'own', innernear = kind === 'innernear', inner = kind === 'inner' || innernear, short = kind === 'short', near = kind === 'near' || innernear;
+    const filler = short ? '80px' : kind === 'button' ? '840px' : near ? '0px' : '1600px';
+    const last = kind === 'button' || near ? '<button id="end">Send the report</button>' : '<p id="end">Last lines of the page.</p>';
     return `<!doctype html><html data-theme="${theme}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Phone page clearance</title><link rel="icon" href="data:,">
 <link id="ovb-styles" rel="stylesheet" href="/shared/bottom.css"><link id="openvibe-appbar-styles" rel="stylesheet" href="/shared/appbar.css">
 <style>
@@ -20,10 +20,12 @@ function page(kind, theme) {
 *{box-sizing:border-box} body{margin:0;background:var(--bg-secondary);color:var(--text-primary);font:15px system-ui;padding-bottom:0!important}
 main{display:block;margin:0;padding:16px 16px ${own ? '72px' : '0px'};background:${theme === 'dark' ? '#141922' : '#fff'}}
 ${inner ? 'html,body{height:100%;overflow:hidden}main{height:100%;overflow-y:auto}' : ''}
+${near && !inner ? 'body{min-height:100vh}' : ''}${innernear ? '.wrap{min-height:100%}' : ''}
 .filler{height:${filler};background:color-mix(in srgb,var(--text-primary) 4%,transparent)}#end{margin:0;display:block;min-height:44px}
 </style><script src="/shared/bottom.js"></script><script src="/shared/appbar.js"></script></head><body>
-<main id="main"><a href="#end">Jump to the end</a><input id="text" aria-label="Type a note"><div class="filler"></div>${last}</main>
-<script>OpenVibeAppBar.render({config:{appBar:[{label:'Experts',icon:'fa-house',href:'/'},{label:'Chat',icon:'fa-comment',href:'/chat'},{label:'Settings',icon:'fa-gear',href:'/settings'}]},links:[],navIcon:()=>'<span aria-hidden="true">●</span>',escapeAttr:String,escapeHtml:String,flatLinks:x=>x});
+<main id="main">${innernear ? '<div class="wrap">' : ''}<a href="#end">Jump to the end</a><input id="text" aria-label="Type a note"><div class="filler"></div>${last}${innernear ? '</div>' : ''}</main>
+<script>${near ? "{const f=document.querySelector('.filler'),e=document.querySelector('#end');f.style.height=Math.max(0,innerHeight-44-e.getBoundingClientRect().bottom)+'px';}" : ''}
+OpenVibeAppBar.render({config:{appBar:[{label:'Experts',icon:'fa-house',href:'/'},{label:'Chat',icon:'fa-comment',href:'/chat'},{label:'Settings',icon:'fa-gear',href:'/settings'}]},links:[],navIcon:()=>'<span aria-hidden="true">●</span>',escapeAttr:String,escapeHtml:String,flatLinks:x=>x});
 </script></body></html>`;
 }
 const server = http.createServer((req,res) => {
@@ -53,7 +55,7 @@ async function end(p) { await p.evaluate("document.scrollingElement.scrollTop=1e
       for(const [width,height] of [[390,844],[360,640],[1280,800]]) for(const theme of ['light','dark']){
         const ctx=await browser.newContext();
         const p=await h.openPage(browser,ctx,{width,height});
-        for(const kind of ['long','short','button','own','inner']){
+        for(const kind of ['long','short','button','own','inner','near','innernear']){
           await p.goto(`http://127.0.0.1:${server.address().port}/?kind=${kind}&theme=${theme}`,{maxMs:6000});
           await h.eventually(async()=>assert.ok(await p.evaluate("!!document.querySelector('.ovnav-appbar')")));
           await h.eventually(async()=>{
@@ -78,6 +80,25 @@ async function end(p) { await p.evaluate("document.scrollingElement.scrollTop=1e
                 assert.equal(v.scrollPad,0,label);
             }
           });
+          // near: a border-box body of min-height 100vh whose last button ends 44 px above the bottom, under the bar
+          // (innernear: the same in a scrolling main whose wrapper has min-height 100%). The min-height absorbs a padding
+          // that only counts the slack below the button; the end must still scroll clear.
+          if(width<=760&&(kind==='near'||kind==='innernear')){
+            const v=await measure(p);
+            assert.ok(v.scrollHeight>v.clientHeight,'near: the page scrolls to clear the bar: '+JSON.stringify(v));
+            const pad=kind==='near'?v.bodyPad:v.mainPad;
+            await p.evaluate("OpenVibeBottom.refresh();OpenVibeBottom.refresh();true");
+            await p.evaluate("new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))");
+            await end(p);
+            const w=await measure(p);
+            assert.equal(kind==='near'?w.bodyPad:w.mainPad,pad,'near: measuring twice does not stack padding');
+            assert.ok(w.bottom<=w.barTop+1,'near: still clear after measuring again');
+            // The correction writes the padding a second time; hiding the bar still gives back the page's own padding.
+            await p.evaluate("document.body.classList.add('ov-panel-open');true");
+            await h.eventually(async()=>{const x=await measure(p);assert.equal(kind==='near'?x.bodyPad:x.mainPad,0,'near: own padding back: '+JSON.stringify(x));});
+            await p.evaluate("document.body.classList.remove('ov-panel-open');true");
+            await h.eventually(async()=>{await end(p);const x=await measure(p);assert.ok(x.bottom<=x.barTop+1,'near: reserve again after the panel');});
+          }
           if(width<=760&&kind==='long'){
             const y=(await measure(p)).scrollTop;
             await p.evaluate("OpenVibeBottom.refresh();true");
@@ -113,7 +134,7 @@ async function end(p) { await p.evaluate("document.scrollingElement.scrollTop=1e
         }
         await p.close(); await ctx.dispose();
       }
-      assert.equal(count,30);
-      console.log('appbar-page-clearance-chrome: 30 actual mounted page geometries, anchor, focus, panel, measured-height, fullscreen and embed visibility');
+      assert.equal(count,42);
+      console.log('appbar-page-clearance-chrome: 42 actual mounted page geometries, anchor, focus, panel, measured-height, fullscreen and embed visibility');
     }finally{await browser.close();server.close();fs.rmSync(tmpDir,{recursive:true,force:true});}
 })().catch(e=>{console.error(e);process.exit(1)});

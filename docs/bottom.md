@@ -30,7 +30,10 @@ is the first-paint fallback. The shared page reserve looks at a document's trail
 or an independently scrolling main/role=main (a custom scrollport can use `data-ov-page-scroll`).
 It adds only missing end padding, preserves the page's own inline or responsive padding,
 and sets the actual scrollport's bottom scroll padding for anchors and focus. It does not
-stack another bar-height spacer on a page with enough trailing room. The reserve is removed
+stack another bar-height spacer on a page with enough trailing room. Slack that a min-height
+holds (a border-box body of `min-height: 100vh` ending just under the bar) is not scroll room:
+after writing, it reads the scroll range once more and adds whatever padding the min-height
+absorbed, so the end still scrolls clear of the bar. The reserve is removed
 when the app bar is hidden, including typing, sheets, fullscreen, desktop and embedded pages;
 other fixed parts can use the same variable. Its geometry is refreshed on layout/visibility
 changes, not on every scroll.

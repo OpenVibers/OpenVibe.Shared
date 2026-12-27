@@ -87,8 +87,11 @@
         pageStyles.clear();
     }
     function reserve(el, name, value) {
-        const saved = { value: el.style.getPropertyValue(name), priority: el.style.getPropertyPriority(name), set: px(value) };
         if (!pageStyles.has(el)) pageStyles.set(el, new Map());
+        // A second write in the same pass (the absorbed-padding correction) keeps the page's own original.
+        const had = pageStyles.get(el).get(name);
+        const saved = had ? { value: had.value, priority: had.priority, set: px(value) }
+            : { value: el.style.getPropertyValue(name), priority: el.style.getPropertyPriority(name), set: px(value) };
         pageStyles.get(el).set(name, saved);
         el.style.setProperty(name, saved.set, 'important');
     }
@@ -144,6 +147,14 @@
         return bottom;
     }
 
+    // Room between the content's end and the end of what its scrollport can scroll to.
+    function room(p, contentEnd) {
+        const port = p.scroll;
+        const end = p.viewport ? port.scrollHeight - port.scrollTop
+            : port.getBoundingClientRect().top + port.clientTop + port.scrollHeight - port.scrollTop;
+        return end - contentEnd;
+    }
+
     function watchPages(ports) {
         const next = [...new Set(ports.map(p => p.padding).concat([...document.querySelectorAll(pageLandmarks)]))];
         if (next.length === pageWatched.length && next.every((el, i) => el === pageWatched[i])) return;
@@ -169,7 +180,7 @@
         const ports = pagePorts(); activePagePorts = ports;
         watchPages(ports);
         // Reserve the final bar footprint while its entrance transition runs too.
-        const top = root.innerHeight - barHeight, writes = [];
+        const top = root.innerHeight - barHeight, writes = [], checks = [];
         for (const p of ports) {
             const port = p.scroll, pad = p.padding;
             const rect = pad.getBoundingClientRect();
@@ -190,10 +201,27 @@
             const missing = alreadyVisible ? 0 : Math.max(0, needed - existing);
             // A scroll position is rounded to a CSS pixel; do not lose the last
             // fractional pixel of a text line at the bottom.
-            if (missing > 0.25) writes.push([pad, 'padding-bottom', oldPad + Math.ceil(missing + 0.75)]);
+            if (missing > 0.25) {
+                const add = Math.ceil(missing + 0.75);
+                writes.push([pad, 'padding-bottom', oldPad + add]);
+                if (contentEnd != null) checks.push({ p, contentEnd, needed, oldPad, add, before: room(p, contentEnd) });
+            }
             if (oldScrollPad < needed) writes.push([port, 'scroll-padding-bottom', needed]);
         }
         for (const [el, prop, value] of writes) reserve(el, prop, value);
+        // The slack below the content may not be scroll room the padding adds to: a border-box
+        // body with min-height: 100vh (or any min-height) absorbs the new padding and the end
+        // stays under the bar with nothing to scroll. Read the result once and add what was absorbed.
+        const fixes = [];
+        for (const c of checks) {
+            const after = room(c.p, c.contentEnd), lack = c.needed - after;
+            if (lack <= 0.25) continue;
+            // Some of it took (the min-height ran out): add the rest. None took: the absorbed
+            // slack is at most the trailing room counted, so the full clearance is enough.
+            const add = after - c.before > 0.25 ? c.add + Math.ceil(lack + 0.75) : Math.ceil(c.needed + 0.75);
+            fixes.push([c.p.padding, 'padding-bottom', c.oldPad + Math.max(add, c.add)]);
+        }
+        for (const [el, prop, value] of fixes) reserve(el, prop, value);
         for (const [port, y] of positions) if (port.isConnected && activePagePorts.some(p => p.scroll === port) &&
                 port.scrollTop < y) port.scrollTop = y;
         // A hash restored before the bar arrived may have landed underneath it. Once per
