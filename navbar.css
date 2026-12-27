@@ -451,9 +451,9 @@
             .ovmb-spark { fill: none; stroke-width: 0; }
             .ovmb-app { fill: currentColor; opacity: .42; }
             .ovmb-lit { fill: var(--ovo-a, var(--accent-light, #60a5fa)); }
-            .ovmb :is(.ovmb-bar, .ovmb-dot, .ovmb-words, .ovmb-app, .ovmb-lit) { transform-box: fill-box; transform-origin: center; }
+            .ovmb .ovmb-bar, .ovmb .ovmb-dot, .ovmb .ovmb-words, .ovmb .ovmb-app, .ovmb .ovmb-lit { transform-box: fill-box; transform-origin: center; }
             @keyframes ovmb-wave { 0%, 100% { transform: translateY(0); } 40% { transform: translateY(calc(-2.4px * var(--ov-move, 1))); } }
-            html[data-ov-motion=off] .ovmb :is(.ovmb-bar, .ovmb-dot, .ovmb-words, .ovmb-app, .ovmb-lit) { animation: none !important; }
+            html[data-ov-motion=off] .ovmb .ovmb-bar, html[data-ov-motion=off] .ovmb .ovmb-dot, html[data-ov-motion=off] .ovmb .ovmb-words, html[data-ov-motion=off] .ovmb .ovmb-app, html[data-ov-motion=off] .ovmb .ovmb-lit { animation: none !important; }
             .openvibe-navbar .ovnav-orb[aria-expanded="true"] { color: var(--text-primary, #e6edf7); }
             .openvibe-navbar :is(.ovnav-orb), .openvibe-navbar :is(.openvibe-bell), .openvibe-navbar :is(.openvibe-navbar-avatar) { transition: transform .18s cubic-bezier(.2, 1.4, .3, 1), background-color .15s, color .15s; }
             .openvibe-navbar :is(.ovnav-orb):active, .openvibe-navbar :is(.openvibe-bell):active, .openvibe-navbar :is(.openvibe-navbar-avatar):active { transform: scale(.9); }
