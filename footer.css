@@ -169,7 +169,7 @@ html[data-ov-motion=off] .ovf-who[open] :is(.ovf-who-facts),html[data-ov-motion=
 .ovf-network-pulse .ovf-who-n{white-space:nowrap;flex:none}
 .ovf-network-pulse .ovf-who-faces{flex:none}
 .ovf-network-pulse .ovf-who-spacer{height:44px}
-.ovf-status>.ovf-shipped,.ovf-live-note{position:absolute!important;top:0;right:0;box-sizing:border-box;width:44%;min-width:44px;height:44px;min-height:44px;display:flex;align-items:center;justify-content:flex-end;gap:6px;overflow:hidden;font-size:13px}
+.ovf-status>.ovf-shipped.ov-shipped-latest{border:0;border-radius:0;background:none;box-shadow:none;padding:0}.ovf-status>.ovf-shipped,.ovf-live-note{position:absolute!important;top:0;right:0;box-sizing:border-box;width:44%;min-width:44px;height:44px;min-height:44px;display:flex;align-items:center;justify-content:flex-end;gap:6px;overflow:hidden;font-size:13px}
 .ovf-status.is-live>.ovf-shipped{display:none!important}
 .ovf-network-pulse .ovf-live-note{white-space:nowrap;text-overflow:ellipsis}
 .ovf-network-pulse .ovf-split-l a,.ovf-network-pulse .ovf-split-l li>span{min-height:32px;box-sizing:border-box}
@@ -185,20 +185,28 @@ html[data-ov-motion=off] .ovf-who[open] :is(.ovf-who-facts),html[data-ov-motion=
 .ovf-network h2,.ovf-related h2{font-size:.84rem;font-weight:750;color:var(--text-primary);margin:0}
 .ovf-network header h2{margin-right:auto}
 .ovf-network header a,.ovf-related a,.ovf-guest a{font-size:.78rem;color:var(--text-secondary);text-decoration:none;display:inline-flex;align-items:center;min-height:32px;min-width:44px}
-.ovf-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px 16px}
+.ovf-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:24px 28px}
 .ovf-site-group{gap:0}
+.ovf-site-group h2{font-size:12px;font-weight:650;letter-spacing:.035em;color:var(--text-muted)}
+.ovf .ovf-glyph{display:inline-grid;place-items:center;width:18px;height:18px;flex:none;overflow:hidden;font:700 12px/1 sans-serif;color:var(--ink);--ovi-glyph:currentColor}
+.ovf .ovf-glyph svg{width:36px;height:36px;max-width:none;grid-area:1/1;align-self:center;justify-self:center}
+.ovf-glyph :is(.ovi-bg,.ovi-comet,.ovi-ring,.ovi-prog){display:none}
+.ovf-site-group a[aria-current=true] .ovf-glyph{filter:saturate(1.4)}
+.ovf-site-group .ovf-fold-n{align-items:center;gap:4px}
+:root[data-theme-mode=light] .ovf .ovf-glyph{color:color-mix(in srgb,var(--ink) 58%,#171c25)}
+@media(max-width:560px){.ovf-site-group .ovf-fold-n{display:inline-flex}.ovf-related{display:grid;grid-template-columns:1fr;gap:0}.ovf-related a{min-height:44px;justify-content:flex-start}.ovf-related b,.ovf-related small{display:block}.ovf-related h2{margin:8px 0 2px}}
 .ovf-site-group .ovf-fold-body{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0;margin-top:2px}
-.ovf-site-group .ovf-fold-body a{width:100%;min-height:32px;box-sizing:border-box;padding:0 3px;gap:5px;border-radius:6px;font-size:13px;overflow:hidden}
+.ovf-site-group .ovf-fold-body a{width:100%;min-height:32px;box-sizing:border-box;padding:0 3px;gap:8px;border-radius:6px;font-size:13.5px;overflow:hidden}
 .ovf-site-group a>[data-variant]{width:18px;height:18px;flex:none}
 .ovf-site-group a>span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.ovf-site-group a[aria-current=true]{background:color-mix(in srgb,var(--accent,#60a5fa) 13%,transparent);color:var(--text-primary);font-weight:750}
+.ovf-site-group a[aria-current=true]{background:none;color:var(--text-primary);font-weight:750}
 .ovf-related{display:flex;gap:9px 18px;flex-wrap:wrap;align-items:center;margin-top:2px}
-.ovf-related a{flex-direction:column;align-items:flex-start;justify-content:center;min-height:36px;max-width:100%}
-.ovf-related small{color:var(--text-muted);font-size:12px}
+.ovf-related a{gap:8px;align-items:center;justify-content:center;min-height:36px;max-width:100%}
+.ovf-related small{display:block;color:var(--text-muted);font-size:12px}
 .ovf-footer-end{display:flex;flex-wrap:wrap;gap:0 10px;align-items:center;border-top:1px solid var(--border);margin-top:3px;padding-top:3px}
 .ovf-end{display:flex;gap:0 8px;align-items:center;flex-wrap:wrap;min-width:0}
 .ovf-end .ovf-brand{font-size:.95rem;gap:5px}
-.ovf-end .ovf-tagline{font-size:12px;max-width:20ch}
+.ovf-end .ovf-tagline{font-size:12px;max-width:none}
 .ovf-end .ovf-social{margin:0;gap:2px}
 .ovf-end .ovf-social a{--t:32px;background:none;box-shadow:none}
 .ovf-guest{display:flex;align-items:center;gap:5px;font-size:12px;color:var(--text-muted)}
@@ -222,7 +230,7 @@ html[data-ov-motion=off] .ovf-who[open] :is(.ovf-who-facts),html[data-ov-motion=
 .ovf-status>.ovf-shipped,.ovf-live-note{width:38%;font-size:12px}
 .ovf-pulse,.ovf-pulse.is-waiting{min-height:144px}
 .ovf-numbers{grid-template-columns:repeat(2,minmax(0,1fr));min-height:100px;gap:2px 8px}
-.ovf-related,.ovf-footer-end,.ovf-end{gap:4px 10px}
+.ovf-footer-end,.ovf-end{gap:4px 10px}.ovf-context .ovf-related{display:grid;gap:0}.ovf-context .ovf-related a{min-height:44px;justify-content:flex-start}
 .ovf-guest{flex-wrap:wrap}
 }
 @media(pointer:coarse){
@@ -233,7 +241,7 @@ html[data-ov-motion=off] .ovf-who[open] :is(.ovf-who-facts),html[data-ov-motion=
 html[data-ov-motion=off] .ovf-network-pulse .ovf-who::details-content{transition:none}
 html[data-ov-motion=reduced] .ovf-network-pulse .ovf-who::details-content{transition-duration:.2s}
 
-@media(min-width:1200px){.ovf-grid{gap:4px 12px}.ovf-site-group .ovf-fold-body{grid-template-columns:repeat(3,minmax(0,1fr))}.ovf-site-group .ovf-fold-body a{font-size:12px;gap:3px;padding:0 1px}.ovf-site-group a>[data-variant]{width:16px;height:16px}.ovf-own .ovf-fold-body{display:inline-flex}.ovf-own .ovf-fold>summary{display:inline-flex;margin-right:8px}.ovf{padding-block:5px 6px}}
+@media(min-width:1200px){.ovf-grid{gap:24px 28px}.ovf-site-group .ovf-fold-body{grid-template-columns:repeat(3,minmax(0,1fr))}.ovf-site-group .ovf-fold-body a{font-size:13.5px;gap:8px;padding:0 1px}.ovf-site-group a>[data-variant]{width:16px;height:16px}.ovf-own .ovf-fold-body{display:inline-flex}.ovf-own .ovf-fold>summary{display:inline-flex;margin-right:8px}.ovf{padding-block:5px 6px}}
 @media(pointer:coarse){.ovf{padding-bottom:calc(14px + var(--ov-footer-clearance,0px) + env(safe-area-inset-bottom,0px))}.ovf-network-pulse .ovf-who[open] .ovf-split-l a{min-height:44px}}
 
 .ovf-context{display:flex;align-items:center;flex-wrap:wrap;gap:0 16px;min-width:0}

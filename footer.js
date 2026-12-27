@@ -206,6 +206,15 @@
     const sameUrl = (u) => String(u || '').replace(/\/+$/, '');
     const siteKey = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9-]/g, '');
     const mark = (id, size = 18) => `<span class="ov-mark" data-size="${size}" data-variant="${esc(siteKey(id))}" data-static="1" aria-hidden="true"></span>`;
+    // Same glyph names and steady hue as the menu; the frame's existing icon loader hydrates these.
+    // The short product colour list is checked against icons/product-colors.json.
+    const productInk = {ai:'#a77bff',actor:'#7c8cff',bot:'#38bdf8',codes:'#2dd4bf',community:'#4ade80',compare:'#d4e157',games:'#ffb347',live:'#ff4d6d',video:'#ff8a5c',services:'#f472b6',exchange:'#c084fc'};
+    function placeGlyph(id) {
+        const key = siteKey(id) || 'network';
+        let h = 7; for (const ch of key) h = (h * 31 + ch.charCodeAt(0)) % 360;
+        const ink = productInk[key === 'media-hub' ? 'video' : key] || `hsl(${h} 65% 55%)`;
+        return `<i class="ov-icon ovf-glyph" data-icon="${esc(key)}" data-size="18" data-fx="none" aria-hidden="true" style="--ink:${ink}">${esc(key.charAt(0).toUpperCase())}</i>`;
+    }
     function currentSite(c, n) {
         if (n.id === c.service || (c.service === 'openre' && n.id === 'stream')) return true;
         if (typeof location === 'undefined') return sameUrl(c.siteUrl) === sameUrl(n.url);
@@ -273,7 +282,7 @@
         structuredData: true,        // false: the site writes its own Organization/WebSite JSON-LD
         service: null,               // 'live' | 'tools' | 'dev' | … (auto-detected when omitted)
         brandName: null,
-        tagline: 'Open source and community run. Built in the open by the people using it.',
+        tagline: 'Open source and community run',
         variant: 'full',             // 'full' | 'compact' | 'auto'
         fullOn: ['/'],               // with variant 'auto': the paths that get the full footer
         mount: '#ov-footer',
@@ -420,7 +429,7 @@
         // The Frame's related links are already selected for this site. Only a supplied reason (or its nav tagline)
         // makes a recommendation; don't invent activity, and don't suggest the current site's own page.
         const discover = (frame?.footer?.discover || []).map(d => {
-            const match = nav.find(n => sameUrl(n.url) === sameUrl(d.url));
+            const match = nav.find(n => sameUrl(n.url) === sameUrl(d.url)) || nav.find(n => { try { return new URL(n.url).origin === new URL(d.url).origin; } catch { return false; } });
             return { ...d, reason: d.tagline || match?.tagline, match };
         }).filter(d => d.reason && (!d.match || !currentSite(c, d.match))).slice(0, 3);
         const inner = { network, nav, discover, brand, tagline };
@@ -458,8 +467,8 @@
 
     /** The multi-column footer: the brand, the site's own links, the network, popular tools, legal, the account row and the bar. */
     function fullBody(c, { network, nav, discover, brand, tagline, legal, compact = false }) {
-        const fold = (label, heading, body, count, extra = '') => `
-            <nav class="ovf-col${extra}" aria-label="${esc(label)}"><details class="ovf-fold" open><summary><h2>${esc(heading)}</h2><span class="ovf-fold-n">${esc(String(count))} ${count === 1 ? 'link' : 'links'}</span></summary>
+        const fold = (label, heading, body, count, extra = '', preview = '') => `
+            <nav class="ovf-col${extra}" aria-label="${esc(label)}"><details class="ovf-fold" open><summary><h2>${esc(heading)}</h2><span class="ovf-fold-n">${preview || (esc(String(count)) + (count === 1 ? ' link' : ' links'))}</span></summary>
                 <div class="ovf-fold-body">${body}</div></details></nav>`;
         const cols = (c.links || []).filter(group => group && String(group.heading || '').trim() && Array.isArray(group.items) && group.items.length)
             .map(group => fold(group.heading, group.heading, group.items.map(linkTag).join(''), group.items.length)).join('');
@@ -471,10 +480,10 @@
         const directory = groups.map(g => {
             const items = nav.filter(n => n.group === g.id);
             if (!items.length) return '';
-            return fold(g.name, g.name, items.map(n => `<a href="${esc(n.url)}" data-ovf-site="${esc(n.id)}"${currentSite(c, n) ? ' aria-current="true"' : ''}>${mark(n.id)}<span>${esc(n.name)}</span></a>`).join(''), items.length, ' ovf-site-group');
+            return fold(g.name, g.name, items.map(n => `<a href="${esc(n.url)}" data-ovf-site="${esc(n.id)}"${currentSite(c, n) ? ' aria-current="true"' : ''}>${placeGlyph(n.id)}<span>${esc(n.name)}</span></a>`).join(''), items.length, ' ovf-site-group', items.slice(0,4).map(n => placeGlyph(n.id)).join(''));
         }).join('');
         // Site-specific links are never replaced by the network directory.
-        const related = discover.length ? `<nav class="ovf-related" aria-label="More from here"><h2>More from here</h2>${discover.map(d => `<a href="${esc(d.url)}"><b>${esc(d.name)}</b><small>${esc(d.reason)}</small></a>`).join('')}</nav>` : '';
+        const related = discover.length ? `<nav class="ovf-related" aria-label="More from here"><h2>More from here</h2>${discover.map(d => `<a href="${esc(d.url)}">${placeGlyph(d.match?.id || d.id)}<span><b>${esc(d.name)}</b><small>${esc(d.reason)}</small></span></a>`).join('')}</nav>` : '';
         const signed = c.user ? !!(c.user.username && !c.user.is_anon) : !!storedToken();
         const guest = c.showAccount ? `<div class="ovf-guest" data-ovf-guest${signed ? ' hidden' : ''}>One account for every OpenVibe site <a href="${NETWORK_URL}/login" data-ovf-login>Sign in</a></div>` : '';
         const own = famCol || cols ? `<div class="ovf-cols ovf-own">${famCol}${cols}</div>` : '';
@@ -565,6 +574,7 @@
 .ovf-expand>summary:hover{color:var(--accent,#60a5fa);border-color:var(--accent,#60a5fa)}
 .ovf-expand[open]>summary{margin-bottom:clamp(16px,2.5vw,24px)}
 .ovf-inner--expanded{animation:ovfIn .3s ease-out both}
+/*live-only*/
 .ovf-pulse a{color:inherit;text-decoration:none;font-weight:600}
 .ovf-now{flex:1 1 100%;min-width:0;display:grid;gap:8px}
 .ovf-who>summary{list-style:none;display:flex;flex-wrap:wrap;align-items:center;gap:4px 9px;min-height:44px;color:var(--text-primary,#f1f4fb)}
@@ -633,6 +643,7 @@ html[data-ov-motion=off] .ovf-who-dot::after{animation:none;opacity:0}
 .ovf-dot{width:8px;height:8px;border-radius:50%;background:#ef4444;box-shadow:0 0 0 0 rgba(239,68,68,.6);animation:ovfLive 1.8s ease-out infinite}
 @keyframes ovfLive{0%{box-shadow:0 0 0 0 rgba(239,68,68,.55)}70%{box-shadow:0 0 0 7px rgba(239,68,68,0)}100%{box-shadow:0 0 0 0 rgba(239,68,68,0)}}
 .ovf-pulse-quiet{font-weight:500!important;color:var(--text-secondary,#b6bdd2)!important}
+/*end-live*/
 @media (max-width:900px){.ovf-cols{grid-template-columns:repeat(2,minmax(0,1fr))}.ovf-col--brand{grid-column:1/-1}}
 @media (max-width:760px){.ovf,.ovf[data-variant="compact"]{margin-top:24px}}
 @media (max-width:560px){
@@ -657,6 +668,7 @@ html[data-ov-motion=off] .ovf-col a:hover,html[data-ov-motion=off] .ovf-social a
 :where(.ovf) :where(a):active, :where(.ovf) :where(button):active{scale:.97}
 :where(.ovf) :where(a,button):focus-visible{outline:2px solid var(--accent-light,var(--accent,#3b82f6));outline-offset:2px;border-radius:4px}
 html[data-ov-motion=off] :where(.ovf) :where(a):active, html[data-ov-motion=off] :where(.ovf) :where(button):active{scale:none;opacity:.82}
+/*live-only*/
 .ovf-who::details-content{block-size:0;overflow:clip;transition:block-size .38s cubic-bezier(.2,.8,.2,1),content-visibility .38s allow-discrete}
 .ovf-who[open]::details-content{block-size:auto}
 @supports (interpolate-size:allow-keywords){.ovf-now{interpolate-size:allow-keywords}}
@@ -675,6 +687,7 @@ html[data-ov-motion=off] :where(.ovf) :where(a):active, html[data-ov-motion=off]
 html[data-ov-motion=reduced] .ovf-who[open] :is(.ovf-who-facts,.ovf-who-gh,.ovf-split,.ovf-split-l,.ovf-who-list,.ovf-who-more,.ovf-who-each),html[data-ov-motion=reduced] .ovf-who[open] .ovf-who-each{animation-duration:.24s}
 html[data-ov-motion=off] .ovf-who::details-content{transition:none}
 html[data-ov-motion=off] .ovf-who[open] :is(.ovf-who-facts,.ovf-who-gh,.ovf-split,.ovf-split-l,.ovf-who-list,.ovf-who-more,.ovf-who-each,.ovf-split-s),html[data-ov-motion=off] .ovf-who-each[open] .ovf-who-guests{animation:none}
+/*end-live*/
 .ovf{padding:14px clamp(12px,3vw,24px) calc(14px + env(safe-area-inset-bottom,0px));box-sizing:border-box}
 .ovf-inner{max-width:1440px;min-width:0}
 .ovf-status{position:relative;margin-bottom:5px}
@@ -687,7 +700,7 @@ html[data-ov-motion=off] .ovf-who[open] :is(.ovf-who-facts,.ovf-who-gh,.ovf-spli
 .ovf-network-pulse .ovf-who-n{white-space:nowrap;flex:none}
 .ovf-network-pulse .ovf-who-faces{flex:none}
 .ovf-network-pulse .ovf-who-spacer{height:44px}
-.ovf-status>.ovf-shipped,.ovf-live-note{position:absolute!important;top:0;right:0;box-sizing:border-box;width:44%;min-width:44px;height:44px;min-height:44px;display:flex;align-items:center;justify-content:flex-end;gap:6px;overflow:hidden;font-size:13px}
+.ovf-status>.ovf-shipped.ov-shipped-latest{border:0;border-radius:0;background:none;box-shadow:none;padding:0}.ovf-status>.ovf-shipped,.ovf-live-note{position:absolute!important;top:0;right:0;box-sizing:border-box;width:44%;min-width:44px;height:44px;min-height:44px;display:flex;align-items:center;justify-content:flex-end;gap:6px;overflow:hidden;font-size:13px}
 .ovf-status.is-live>.ovf-shipped{display:none!important}
 .ovf-network-pulse .ovf-live-note{white-space:nowrap;text-overflow:ellipsis}
 .ovf-network-pulse .ovf-split-l a,.ovf-network-pulse .ovf-split-l li>span{min-height:32px;box-sizing:border-box}
@@ -703,20 +716,28 @@ html[data-ov-motion=off] .ovf-who[open] :is(.ovf-who-facts,.ovf-who-gh,.ovf-spli
 .ovf-network h2,.ovf-related h2{font-size:.84rem;font-weight:750;color:var(--text-primary);margin:0}
 .ovf-network header h2{margin-right:auto}
 .ovf-network header a,.ovf-related a,.ovf-guest a{font-size:.78rem;color:var(--text-secondary);text-decoration:none;display:inline-flex;align-items:center;min-height:32px;min-width:44px}
-.ovf-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px 16px}
+.ovf-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:24px 28px}
 .ovf-site-group{gap:0}
+.ovf-site-group h2{font-size:12px;font-weight:650;letter-spacing:.035em;color:var(--text-muted)}
+.ovf .ovf-glyph{display:inline-grid;place-items:center;width:18px;height:18px;flex:none;overflow:hidden;font:700 12px/1 sans-serif;color:var(--ink);--ovi-glyph:currentColor}
+.ovf .ovf-glyph svg{width:36px;height:36px;max-width:none;grid-area:1/1;align-self:center;justify-self:center}
+.ovf-glyph :is(.ovi-bg,.ovi-comet,.ovi-ring,.ovi-prog){display:none}
+.ovf-site-group a[aria-current=true] .ovf-glyph{filter:saturate(1.4)}
+.ovf-site-group .ovf-fold-n{align-items:center;gap:4px}
+:root[data-theme-mode=light] .ovf .ovf-glyph{color:color-mix(in srgb,var(--ink) 58%,#171c25)}
+@media(max-width:560px){.ovf-site-group .ovf-fold-n{display:inline-flex}.ovf-related{display:grid;grid-template-columns:1fr;gap:0}.ovf-related a{min-height:44px;justify-content:flex-start}.ovf-related b,.ovf-related small{display:block}.ovf-related h2{margin:8px 0 2px}}
 .ovf-site-group .ovf-fold-body{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0;margin-top:2px}
-.ovf-site-group .ovf-fold-body a{width:100%;min-height:32px;box-sizing:border-box;padding:0 3px;gap:5px;border-radius:6px;font-size:13px;overflow:hidden}
+.ovf-site-group .ovf-fold-body a{width:100%;min-height:32px;box-sizing:border-box;padding:0 3px;gap:8px;border-radius:6px;font-size:13.5px;overflow:hidden}
 .ovf-site-group a>[data-variant]{width:18px;height:18px;flex:none}
 .ovf-site-group a>span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.ovf-site-group a[aria-current=true]{background:color-mix(in srgb,var(--accent,#60a5fa) 13%,transparent);color:var(--text-primary);font-weight:750}
+.ovf-site-group a[aria-current=true]{background:none;color:var(--text-primary);font-weight:750}
 .ovf-related{display:flex;gap:9px 18px;flex-wrap:wrap;align-items:center;margin-top:2px}
-.ovf-related a{flex-direction:column;align-items:flex-start;justify-content:center;min-height:36px;max-width:100%}
-.ovf-related small{color:var(--text-muted);font-size:12px}
+.ovf-related a{gap:8px;align-items:center;justify-content:center;min-height:36px;max-width:100%}
+.ovf-related small{display:block;color:var(--text-muted);font-size:12px}
 .ovf-footer-end{display:flex;flex-wrap:wrap;gap:0 10px;align-items:center;border-top:1px solid var(--border);margin-top:3px;padding-top:3px}
 .ovf-end{display:flex;gap:0 8px;align-items:center;flex-wrap:wrap;min-width:0}
 .ovf-end .ovf-brand{font-size:.95rem;gap:5px}
-.ovf-end .ovf-tagline{font-size:12px;max-width:20ch}
+.ovf-end .ovf-tagline{font-size:12px;max-width:none}
 .ovf-end .ovf-social{margin:0;gap:2px}
 .ovf-end .ovf-social a{--t:32px;background:none;box-shadow:none}
 .ovf-guest{display:flex;align-items:center;gap:5px;font-size:12px;color:var(--text-muted)}
@@ -740,7 +761,7 @@ html[data-ov-motion=off] .ovf-who[open] :is(.ovf-who-facts,.ovf-who-gh,.ovf-spli
 .ovf-status>.ovf-shipped,.ovf-live-note{width:38%;font-size:12px}
 .ovf-pulse,.ovf-pulse.is-waiting{min-height:144px}
 .ovf-numbers{grid-template-columns:repeat(2,minmax(0,1fr));min-height:100px;gap:2px 8px}
-.ovf-related,.ovf-footer-end,.ovf-end{gap:4px 10px}
+.ovf-footer-end,.ovf-end{gap:4px 10px}.ovf-context .ovf-related{display:grid;gap:0}.ovf-context .ovf-related a{min-height:44px;justify-content:flex-start}
 .ovf-guest{flex-wrap:wrap}
 }
 @media(pointer:coarse){
@@ -751,7 +772,7 @@ html[data-ov-motion=off] .ovf-who[open] :is(.ovf-who-facts,.ovf-who-gh,.ovf-spli
 html[data-ov-motion=off] .ovf-network-pulse .ovf-who::details-content{transition:none}
 html[data-ov-motion=reduced] .ovf-network-pulse .ovf-who::details-content{transition-duration:.2s}
 
-@media(min-width:1200px){.ovf-grid{gap:4px 12px}.ovf-site-group .ovf-fold-body{grid-template-columns:repeat(3,minmax(0,1fr))}.ovf-site-group .ovf-fold-body a{font-size:12px;gap:3px;padding:0 1px}.ovf-site-group a>[data-variant]{width:16px;height:16px}.ovf-own .ovf-fold-body{display:inline-flex}.ovf-own .ovf-fold>summary{display:inline-flex;margin-right:8px}.ovf{padding-block:5px 6px}}
+@media(min-width:1200px){.ovf-grid{gap:24px 28px}.ovf-site-group .ovf-fold-body{grid-template-columns:repeat(3,minmax(0,1fr))}.ovf-site-group .ovf-fold-body a{font-size:13.5px;gap:8px;padding:0 1px}.ovf-site-group a>[data-variant]{width:16px;height:16px}.ovf-own .ovf-fold-body{display:inline-flex}.ovf-own .ovf-fold>summary{display:inline-flex;margin-right:8px}.ovf{padding-block:5px 6px}}
 @media(pointer:coarse){.ovf{padding-bottom:calc(14px + var(--ov-footer-clearance,0px) + env(safe-area-inset-bottom,0px))}.ovf-network-pulse .ovf-who[open] .ovf-split-l a{min-height:44px}}
 
 .ovf-context{display:flex;align-items:center;flex-wrap:wrap;gap:0 16px;min-width:0}
@@ -760,7 +781,15 @@ html[data-ov-motion=reduced] .ovf-network-pulse .ovf-who::details-content{transi
 @media(max-width:560px){.ovf-context{display:block}.ovf-context .ovf-guest{margin-left:0}}
 `;
 
+    // SSR keeps every directory/fold style and the space for the pending pulse. On hydration
+    // reuse its existing style node: no additional stylesheet request or unstyled live rows.
+    const SSR_CSS = CSS.replace(/\/\*live-only\*\/[\s\S]*?\/\*end-live\*\//g, '');
     function injectCSS() {
+        const ssrStyle = typeof document !== 'undefined' && document.getElementById?.('ovf-css');
+        if (ssrStyle?.hasAttribute?.('data-ovf-static')) {
+            ssrStyle.textContent = CSS;
+            ssrStyle.removeAttribute('data-ovf-static');
+        }
         const l = cssLink('ovf-css', 'footer.css', FOOTER_REV['footer.css']);
         if (l && l.addEventListener && !l.__ovFloorHooked) {
             l.__ovFloorHooked = true;
@@ -980,7 +1009,7 @@ html[data-ov-motion=reduced] .ovf-network-pulse .ovf-who::details-content{transi
             const gsum = gs.reduce((a, g) => a + g.n, 0);
             const split = networkLayout ? (gs.length ? `<ul class="ovf-split-l">${gs.map(g => {
                 const site = /^https:\/\/(?:www\.)?openvibe\.([a-z-]+)/i.exec(g.url)?.[1] || g.name.toLowerCase();
-                const inner = `${mark(site)}<span>${esc(g.name)}</span><b>${fmtN(g.n)}</b>`;
+                const inner = `${placeGlyph(site)}<span>${esc(g.name)}</span><b>${fmtN(g.n)}</b>`;
                 return `<li>${g.url ? `<a href="${esc(g.url)}" title="${esc(g.doing)}">${inner}</a>` : `<span>${inner}</span>`}</li>`;
             }).join('')}</ul>` : '') : gs.length && gsum > 0 ? `<div class="ovf-split" role="img" aria-label="Anons by site: ${esc(gs.map((g) => `${g.name} ${g.n}`).join(', '))}">${gs.map((g, i) => `<span class="ovf-split-s ovf-c${i}" data-grow="${g.n}" data-ov-tip="${esc(g.name)}: ${fmtN(g.n)} anon${g.n === 1 ? '' : 's'}" data-ov-tip-sub="${esc(g.doing)}"></span>`).join('')}</div>`
                 + `<ul class="ovf-split-l">${gs.map((g, i) => { const inner = `<i class="ovf-c${i}" aria-hidden="true"></i><b>${fmtN(g.n)}</b><span>${esc(g.name)}</span><small>${esc(g.doing)}</small>`; return `<li>${g.url ? `<a href="${esc(g.url)}">${inner}</a>` : `<span>${inner}</span>`}</li>`; }).join('')}</ul>` : '';
@@ -991,14 +1020,15 @@ html[data-ov-motion=reduced] .ovf-network-pulse .ovf-who::details-content{transi
             const note = live?.channels > 0 ? `<a class="ovf-live-note" href="${esc(stream?.url || stream?.liveUrl || 'https://openvibe.live/')}"><span class="ovf-dot" aria-hidden="true"></span>${stream ? esc(stream.name) + ' is live' : fmtN(live.channels) + ' Live'}${live.watching > 0 ? watchHTML('small', live.watching) : ''}</a>` : '';
             const joined = o.counts.find(c => c.id === 'joined' || c.label === 'Joined this week');
             const posts = o.counts.find(c => c.id === 'streams') || o.counts.find(c => c.id === 'posts');
-            const values = [{ id: 'people', label: 'People today', value: o.today?.people }, { ...joined, id: 'joined', label: 'Joined this week' },
-                { id: 'views', label: 'Page views this week', value: o.views_7d }, posts && { ...posts, label: posts.label, id: posts.id }];
+            const trend = id => o.counts.find(c => c.id === id)?.series;
+            const values = [{ id: 'people', series: trend('people'), label: 'People today', value: o.today?.people }, { ...joined, id: 'joined', label: 'Joined this week' },
+                { id: 'views', series: trend('views'), label: 'Page views this week', value: o.views_7d }, posts && { ...posts, label: posts.label, id: posts.id }];
             const graph = (series) => {
                 if (!series || !series.length) return '';
                 const min = Math.min(...series), d = Math.max(1, Math.max(...series) - min);
                 return `<svg viewBox="0 0 48 16" aria-hidden="true"><polyline points="${series.map((n, i) => `${Math.round(i * 48 / (series.length - 1))},${14 - Math.round((n - min) * 12 / d)}`).join(' ')}" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>`;
             };
-            const stats = values.filter(v => v && v.value != null).map(v => `<a href="${STATS_URL}" class="ovf-stat" data-ovf-stat="${esc(v.id)}"><b>${fmtN(v.value)}</b><span>${esc(v.label)}</span>${graph(v.series)}</a>`).join('');
+            const stats = values.filter(v => v && v.value != null).map(v => `<a href="${STATS_URL}" class="ovf-stat" data-ovf-stat="${esc(v.id)}"><b>${fmtN(v.value)}</b>${graph(v.series)}<span>${esc(v.label)}</span></a>`).join('');
             return (who || note || stats) ? `<div class="ovf-now ovf-network-pulse">${who || '<div class="ovf-who-spacer"></div>'}${note}<div class="ovf-numbers">${stats}</div></div>` : '';
         }
         // Legacy exported markup for existing callers of onlineHTML.
@@ -1125,7 +1155,7 @@ html[data-ov-motion=reduced] .ovf-network-pulse .ovf-who::details-content{transi
     let _shippedLoading = false;
     // shipped.js's content hash (scripts/sibling-revs.js writes it), and the footer's "shipped" line is fetched only when the
     // footer comes near the screen (4.138.0): most visits never scroll there, and it is 12 KB.
-    const FOOTER_REV = { 'shipped.js': '61f842a30931', 'footer.css': '23cd46ff42f5' };
+    const FOOTER_REV = { 'shipped.js': '61f842a30931', 'footer.css': '8b402c6ae709' };
     let _shippedSeen = null;
     function shippedWhenNear(el) {
         if (typeof IntersectionObserver !== 'function' || !el || !el.getBoundingClientRect) { loadShipped(); return; }
@@ -1265,7 +1295,7 @@ html[data-ov-motion=reduced] .ovf-network-pulse .ovf-who::details-content{transi
         const c = { ...DEFAULTS, ...cfg };
         if (c.variant === 'auto') c.variant = autoFor(cfg.path, c.fullOn);   // the request's path, on the server
         const id = String(cfg.mountId || 'ov-footer').replace(/[^\w-]/g, '');
-        return `<style id="ovf-css">${CSS}</style><footer id="${id}" class="ovf" data-variant="${c.variant === 'compact' ? 'compact' : 'full'}">${buildHTML(c)}</footer>${c.structuredData === false ? '' : structuredData(c)}`;
+        return `<style id="ovf-css" data-ovf-static>${SSR_CSS}</style><footer id="${id}" class="ovf" data-variant="${c.variant === 'compact' ? 'compact' : 'full'}">${buildHTML(c)}</footer>${c.structuredData === false ? '' : structuredData(c)}`;
     }
 
     return { init, ssr, setVariant, claim, buildHTML, render, structuredData, siteUrlOf, CSS, NETWORK, LEGAL, SOCIAL, detectService, pulseHTML, onlineHTML, cleanOnline, accountHTML, autoFor, get config() { return { ..._cfg }; }, get variant() { return shownVariant(_cfg.variant); } };
