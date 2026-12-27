@@ -59,8 +59,10 @@ function deviceOf(ua, os) {
     return 'desktop';
 }
 
+const MAX_UA_LENGTH = 512;
+
 function clientOf(ua) {
-    const s = ua == null ? '' : String(ua);
+    const s = ua == null ? '' : String(ua).slice(0, MAX_UA_LENGTH);
     if (!s.trim()) return { browser: 'unknown', version: '', os: 'unknown', device: 'unknown', app: '' };
     const os = osOf(s);
     const device = deviceOf(s, os);
