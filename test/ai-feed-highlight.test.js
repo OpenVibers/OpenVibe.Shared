@@ -11,11 +11,14 @@ const ROOT = path.join(__dirname, '..');
 const h = require('../browser-harness');
 if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('ai-feed-highlight: skipped (no Chrome; set CHROME_BIN)'); process.exit(0); }
 
-const page = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Feed</title><link rel="icon" href="data:,">
-<script>
+// quiet-snapshot-policy: mode 'quiet' is a local page (OV_LOCAL_QUIET) naming no Network, 'override' one naming this
+// test server as its Network (data-ov-network). Every fetch is recorded in window.__asked; none reaches a real host.
+const page = (mode = '', origin = '') => `<!doctype html><html lang="en"${mode === 'override' ? ` data-ov-network="${origin}"` : ''}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Feed</title><link rel="icon" href="data:,">
+<script>${mode ? 'window.OV_LOCAL_QUIET = true;' : ''}
+  window.__asked = [];
   const J = (b, ok = true, status = 200) => Promise.resolve({ ok, status, json: async () => b });
   const mk = (i, kind) => ({ id: 'f:' + kind + ':' + i, kind, url: 'https://openvibe.live/c/' + i, title: kind + ' ' + i, text: 'words', at: new Date(Date.now() - i * 60000).toISOString(), site: 'live', site_name: 'Live', actor: { name: 'ada' }, counts: { views: 2 } });
-  window.fetch = (url) => { const u = new URL(String(url), location.href);
+  window.fetch = (url) => { const u = new URL(String(url), location.href); window.__asked.push(u.href);
     if (u.pathname === '/api/v1/ai/work') return J({ as_of: '2026-12-26T21:00:00Z', total: 240, previous_total: 200, latest: { title: 'A new public moment', url: 'https://openvibe.live/v/public' } });
     if (u.pathname === '/api/v1/feed/examples') return J({ examples: [] });
     if (u.pathname === '/api/v1/feed/search') { const q = u.searchParams.get('q') || ''; return J({ items: Array.from({ length: 2 }, (_, i) => mk(i, 'post')) }); }
@@ -32,7 +35,7 @@ const page = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta n
 
 const server = http.createServer((req, res) => {
     const u = new URL(req.url, 'http://x');
-    if (u.pathname === '/') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(page); }
+    if (u.pathname === '/') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(page(u.searchParams.get('mode') || '', `http://${req.headers.host}`)); }
     const m = /^\/shared\/([a-z0-9-]+\.(js|css|woff2))$/.exec(u.pathname);
     if (m && fs.existsSync(path.join(ROOT, m[1]))) {
         res.writeHead(200, { 'content-type': m[2] === 'css' ? 'text/css' : (m[2] === 'woff2' ? 'font/woff2' : 'application/javascript') });
@@ -47,6 +50,10 @@ const server = http.createServer((req, res) => {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ov-ai-highlight-'));
     const browser = await h.launch({ tmpDir: tmp });
     const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    // Resolves when expr holds, watched by a MutationObserver in the page (no timer).
+    const seen = (p, expr) => p.evaluate(`new Promise((ok) => { const f = () => { if (${expr}) { o.disconnect(); ok(true); } }; const o = new MutationObserver(f); o.observe(document, { subtree: true, childList: true, attributes: true, characterData: true }); f(); })`);
+    const calls = (p) => p.evaluate(`(() => { const ai = window.__asked.filter((x) => new URL(x).pathname === '/api/v1/ai/work');
+        return { publicCalls: ai.filter((x) => new URL(x).hostname === 'openvibe.network').length, localCalls: ai.filter((x) => new URL(x).origin === location.origin).length }; })()`);
     const until = async (p, expr, ms = 8000) => { const end = Date.now() + ms; for (;;) { const v = await p.evaluate(expr); if (v || Date.now() > end) return v; await wait(50); } };
     try {
         const p = await h.openPage(browser, await browser.newContext(), { width: 390, height: 844 });
@@ -84,6 +91,7 @@ const server = http.createServer((req, res) => {
         assert.match(first.text, /\+40 vs the day before/);
         assert.ok(!/preview/i.test(first.text));
         assert.strictEqual(await p.evaluate(`document.querySelector('.ovfd-aiwork-result').href`), 'https://openvibe.live/v/public');
+        assert.deepStrictEqual(await calls(p), { publicCalls: 1, localCalls: 0 }, 'quiet-snapshot-policy: an ordinary page asks Network once, shared by its feeds');
         assert.match(first.brand, /OpenVibe Network|OpenVibeNetwork|network/, `it names its site (${first.brand})`);
         assert.ok(first.glimpseHidden, 'a glimpse never shows the highlight');
         assert.ok(first.offHidden, 'a feed can opt out');
@@ -105,8 +113,30 @@ const server = http.createServer((req, res) => {
         assert.ok(await until(p, `!document.querySelector('#feed .ovfd-aiwork').hidden && document.querySelectorAll('#feed .ovfd-list > *').length >= 12`), 'clearing the search restores the highlight');
         assert.strictEqual(await p.evaluate(`document.querySelectorAll('#feed .ovfd-aiwork').length`), 1, 'still one in For you');
         assert.strictEqual(await p.evaluate(`document.querySelectorAll('.ovfd-aiwork').length`), 3, 'still one per feed');
+        assert.deepStrictEqual(await calls(p), { publicCalls: 1, localCalls: 0 }, 'quiet-snapshot-policy: For you again reuses the one read');
+
+        // quiet-snapshot-policy: a quiet local page asks no public Network for the snapshot; with an override, only that one.
+        for (const mode of ['quiet', 'override']) {
+            const q = await h.openPage(browser, await browser.newContext(), { width: 390, height: 844 });
+            q.on && q.on('pageerror', (e) => errors.push(String(e && e.message || e)));
+            await q.goto(`${base}/?mode=${mode}`, { maxMs: 15000 });
+            await seen(q, `document.querySelectorAll('#feed .ovfd-list > *').length >= 12 && !document.querySelector('#feed .ovfd-aiwork').hidden`);
+            if (mode === 'quiet') {
+                // The read would have been asked as the highlight showed: nothing was, and the card stays the plain page link.
+                assert.deepStrictEqual(await calls(q), { publicCalls: 0, localCalls: 0 }, 'quiet-snapshot-policy: a quiet page without an override asks nothing');
+                assert.strictEqual(await q.evaluate(`window.__asked.filter((x) => new URL(x).hostname === 'openvibe.network').length`), 0, 'no public Network request at all');
+                const text = await q.evaluate(`document.querySelector('#feed .ovfd-aiwork').textContent`);
+                assert.match(text, /Finished work across OpenVibe/, 'the quiet fallback names the page');
+                assert.ok(!/pieces of work finished|\d+ vs the day before/.test(text), 'no figure is made up');
+                assert.strictEqual(await q.evaluate(`document.querySelectorAll('.ovfd-aiwork-result').length`), 0, 'and no result link');
+            } else {
+                await seen(q, `!!document.querySelector('#feed .ovfd-aiwork-result')`);
+                assert.deepStrictEqual(await calls(q), { publicCalls: 0, localCalls: 1 }, 'quiet-snapshot-policy: the named local Network is asked once, the public one never');
+                assert.match(await q.evaluate(`document.querySelector('#feed .ovfd-aiwork').textContent`), /240 pieces of work finished/, 'its figures show');
+            }
+        }
         assert.deepStrictEqual(errors, [], 'no page errors');
-        console.log('ai-feed-highlight: one AI at work card above For you, hidden in glimpse, filters and search, linking to Network');
+        console.log('ai-feed-highlight: one AI at work card above For you, hidden in glimpse, filters and search, linking to Network; quiet pages ask no public Network');
     } finally {
         await browser.close();
         server.close();

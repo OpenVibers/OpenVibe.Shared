@@ -10,8 +10,9 @@ const server = http.createServer((req, res) => {
     if (serveCss(req, res)) return;
     if (req.url.startsWith('/ov-metrics.js')) { res.setHeader('content-type', 'application/javascript'); return res.end(fs.readFileSync(path.join(__dirname, '../ov-metrics.js'))); }
     res.setHeader('content-type', 'text/html');
-    res.end(`<!doctype html><meta name="viewport" content="width=device-width"><style>body{margin:16px;font:14px system-ui}</style><div id="chart"></div><script src="/ov-metrics.js"></script><script>
+    res.end(`<!doctype html><meta name="viewport" content="width=device-width"><style>body{margin:16px;font:14px system-ui}</style><div id="chart"></div><div id="unknown"></div><script src="/ov-metrics.js"></script><script>
     document.getElementById('chart').append(OVMetrics.stacked([{label:'10:00 UTC',values:{live:10,food:5}},{label:'11:00 UTC',values:{live:20,food:10}},{label:'12:00 UTC',values:{live:0,food:0}}],[{key:'live',label:'Live',color:'#b64ede'},{key:'food',label:'Food',color:'#cf8939'}]));
+    document.getElementById('unknown').append(OVMetrics.stacked([{label:'13:00 UTC',values:{live:4}},{label:'14:00 UTC',values:{live:null,food:'x'}},{label:'15:00 UTC',values:{live:-3,food:0}},{label:'16:00 UTC',values:{live:0,food:0}}],[{key:'live',label:'Live',color:'#b64ede'},{key:'food',label:'Food',color:'#cf8939'}]));
     </script>`);
 });
 (async () => {
@@ -27,11 +28,23 @@ const server = http.createServer((req, res) => {
             const second=plot.getAttribute('aria-valuetext'); const r=plot.getBoundingClientRect(); plot.dispatchEvent(new MouseEvent('click',{clientX:r.right-1,bubbles:true}));
             return {first,second,last:plot.getAttribute('aria-valuetext'),focus:document.activeElement===plot,scale:document.querySelector('.ovm-stack-scale').textContent,scaleTops:[...document.querySelector('.ovm-stack-scale').children].map(x=>x.getBoundingClientRect().top),axisLefts:[...document.querySelector('.ovm-stack-axis').children].map(x=>x.getBoundingClientRect().left),overflow:document.documentElement.scrollWidth>innerWidth,buttons:[...document.querySelectorAll('button')].map(x=>x.getBoundingClientRect().height)};
         })()`);
+        // Unknown counts (missing, null, not a number, negative) are never labeled measured zeros; real zeros still are.
+        const unknown = await page.evaluate(`(() => {
+            const plot=document.querySelector('#unknown [role=slider]'); plot.focus(); plot.dispatchEvent(new KeyboardEvent('keydown',{key:'Home',bubbles:true}));
+            const out=[]; for (let i=0;i<4;i++) { out.push({ text: plot.getAttribute('aria-valuetext'), shown: document.querySelector('#unknown .ovm-stack-detail').textContent }); plot.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true})); }
+            return out;
+        })()`);
+        assert.match(unknown[0].text, /^13:00 UTC: 4 counted, some counts unknown\. Live: 4; Food: unknown$/);
+        assert.match(unknown[0].shown, /Food: unknown/); assert.doesNotMatch(unknown[0].shown, /Food: 0/);
+        assert.match(unknown[1].text, /^14:00 UTC: no count known\. Live: unknown; Food: unknown$/);
+        assert.doesNotMatch(unknown[1].shown, /\b0\b/);
+        assert.match(unknown[2].text, /^15:00 UTC: 0 counted, some counts unknown\. Live: unknown; Food: 0$/);
+        assert.match(unknown[3].text, /^16:00 UTC: 0 total\. Live: 0; Food: 0$/);
         assert.match(result.first, /10:00 UTC: 15 total.*Live: 10; Food: 5/);
         assert.match(result.second, /11:00 UTC: 30 total.*Live: 20; Food: 10/);
         assert.match(result.last, /12:00 UTC: 0 total/);
         assert.equal(result.scaleTops.length, 3); assert.ok(result.scaleTops[2] - result.scaleTops[0] > 150); assert.ok(result.axisLefts[1] - result.axisLefts[0] > 150);
         assert.equal(result.focus, true); assert.equal(result.overflow, false); assert.ok(result.buttons.every((n) => n >= 44)); assert.match(result.scale, /30/);
-        console.log('metrics-stacked-chart-keyboard-and-tap: exact composition, zero bin, retained focus, scale and phone controls');
+        console.log('metrics-stacked-chart-keyboard-and-tap: exact composition, zero bin, unknown counts not zeros, retained focus, scale and phone controls');
     } finally { await browser.close(); server.closeAllConnections(); server.close(); fs.rmSync(tmpDir, { recursive: true, force: true }); }
 })().catch((e) => { console.error(e); process.exitCode = 1; });

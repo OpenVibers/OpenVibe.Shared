@@ -140,8 +140,16 @@
     function stacked(rows, series, o = {}) {
         style();
         const data = Array.isArray(rows) ? rows : [], keys = Array.isArray(series) ? series : [];
-        const value = (r, k) => Math.max(0, num(r.values && r.values[k.key]) || 0);
+        // A count that is missing, not a number or negative is unknown, never a measured zero: it draws nothing and reads "unknown".
+        const known = (r, k) => { const n = num(r && r.values && r.values[k.key]); return n != null && n >= 0 ? n : null; };
+        const value = (r, k) => known(r, k) || 0;
         const total = (r) => keys.reduce((n, k) => n + value(r, k), 0);
+        const count = (r, k) => { const n = known(r, k); return n == null ? 'unknown' : n.toLocaleString(); };
+        const sum = (r) => {
+            const missing = keys.filter((k) => known(r, k) == null).length;
+            if (keys.length && missing === keys.length) return `${r.label}: no count known`;
+            return `${r.label}: ${total(r).toLocaleString()} ${missing ? 'counted, some counts unknown' : 'total'}`;
+        };
         const max = Math.max(1, ...data.map(total));
         const root = el('div', 'ovm-stacked');
         if (!data.length) { root.append(el('p', '', ['No observations for this period.'])); return root; }
@@ -159,12 +167,12 @@
         let selected = data.length - 1;
         function select(i) {
             selected = Math.max(0, Math.min(data.length - 1, i));
-            const r = data[selected], summary = `${r.label}: ${total(r).toLocaleString()} total`;
+            const r = data[selected], summary = sum(r);
             bars.forEach((b, j) => b.classList.toggle('is-selected', j === selected));
             plot.setAttribute('aria-valuenow', String(selected + 1));
-            plot.setAttribute('aria-valuetext', summary + '. ' + keys.map((k) => `${k.label}: ${value(r, k).toLocaleString()}`).join('; '));
+            plot.setAttribute('aria-valuetext', summary + '. ' + keys.map((k) => `${k.label}: ${count(r, k)}`).join('; '));
             detail.replaceChildren(el('b', '', [summary]), el('span', '', keys.map((k) => {
-                const item = el('span', '', [`${k.label}: ${value(r, k).toLocaleString()}`]);
+                const item = el('span', '', [`${k.label}: ${count(r, k)}`]);
                 const dot = el('i', '', [], { 'aria-hidden': 'true' }); dot.style.background = k.color; item.prepend(dot); return item;
             })));
             previous.disabled = selected === 0; next.disabled = selected === data.length - 1;
