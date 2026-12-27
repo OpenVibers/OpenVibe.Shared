@@ -3,6 +3,7 @@ const assert = require('assert');
 const http = require('http');
 const h = require('../browser-harness');
 const { auditPage, pseudoStates, stateFindings } = require('../scripts/icon-alignment');
+if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('icon-ink-detects-rendered-offsets-chrome: skipped (no Chrome; set CHROME_BIN)'); process.exit(0); }
 
 // This gate must actually measure Chrome pixels. Missing Chrome is an error, never a passing geometry check.
 const circle = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/></svg>';

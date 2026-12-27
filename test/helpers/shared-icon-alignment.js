@@ -8,6 +8,10 @@ const { start } = require('./icon-ink-fixture');
 const { auditPage, pseudoStates, stateFindings, assertAligned } = require('../../scripts/icon-alignment');
 
 async function run(width, part = '') {
+    if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) {
+        console.log(`${path.basename(process.argv[1] || 'icon-alignment', '.test.js')}: skipped (no Chrome; set CHROME_BIN)`);
+        return;
+    }
     const isFrame = ['frame', 'menu', 'account'].includes(part);
     const fixture = await start();
     let browser;
@@ -59,6 +63,23 @@ async function run(width, part = '') {
                         }).map((el) => el.textContent.trim());
                     })()`);
                     assert.deepEqual(overflow, [], 'notification footer actions fit the phone without clipping their labels');
+                }
+                if (part === 'player' && width <= 520) {
+                    // player.css's phone rules (ask 288): speed and picture-in-picture step out at 520 px and under, so
+                    // the row (play, mute, slider, time, captions, fullscreen) fits; the icon cell must not bring them back.
+                    const fit = await p.evaluate(`(() => {
+                        const player = document.querySelector('.ov-player'), bounds = player.getBoundingClientRect();
+                        const shown = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+                        const name = (el) => el.getAttribute('aria-label') || el.className;
+                        return {
+                            off: [...player.querySelectorAll('.ov-player-row button, .ov-player-row input')].filter(shown).filter((el) => {
+                                const r = el.getBoundingClientRect();
+                                return r.left < bounds.left - 1 || r.right > bounds.right + 1 || r.right > innerWidth;
+                            }).map(name),
+                            phoneHidden: [...player.querySelectorAll('.ov-player-speed, .ov-player-pip')].filter(shown).map(name),
+                        };
+                    })()`);
+                    assert.deepEqual(fit, { off: [], phoneHidden: [] }, 'the player row fits the phone: speed and picture-in-picture step out, fullscreen stays on screen');
                 }
                 const controls = [...new Set(baseline.entries.filter((e) => !e.clipped && !e.occluded).map((e) => e.interaction || e.control))];
                 for (const state of (part === 'menu' || part === 'account' ? [] : ['hover', 'focus', 'active'])) {

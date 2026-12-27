@@ -1459,7 +1459,7 @@
     // END REGISTRY CHIP BUSY
     function chipValueHTML(value, compact = false) {
         const text = compact ? shortValue(value) : (value == null ? '' : String(value));
-        return text === '…' ? `<span class="ovnav-chip-loading" role="status" aria-label="Loading balance">${CHIP_BUSY}</span>` : escapeAttr(text);
+        return text === '…' ? `<span class="ovnav-chip-loading" role="status" aria-label="Loading balance">${CHIP_BUSY}</span>` : escapeHtml(text);
     }
     const chipLabel = (c) => c.label || String(c.title || c.id).split(':')[0];
     // New messages are counted on the bell (4.187.0; the owner, 2026-11-10: "instead of having messaging and

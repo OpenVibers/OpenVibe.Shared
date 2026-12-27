@@ -636,30 +636,44 @@
     // Native emoji have platform-specific bearings and unequal painted extents. Keep their
     // optical normalization here with the other drawings, rather than offsets in a picker.
     // The caller supplies its document; server imports never need a DOM or canvas package.
+    // Each emoji is drawn and scanned once per size (the picker draws about 90 every time it opens): later calls copy it.
     function emojiCanvas(doc, value, size = 26) {
-        const source = doc.createElement('canvas');
-        source.width = source.height = 128;
-        const ctx = source.getContext('2d', { willReadFrequently: true });
-        if (!ctx) return doc.createTextNode(value);
-        ctx.font = '64px system-ui';
-        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        ctx.fillText(value, 64, 64);
-        const pixels = ctx.getImageData(0, 0, 128, 128).data;
-        let left = 128, top = 128, right = -1, bottom = -1;
-        for (let y = 0; y < 128; y++) for (let x = 0; x < 128; x++) {
-            if (pixels[(y * 128 + x) * 4 + 3] < 16) continue;
-            left = Math.min(left, x); right = Math.max(right, x);
-            top = Math.min(top, y); bottom = Math.max(bottom, y);
+        const memo = emojiCanvas.memo || (emojiCanvas.memo = new Map());
+        const key = size + ' ' + value, scale = 2;
+        const make = () => {
+            const canvas = doc.createElement('canvas');
+            canvas.width = canvas.height = size * scale;
+            canvas.style.width = canvas.style.height = size + 'px';
+            canvas.setAttribute('data-icon', 'emoji'); canvas.setAttribute('aria-hidden', 'true');
+            return canvas;
+        };
+        let drawn = memo.get(key);
+        if (!drawn) {
+            const source = doc.createElement('canvas');
+            source.width = source.height = 128;
+            const ctx = source.getContext('2d', { willReadFrequently: true });
+            if (!ctx) return doc.createTextNode(value);
+            ctx.font = '64px system-ui';
+            ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+            ctx.fillText(value, 64, 64);
+            const pixels = ctx.getImageData(0, 0, 128, 128).data;
+            let left = 128, top = 128, right = -1, bottom = -1;
+            for (let y = 0; y < 128; y++) for (let x = 0; x < 128; x++) {
+                if (pixels[(y * 128 + x) * 4 + 3] < 16) continue;
+                left = Math.min(left, x); right = Math.max(right, x);
+                top = Math.min(top, y); bottom = Math.max(bottom, y);
+            }
+            if (right < left) return doc.createTextNode(value);
+            drawn = make();
+            const w = right - left + 1, h = bottom - top + 1;
+            const factor = (size - 2) * scale / Math.max(w, h);
+            drawn.getContext('2d').drawImage(source, left, top, w, h,
+                (drawn.width - w * factor) / 2, (drawn.height - h * factor) / 2, w * factor, h * factor);
+            memo.set(key, drawn);
         }
-        if (right < left) return doc.createTextNode(value);
-        const canvas = doc.createElement('canvas'), scale = 2;
-        canvas.width = canvas.height = size * scale;
-        canvas.style.width = canvas.style.height = size + 'px';
-        canvas.setAttribute('data-icon', 'emoji'); canvas.setAttribute('aria-hidden', 'true');
-        const w = right - left + 1, h = bottom - top + 1;
-        const factor = (size - 2) * scale / Math.max(w, h);
-        canvas.getContext('2d').drawImage(source, left, top, w, h,
-            (canvas.width - w * factor) / 2, (canvas.height - h * factor) / 2, w * factor, h * factor);
+        // The kept drawing stays out of the page; each button gets its own copy.
+        const canvas = make();
+        canvas.getContext('2d').drawImage(drawn, 0, 0);
         return canvas;
     }
     const fromFa = (fa) => { const n = String(fa || '').replace(/^fa-/, ''); return Object.prototype.hasOwnProperty.call(FA, n) && path(FA[n]) ? FA[n] : null; };

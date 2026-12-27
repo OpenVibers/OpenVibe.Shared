@@ -77,7 +77,7 @@ const server = http.createServer((req, res) => {
 const SETTLE = 'document.getAnimations().filter((a) => a instanceof CSSTransition).forEach((a) => a.finish()), true';
 // The second card, its tile and its ring, and the first card's ring at rest beside it.
 const CARD = `(() => { const c = document.querySelectorAll('a.sc-card'), cs = (e) => getComputedStyle(e);
-    return { hovered: c[1].matches(':hover'), card: cs(c[1]).transform, tile: cs(c[1].querySelector('.sc-ic')).scale, ring: cs(c[1].querySelector('.ov-icon > svg')).transform, rest: cs(c[0].querySelector('.ov-icon > svg')).transform }; })()`;
+    return { hovered: c[1].matches(':hover'), card: cs(c[1]).transform, tile: cs(c[1].querySelector('.sc-ic')).scale, lit: [cs(c[1]).filter, cs(c[1].querySelector('.sc-ic')).filter], ring: cs(c[1].querySelector('.ov-icon > svg')).transform, rest: cs(c[0].querySelector('.ov-icon > svg')).transform }; })()`;
 
 // Everything inside every ring: a CSS transform, a moved origin or a transform animation is a fault. The glyph group's
 // own transform="translate() scale()" attribute is how ov-icons.svg() places the glyph, so the computed transform of an
@@ -242,7 +242,8 @@ async function painted(p, label, must, min = 8) {
         await d.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: m.x, y: m.y });
         await h.eventually(async () => assert.match(await d.evaluate("getComputedStyle(document.querySelectorAll('a.row')[2].querySelector('.ov-icon > svg')).transform"), /^matrix\(1\.0[1-6]/, 'a mouse hover lifts the whole icon'), { timeout: 3000 });
         assert.deepEqual((await d.evaluate(INSIDE)).bad, [], 'a mouse hover moves nothing inside the ring');
-        // The Tools section with a mouse: hover still lifts the card and scales its tile, so the phone check above is real.
+        // The Tools section with a mouse: hover lights the card and its tile (PR #1253: no hover moves or scales a control
+        // or the drawing in it), so the phone check above is real: a hover shows, and nothing moves.
         await d.goto(`${base}/tools`, { maxMs: 6000 });
         await h.eventually(async () => assert.equal(await d.evaluate("document.querySelectorAll('a.sc-card .sc-ic .ov-icon > svg .ovi-glyph').length"), 12, 'desktop Tools: every card has its ring'));
         const dc = await d.evaluate("(() => { const r = document.querySelectorAll('a.sc-card')[1].querySelector('.sc-ic').getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }; })()");
@@ -250,9 +251,10 @@ async function painted(p, label, must, min = 8) {
         await h.eventually(async () => assert.equal(await d.evaluate("document.querySelectorAll('a.sc-card')[1].matches(':hover')"), true, 'desktop Tools: the card is hovered'));
         await d.evaluate(SETTLE);
         const dl = await d.evaluate(CARD);
-        assert.deepEqual([dl.card, dl.tile], ['matrix(1, 0, 0, 1, 0, -2)', '1.06'], 'desktop Tools: a mouse hover lifts the card and scales its tile');
+        assert.deepEqual([dl.card, dl.tile, dl.lit], ['none', 'none', ['brightness(1.08)', 'brightness(1.08)']], 'desktop Tools: a mouse hover lights the card and its tile and moves neither');
         assert.deepEqual((await d.evaluate(INSIDE)).bad, [], 'desktop Tools: a mouse hover moves nothing inside the ring');
-        // The other ring links with a mouse: hover still moves them, so the phone's taps above check a real effect.
+        // The other ring links with a mouse: hover lights them (PR #1253: it no longer moves or scales them), so the phone's
+        // taps above check a real effect: a hover shows, and nothing moves.
         await d.goto(`${base}/sections`, { maxMs: 6000 });
         await h.eventually(async () => assert.equal(await d.evaluate(`${RING_LINKS}.every((a) => a.querySelector('.ovi-glyph'))`), true, 'desktop sections: every ring drawn'));
         await d.evaluate('document.getAnimations().forEach((a) => a.pause()), true');
@@ -264,13 +266,15 @@ async function painted(p, label, must, min = 8) {
             await h.eventually(async () => assert.equal(await d.evaluate(`${RING_LINKS}[${i}].matches(':hover')`), true, `desktop ${pt.kind}: hovered`));
             await d.evaluate(SETTLE);
             const chain = await d.evaluate(`${CHAIN}(${i})`);
-            moved[pt.kind] = pt.kind === 'sc-orb-node' ? chain[0].split(' ').slice(1, 7).join(' ') : chain[chain.length - 1].split(' ').slice(1, 7).join(' ');
+            const lit = await d.evaluate(`((i) => { const a = ${RING_LINKS}[i]; return getComputedStyle(a.classList.contains('sc-orb-node') ? a.querySelector('.sc-orb-face > *') : a).filter; })(${i})`);
+            moved[pt.kind] = [pt.kind === 'sc-orb-node' ? chain[0].split(' ').slice(1, 7).join(' ') : chain[chain.length - 1].split(' ').slice(1, 7).join(' '), lit];
         }
-        assert.deepEqual(moved, { 'sc-orb-node': 'matrix(1.15, 0, 0, 1.15, 0, 0)', 'sc-net': 'matrix(1, 0, 0, 1, 0, -2)', 'sc-next-main': 'matrix(1, 0, 0, 1, 2, 0)' },
-            'desktop: a mouse hover scales the orbit ring, lifts the related site and shifts the next step');
+        const lightOnly = ['none none none none', 'brightness(1.08)'];
+        assert.deepEqual(moved, { 'sc-orb-node': lightOnly, 'sc-net': lightOnly, 'sc-next-main': lightOnly },
+            'desktop: a mouse hover lights the orbit ring, the related site and the next step, and moves none of them');
         assert.deepEqual((await d.evaluate(INSIDE)).bad, [], 'desktop sections: a mouse hover moves nothing inside the ring');
         await d.close();
-        console.log('ov-icons-touch-scroll-chrome: a coarse pointer, sticky hover and a finger scroll leave no transform inside a ring and every ring painted, dark and light; a tapped Tools card, orbit node, related site or next step does not move; a mouse still lifts the whole icon and those links');
+        console.log('ov-icons-touch-scroll-chrome: a coarse pointer, sticky hover and a finger scroll leave no transform inside a ring and every ring painted, dark and light; a tapped Tools card, orbit node, related site or next step does not move; a mouse still lifts the whole icon and lights those links');
     } finally {
         await browser.close();
         server.close();

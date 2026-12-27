@@ -6,6 +6,7 @@ const path = require('node:path');
 const kit = require('../kit');
 const h = require('../browser-harness');
 const { auditPage, assertAligned, pseudoStates, stateFindings } = require('../scripts/icon-alignment');
+if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('rail-links-ink-centred-chrome: skipped (no Chrome; set CHROME_BIN)'); process.exit(0); }
 const labels = ['See all', 'All of Pulse', 'Browse games', 'Latest pastes'];
 const html = `<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="/kit.css"><link rel="stylesheet" href="/room.css">

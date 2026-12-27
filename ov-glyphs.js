@@ -39,7 +39,7 @@
     // END network origin policy
     if (typeof window === 'undefined' || window.OVGlyphs) return;
     // 12-16 (the Stage editor's strict style-src): the glyph look is ov-glyphs.css beside it, never an injected <style>.
-    const CSS_REV = { 'ov-glyphs.css': 'a183c98b2164' };
+    const CSS_REV = { 'ov-glyphs.css': 'a9de4fdc9431' };
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function cssLink(id, file, rev, d) {
         d = d || (typeof document !== 'undefined' ? document : null);

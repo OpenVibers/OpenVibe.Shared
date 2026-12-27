@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const h = require('../browser-harness');
 const { auditPage, assertAligned } = require('../scripts/icon-alignment');
+if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('fire-glyph-ink-centred-chrome: skipped (no Chrome; set CHROME_BIN)'); process.exit(0); }
 
 const html = `<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">
 <style>body{margin:20px;background:#fff;color:#111}@media(prefers-color-scheme:dark){body{background:#111;color:#fff}}
