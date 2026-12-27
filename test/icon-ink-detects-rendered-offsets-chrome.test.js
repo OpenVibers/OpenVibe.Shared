@@ -133,6 +133,16 @@ const server = http.createServer((req, res) => { res.setHeader('content-type', '
                 const coveredLabel = await auditPage(p, { root: '#cut-label', visibleOnly: true });
                 assert(coveredLabel.unmeasured.some((e) => e.reason === 'occluded'), 'a sheet covering only adjacent words is a coverage gap');
                 assert.strictEqual(coveredLabel.findings.length, 0, 'covered words cannot invent an optical offset');
+                await p.evaluate(`(() => {
+                    const rail = document.createElement('div'); rail.id = 'cut-rail';
+                    rail.style.cssText = 'position:fixed;left:16px;top:16px;width:30px;overflow:hidden;z-index:200';
+                    rail.innerHTML = '<button id="cut-chip" style="display:flex;width:150px;gap:12px;justify-content:flex-start">' + ${JSON.stringify(circle)} + '<span>Outdoors</span></button>';
+                    rail.querySelector('svg').style.flex = 'none'; document.body.append(rail);
+                })()`);
+                const hiddenWords = await auditPage(p, { root: '#cut-chip', visibleOnly: true });
+                assert.strictEqual(hiddenWords.entries[0].iconOnly, false, 'a fully clipped label still belongs to its chip');
+                assert(hiddenWords.unmeasured.some((e) => e.reason === 'clipped'), 'a horizontally scrolled label is incomplete coverage');
+                assert.strictEqual(hiddenWords.findings.length, 0, 'a clipped label cannot turn a labelled chip into an off-centre icon button');
             } finally { await p.close(); }
         }
         console.log('rendered ink: padding, drawing, text, row geometry, glyph size/weight and hover/focus/pressed caught at 390/1280 dark/light');

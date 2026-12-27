@@ -150,7 +150,7 @@ async function prepare(rootSelector, visibleOnly = false) {
         // vertically centred flex/grid row compares the entire adjacent multiline block.
         const blockLabel = /flex|grid/.test(labelStyle.display) && labelStyle.alignItems === 'center';
         const texts = [], textParents = new Set(), columns = new Map(), walker = document.createTreeWalker(textRoot, NodeFilter.SHOW_TEXT);
-        let hasWords = false;
+        let hasWords = false, clippedLabel = false;
         let n;
         while ((n = walker.nextNode())) {
             const p = n.parentElement;
@@ -159,10 +159,13 @@ async function prepare(rootSelector, visibleOnly = false) {
             if (s.clip !== 'auto' || s.clipPath !== 'none' || p.getBoundingClientRect().width <= 1) continue;
             const range = document.createRange(); range.selectNodeContents(n);
             for (const raw of range.getClientRects()) {
+                if (raw.width > 1 && raw.height > 1) hasWords = true;
                 // Odometers keep every digit in layout, hidden by an overflow window. Their off-screen
                 // ranges can overlap unrelated painted words; only the visible fragment owns that ink.
                 const t = visibleTextRect(raw, p);
-                if (t.width > 1 && t.height > 1) hasWords = true;
+                const rawBeside = raw.x >= r.x - scrollX + r.width - 1 || raw.right <= r.x - scrollX + 1;
+                if (rawBeside && raw.bottom > r.y - scrollY && raw.top < r.y - scrollY + r.height &&
+                    (raw.width > t.width + 1 || raw.x < 0 || raw.right > document.documentElement.clientWidth)) clippedLabel = true;
                 // A card may contain several paragraphs below an icon. Only text on the icon's visual
                 // row is adjacent; combining the whole card would invent a large optical displacement.
                 const overlaps = t.bottom > r.y - scrollY && t.top < r.y - scrollY + r.height;
@@ -188,7 +191,7 @@ async function prepare(rootSelector, visibleOnly = false) {
         // A visible glyph beside a label crossing the capture edge cannot be compared with
         // only the painted half of that label. The overlapping viewport measures both later.
         let masked = getComputedStyle(el).maskImage !== 'none';
-        let clipped = r.x < 0 || r.x + r.width > document.documentElement.clientWidth || texts.some((t) => t.y < scrollY || t.y + t.height > scrollY + innerHeight || t.x < scrollX || t.x + t.width > scrollX + innerWidth);
+        let clipped = clippedLabel || r.x < 0 || r.x + r.width > document.documentElement.clientWidth || texts.some((t) => t.y < scrollY || t.y + t.height > scrollY + innerHeight || t.x < scrollX || t.x + t.width > scrollX + innerWidth);
         for (let parent = el.parentElement; parent && parent !== document.body; parent = parent.parentElement) {
             const s = getComputedStyle(parent), clip = rect(parent);
             if (s.maskImage !== 'none') masked = true;
