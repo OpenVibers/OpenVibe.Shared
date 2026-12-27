@@ -231,12 +231,15 @@
     // deployed commit. If nothing real shipped, the visitor's card stays hidden.
     const PIN_BUMP = /^openvibe-[a-z][a-z0-9-]* v\d+\.\d+\.\d+ \(was v\d+\.\d+\.\d+\)/;
     function isHousekeeping(e) { return Boolean(e && (e.kind === 'internal' || PIN_BUMP.test(String(e.subject || '')))); }
+    // "Pin Shared to 4.547.0", "Pin openvibe-sdk v0.512.0": a pin, one library, a version and nothing else. A change
+    // that only has a version somewhere in its words ("Pin your favorite creator on client 2.3.4") is a feature.
+    const PIN_LINE = /^pin\s+(?:openvibe[-.\s])?(?:shared|sdk|contracts|publishing|sw|codes-cli)(?:\s+library)?\s+(?:(?:to|at)\s+)?v?\d+\.\d+\.\d+(?:[-+][\w.-]+)?(?:\s*\(was\s+v?\d+\.\d+\.\d+\))?$/i;
     function versionLine(title) {
         const s = String(title || '').trim().replace(/\s*\(#\d+\)\s*$/, '');
         // Keep changes named "Pin your favorite creator" or "Release a clearer receipt": only version lines.
         return /^openvibe-[a-z][a-z0-9-]*\s+v?\d+\.\d+\.\d+\s*\(was\s+v?\d+\.\d+\.\d+\)/i.test(s)
             || /^release\s+v?\d+\.\d+\.\d+(?:[-+][\w.-]+)?$/i.test(s)
-            || /^pin\s+.*\bv?\d+\.\d+\.\d+\b/i.test(s);
+            || PIN_LINE.test(s);
     }
     function forVisitors(entries, n) {
         const all = Array.isArray(entries) ? entries : [];

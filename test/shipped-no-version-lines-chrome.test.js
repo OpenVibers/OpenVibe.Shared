@@ -22,6 +22,7 @@ const noise = [
     row('Tips: Pin openvibe-sdk v0.512.0', 7),
 ];
 const real = [
+    row('Pin your favorite creator on client 2.3.4', 11),
     row('Pin your favorite creator', 8),
     row('Release a clearer payment receipt', 9),
     row('A better phone layout', 10),
