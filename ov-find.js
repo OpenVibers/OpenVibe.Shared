@@ -22,7 +22,7 @@
     }
 })(typeof globalThis !== 'undefined' ? globalThis : this, function (root) {
     'use strict';
-    const CSS_REV = { 'ov-find.css': 'bf57e0ded95e', 'ov-mark.js': 'fb018c9a4840', 'surfaces.js': 'd5d813ba99e9' };
+    const CSS_REV = { 'ov-find.css': 'cede42ddd257', 'ov-mark.js': 'fb018c9a4840', 'surfaces.js': 'd5d813ba99e9' };
     const SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     const PHOTO_MAX = 5 * 1024 * 1024;
     const STATUS = { confirmed: 'Confirmed', reported: 'Reported', disputed: 'Pages differ' };
@@ -417,13 +417,13 @@
             const desc = JSON.stringify({ ...opts, values });
             const optionHtml = (f, v, many) => (many ? '' : '<option value="">Any</option>') + f.options.map((a) =>
                 '<option value="' + esc(a.value) + '"' + ((many ? (v || []).includes(a.value) : v === a.value) ? ' selected' : '') + '>' + esc(a.label) + '</option>').join('');
-            const input = (name, type, v, attr = '') => '<input type="' + type + '" name="' + esc(name) + '" value="' + esc(v) + '"' + attr + '>';
+            const input = (name, type, v, attr = '') => '<input' + (['checkbox', 'hidden'].includes(type) ? '' : ' class="ov-find-native-field"') + ' type="' + type + '" name="' + esc(name) + '" value="' + esc(v) + '"' + attr + '>';
             const groups = fields(opts).map((f) => {
                 const v = values[f.id], [a, b] = paramNames(f);
                 const limits = ' min="' + f.min + '" max="' + f.max + '" step="' + f.step + '"';
                 let html;
                 if (f.kind === 'range') html = '<fieldset><legend>' + esc(f.label) + '</legend><label>From ' + input(a, 'number', v && v.min, limits) + '</label><label>To ' + input(b, 'number', v && v.max, limits) + '</label></fieldset>';
-                else if (['choice', 'many', 'sort'].includes(f.kind)) html = '<label>' + esc(f.label) + '<select name="' + esc(a) + '"' + (f.kind === 'many' ? ' multiple' : '') + '>' + optionHtml(f, v, f.kind === 'many') + '</select></label>';
+                else if (['choice', 'many', 'sort'].includes(f.kind)) html = '<label>' + esc(f.label) + '<select class="ov-find-native-field" name="' + esc(a) + '"' + (f.kind === 'many' ? ' multiple' : '') + '>' + optionHtml(f, v, f.kind === 'many') + '</select></label>';
                 else if (f.kind === 'switch') html = '<label>' + input(a, 'checkbox', '1', v === true ? ' checked' : '') + esc(f.label) + '</label>';
                 else html = '<label>' + esc(f.label) + input(a, numeric.includes(f.kind) ? 'number' : f.kind === 'date' ? 'date' : 'text', v, numeric.includes(f.kind) ? limits : '') + '</label>';
                 return html + (f.hint ? '<small>' + esc(f.hint) + '</small>' : '');
@@ -440,7 +440,7 @@
             const i = el('i', 'ov-find-glyph'); if (name) i.setAttribute('data-ov-icon', name); i.setAttribute('aria-hidden', 'true'); return i;
         };
         function button(text, cls, icon) {
-            const b = el('button', cls || 'ov-find-btn'); b.type = 'button';
+            const b = el('button', cls ? cls + ' ov-find-btn' : 'ov-find-btn'); b.type = 'button';
             if (icon) b.appendChild(glyph(icon)); b.appendChild(el('span', '', text)); return b;
         }
         const labelOfOption = (f, v) => (f.options.find((o) => o.value === v) || {}).label || v;
@@ -629,7 +629,7 @@
                 }
             }
             function labelledInput(container, label, type, value, attrs = {}) {
-                const l = el('label', 'ov-find-control'), i = el('input'); l.append(el('span', '', label), i);
+                const l = el('label', 'ov-find-control'), i = el('input', 'ov-find-panel-input'); l.append(el('span', '', label), i);
                 Object.assign(i, { type, value: value == null ? '' : String(value), ...attrs }); container.appendChild(l); return i;
             }
             const syncers = [];
@@ -644,7 +644,7 @@
                     if (f.kind === 'many' && f.options.length > 8) { const lookup = labelledInput(section, 'Search ' + f.label, 'search', ''); lookup.oninput = () => { const term = lookup.value.trim().toLowerCase(); for (const r of rows) r.label.hidden = !r.text.toLowerCase().includes(term); }; }
                     const items = f.kind === 'many' ? f.options : [{ value: '', label: 'Any' }, ...f.options];
                     for (const a of items) {
-                        const label = el('label', 'ov-find-option'), i = el('input'); i.type = f.kind === 'many' ? 'checkbox' : 'radio'; i.name = prefix + '-' + f.id; i.value = a.value;
+                        const label = el('label', 'ov-find-option'), i = el('input', 'ov-find-panel-input'); i.type = f.kind === 'many' ? 'checkbox' : 'radio'; i.name = prefix + '-' + f.id; i.value = a.value;
                         label.appendChild(i); if (a.icon) label.appendChild(glyph(a.icon)); label.appendChild(el('span', '', a.label));
                         if (Number.isSafeInteger(a.count) && a.count >= 0) label.appendChild(el('small', '', String(a.count)));
                         list.appendChild(label); rows.push({ label, text: a.label });
@@ -653,14 +653,14 @@
                     }
                     section.appendChild(list);
                 } else if (f.kind === 'switch') {
-                    const l = el('label', 'ov-find-option'), i = el('input'); i.type = 'checkbox'; i.setAttribute('role', 'switch'); l.append(i, el('span', '', f.label)); section.appendChild(l);
+                    const l = el('label', 'ov-find-option'), i = el('input', 'ov-find-panel-input'); i.type = 'checkbox'; i.setAttribute('role', 'switch'); l.append(i, el('span', '', f.label)); section.appendChild(l);
                     syncers.push(() => { i.checked = values[f.id] === true; }); i.onchange = () => { updateField(f, i.checked); syncPanel(); };
                 } else if (numeric.includes(f.kind)) {
                     const limits = { min: f.min, max: f.max, step: f.step };
                     const track = el('div', 'ov-find-track'), nums = el('div', 'ov-find-numbers'), ends = f.kind === 'range' ? ['min', 'max'] : [f.kind];
                     for (const end of ends) {
                         const inputLabel = (end === 'min' ? 'Minimum' : 'Maximum') + ' ' + f.label + (f.unit ? ' (' + f.unit + ')' : '');
-                        const slider = el('input'); Object.assign(slider, { type: 'range', ...limits }); slider.setAttribute('aria-label', inputLabel + ' slider'); track.appendChild(slider);
+                        const slider = el('input', 'ov-find-panel-input'); Object.assign(slider, { type: 'range', ...limits }); slider.setAttribute('aria-label', inputLabel + ' slider'); track.appendChild(slider);
                         const n = labelledInput(nums, inputLabel, 'number', '', limits);
                         const get = () => f.kind === 'range' ? (values[f.id] || {})[end] : values[f.id];
                         const sync = () => { const v = get(); slider.value = v == null ? f[end] : v; if (document.activeElement !== n) n.value = v == null ? '' : v; };

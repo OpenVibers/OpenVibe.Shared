@@ -37,6 +37,14 @@ const markup = find.form({ ...opts, action: '/models', label: 'Search models', v
 assert.match(markup, /^<form[^>]*method="get"[^>]*action="\/models"/);
 assert.match(markup, /data-ov-find=/);
 for (const n of ['q','name','maker','type','price_min','price_max','speed','rating','vision','order','day']) assert.match(markup, new RegExp('name="' + n + '"'));
+// The native field style ends in an indexable class, for each input and select; the
+// checkbox (and carried hidden fields) must not grow into full-size text controls.
+for (const name of ['q','name','price_min','price_max','speed','rating','day'])
+    assert.match(markup, new RegExp('<input class="ov-find-native-field"[^>]*name="' + name + '"'));
+for (const name of ['maker','type','order'])
+    assert.match(markup, new RegExp('<select class="ov-find-native-field"[^>]*name="' + name + '"'));
+assert.doesNotMatch(markup, /<input class="ov-find-native-field"[^>]*type="checkbox"/);
+assert.doesNotMatch(find.form({...opts, params:{keep:'yes'}}), /<input class="ov-find-native-field"[^>]*type="hidden"/);
 assert.match(markup, /type="submit"/);
 assert.match(markup, /value="openai" selected/);
 assert.match(markup, /type="checkbox"[^>]*checked/);

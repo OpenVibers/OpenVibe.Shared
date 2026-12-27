@@ -65,7 +65,7 @@
 .ov-find *, .ov-find-native * { box-sizing: border-box; }
 .ov-find [hidden], .ov-find-native [hidden] { display: none !important; }
 .ov-find-native label, .ov-find-native fieldset { display: block; min-width: 0; max-width: 100%; margin-block: 8px; }
-.ov-find-native label :is(input,select):not([type="checkbox"]) { display: block; max-width: 100%; min-height: 44px; }
+.ov-find-native label .ov-find-native-field { display: block; max-width: 100%; min-height: 44px; }
 .ov-find-native button, .ov-find-native summary { min-height: 44px; }
 .ov-find { display: grid; gap: 10px; }
 .ov-find-bar { display: flex; gap: 8px; align-items: center; height: 48px; padding: 0 3px 0 12px; min-width: 0;
@@ -77,9 +77,9 @@
 .ov-find-query::placeholder { color: var(--find-muted); }
 .ov-find button { min-height: 44px; min-width: 44px; max-width: 100%; cursor: pointer; font: inherit; color: inherit;
   border: 1px solid var(--find-line); background: var(--find-surface); border-radius: var(--find-radius); padding: 7px 11px; }
-.ov-find button:focus-visible, .ov-find-panel :is(input,button):focus-visible { outline: 2px solid var(--find-accent); outline-offset: -2px; }
+.ov-find button:focus-visible, .ov-find-panel .ov-find-panel-input:focus-visible, .ov-find-panel .ov-find-btn:focus-visible { outline: 2px solid var(--find-accent); outline-offset: -2px; }
 .ov-find button:hover { border-color: var(--find-accent); }
-.ov-find :is(.ov-find-icon,.ov-find-send) { display: flex; align-items: center; justify-content: center; gap: 6px; flex: 0 0 auto; border: 0; height: 44px; padding: 0 9px; }
+.ov-find .ov-find-icon, .ov-find .ov-find-send { display: flex; align-items: center; justify-content: center; gap: 6px; flex: 0 0 auto; border: 0; height: 44px; padding: 0 9px; }
 .ov-find-icon { background: transparent !important; }
 .ov-find .ov-find-send, .ov-find .ov-find-done { background: var(--find-accent); color: var(--on-accent, white); border-color: transparent; font-weight: 650; }
 .ov-find-rail { min-width: 0; display: grid; gap: 6px; }

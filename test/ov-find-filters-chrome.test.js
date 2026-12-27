@@ -207,6 +207,8 @@ async function savedViewRaces(browser,base) {
             assert.ok(sizes,'44px targets');
             for(let k=1;k<=4;k++) { const s=root+' .ov-find-chip-set:nth-of-type('+k+') .ov-find-chip'; await open(p,s,width); await close(p,s); }
             const tall=await open(p,more,width); assert.ok(tall.scrollPanel,'long sheet has own scroller');
+            const indexed = await get(p, `(() => { const panel=document.querySelector('${root} .ov-find-panel'), inputs=[...panel.querySelectorAll('input')], buttons=[...panel.querySelectorAll('button')]; return inputs.length>0 && buttons.length>0 && inputs.every(i=>i.classList.contains('ov-find-panel-input')) && buttons.every(b=>b.classList.contains('ov-find-btn')); })()`);
+            assert.ok(indexed,'all panel controls have an indexable focus selector');
             await close(p,more);
             // Move the bar towards the bottom edge of the screen: the anchor flips or clamps, never covers nav.
             await get(p,`scrollTo(0,0);document.querySelector('#result').style.height='480px'`);
