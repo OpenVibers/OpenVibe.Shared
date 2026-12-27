@@ -33,16 +33,21 @@ const group = name => {
     <span class="ov-view-count" role="button" tabindex="0" ${a('views')}>${icon('ov-view-eye')}<span class="ov-view-num">123</span></span>
     <div class="ovu-more"><button class="is-main" data-ov-small-action="follow" ${a('follow')}>${icon()}<span>Follow</span></button></div>
     <div class="openvibe-usercard-actions"><button data-act="follow" ${a('legacy-follow')}>${icon('icon')}<span>Follow</span></button></div>
-    <div class="ovfd"><article class="ovfd-post"><div class="ovfd-acts"><button class="ovfd-act-b ovfd-like ${name.startsWith('pressed')?'is-on':''}" ${a('reaction')}>${icon('ovfd-gl')}<span class="ovfd-act-n">12</span></button></div></article></div>
     </div></section>`;
 };
 const head = '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,">' + CSS.map(f=>`<link rel="stylesheet" href="/${f}">`).join('');
 const matrix = head + `<style>body{margin:0;padding:8px;font:14px system-ui;background:var(--bg-primary,Canvas);color:var(--text-primary,CanvasText)}
 .case{display:grid;grid-template-columns:88px minmax(0,1fr);gap:5px;align-items:center;padding:4px;background:var(--bg-card,transparent);border-radius:8px;margin-bottom:4px}
-.case-name{font-size:11px}.controls{display:grid;grid-template-columns:repeat(6,minmax(82px,1fr));gap:8px;align-items:center}
+.case-name{font-size:11px}.controls{display:grid;grid-template-columns:repeat(5,minmax(82px,1fr));gap:8px;align-items:center}
 .controls>[data-probe]{justify-self:start}.controls .ovu-more{margin:0}.controls .ovfd-post>.ovfd-acts{margin:0;padding:0}.controls .ovfd-post{padding:0;margin:0;background:none}
 @media(max-width:680px){.case{grid-template-columns:1fr;gap:2px}.controls{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.controls .ovfd-post>.ovfd-acts{grid-auto-columns:auto}.case-name{font-size:10px}}
-</style></head><body>${states.map(([s])=>group(s)).join('')}</body></html>`;
+</style></head><body>${states.map(([s])=>group(s)).join('')}
+<div id="quiet" style="background:var(--bg-secondary,Canvas);padding:8px"><div class="ovfd"><article class="ovfd-post"><div class="ovfd-acts"><span class="ovfd-act-b is-static">${icon('ovfd-gl')}32</span><button class="ovfd-act-b ovfd-like">${icon('ovfd-gl')}<span class="ovfd-act-n">12</span></button><button class="ovfd-act-b">${icon('ovfd-gl')}</button></div></article></div></div></body></html>`;
+// A feed card's own row (2026-12-26, the owner: "blending in minimalistic to the bottom of each card"): no plate, no line, and still read.
+const quietRow = `(()=>{const c=document.createElement('canvas').getContext('2d',{willReadFrequently:true});const over=(...v)=>{c.clearRect(0,0,1,1);for(const x of v){c.fillStyle=x;c.fillRect(0,0,1,1);}return [...c.getImageData(0,0,1,1).data];};
+    const lum=a=>a.slice(0,3).map(v=>v/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4).reduce((s,v,i)=>s+v*[.2126,.7152,.0722][i],0),ratio=(a,b)=>(Math.max(lum(a),lum(b))+.05)/(Math.min(lum(a),lum(b))+.05);
+    const box=document.getElementById('quiet'),card=box.querySelector('.ovfd-post'),ground=over(getComputedStyle(box).backgroundColor,getComputedStyle(card).backgroundColor);
+    return [...box.querySelectorAll('.ovfd-act-b')].map(e=>{const s=getComputedStyle(e);return {text:ratio(over(s.color),ground),plate:over('#000',s.backgroundColor).join()===over('#000').join(),line:parseFloat(s.borderTopWidth),h:e.getBoundingClientRect().height};});})()`;
 // Public Wiki layout shape and the exact relevant CSS from OpenVibe.Wiki main, plus an inert split palette
 // that reproduces the reported 1.47:1. The synthetic article is not a live site screenshot.
 const wiki = head + `<style>
@@ -104,7 +109,7 @@ async function forceStates(p) {
     const {root}=await p.send('DOM.getDocument');
     for(const [state,pseudo] of states){if(!pseudo.length)continue;
         const {nodeIds}=await p.send('DOM.querySelectorAll',{nodeId:root.nodeId,selector:'[data-state-fixture="'+state+'"]'});
-        assert.equal(nodeIds.length,6,state+' fixture count');
+        assert.equal(nodeIds.length,5,state+' fixture count');
         for(const nodeId of nodeIds)await p.send('CSS.forcePseudoState',{nodeId,forcedPseudoClasses:pseudo});
     }
 }
@@ -156,9 +161,10 @@ function verify(rows,at) {
             for(const f of fixtures){
                 await p.send('Emulation.setEmulatedMedia',{features:[{name:'prefers-color-scheme',value:f.explicit?(f.mode==='dark'?'light':'dark'):f.mode}]});
                 await p.evaluate(setup(f.variables,f.mode,f.explicit));const {rows}=await measure(p);
-                assert.equal(rows.length,states.length*6,'all controls/states measured');
+                assert.equal(rows.length,states.length*5,'all controls/states measured');
                 if(width===390) for(const r of rows) {assert.equal(r.pointer,true,'touch fixture'); assert.ok(r.box[2]-r.box[0]>=43.9&&r.box[3]-r.box[1]>=43.9,width+'/'+f.name+'/'+r.id+' touch target '+r.box);}
                 verify(rows,width+'/'+f.name);
+                if(f.explicit) for(const q of await p.evaluate(quietRow)) assert.ok(q.text>=4.5&&q.plate&&q.line===0&&(width!==390||q.h>=43.9),width+'/'+f.name+' a card\'s own row '+JSON.stringify(q));
                 for(const r of rows.filter(r=>r.id.endsWith('/normal'))){if(f.explicit)assert.equal(r.scheme,f.mode,width+'/'+f.name+' mode');assert.equal(r.paint[0]<128,f.mode==='dark',width+'/'+f.name+' painted mode');}
                 total+=rows.length;
                 for(const r of rows){lowText=Math.min(lowText,r.text,r.paintedText);lowIcon=Math.min(lowIcon,r.iconContrast,r.paintedIcon);lowBorder=Math.min(lowBorder,r.borderContrast);lowEdge=Math.min(lowEdge,r.edge);if(r.id.includes('focus'))lowFocus=Math.min(lowFocus,r.focus);}

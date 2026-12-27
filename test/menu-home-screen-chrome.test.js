@@ -1,9 +1,9 @@
 'use strict';
 const serveCss = require('./helpers/serve-css');
 // The menu's You and Feed tabs, redone (plan 2026-11-09, ov-home.js), in a real headless Chrome:
-//   You: the home grid of the most popular places until the person arranges it, the Tools and Build folders; a
+//   You: the home grid of the most popular places until the person arranges it, the Tools and Build folders (open in place); a
 //   long-press starts Edit and the same press drags an app to a new place; in Edit the arrow keys move the focused
-//   app and − takes it off Home; All apps (N), an app library of group cards, puts it back with a long press (+ only
+//   app and − takes it off Home; All apps (N), every app from A to Z, puts it back with a long press (+ only
 //   while arranging); the Tools folder shows tools with their own icons
 //   and the count of all; your own groups (hold an app over another, name it; Shift and an arrow; − takes one out); the arrangement is kept on the device and sent to Network (PUT /api/v1/me/home-screen);
 //   signed in, the Actor strip is on top (or the invitation) and Recent shows the last places opened.
@@ -142,7 +142,7 @@ const server = http.createServer((req, res) => {
         await eventually(async () => assert.strictEqual(await p.evaluate(`(document.querySelector('.ovh-sec span') || {}).textContent`), 'Popular on OpenVibe', 'until arranged, it says what it is'));
         await eventually(async () => assert.notStrictEqual(await p.evaluate(`document.querySelector('.ovs [data-tab="here"]').textContent`), 'Home', 'a page titled Home never names the first tab'));
         await eventually(async () => assert.ok(await p.evaluate(`!document.querySelector('[data-sec="recent"]') && ![...document.querySelectorAll('.ovs-group')].some((g) => /Recent searches/.test(g.textContent))`), 'no Recent searches'));
-        await eventually(async () => assert.ok(await p.evaluate(`(() => { const b = document.querySelector('.ovh-headtools .ovh-allbtn'); return !!b && /All apps \\(\\d+\\)/.test(b.getAttribute('aria-label')) && /^\\d+$/.test(b.textContent.replace(/\\s/g, '')) && b.getBoundingClientRect().width < 120 && !!b.getAttribute('data-ov-tip'); })()`), 'All apps is a small glyph button with its count, and a tooltip (4.236.0)'));
+        await eventually(async () => assert.ok(await p.evaluate(`(() => { const b = document.querySelector('.ovh-headtools .ovh-allbtn'); return !!b && /All apps \\(\\d+\\)/.test(b.getAttribute('aria-label')) && /^Allapps\\d+$/.test(b.textContent.replace(/\\s/g, '')) && b.getBoundingClientRect().width < 150 && !!b.getAttribute('data-ov-tip'); })()`), 'All apps says what it is, with its count and a tooltip (2026-12-26: a bare "67" said nothing)'));
         await eventually(async () => assert.ok(await p.evaluate(`!document.querySelector('.ovh-actor')`), 'signed out: no Actor strip'));
 
         // A long-press starts Edit, and the same press drags the first app onto the third's place.
@@ -180,17 +180,13 @@ const server = http.createServer((req, res) => {
         // 4.229.0: one search. No second box: the menu's own pill finds an app in All apps.
         assert.strictEqual(await p.evaluate(`document.querySelectorAll('.ovh-filter').length`), 0, 'no second search box');
         assert.match(await p.evaluate(`document.querySelector('.ovs-input').placeholder`), /^Find among \d+ apps$/, `the pill says what it finds now (${await p.evaluate('document.querySelector(".ovs-input").placeholder + " | tab " + (document.querySelector(".ovs-starttabs [aria-selected=true]") || {}).textContent')})`);
-        // 4.415.0 (the owner 12-12, "why the plus" over All apps, "I miss the old groups … like a phone … an app drawer"):
-        // All apps is an app library. Its groups are cards, nothing wears + outside Edit, A–Z is every app, a group opens
-        // whole, and a long press puts an app on Home.
-        assert.ok(await until(p, `document.querySelectorAll('.ovh-lib-card').length > 0`), 'the groups are cards');
+        // 2026-12-26 (the owner: "all apps should just be like a-z apps simpler"): one grid of every app from A to Z, no
+        // groups and no second bar; nothing wears + outside Edit, and a long press puts an app on Home.
+        assert.ok(await until(p, `document.querySelectorAll('.ovh-lib .ovh-grid .ovh-app').length > 0`), 'every app in one grid');
+        assert.strictEqual(await p.evaluate(`document.querySelectorAll('.ovh-lib .ovh-grid').length + document.querySelectorAll('.ovh-libbar, .ovh-lib-card').length`), 1, 'one grid, no groups, no switch');
         assert.strictEqual(await p.evaluate(`document.querySelectorAll('.ovh-badge.is-add').length`), 0, 'no + outside Edit');
-        await p.evaluate(`document.querySelector('.ovh-lib-head').click(), true`);
-        assert.ok(await until(p, `document.querySelector('.ovh-back') && document.querySelector('.ovh-back').getAttribute('aria-label') === 'Back to all apps' && document.querySelectorAll('.ovh-grid .ovh-app').length > 0`), 'a group opens whole, Back goes to All apps');
-        await p.evaluate(`document.querySelector('.ovh-back').click(), true`);
-        assert.ok(await until(p, `document.querySelectorAll('.ovh-lib-card').length > 0`), 'and back');
-        await p.evaluate(`[...document.querySelectorAll('.ovh-libbar button')].find((b) => /A–Z/.test(b.textContent)).click(), true`);
-        assert.ok(await until(p, `document.querySelectorAll('.ovh-lib .ovh-grid .ovh-app').length > 0`), 'A–Z: every app in one grid');
+        const az = await p.evaluate(`[...document.querySelectorAll('.ovh-lib .ovh-app .ovh-name')].map((x) => x.textContent.trim())`);
+        assert.deepStrictEqual(az, [...az].sort((x, y) => x.localeCompare(y)), 'from A to Z');
         const allN = await p.evaluate(`document.querySelectorAll('.ovh-lib .ovh-grid .ovh-app').length`);
         await p.evaluate(`(() => { const i = document.querySelector('.ovs-input'); i.value = 'zzzz-no-such-app'; i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
         await eventually(async () => assert.strictEqual(await p.evaluate(`document.querySelectorAll('.ovh-lib .ovh-grid .ovh-app').length`), 0, 'typing in the pill filters the apps'));
@@ -297,13 +293,22 @@ const server = http.createServer((req, res) => {
         await p.evaluate(`document.querySelector('.ovh-edit.is-done').click(), true`);
         assert.ok(await until(p, `!document.querySelector('.ovh.is-edit')`), 'Done');
 
-        // The Tools folder: tools with their own icons, and the count of all.
-        await p.evaluate(`document.querySelector('.ovh-grid .ovh-app[data-id="folder:tools"]').click(), true`);
-        assert.ok(await until(p, `!!document.querySelector('.ovh-head b') && document.querySelector('.ovh-head b').textContent === 'Quick tools'`), 'the folder opened');
-        const folder = await p.evaluate(`({ n: document.querySelectorAll('.ovh-grid .ovh-app').length, icons: [...document.querySelectorAll('.ovh-grid .ovh-app .ov-icon')].slice(0, 4).map((i) => i.getAttribute('data-icon')), more: (document.querySelector('a.ovh-all') || {}).textContent })`);
+        // The Tools folder opens where it stands (2026-12-26): its tools under its own row, in the same view, with their own
+        // icons and the count of all; a second press closes it.
+        const tools = `document.querySelector('.ovh-home > .ovh-app[data-id="folder:tools"]')`;
+        const before = await order(p);
+        await p.evaluate(`${tools}.click(), true`);
+        assert.ok(await until(p, `!!document.querySelector('.ovh-home > .ovh-tray[aria-label="Quick tools"]')`), 'the folder opened in the grid');
+        const folder = await p.evaluate(`(() => { const t = document.querySelector('.ovh-tray'), f = ${tools}; return { n: t.querySelectorAll('.ovh-app').length,
+            icons: [...t.querySelectorAll('.ovh-app .ov-icon')].slice(0, 4).map((i) => i.getAttribute('data-icon')), more: (t.querySelector('a.ovh-link') || {}).textContent,
+            open: f.getAttribute('aria-expanded'), under: t.offsetTop >= f.offsetTop + f.offsetHeight, head: document.querySelectorAll('.ovh-back').length }; })()`);
         assert.strictEqual(folder.n, 24, 'the folder shows two dozen tools');
         assert.deepStrictEqual(folder.icons, ['pdf', 'image', 'qr', 'audio'], 'each tool wears its own icon');
         assert.strictEqual(folder.more, 'All 30 tools', 'and says how many there are in all');
+        assert.deepStrictEqual([folder.open, folder.under, folder.head], ['true', true, 0], 'under its own row, and nobody left the view');
+        assert.deepStrictEqual((await order(p)).filter((id) => before.includes(id)), before, 'the apps around it kept their order');
+        await p.evaluate(`${tools}.click(), true`);
+        assert.ok(await until(p, `!document.querySelector('.ovh-tray') && ${tools}.getAttribute('aria-expanded') === 'false'`), 'a second press closes it');
         await eventually(async () => assert.ok(await p.evaluate(`document.documentElement.scrollWidth <= 390`), 'no sideways scroll on You'));
 
         // ── Feed, signed out: today, the wall, went live in one row, text only, Show more; no composer.
