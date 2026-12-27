@@ -5,7 +5,8 @@
   "main": "index.js",
   "bin": {
     "openvibe-build-assets": "./scripts/build-assets.js",
-    "ov-icon-audit": "./scripts/icon-audit.js"
+    "ov-icon-audit": "./scripts/icon-audit.js",
+    "ov-icon-alignment": "./scripts/icon-ink-cli.js"
   },
   "exports": {
     "./seo-actions": "./seo-actions.js",
@@ -37,6 +38,7 @@
     "./brand": "./brand.js",
     "./bottom": "./bottom.js",
     "./browser-harness": "./browser-harness.js",
+    "./icon-alignment": "./scripts/icon-alignment.js",
     "./says-anon": "./test/helpers/says-anon.js",
     "./field-rings": "./field-rings.js",
     "./builtin-themes": "./builtin-themes.js",

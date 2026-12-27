@@ -213,12 +213,12 @@
         'fa-book': [0, '<path d="M5 5.5a2 2 0 0 1 2-2h12v15H7a2 2 0 0 0-2 2Z"/><path d="M5 18.5V5.5"/>', '<path d="M4.5 5A2.5 2.5 0 0 1 7 2.5h12v14.5H7a2.5 2.5 0 0 0-2.5 2.5Z"/><path class="ln" d="M7 20h11"/>'],
         'fa-clock-rotate-left': [0, '<path d="M4 12a8.5 8.5 0 1 0 2.5-6L4 8.5M4 4v4h4"/><path d="M12 8v4.5l3 2"/>', '<path d="M6 6A9 9 0 1 1 3 12h3a6 6 0 1 0 2-4.5ZM2.5 2.5v7h7ZM11 8h2v3.5l2.5 1.5l-1 2l-4-2.5Z"/>'],
         'fa-coins': [0, '<circle cx="12" cy="12" r="8.5"/><path d="M14.5 9c-0.5-1-1.5-1-2.5-1-1.5 0-2.5 1-2.5 2s1 1.5 2.5 2 2.5 1 2.5 2-1 2-2.5 2c-1 0-2-0.5-2.5-1M12 6.5v11"/>', '<path fill-rule="evenodd" d="M13 2.5a9.5 9.5 0 1 0 0 18.5a9.5 9.5 0 0 0 0-18.5ZM12 6h2v1c1 0 2 1 2.5 1.5l-1.5 1c-0.5-0.5-1-1-2-1c-1 0-1.5 0.5-1.5 1s0.5 1 2 1c2 0.5 3.5 1 3.5 3c0 1.5-1 2.5-3 3V18h-2v-1.5c-1 0-2.5-1-3-2l1.5-1c0.5 0.5 1 1 2 1c1 0 1.5-0.5 1.5-1s-0.5-1-2-1c-1.5-0.5-3.5-1-3.5-3c0-1.5 1-2.5 2.5-2.5Z"/>'],
-        'fa-comments': [0, '<path d="M4 4.5h17v11.5H8l-4 4Z"/>', '<path d="M2.5 4.5A2 2 0 0 1 4.5 3h15a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H8.5L2.5 22Z"/>'],
+        'fa-comments': [0, '<path d="M4 4.5h17v11.5H8l-4 4Z"/>', '<path d="M2.5 4.5A2 2 0 0 1 4.5 2.5h15a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H8.5L2.5 21.5Z"/>'],
         'fa-house': [0, '<path d="M3.5 10.5L12 3.5l8.5 7.5v8.5a1 1 0 0 1-1 1h-4v-6.5h-6.5v6.5H4.5a1 1 0 0 1-1-1Z"/>', '<path d="M2.5 10.5L12 2.5l9.5 8v9.5a1 1 0 0 1-1 1h-5.5v-7h-5.5v7H4a1 1 0 0 1-1-1Z"/>'],
         'fa-id-card': [0, '<rect x="3.7" y="5.5" width="16.7" height="13" rx="1.9"/><circle cx="9.2" cy="11" r="1.9"/><path d="M6.5 15.5c0.5-1.5 1.5-2 3-2s2.5 1 3 2M15 10h3M15 13.5h3"/>', '<path fill-rule="evenodd" d="M5 4.5h14.5a2.5 2.5 0 0 1 2.5 2.5v10.5a2.5 2.5 0 0 1-2.5 2.5H5A2.5 2.5 0 0 1 2.5 17V7A2.5 2.5 0 0 1 5 4.5Zm4 4a2 2 0 1 0 0 4.5a2 2 0 0 0 0-4.5Zm-3 7.5h6.5c-0.5-1.5-2-2.5-3-2.5s-2.5 1-3 2.5Zm9-7v1.5h4V9.5Zm0 3.5v1.5h4v-1.5Z"/>'],
         'fa-list-check': [0, '<path d="M9.5 5.5h11M9.5 12h11M9.5 18h11"/><path d="M3.5 5.5l1.5 1.5L7.5 5M3.5 12l1.5 1.5L7.5 11M3.5 18l1.5 1.5L7.5 17"/>', '<path fill-rule="evenodd" d="M3 4h5v5H3Zm1 2.5l1-1l1 1l1.5-1.5l1 1l-2.5 2.5ZM3 9.5h5v5H3Zm1 2.5l1-1l1 1l1.5-1.5l1 1l-2.5 2.5ZM3 15h5v5H3Zm1 2.5l1-1l1 1l1.5-1.5l1 1l-2.5 2.5Z"/><path class="ln" d="M10.5 6.5H20.5M10.5 12H20.5M10.5 17.5H20.5"/>'],
         'fa-palette': [0, '<path d="M12 4a8.5 8.5 0 1 0 0 17c1 0 1.5-1 1.5-1.5c0-1-1-1.5-1-2.5s1-1.5 2-1.5H17a3.5 3.5 0 0 0 3.5-3.5C20.5 7 17 4 12 4Z"/><circle cx="8" cy="11.4" r="1.1"/><circle cx="10.3" cy="7.9" r="1.1"/><circle cx="14.5" cy="7.9" r="1.1"/>', '<path fill-rule="evenodd" d="M12 2.5a9.5 9.5 0 1 0 0 19c1.5 0 2-1 2-2c0-1-1-1.5-1-2.5s1-1.5 2-1.5H17.5a4.5 4.5 0 0 0 4.5-4.5C21.5 6.5 17.5 2.5 12 2.5ZM8 9.5a1.5 1.5 0 1 1 0 3a1.5 1.5 0 0 1 0-3Zm2.5-3.5a1.5 1.5 0 1 1 0 3a1.5 1.5 0 0 1 0-3Zm4.5 0a1.5 1.5 0 1 1 0 3a1.5 1.5 0 0 1 0-3Z"/>'],
-        'fa-people-group': [0, '<circle cx="9.2" cy="7.9" r="3"/><path d="M3.5 19c0-3 2.5-5 5.5-5s5.5 2 5.5 5M15.5 5a3 3 0 0 1 0 6M17.5 14.5c2 0.5 3 2.5 3 5"/>', '<circle cx="9.1" cy="7.1" r="3.5"/><path d="M2.5 19.5c0-3.5 3-6.5 6.5-6.5s6.5 2.5 6.5 6.5Z"/><circle cx="16.5" cy="6.6" r="2.8"/><path d="M16.5 12.5c3 0.5 4.5 2.5 4.5 6V19.5h-4.5c0-3-1-5-2.5-6.5Z"/>'],
+        'fa-people-group': [0, '<circle cx="9.2" cy="7.9" r="3"/><path d="M3.5 19c0-3 2.5-5 5.5-5s5.5 2 5.5 5M15.5 5a3 3 0 0 1 0 6M17.5 14.5c2 0.5 3 2.5 3 5"/>', '<circle cx="9.1" cy="7.5" r="3.5"/><path d="M2.5 20c0-3.5 3-6.5 6.5-6.5s6.5 2.5 6.5 6.5Z"/><circle cx="16.5" cy="7" r="2.8"/><path d="M16.5 13c3 0.5 4.5 2.5 4.5 6V20h-4.5c0-3-1-5-2.5-6.5Z"/>'],
         'fa-plus': [0, '<path d="M12 3.5v17M3.5 12h17"/>', ''],
         'fa-right-from-bracket': [0, '<path d="M12.5 3.5h4a2 2 0 0 1 2 2v12.5a2 2 0 0 1-2 2h-4M8.5 16l-4-4l4-4M4 12h10.5"/>', ''],
         'fa-shield-halved': [0, '<path d="M12 3.5L5.5 6.5v5.5c0 4 3 7 6.5 8.5c3.5-1.5 6.5-4 6.5-8.5V6.5Z"/>', '<path d="M12 2.5 4.5 6V12c0 4.5 3 8 7.5 9.5 4.5-1.5 7.5-5 7.5-9.5V6Z"/>'],
@@ -240,7 +240,7 @@
         'fa-code': [0, '<path d="M8 8l-4 4l4 4M16 8l4 4l-4 4M14 4.5l-4 15"/>', ''],
         'fa-robot': [0, '<rect x="5.4" y="8.3" width="13.2" height="10.4" rx="2.8"/><path d="M12 4.5v4M9 13h0M15 13h0M9.5 16.5h4.5M3.5 13v2M20.5 13v2"/>', '<path fill-rule="evenodd" d="M8.5 8.5h7a3 3 0 0 1 3 3v4.5A3 3 0 0 1 15.5 19.5H8.5A3 3 0 0 1 5.5 16v-4.5A3 3 0 0 1 8.5 8.5Zm1 4a1 1 0 1 0 0 2.5a1 1 0 0 0 0-2.5Zm5 0a1 1 0 1 0 0 2.5a1 1 0 0 0 0-2.5ZM9.5 16v1.5h4.5v-1.5Z"/><path class="ln" d="M12 5.5v3.5M4 13v3M20 13v3"/>'],
         'fa-photo-film': [0, '<rect x="3.5" y="4.4" width="17" height="15.1" rx="1.9"/><path d="M7.5 4.5v15M16.5 4.5v15M3.5 9h4.5M3.5 15h4.5M16.5 9H20.5M16.5 15H20.5"/>', '<path fill-rule="evenodd" d="M5 3.5h14.5a2.5 2.5 0 0 1 2.5 2.5v12.5a2.5 2.5 0 0 1-2.5 2.5H5A2.5 2.5 0 0 1 2.5 18V6A2.5 2.5 0 0 1 5 3.5Zm4 2v13h7V5.5ZM4.5 6v2h2V6Zm0 5v2h2v-2Zm0 5v2h2v-2Zm13-10v2h2V6Zm0 5v2h2v-2Zm0 5v2h2v-2Z"/>'],
-        'fa-comment-dots': [0, '<path d="M4 4.5h17v11.5H8l-4 4Z"/>', '<path d="M2.5 4.5A2 2 0 0 1 4.5 3h15a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H8.5L2.5 22Z"/>'],
+        'fa-comment-dots': [0, '<path d="M4 4.5h17v11.5H8l-4 4Z"/>', '<path d="M2.5 4.5A2 2 0 0 1 4.5 2.5h15a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H8.5L2.5 21.5Z"/>'],
         'fa-newspaper': [0, '<path d="M3.5 3.5h14v15a2 2 0 0 0 2 2H5.5a2 2 0 0 1-2-2Z"/><path d="M17.5 7.5h3v10.5a2 2 0 0 1-2 2M7 7.5h6.5M7 11.5h6.5M7 15h3.5"/>', '<path fill-rule="evenodd" d="M3 2.5h14v15a2 2 0 0 0 2 2H5A2 2 0 0 1 3 19ZM6.5 6.5h7v1.5H6.5Zm0 3.5h7v1.5H6.5Zm0 3.5h4v1.5H6.5Z"/><path class="ln" d="M17 7.5H20V18a2 2 0 0 1-2 2"/>'],
         'fa-tag': [0, '<path d="M4 11V4h7.5l9.5 9.5l-7.5 7.5Z"/><circle cx="8" cy="8" r="1.2"/>', '<path fill-rule="evenodd" d="M3 3.5A1.5 1.5 0 0 1 4.5 3h7l10 10l-8.5 8.5L3 10.5Zm5 2.5a2 2 0 1 0 0 3.5a2 2 0 0 0 0-3.5Z"/>'],
         'fa-bolt': [0, '<path d="M13.5 3.5L6 13h5.5l-1 7.5l7.5-9.5h-5.5Z"/>', '<path d="M14 2.5L5 13.5h6l-1 8l8.5-11h-6Z"/>'],
@@ -252,7 +252,7 @@
         'fa-hashtag': [0, '<path d="M5 9h15M4 15h15M10 3.5 8 20.5M16 3.5l-2 17"/>', ''],
         'fa-inbox': [0, '<path d="M3.5 12.5L6 5h12l2.5 8V18a1 1 0 0 1-1 1H4.5a1 1 0 0 1-1-1ZM3.5 12.5h4.5l1.5 2.5h4.5l1.5-2.5h4.5"/>', '<path fill-rule="evenodd" d="M2.5 12.5L5 3.5h13.5l2.5 9V18a1.5 1.5 0 0 1-1.5 1.5H4A1.5 1.5 0 0 1 2.5 18ZM6.5 5.5L4.5 11.5h4l1.5 2.5h4.5l1.5-2.5h4L17.5 5.5Z"/>'],
         'fa-folder': [0, '<path d="M4 7.5a2 2 0 0 1 2-2h3.5l2 2h7.5a2 2 0 0 1 2 2v7.5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2Z"/>', '<path d="M2.5 6.5a2 2 0 0 1 2-2h4.5l2 2h8a2 2 0 0 1 2 2v8.5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/>'],
-        'chat': [0, '<path d="M4 4.5h17v11.5H8l-4 4Z"/>', '<path d="M2.5 4.5A2 2 0 0 1 4.5 3h15a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H8.5L2.5 22Z"/>'],
+        'chat': [0, '<path d="M4 4.5h17v11.5H8l-4 4Z"/>', '<path d="M2.5 4.5A2 2 0 0 1 4.5 2.5h15a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H8.5L2.5 21.5Z"/>'],
         'clipboard': [0, '<rect x="5.7" y="5" width="12.6" height="15.5" rx="1.9"/><path d="M9 5V3.5h6V5M9 11h6M9 14.5h4"/>', '<path fill-rule="evenodd" d="M7.5 4h9a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H7.5a2 2 0 0 1-2-2V6.5a2 2 0 0 1 2-2ZM9 10v1.5h6v-1.5Zm0 4v1.5h4v-1.5Z"/><rect x="8.7" y="2.5" width="6.6" height="3.7" rx="1.2"/>'],
         'zap': [0, '<path d="M13.5 3.5L6 13h5.5l-1 7.5l7.5-9.5h-5.5Z"/>', '<path d="M14 2.5L5 13.5h6l-1 8l8.5-11h-6Z"/>'],
         'plus': [0, '<path d="M12 3.5v17M3.5 12h17"/>', ''],
@@ -261,7 +261,7 @@
     const NAV_ICONS_LAZY = {
         0: 'fa-camera fa-gamepad fa-gauge-high fa-hand-fist fa-link fa-network-wired fa-paste fa-people-arrows fa-scissors fa-screwdriver-wrench fa-shirt fa-text-height fa-user fa-video fa-arrow-up-right-from-square fa-chevron-right fa-bars fa-xmark fa-magnifying-glass fa-file-pdf fa-arrow-down fa-arrow-right fa-envelope fa-triangle-exclamation fa-check fa-tower-cell fa-diagram-project fa-toolbox fa-money-bill-wave fa-crown fa-server fa-ticket fa-chart-line fa-pen-nib fa-key fa-plug fa-satellite-dish fa-circle-nodes fa-download fa-upload fa-image fa-music fa-file-lines fa-font fa-lock fa-wave-square fa-map fa-user-shield fa-gauge fa-pen fa-puzzle-piece fa-shield fa-display fa-microphone fa-infinity fa-list fa-flag-checkered fa-tv fa-compass',
     };
-    const NAV_ICONS_REV = '15a1def3a425';   // sha256(nav-icons.js), first 12 hex: its ?v= (cacheable forever)
+    const NAV_ICONS_REV = '7994ee20cb8e';   // sha256(nav-icons.js), first 12 hex: its ?v= (cacheable forever)
     // END generated
     // The files loaded from beside this one, by content (scripts/sibling-revs.js): a release changes their URLs.
     // Other icons load from nav-icons.js after first paint; a name the bar's set lacks is drawn by ov-glyphs.js.
@@ -1440,7 +1440,7 @@
 
     /** Status chips beside the bell (balances, counters): [{ id, icon, value, valueId, title, tone, onClick, hidden }]. */
     function chipsHTML(chips, cls) {
-        return (Array.isArray(chips) ? chips : []).filter(Boolean).map(c => `<button type="button" class="${cls || 'ovnav-chip'}" data-chip-id="${escapeAttr(c.id)}"${c.tone ? ` data-tone="${escapeAttr(c.tone)}"` : ''}${c.title ? ` title="${escapeAttr(c.title)}"` : ''}${c.hidden ? ' hidden' : ''}>${c.icon ? navIcon(c.icon) : ''}<span class="ovnav-chip-v"${c.valueId ? ` id="${escapeAttr((cls ? 'menu-' : '') + c.valueId)}"` : ''}>${escapeAttr(c.value == null ? '' : c.value)}</span></button>`).join('');
+        return (Array.isArray(chips) ? chips : []).filter(Boolean).map(c => `<button type="button" class="${cls || 'ovnav-chip'}" data-chip-id="${escapeAttr(c.id)}"${c.tone ? ` data-tone="${escapeAttr(c.tone)}"` : ''}${c.title ? ` title="${escapeAttr(c.title)}"` : ''}${c.hidden ? ' hidden' : ''}>${c.icon ? navIcon(c.icon) : ''}<span class="ovnav-chip-v"${c.valueId ? ` id="${escapeAttr((cls ? 'menu-' : '') + c.valueId)}"` : ''}>${chipValueHTML(c.value)}</span></button>`).join('');
     }
     /** "160,774" → "161k", for the folded chip; under a thousand, or not a number, it stays as it is. */
     function shortValue(v) {
@@ -1453,6 +1453,13 @@
         // Under a thousand the amount reads as the wallet formatted it: 4.00 Vibes at par stay 4.00, never "4"
         // (12-10: the money read as a count once Vibes became dollars).
         return s;
+    }
+    // BEGIN REGISTRY CHIP BUSY — generated by scripts/build-control-glyphs.js
+    const CHIP_BUSY = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.6 12h0" stroke-width="4.2"/><path d="M12 12h0" stroke-width="4.2"/><path d="M19.4 12h0" stroke-width="4.2"/></svg>';
+    // END REGISTRY CHIP BUSY
+    function chipValueHTML(value, compact = false) {
+        const text = compact ? shortValue(value) : (value == null ? '' : String(value));
+        return text === '…' ? `<span class="ovnav-chip-loading" role="status" aria-label="Loading balance">${CHIP_BUSY}</span>` : escapeHtml(text);
     }
     const chipLabel = (c) => c.label || String(c.title || c.id).split(':')[0];
     // New messages are counted on the bell (4.187.0; the owner, 2026-11-10: "instead of having messaging and
@@ -1472,7 +1479,7 @@
     function chipsAllHTML(chips) {
         const list = (Array.isArray(chips) ? chips : []).filter((c) => c && !c.hidden);
         if (list.length < 2 && !(list[0] && ['coins', 'vibes', 'balance'].includes(list[0].id))) return '';
-        return `<button type="button" class="ovnav-chip ovnav-chip--all" id="openvibe-chips-all" aria-haspopup="true" aria-expanded="false" aria-label="Your balances: ${escapeAttr(list.map((c) => `${chipLabel(c)} ${c.value == null ? '' : c.value}`).join(', '))}">${list.map((c, i) => `<span class="ovnav-chip-mini${i ? '' : ' is-on'}" data-chip-mini="${escapeAttr(c.id)}" data-v="${escapeAttr(c.value == null ? '' : c.value)}"${c.tone ? ` data-tone="${escapeAttr(c.tone)}"` : ''}>${c.icon ? navIcon(c.icon) : ''}<span class="ovnav-chip-mv">${escapeAttr(shortValue(c.value))}</span></span>`).join('')}</button>`;
+        return `<button type="button" class="ovnav-chip ovnav-chip--all" id="openvibe-chips-all" aria-haspopup="true" aria-expanded="false" aria-label="Your balances: ${escapeAttr(list.map((c) => `${chipLabel(c)} ${c.value == null ? '' : c.value}`).join(', '))}">${list.map((c, i) => `<span class="ovnav-chip-mini${i ? '' : ' is-on'}" data-chip-mini="${escapeAttr(c.id)}" data-v="${escapeAttr(c.value == null ? '' : c.value)}"${c.tone ? ` data-tone="${escapeAttr(c.tone)}"` : ''}>${c.icon ? navIcon(c.icon) : ''}<span class="ovnav-chip-mv">${chipValueHTML(c.value, true)}</span></span>`).join('')}</button>`;
     }
     function bindChipsAll(nav) {
         const btn = nav.querySelector('#openvibe-chips-all'); if (!btn || typeof btn.addEventListener !== 'function') return;
@@ -3636,8 +3643,8 @@
         setChip(id, value, patch) {
             const lists = [_config.chips || [], (_config.menu && _config.menu.headerChips) || []];
             lists.forEach(l => l.forEach(c => { if (c && c.id === id) { c.value = value; if (patch) Object.assign(c, patch); } }));
-            document.querySelectorAll(`[data-chip-id="${id}"]`).forEach(el => { const v = el.querySelector('.ovnav-chip-v'); if (v) v.textContent = value == null ? '' : String(value); if (patch && 'hidden' in patch) el.hidden = !!patch.hidden; });
-            document.querySelectorAll(`[data-chip-mini="${id}"] .ovnav-chip-mv`).forEach(el => { el.textContent = shortValue(value); });
+            document.querySelectorAll(`[data-chip-id="${id}"]`).forEach(el => { const v = el.querySelector('.ovnav-chip-v'); if (v) v.innerHTML = chipValueHTML(value); if (patch && 'hidden' in patch) el.hidden = !!patch.hidden; });
+            document.querySelectorAll(`[data-chip-mini="${id}"] .ovnav-chip-mv`).forEach(el => { el.innerHTML = chipValueHTML(value, true); });
             if (root.OpenVibePurse) root.OpenVibePurse.set(id, value);
             document.querySelectorAll(`[data-chip-row="${id}"] b`).forEach(el => { el.textContent = value == null ? '' : String(value); });
             const all = document.getElementById('openvibe-chips-all');

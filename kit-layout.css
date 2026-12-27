@@ -155,7 +155,7 @@
     transition: background-color .15s ease, color .15s ease, scale .12s ease;
 }
 .ov-places > a:hover, .ov-places > button:hover { background: color-mix(in srgb, var(--text-primary, #f1f4fb) 6%, transparent); color: var(--text-primary, #f1f4fb); }
-.ov-places > a:active, .ov-places > button:active { scale: .97; }
+.ov-places > a:active, .ov-places > button:active { filter: brightness(.9); }
 .ov-places > [aria-current="page"], .ov-places > [aria-selected="true"] {
     background: color-mix(in srgb, var(--accent, #3b82f6) 16%, transparent); color: var(--text-primary, #f1f4fb);
     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent, #3b82f6) 30%, transparent);

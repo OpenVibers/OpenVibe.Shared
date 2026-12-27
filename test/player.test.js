@@ -278,7 +278,7 @@ assert.match(css, /\.ov-player-unmute \{/);
 assert.match(css, /@media \(hover: none\) \{\s*\.ov-player-volume-slider \{ display: none; \}\s*\.ov-player\.can-volume \.ov-player-volume-slider \{ display: block; width: 84px; height: 36px;/, 'on touch screens the slider shows, finger-sized, where the volume can be set');
 assert.match(css, /\.ov-player\.is-silent \.ov-player-volume-slider \{ display: none; \}/);
 assert.match(css, /\.ov-player\.has-frame \.ov-player-video/);
-assert.match(src, /Material Icons Round/);
+assert.ok(src.includes(require('../glyphs').svg('mute')), 'the mute control uses the shared glyph drawing');
 // ── 4.90: an audio-only recording shows the streamer's face, not a black box (plan R4, 2026-11-01) ──
 {
     const make = (attrs, width) => {
