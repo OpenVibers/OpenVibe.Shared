@@ -436,8 +436,16 @@ html[data-ov-motion=off] .ovs-opt .ovs-lock { transition: none; transform: none;
 .ovs-gans-again { min-height: 44px; padding: 0 14px; border-radius: 12px; border: 1px solid var(--border, rgba(255,255,255,.12)); background: transparent; color: var(--text-primary, #e8ecf3); font: inherit; font-size: 14px; cursor: pointer; }
 html[data-ov-motion=off] .ovs-gans, html[data-ov-motion=off] .ovs-gans-t.is-in { animation: none; }
 .ovs-cardbody { border-radius: 16px; border: 1px solid var(--border, rgba(255,255,255,.12)); background: color-mix(in srgb, var(--text-primary, #e8ecf3) 4%, transparent); padding: 12px 14px; }
-.ovs-displayrow { padding: 4px 8px 10px; }
-.ovs-displayrow .ovnav-display { margin-top: 4px; }
+/* My's Display and theme row stands in line with the rows above it (12-27): the same left edge, icon, words, height and gap
+   as .ovs-item a, and its fold arrow in a lock-sized box so it sits under their locks. */
+.ovs-displayrow { padding: 4px 0 10px; }
+.ovs-displayrow .ovnav-display { margin-top: 4px; padding: 10px 0 4px; }
+.ovs-displayrow .ovnav-display a.ovnav-disp-row { box-sizing: content-box; gap: 12px; width: auto; flex: 1 1 100%; min-width: 0; min-height: 46px; padding: 5px 10px; border-radius: 12px; }
+.ovs-displayrow .ovnav-disp-ic { width: 32px; height: 32px; border-radius: 10px; }
+.ovs-displayrow .ovnav-disp-ic svg { width: 16px; height: 16px; }
+.ovs-displayrow .ovnav-disp-row b { font-size: 15px; font-weight: 600; }
+.ovs-displayrow .ovnav-disp-row small { font-size: 12.5px; }
+.ovs-displayrow .ovnav-disp-row > svg:last-child { flex: none; box-sizing: content-box; width: 16px; height: 16px; padding: 6px; margin-left: auto; }
 .ovs-host { display: block; margin-top: 2px; font-size: 12px; font-weight: 650; letter-spacing: .01em; color: color-mix(in srgb, var(--accent, #3b82f6) 60%, var(--text-muted, #93a0b4)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ovs-group .ovs-more { margin-left: auto; color: var(--accent-light, #8ab4ff); font-size: 12px; font-weight: 650; text-transform: none; letter-spacing: 0; text-decoration: none; }
 @media (hover: hover) { .ovs-app:hover, .ovs-link:hover, .ovs-live:hover, .ovs-fold:hover { background: var(--bg-hover, rgba(255,255,255,.07)); color: inherit; } .ovs-app:hover .ovs-appic { filter: brightness(.92); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent, #3b82f6) 45%, transparent); } }
