@@ -83,7 +83,7 @@ html[data-ov-motion=off] .ovs-field.has-ph-slide .ovs-input:placeholder-shown ~ 
 .ovs-bridge-i { display: grid; place-items: center; flex: none; color: var(--accent-light, var(--accent, #60a5fa)); }
 .ovs-bridge-b:hover, .ovs-bridge-b:focus-visible { color: var(--text-primary, #e6edf7); background: color-mix(in srgb, var(--accent, #3b82f6) 16%, transparent); }
 .ovs-bridge-b:focus-visible { outline: 2px solid var(--accent, #3b82f6); outline-offset: 2px; }
-.ovs-bridge-b:active { transform: scale(.96); }
+.ovs-bridge-b:active { filter: brightness(.92); }
 @media (max-width: 640px) { .ovs-bridge-b { flex-direction: column; gap: 2px; min-height: 50px; padding: 4px 2px; font-size: 12px; } .ovs-bridge-i svg { width: 19px; height: 19px; } }
 /* The menu's three tabs (4.149.0): one segmented row under the field; the chosen one in the accent. */
 .ovs-starttabs { gap: 6px; padding: 2px 12px 10px; }
@@ -95,7 +95,8 @@ html[data-ov-motion=off] .ovs-field.has-ph-slide .ovs-input:placeholder-shown ~ 
 .ovs-tab-ic .ov-icon { display: grid; place-items: center; }
 /* 4.236.0, the tab's nudge: this site's tab rolls its glyph and name through the places in its section, and back. */
 .ovs-tab .ovs-roll { animation: ovsRoll .38s cubic-bezier(.2, .9, .25, 1); }
-@keyframes ovsRoll { from { opacity: 0; transform: translateY(65%); } 60% { opacity: 1; } }
+/* The glyph and label have different heights; percentage travel separates their centres. */
+@keyframes ovsRoll { from { opacity: 0; } 60% { opacity: 1; } }
 .ovs-starttabs .ovs-tab.is-tight > span:not(.ovs-tab-ic) { font-size: .86em; letter-spacing: -.01em; }
 .ovs-starttabs .ovs-tab.is-tighter .ovs-tab-ic { display: none; }
 .ovs-tab.is-rolling > span:not(.ovs-tab-ic) { color: var(--accent-light, var(--accent, #60a5fa)); transition: color .3s; }
@@ -118,7 +119,7 @@ html[data-ov-motion=off] .ovs-tab .ovs-roll { animation: none; }
    dot after the word, breathing. */
 .ovs-tab-ic > .ovs-tabnew { position: absolute; top: -7px; left: calc(100% - 8px); z-index: 1; }
 .ovs-tab span > .ovs-tabdot { display: inline-block; margin: 0 0 1px 5px; vertical-align: middle; animation: ovsLiveDot 2s ease-in-out infinite; }
-.ovs-tab > span:not(.ovs-tab-ic) { display: inline-flex; align-items: center; }
+.ovs-tab > span:not(.ovs-tab-ic) { display: inline-flex; align-items: center; text-box-trim: trim-both; text-box-edge: cap alphabetic; }
 /* 4.238.0, round two (the owner, 11-13: "the icons aren't big enough, not even nearly"): the place tabs' glyphs grow,
    24 px beside the word and 30 px over it on a phone. */
 .ovs-starttabs .ovs-tab .ovs-tab-ic, .ovs-starttabs .ovs-tab .ovs-tab-ic .ov-icon { width: 24px; height: 24px; }
@@ -141,7 +142,7 @@ html[data-ov-motion=off] .ovs-tab .ovs-roll { animation: none; }
 :root[data-theme-mode="light"] .ovs-starttabs .ovs-tab .ovs-tab-ic .ovs-tab-tile .ov-icon { --ovi-glyph: hsl(var(--ovh-h, 215) 70% 32%); color: hsl(var(--ovh-h, 215) 70% 32%); }
 .ovs-starttabs .ovs-tab[aria-selected="true"] .ovs-tab-ic .ovs-tab-tile { box-shadow: inset 0 0 0 1px hsl(var(--ovh-h, 215) 80% 70% / .6), 0 4px 12px hsl(var(--ovh-h, 215) 70% 30% / .35); }
 .ovs-starttabs .ovs-tab .ovs-tab-ic .ovs-tab-tile { transition: transform .22s cubic-bezier(.2, 1.4, .4, 1); }
-.ovs-starttabs .ovs-tab:active .ovs-tab-ic .ovs-tab-tile { transform: scale(.9); }
+.ovs-starttabs .ovs-tab:active .ovs-tab-ic .ovs-tab-tile { filter: brightness(.92); }
 html[data-ov-motion=off] .ovs-starttabs .ovs-tab .ovs-tab-ic .ovs-tab-tile { transition: none; }
 /* 12-12 (the owner's phone, circling Live · Feed · Chat · Vibe · You: "font improve, colorize, revamp"): the see-through
    tiles read as olive and grey on the dark menu. Each place's tile is now its full hue with a white glyph, as an app's
@@ -169,7 +170,7 @@ html[data-ov-motion=off] .ovs-tab span > .ovs-tabdot, html[data-ov-motion=off] .
 .ovs-grid.is-mini .ovs-tile { min-height: 48px; padding: 6px 8px; border-radius: 12px; transition: background-color .15s, transform .12s; }
 /* 4.222.0: a site's whole name, never "Downlo…" or "Commu…": a long name takes a second line instead of an ellipsis. */
 .ovs-grid.is-mini .ovs-tile b { white-space: normal; text-overflow: clip; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.15; overflow-wrap: anywhere; }
-.ovs-grid.is-mini .ovs-tile:active { transform: scale(.97); }
+.ovs-grid.is-mini .ovs-tile:active { filter: brightness(.92); }
 .ovs-grid.is-mini .ovs-ic { width: 32px; height: 32px; border-radius: 10px; }
 /* 4.202.0: on a phone a site's name sits under its mark, so the whole name shows (Download, Community: not "Downlo…"). */
 @media (max-width: 480px) { .ovs-grid.is-mini .ovs-tile { flex-direction: column; justify-content: center; gap: 5px; min-height: 64px; padding: 6px 2px 5px; text-align: center; } .ovs-grid.is-mini .ovs-tile b { max-width: 100%; font-size: 12.5px; } }
@@ -190,8 +191,8 @@ html[data-ov-motion=off] .ovs-tab span > .ovs-tabdot, html[data-ov-motion=off] .
 .ovs-grid.is-mini .ovs-ic { width: min(100% - 14px, 64px); height: auto; aspect-ratio: 1; border-radius: var(--ov-app-corner, 22.5%); transition: transform .22s cubic-bezier(.2, 1.4, .4, 1), box-shadow .22s; }
 .ovs-grid.is-mini .ovs-tile b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; max-width: 100%; white-space: normal; text-overflow: clip; font-size: 12px; font-weight: 650; line-height: 1.2; text-wrap: balance; }
 .ovs-grid.is-mini .ovs-tile.is-here { background: color-mix(in srgb, var(--accent, #3b82f6) 12%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent, #3b82f6) 35%, transparent); }
-.ovs-grid.is-mini .ovs-tile:active .ovs-ic { transform: scale(.93); transition-duration: .08s; }
-@media (hover: hover) { .ovs-grid.is-mini .ovs-tile:hover { background: transparent; } .ovs-grid.is-mini .ovs-tile:hover .ovs-ic { transform: translateY(-3px) scale(1.04); box-shadow: inset 0 0 0 1px hsl(var(--ovs-h, 215) 75% 70% / .5), 0 12px 26px -8px hsl(var(--ovs-h, 215) 75% 45% / .6); } }
+.ovs-grid.is-mini .ovs-tile:active .ovs-ic { filter: brightness(.92); transition-duration: .08s; }
+@media (hover: hover) { .ovs-grid.is-mini .ovs-tile:hover { background: transparent; } .ovs-grid.is-mini .ovs-tile:hover .ovs-ic { filter: brightness(.92); box-shadow: inset 0 0 0 1px hsl(var(--ovs-h, 215) 75% 70% / .5), 0 12px 26px -8px hsl(var(--ovs-h, 215) 75% 45% / .6); } }
 html[data-ov-motion=off] .ovs-grid.is-mini .ovs-ic { transition: none; }
 /* Each section of sites wears its glyph. */
 /* 4.249.0 (the owner, 11-14: "they don't have that tacky like circle design anymore … modern and minimalist"): a glyph stands
@@ -350,7 +351,7 @@ html[data-ov-motion=off] .ovs-place .ovs-place-from { display: none; }
 }
 .ovs-link { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 46px; padding: 0 12px; border-radius: 12px; color: inherit; text-decoration: none; font-size: 14px; font-weight: 600; background: color-mix(in srgb, var(--text-primary, #e6edf7) 4.5%, transparent); transition: background-color .15s, transform .12s; }
 .ovs-link:hover { background: color-mix(in srgb, var(--text-primary, #e6edf7) 9%, transparent); }
-.ovs-link:active { transform: scale(.97); }
+.ovs-link:active { filter: brightness(.92); }
 .ovs-link svg { width: 16px; height: 16px; flex: none; color: var(--text-muted, #93a0b4); }
 /* A site's link wraps onto a second line before it loses words (4.388.0; UI note #376, Codex's 360 px walk: "Browser
    extension" in Coupons' menu had 117 px for 125 px of text and read "Browser extensi…"). Two lines at most. */
@@ -404,7 +405,7 @@ html[data-ov-motion=off] .ovs-place .ovs-place-from { display: none; }
 .ovs-guest .ovs-guest-line { margin: 0; color: var(--text-secondary, #a8b3c4); font-size: 13.5px; line-height: 1.4; }
 .ovs-opt .ovs-lock { flex: none; display: grid; place-items: center; width: 28px; height: 28px; margin-left: auto; border-radius: 9px; color: var(--text-secondary, #a8b3c4); background: color-mix(in srgb, var(--text-primary, #e8ecf3) 6%, transparent); transition: transform .18s cubic-bezier(.2, 1.2, .3, 1), color .15s, background-color .15s; }
 .ovs-opt .ovs-lock svg { width: 16px; height: 16px; }
-.ovs-opt:hover .ovs-lock, .ovs-opt.is-active .ovs-lock { color: var(--accent-light, var(--accent, #60a5fa)); background: color-mix(in srgb, var(--accent, #3b82f6) 16%, transparent); transform: translateY(calc(-1px * var(--ov-move, 1))) rotate(-8deg); }
+.ovs-opt:hover .ovs-lock, .ovs-opt.is-active .ovs-lock { color: var(--accent-light, var(--accent, #60a5fa)); background: color-mix(in srgb, var(--accent, #3b82f6) 16%, transparent); filter: brightness(.92); }
 html[data-ov-motion=off] .ovs-opt .ovs-lock { transition: none; transform: none; }
 .ovs-guest li::before { content: ''; display: inline-block; width: 6px; height: 6px; margin: 0 8px 1px 2px; border-radius: 50%; background: var(--accent, #3b82f6); }
 .ovs-guest a.ovs-guest-go { justify-self: start; display: inline-flex; align-items: center; min-height: 44px; padding: 0 18px; border-radius: 12px; background: var(--accent, #3b82f6); color: var(--on-accent, #fff); font-weight: 650; text-decoration: none; }
@@ -430,7 +431,7 @@ html[data-ov-motion=off] .ovs-opt .ovs-lock { transition: none; transform: none;
 .ovs-gans-f[hidden] { display: none; }
 .ovs-gans-n { flex: 1 1 12em; min-width: 0; font-size: 12.5px; color: var(--text-secondary, #a8b3c4); }
 .ovs-gans-go { display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border-radius: 12px; background: var(--accent, #3b82f6); color: var(--on-accent, #fff); font-weight: 650; font-size: 14px; text-decoration: none; transition: transform .15s; }
-.ovs-gans-go:active { transform: scale(.97); }
+.ovs-gans-go:active { filter: brightness(.92); }
 .ovs-gans-go:focus-visible { outline: 2px solid var(--accent, #3b82f6); outline-offset: 2px; }
 .ovs-gans-again { min-height: 44px; padding: 0 14px; border-radius: 12px; border: 1px solid var(--border, rgba(255,255,255,.12)); background: transparent; color: var(--text-primary, #e8ecf3); font: inherit; font-size: 14px; cursor: pointer; }
 html[data-ov-motion=off] .ovs-gans, html[data-ov-motion=off] .ovs-gans-t.is-in { animation: none; }
@@ -439,11 +440,11 @@ html[data-ov-motion=off] .ovs-gans, html[data-ov-motion=off] .ovs-gans-t.is-in {
 .ovs-displayrow .ovnav-display { margin-top: 4px; }
 .ovs-host { display: block; margin-top: 2px; font-size: 12px; font-weight: 650; letter-spacing: .01em; color: color-mix(in srgb, var(--accent, #3b82f6) 60%, var(--text-muted, #93a0b4)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ovs-group .ovs-more { margin-left: auto; color: var(--accent-light, #8ab4ff); font-size: 12px; font-weight: 650; text-transform: none; letter-spacing: 0; text-decoration: none; }
-@media (hover: hover) { .ovs-app:hover, .ovs-link:hover, .ovs-live:hover, .ovs-fold:hover { background: var(--bg-hover, rgba(255,255,255,.07)); color: inherit; } .ovs-app:hover .ovs-appic { transform: translateY(-2px); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent, #3b82f6) 45%, transparent); } }
+@media (hover: hover) { .ovs-app:hover, .ovs-link:hover, .ovs-live:hover, .ovs-fold:hover { background: var(--bg-hover, rgba(255,255,255,.07)); color: inherit; } .ovs-app:hover .ovs-appic { filter: brightness(.92); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent, #3b82f6) 45%, transparent); } }
 @media (max-width: 640px) { .ovs-apps { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 @media (pointer: coarse) { .ovs-chip { height: 44px; } .ovs-group button, .ovs-group .ovs-more { min-height: 44px; display: inline-flex; align-items: center; } }
 .ovs-foot { display: flex; gap: 14px; padding: 8px 16px; border-top: 1px solid var(--border, rgba(255,255,255,.1)); font-size: 12px; color: var(--text-muted, #93a0b4); }
-.ovs-foot kbd { font: inherit; font-weight: 700; padding: 1px 5px; border-radius: 5px; border: 1px solid var(--border, rgba(255,255,255,.14)); }
+.ovs-foot kbd { display: inline-grid; place-items: center; min-width: 24px; height: 20px; box-sizing: border-box; font: inherit; font-weight: 700; padding: 1px 5px; border-radius: 5px; border: 1px solid var(--border, rgba(255,255,255,.14)); }
 .ovs-busy .ovs-bar { background-image: linear-gradient(90deg, transparent, color-mix(in srgb, var(--accent, #3b82f6) 40%, transparent), transparent); background-size: 40% 2px; background-repeat: no-repeat; background-position: -40% 100%; animation: ovs-scan 1s linear infinite; }
 .ovs-snip { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-top: 2px; font-size: 13px; line-height: 1.4; color: var(--text-secondary, #a8b3c4); white-space: normal; }
 .ovs-results-on .ovs-item a { align-items: flex-start; padding: 9px 10px; }
@@ -489,7 +490,7 @@ html[data-ov-motion=off] .ovs-gans, html[data-ov-motion=off] .ovs-gans-t.is-in {
 .ovs-lead > svg { width: 20px; height: 20px; }
 .ovs-lead-on { position: absolute; right: 2px; bottom: 2px; width: 10px; height: 10px; border-radius: 50%; background: #22c55e; box-shadow: 0 0 0 2px var(--bg-secondary, #121826); }
 .ovs-lead.is-you { cursor: pointer; height: 40px; -webkit-tap-highlight-color: transparent; transition: transform .18s cubic-bezier(.3, 1.4, .4, 1); }
-.ovs-lead.is-you:active { transform: scale(.92); }
+.ovs-lead.is-you:active { filter: brightness(.92); }
 .ovs-lead.is-you:focus-visible { outline: 2px solid var(--accent-light, var(--accent, #60a5fa)); outline-offset: 2px; }
 .ovs-lead-face { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; overflow: hidden; font: 800 14px/1 Inter, system-ui, sans-serif; color: #fff;
   background: linear-gradient(135deg, var(--accent, #3b82f6), color-mix(in oklab, var(--accent, #3b82f6) 50%, #a855f7)); box-shadow: 0 0 0 2px var(--bg-secondary, #121826); }
@@ -526,7 +527,7 @@ html[data-ov-motion=off] .ovs-stack-f.is-working::after, html[data-ov-motion=off
   background: color-mix(in srgb, var(--text-primary, #e6edf7) 4%, transparent); transition: background-color .15s, transform .15s cubic-bezier(.3, 1.4, .4, 1); }
 .ovs-active-row:focus-visible { outline: 2px solid var(--accent-light, var(--accent, #60a5fa)); outline-offset: 1px; }
 @media (hover: hover) { .ovs-active-row:hover { background: color-mix(in srgb, var(--accent, #3b82f6) 12%, transparent); } }
-.ovs-active-row:active { transform: scale(.985); }
+.ovs-active-row:active { filter: brightness(.92); }
 .ovs-active-f { position: relative; flex: none; display: grid; place-items: center; width: 36px; height: 36px; margin: 3px; border-radius: 50%; color: #fff; background: linear-gradient(140deg, hsl(var(--h, 220) 70% 56%), hsl(calc(var(--h, 220) + 40) 65% 40%)); }
 .ovs-active-f img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
 .ovs-active-f svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
@@ -600,7 +601,7 @@ html[data-ov-motion="off"] .ovs-bar.is-revealed { animation: none; }
 .ovs-recent-row svg { flex: none; width: 18px; height: 18px; color: var(--text-muted, #93a0b4); }
 .ovs-recent-row span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (hover: hover) { .ovs-recent-row:hover { background: color-mix(in srgb, var(--text-primary, #e6edf7) 7%, transparent); } }
-.ovs-recent-row:active { transform: scale(.985); }
+.ovs-recent-row:active { filter: brightness(.92); }
 @keyframes ovs-recent-in { from { opacity: 0; transform: translateY(calc(-4px * var(--ov-move, 1))); } }
 html[data-ov-motion=off] .ovs-recent, html[data-ov-motion=off] .ovs-recent-row { animation: none; }
 /* The list fills the menu's height (You's notifications put their foot at the bottom: the owner, 11-13: "take up the full height properly"). */
@@ -632,7 +633,7 @@ html[data-ov-motion=off] .ovs-youpanel { animation: none; }
 .ovs-bar > .ovs-acts:empty { display: none; }
 .ovs-bar > .ovs-tools + .ovs-x, .ovs-bar > .ovs-acts + .ovs-x { margin-left: -10px; }
 .ovs-orb { display: none; }
-.ovs-foot kbd svg { width: 12px; height: 12px; vertical-align: -1px; }
+.ovs-foot kbd svg { display: block; width: 12px; height: 12px; }
 @media (max-width: 640px) {
   .ovs.ovs-anchored .ovs-x { display: none; }
   /* 4.260.0 (the owner, 11-15: "the close button is offset which causes wasted space"): the field and its close share

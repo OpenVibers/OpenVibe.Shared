@@ -110,10 +110,10 @@ html[data-ov-motion=reduced] { --ov-move: .35; --ov-dur-1: .15s; --ov-dur-2: .25
 /* ── Buttons ── */
 .ovk-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; box-sizing: border-box; min-height: var(--ovk-tap); padding: 10px 18px; border-radius: calc(var(--ov-radius-1) + 2px); border: 1px solid transparent; font: inherit; font-weight: 700; font-size: .95rem; line-height: 1.2; text-decoration: none; cursor: pointer; transition: filter .12s, border-color .12s, background .12s; }
 /* 4.249.0: the primary button is lit from above (the composer's send, the 3D switch): a soft gradient, a highlight on its
-   top edge and a coloured shadow under it; it lifts a hair on hover and settles when pressed. */
+   top edge and a coloured shadow under it; contrast and shadow show hover and pressing. */
 .ovk-btn--primary { background: linear-gradient(to bottom, color-mix(in srgb, var(--ovk-fill) 88%, #fff), var(--ovk-fill) 55%, color-mix(in srgb, var(--ovk-fill) 90%, #000)); color: var(--ovk-on-fill);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .22), 0 6px 16px -8px color-mix(in srgb, var(--ovk-fill) 75%, transparent); transition: translate .16s ease, box-shadow .2s ease, filter .15s ease; }
-.ovk-btn--primary:hover { filter: brightness(1.06); translate: 0 -1px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .24), 0 9px 20px -8px color-mix(in srgb, var(--ovk-fill) 80%, transparent); }
+.ovk-btn--primary:hover { filter: brightness(1.06); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .24), 0 9px 20px -8px color-mix(in srgb, var(--ovk-fill) 80%, transparent); }
 .ovk-btn--primary:active { translate: 0 0; box-shadow: inset 0 2px 4px rgba(0, 0, 0, .22); }
 .ovk-btn--quiet { box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 6%, transparent); }
 html[data-ov-motion=off] .ovk-btn--primary, html[data-ov-motion=off] .ovk-btn--primary:hover { translate: none; transition: none; }
@@ -140,21 +140,18 @@ html[data-ov-motion=off] .ovk-btn--primary, html[data-ov-motion=off] .ovk-btn--p
 .ovk-btn, .ovk-icon-btn { position: relative; -webkit-tap-highlight-color: transparent;
     transition: transform var(--ov-dur-1, .12s) var(--ov-ease-out, ease), box-shadow var(--ov-dur-2, .2s) var(--ov-ease-out, ease),
         background-color var(--ov-dur-1, .12s), border-color var(--ov-dur-1, .12s), color var(--ov-dur-1, .12s), filter var(--ov-dur-1, .12s); }
-.ovk-btn:hover:not([disabled]):not([aria-disabled="true"]) { transform: translateY(calc(-1px * var(--ov-move, 1))); box-shadow: 0 8px 18px -12px rgba(0, 0, 0, .6); }
-.ovk-btn:active:not([disabled]), .ovk-icon-btn:active:not([disabled]) { transform: scale(calc(1 - .03 * var(--ov-move, 1))); box-shadow: none; transition-duration: .06s; }
+.ovk-btn:hover:not([disabled]):not([aria-disabled="true"]) { filter: brightness(1.06); box-shadow: 0 8px 18px -12px rgba(0, 0, 0, .6); }
+.ovk-btn:active:not([disabled]) { filter: brightness(.9); box-shadow: none; transition-duration: .06s; }
 /* One size an icon a place (4.284.0; the owner, 11-16: "tiny icons … way more bigger and edge to edge … consistent";
-   openvibe.design rule icons-fill-their-place): 20 px in a button, 18 in a small one, 22 in a 40 px icon button. */
+   openvibe.design rule icons-fill-their-place): 20 px in a button, 18 in a small one; the generated icon cell below
+   uses 24 in 40 px or 26 in a 44 px touch target. */
+.ovk-btn > span { text-box: trim-both cap alphabetic; }
 .ovk-btn .ovk-i { width: 20px; height: 20px; vertical-align: middle; }
 .ovk-btn--small .ovk-i { width: 18px; height: 18px; }
 .ovk-icon-btn .ovk-i { width: 22px; height: 22px; }
 .ovk-btn .ovk-i, .ovk-icon-btn .ovk-i { transition: transform var(--ov-dur-2, .2s) var(--ov-ease-spring, var(--ov-ease-out, ease)); }
-/* The icon moves the way the button does (data-nudge): forward slides on, add turns, open lifts, down drops, refresh turns. */
-.ovk-btn[data-nudge="forward"]:hover .ovk-i:last-child, .ovk-icon-btn[data-nudge="forward"]:hover .ovk-i { transform: translateX(calc(3px * var(--ov-move, 1))); }
-.ovk-btn[data-nudge="back"]:hover .ovk-i:first-child, .ovk-icon-btn[data-nudge="back"]:hover .ovk-i { transform: translateX(calc(-3px * var(--ov-move, 1))); }
-.ovk-btn[data-nudge="add"]:hover .ovk-i:first-child, .ovk-icon-btn[data-nudge="add"]:hover .ovk-i { transform: rotate(calc(90deg * var(--ov-move, 1))); }
-.ovk-btn[data-nudge="open"]:hover .ovk-i:last-child, .ovk-icon-btn[data-nudge="open"]:hover .ovk-i { transform: translate(calc(2px * var(--ov-move, 1)), calc(-2px * var(--ov-move, 1))); }
-.ovk-btn[data-nudge="down"]:hover .ovk-i:last-child, .ovk-icon-btn[data-nudge="down"]:hover .ovk-i { transform: translateY(calc(2px * var(--ov-move, 1))); }
-.ovk-btn[data-nudge="refresh"]:hover .ovk-i:first-child, .ovk-icon-btn[data-nudge="refresh"]:hover .ovk-i { transform: rotate(calc(180deg * var(--ov-move, 1))); }
+/* Directional feedback changes contrast without moving the drawing away from its label. */
+.ovk-btn[data-nudge]:hover .ovk-i, .ovk-icon-btn[data-nudge]:hover .ovk-i { filter: brightness(1.15); }
 
 /* Importance: hero (the one thing a page is for), soft (a tinted second choice), live (on air now). */
 .ovk-btn--hero { min-height: 52px; padding: 12px 24px; font-size: 1.02rem; color: var(--ovk-on-fill); border: 0;
@@ -248,7 +245,7 @@ html[data-ov-motion=off] .ovk-btn--primary, html[data-ov-motion=off] .ovk-btn--p
 .ovk-heading-icon { display: grid; place-items: center; flex: 0 0 40px; width: 40px; height: 40px; border-radius: var(--ovk-radius-sm); color: var(--ovk-accent); background: color-mix(in srgb, var(--ovk-accent) 12%, transparent); }
 .ovk-heading-icon > .ovk-i { width: 22px; height: 22px; }
 /* Icon tiles that fit their icon (4.285.0; the owner, 11-16: "the background border … customized so it fits the icon
-   better"; openvibe.design icons-fill-their-place): the glyph is 60 % of the tile and the corners 30 %; the tile is a
+   better"; openvibe.design icons-fill-their-place): the glyph is 68 % of the tile and the corners 30 %; the tile is a
    soft gradient of the icon's own colour with a hairline and a highlight inside it, never an outer border. The kit's own
    title tile and kit.tile() share it. */
 .ovk-tile, .ovk-heading-icon { --ovk-t: 40px; --ovk-tone: var(--ovk-accent); display: inline-grid; place-items: center; flex: none; box-sizing: border-box; width: var(--ovk-t); height: var(--ovk-t); border: 0; border-radius: calc(var(--ovk-t) * .3); color: var(--ovk-tone);
@@ -260,10 +257,7 @@ html[data-ov-motion=off] .ovk-btn--primary, html[data-ov-motion=off] .ovk-btn--p
 .ovk-tile--bad { --ovk-tone: var(--ovk-bad); }
 .ovk-tile--muted { --ovk-tone: var(--ovk-muted); }
 :root[data-theme-mode="light"] .ovk-tile, :root[data-theme-mode="light"] .ovk-heading-icon { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ovk-tone) 28%, transparent), inset 0 -1px 0 color-mix(in srgb, #000 6%, transparent); }
-/* Optical centres: a glyph whose weight sits to one side is nudged so it reads centred. */
-.ovk-tile[data-glyph="play"] > .ovk-i, .ovk-tile[data-glyph="send"] > .ovk-i { transform: translateX(calc(var(--ovk-t) * .03)); }
-.ovk-tile[data-glyph="arrow-right"] > .ovk-i, .ovk-tile[data-glyph="open"] > .ovk-i { transform: translateX(calc(var(--ovk-t) * .015)); }
-.ovk-tile[data-glyph="chip"] > .ovk-i, .ovk-tile[data-glyph="dot"] > .ovk-i { transform: scale(1.12); }
+/* Optical corrections belong to glyphs.js and are shared by every renderer. */
 .ovk-heading-icon.ovk-i { box-sizing: border-box; width: 40px; height: 40px; padding: 6px; vertical-align: middle; }
 .ovk-titled.ovk-titled { display: flex; align-items: center; gap: 12px; white-space: normal; overflow-wrap: anywhere; }
 /* 12-19 (the owner, on openvibe.network's "More about OpenVibe": "the header text is too close to the icons … so this
@@ -632,7 +626,7 @@ html[data-ov-motion=off] .ovk-gone-card, html[data-ov-motion=off] .ovk-gone-ring
 .ovk-sidebar-action { flex: 1; display: flex; align-items: center; gap: 10px; min-height: 42px; padding: 0 12px; border-radius: calc(var(--ov-radius-1) + 2px); border: 1px solid var(--ovk-line); background: var(--ovk-bg); color: var(--ovk-text); font-weight: 650; text-decoration: none; transition: border-color .18s, background .18s; }
 .ovk-sidebar-action:hover { border-color: color-mix(in srgb, var(--ovk-accent) 55%, var(--ovk-line)); }
 .ovk-sidebar-action .ovk-i { width: 18px; height: 18px; color: var(--ovk-accent); }
-.ovk-sidebar-close, .ovk-sidebar-open { display: none; }
+.ovk-icon-btn.ovk-sidebar-close, .ovk-icon-btn.ovk-sidebar-open { display: none; }
 .ovk-sidebar-find { position: relative; display: flex; align-items: center; margin: 0; }
 /* The glass field makes a stacking context; keep its search mark above the paint. */
 .ovk-sidebar-find .ovk-i { position: absolute; z-index: 1; left: 11px; width: 16px; height: 16px; color: var(--ov-glass-soft-text, var(--ovk-muted)); pointer-events: none; }
@@ -671,7 +665,7 @@ html[data-ov-motion=off] .ovk-gone-card, html[data-ov-motion=off] .ovk-gone-ring
     .ovk-with-sidebar { grid-template-columns: minmax(0, 1fr); }
     .ovk-sidebar { position: fixed; z-index: 10060; top: 0; left: 0; bottom: 0; height: auto; width: min(320px, 86vw); padding-top: max(12px, env(safe-area-inset-top, 0px)); padding-bottom: max(10px, env(safe-area-inset-bottom, 0px)); border-right: 0; translate: calc(-100% * var(--ov-move, 1)) 0; opacity: 0; visibility: hidden; transition: translate .25s ease, opacity .2s ease, visibility 0s linear .25s; box-shadow: 12px 0 32px rgba(0, 0, 0, .25); }
     .ovk-sidebar.is-open { translate: 0 0; opacity: 1; visibility: visible; transition: translate .25s ease, opacity .2s ease; }
-    .ovk-sidebar-close, .ovk-sidebar-open { display: inline-grid; }
+    .ovk-icon-btn.ovk-sidebar-close, .ovk-icon-btn.ovk-sidebar-open { display: inline-grid; }
     /* The navbar holds the button (kit-web.js sidebarLead): the page's own one would be a second. */
     html.ovk-nav-lead .ovk-sidebar-open { display: none; }
     .ovk-sidebar-scrim { position: fixed; inset: 0; z-index: 10050; background: rgba(0, 0, 0, .4); }
@@ -786,3 +780,11 @@ html[data-ov-motion=off]::view-transition-old(root), html[data-ov-motion=off]::v
 :where([data-ovk-scroll]).is-more-end { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - var(--ovk-fade)), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - var(--ovk-fade)), transparent); }
 :where([data-ovk-scroll]).is-more-start { -webkit-mask-image: linear-gradient(90deg, transparent, #000 var(--ovk-fade)); mask-image: linear-gradient(90deg, transparent, #000 var(--ovk-fade)); }
 :where([data-ovk-scroll]).is-more-start.is-more-end { -webkit-mask-image: linear-gradient(90deg, transparent, #000 var(--ovk-fade), #000 calc(100% - var(--ovk-fade)), transparent); mask-image: linear-gradient(90deg, transparent, #000 var(--ovk-fade), #000 calc(100% - var(--ovk-fade)), transparent); }
+
+/* BEGIN SHARED ICON CELL — generated by scripts/icon-button-css.js */
+.ovk-icon-btn, .ov-icon-button { --ov-icon-cell: 40px; --ov-icon-glyph: 24px; box-sizing: border-box; display: inline-grid; grid-template: 1fr / 1fr; place-items: center; flex: none; width: var(--ov-icon-cell); min-width: var(--ov-icon-cell); height: var(--ov-icon-cell); padding: 0; }
+.ovk-icon-btn > svg, .ovk-icon-btn > .ovk-i, .ovk-icon-btn > [data-ov-icon], .ovk-icon-btn > [data-ov-brand], .ovk-icon-btn > canvas[data-icon], .ov-icon-button > svg, .ov-icon-button > .ovk-i, .ov-icon-button > [data-ov-icon], .ov-icon-button > [data-ov-brand], .ov-icon-button > canvas[data-icon] { grid-area: 1 / 1; display: block; width: var(--ov-icon-glyph); height: var(--ov-icon-glyph); margin: 0; vertical-align: 0; }
+.ovk-icon-btn:is(:hover, :active, :focus-visible), .ov-icon-button:is(:hover, :active, :focus-visible) { transform: none; translate: none; scale: none; }
+.ovk-icon-btn[hidden], .ov-icon-button[hidden] { display: none; }
+@media (pointer: coarse) { .ovk-icon-btn, .ov-icon-button { --ov-icon-cell: 44px; --ov-icon-glyph: 26px; } }
+/* END SHARED ICON CELL */

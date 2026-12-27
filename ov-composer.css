@@ -198,7 +198,7 @@ html[data-ov-motion=off] .ovc-v2.ovt-composer:is([data-preset=chat], [data-prese
 .ovc-v2 .ovt-c-tools .ovt-btn:hover { translate: 0 -1px; color: var(--text-primary, #e6edf7); box-shadow: inset 0 1px 0 rgba(255,255,255,.22), inset 0 -1px 0 rgba(0,0,0,.3), 0 8px 16px -7px rgba(0,0,0,.65); }
 .ovc-v2 .ovt-c-tools .ovt-btn:active { translate: 0 1px; box-shadow: inset 0 2px 5px rgba(0,0,0,.4); }
 html[data-theme-mode=light] .ovc-v2 .ovt-c-tools .ovt-btn { background: linear-gradient(180deg, #fff, color-mix(in srgb, var(--text-primary, #0f172a) 6%, #fff)); box-shadow: inset 0 -1px 0 rgba(15,23,42,.08), 0 1px 2px rgba(15,23,42,.12), 0 4px 10px -6px rgba(15,23,42,.25); color: var(--accent, #2563eb); }
-/* Send: a button of its own, lit from above, a shine that crosses it on hover, a press you can feel, the arrow lifting. */
+/* Send: a button of its own, lit from above, a shine that crosses it on hover, a press you can feel, a steady arrow. */
 .ovc-v2 .ovt-send { position: relative; isolation: isolate; overflow: hidden; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 20px;
   color: var(--ovc-send-fg, #fff); letter-spacing: .01em;
   background: linear-gradient(160deg, color-mix(in srgb, var(--ovc-send-bg, var(--ovt-accent, var(--accent, #3b82f6))) 72%, #fff), var(--ovc-send-bg, var(--ovt-accent, var(--accent, #3b82f6))) 48%, color-mix(in srgb, var(--ovc-send-bg, var(--ovt-accent, var(--accent, #3b82f6))) 78%, #000));
@@ -207,7 +207,7 @@ html[data-theme-mode=light] .ovc-v2 .ovt-c-tools .ovt-btn { background: linear-g
 .ovc-v2 .ovt-send::after { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: linear-gradient(110deg, transparent 30%, rgba(255,255,255,.38) 50%, transparent 70%); translate: -130% 0; transition: translate .7s cubic-bezier(.2,.8,.2,1); }
 .ovc-v2 .ovt-send:not(:disabled):hover { translate: 0 -1px; box-shadow: inset 0 1px 0 rgba(255,255,255,.45), inset 0 -2px 0 rgba(0,0,0,.22), 0 14px 26px -10px color-mix(in srgb, var(--ovt-accent, var(--accent, #3b82f6)) 95%, transparent); }
 .ovc-v2 .ovt-send:not(:disabled):hover::after { translate: 130% 0; }
-.ovc-v2 .ovt-send:not(:disabled):hover svg { translate: 0 -2px; }
+.ovc-v2 .ovt-send:not(:disabled):hover svg { filter: brightness(1.1); }
 .ovc-v2 .ovt-send svg { transition: translate .2s cubic-bezier(.3,1.6,.4,1); }
 .ovc-v2 .ovt-send:not(:disabled):active { translate: 0 1px; scale: .97; transform: none; box-shadow: inset 0 2px 6px rgba(0,0,0,.3); }
 .ovc-v2 .ovt-send:disabled { opacity: .6; filter: grayscale(.7); box-shadow: none; cursor: default; }   /* 4.376.0 (UI note #271): the whole button quiets, its label keeping its contrast on its own fill (the old dimmed fill and darkened label vanished on a light accent); a site's --ovc-send-bg still applies */
@@ -451,7 +451,7 @@ textarea.ovc-tools-in { min-height: 64px; padding: 8px 12px; resize: vertical; }
 .ovc-tools-page, .ovc-tools-again { font-size: 13px; color: var(--ovt-accent, var(--accent, #3b82f6)); background: none; border: 0; padding: 8px 4px; cursor: pointer; font-family: inherit; }
 .ovc-tools-out { margin: 0; max-height: 220px; overflow: auto; padding: 10px 12px; border-radius: 12px; background: var(--bg-primary, rgba(0, 0, 0, .2)); font: 12.5px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; word-break: break-word; }
 html[data-ov-motion=off] .ovc-tools-switch, html[data-ov-motion=off] .ovc-tools-switch::after { transition: none; }
-.ovc-emoji button { width: 38px; height: 38px; border: 0; border-radius: 10px; background: none; font-size: 22px; line-height: 1; cursor: pointer; }
+.ovc-emoji button { display: grid; place-items: center; padding: 0; width: 38px; height: 38px; border: 0; border-radius: 10px; background: none; font-size: 22px; line-height: 1; cursor: pointer; }
 .ovc-emotes { grid-column: 1 / -1; justify-self: stretch; display: grid; grid-template-columns: repeat(auto-fill, minmax(40px, 1fr)); justify-items: center; gap: 2px; padding-bottom: 6px; margin-bottom: 4px; border-bottom: 1px solid color-mix(in srgb, currentColor 12%, transparent); }
 .ovc-emotes img { width: 26px; height: 26px; object-fit: contain; display: block; margin: auto; }
 .ovc-emote-set { grid-column: 1 / -1; justify-self: stretch; margin: 6px 4px 0; font-size: .68rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--text-muted, #94a3b8); }
@@ -467,23 +467,26 @@ html[data-ov-motion=off] .ovc-emoji { animation: none; }
 .ovc-more { position: relative; isolation: isolate; overflow: visible; }
 .ovc-more::before { content: ""; position: absolute; inset: 0; border-radius: inherit; z-index: -1; background: radial-gradient(120% 120% at 30% 25%, color-mix(in srgb, #fff 14%, transparent), transparent 60%); opacity: .7; pointer-events: none; transition: opacity .25s; }
 .ovc-more::after { content: ""; position: absolute; inset: -2px; border-radius: 50%; pointer-events: none; box-shadow: 0 0 0 0 color-mix(in srgb, var(--ovt-accent, var(--accent, #3b82f6)) 55%, transparent); opacity: 0; }
-/* The Plus's viewBox is the cross it paints (its strokes and round caps), so the box it is given is the size it draws
-   (PR #935's review: a 26 px box painted a 15 px cross); 22 px, as large to the eye as the glyphs beside it. */
+/* The registry supplies both drawings on the same 24-unit grid, including their optical corrections. The Plus's viewBox is
+   the cross it paints (2.5 to 21.5 of the grid; PR #935's review: the box it is given is the box it paints), so its box is
+   19/24 of a glyph's: drawn at the same scale as the glyphs beside it, in the same middle. */
 .ovc-plus { display: block; overflow: visible; }
-.ovc .ovt-btn.ovc-more > svg.ovc-plus, .ovc-v2 .ovt-c-tools > .ovt-btn.ovc-more > svg.ovc-plus { width: 22px; height: 22px; }
+.ovc .ovt-btn.ovc-more > svg.ovc-plus, .ovc-v2 .ovt-c-tools > .ovt-btn.ovc-more > svg.ovc-plus { width: calc(var(--ov-icon-glyph, 26px) * 19 / 24); height: calc(var(--ov-icon-glyph, 26px) * 19 / 24); }
 .ovc-plus-x path { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; transform-box: fill-box; transform-origin: center; transition: transform .28s cubic-bezier(.3, 1.5, .4, 1); }
 .ovc-plus-x { transform-box: fill-box; transform-origin: center; transition: transform .45s cubic-bezier(.3, 1.6, .4, 1); }
 .ovc-plus-p circle { fill: var(--ovt-accent, var(--accent-light, var(--accent, #60a5fa))); transform-box: fill-box; transform-origin: center; transform: scale(0); opacity: 0; transition: transform .3s cubic-bezier(.3, 1.6, .4, 1), opacity .2s; }
 @media (hover: hover) and (pointer: fine) {
-  .ovc-more:not([aria-expanded="true"]):hover .ovc-plus-h { transform: scaleX(1.12); }
-  .ovc-more:not([aria-expanded="true"]):hover .ovc-plus-v { transform: scaleY(1.12); }
+  .ovc-more:not([aria-expanded="true"]):hover .ovc-plus-h { opacity: .85; }
+  .ovc-more:not([aria-expanded="true"]):hover .ovc-plus-v { opacity: .85; }
   .ovc-more:not([aria-expanded="true"]):hover .ovc-plus-p circle { transform: scale(.75); opacity: .9; }
   .ovc-more:hover::before { opacity: 1; }
 }
 .ovc-more:not([aria-expanded="true"]):focus-visible .ovc-plus-p circle { transform: scale(.75); opacity: .9; }
-.ovc-more:active .ovc-plus-x { transform: scale(.82); }
+.ovc-more:active .ovc-plus-x { opacity: .8; }
 .ovc-more[aria-expanded="true"] { color: var(--on-accent, #fff); background: linear-gradient(150deg, color-mix(in srgb, var(--ovt-accent, var(--accent, #3b82f6)) 92%, #fff), var(--ovt-accent, var(--accent-strong, var(--accent, #2563eb)))) !important; box-shadow: 0 6px 18px -6px color-mix(in srgb, var(--ovt-accent, var(--accent, #3b82f6)) 75%, transparent) !important; }
-.ovc-more[aria-expanded="true"] .ovc-plus-x { transform: rotate(135deg); }
+.ovc-plus-close { display: none; }
+.ovc-more[aria-expanded="true"] .ovc-plus-x { display: none; }
+.ovc-more[aria-expanded="true"] .ovc-plus-close { display: inline; }
 .ovc-more[aria-expanded="true"]::after { animation: ovc-plus-ring .6s ease-out; }
 .ovc-more[aria-expanded="true"] .ovc-plus-p circle { fill: currentColor; animation: ovc-plus-burst .55s cubic-bezier(.2, .8, .3, 1) both; }
 .ovc-more[aria-expanded="true"] .ovc-plus-p circle:nth-child(1) { --dx: -5px; --dy: -5px; } .ovc-more[aria-expanded="true"] .ovc-plus-p circle:nth-child(2) { --dx: 5px; --dy: -5px; }
@@ -549,7 +552,7 @@ html[data-ov-motion=off] .ovc-v2 .ovt-c-tools > .ovt-btn { transition: none; }
   background: radial-gradient(120% 120% at 30% 20%, color-mix(in srgb, var(--ovt-accent, var(--accent, #3b82f6)) 32%, transparent), color-mix(in srgb, var(--ovt-accent, var(--accent, #3b82f6)) 10%, transparent)); box-shadow: 0 6px 16px -8px color-mix(in srgb, var(--ovt-accent, var(--accent, #3b82f6)) 70%, transparent); }
 .ovc-add-tile .ovc-add-ic svg { width: 26px; height: 26px; }
 .ovc-add-t { font-family: 'OV Brand', Nunito, Inter, -apple-system, BlinkMacSystemFont, sans-serif; font-size: 15px; font-weight: 800; line-height: 1.15; color: var(--text-primary, #e6edf7); }
-.ovc-add-tile:active { transform: scale(.94); }
+.ovc-add-tile:active { filter: brightness(1.08); }
 .ovc-add-rows { display: grid; gap: 4px; }
 .ovc-add-row { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 8px 10px 8px 8px; border-radius: 16px; cursor: pointer; -webkit-tap-highlight-color: transparent;
   background: color-mix(in srgb, var(--text-primary, #e6edf7) 4%, transparent); animation: ovc-add-in .34s cubic-bezier(.2, .9, .3, 1.15) both; animation-delay: calc(var(--k, 0) * 30ms); transition: transform .18s cubic-bezier(.3, 1.4, .4, 1), background-color .2s; }
@@ -557,14 +560,14 @@ html[data-ov-motion=off] .ovc-v2 .ovt-c-tools > .ovt-btn { transition: none; }
 .ovc-add-row .ovc-add-ic svg { width: 21px; height: 21px; }
 .ovc-add-rt { flex: 1; min-width: 0; display: grid; gap: 1px; }
 .ovc-add-rt b { font-size: 15px; font-weight: 700; color: var(--text-primary, #e6edf7); }
-.ovc-add-rt small { font-size: 12.5px; color: var(--text-muted, #8b98ad); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ovc-add-rt small { padding-block: .25em; margin-block: -.25em; font-size: 12.5px; color: var(--text-muted, #8b98ad); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ovc-add-go { flex: none; width: 16px; height: 16px; color: var(--text-muted, #8b98ad); transition: transform .2s; }
-.ovc-add-row:active { transform: scale(.98); }
+.ovc-add-row:active { filter: brightness(.94); }
 .ovc-add-tile:focus-visible, .ovc-add-row:focus-visible, .ovc-add-x:focus-visible { outline: 2px solid var(--accent, #3b82f6); outline-offset: 2px; }
 @media (hover: hover) and (pointer: fine) {
-  .ovc-add-tile:hover { transform: translateY(-2px); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ovt-accent, var(--accent, #3b82f6)) 45%, transparent), 0 10px 24px -14px color-mix(in srgb, var(--ovt-accent, var(--accent, #3b82f6)) 80%, transparent); }
+  .ovc-add-tile:hover { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ovt-accent, var(--accent, #3b82f6)) 45%, transparent), 0 10px 24px -14px color-mix(in srgb, var(--ovt-accent, var(--accent, #3b82f6)) 80%, transparent); }
   .ovc-add-row:hover { background: color-mix(in srgb, var(--ovt-accent, var(--accent, #3b82f6)) 10%, transparent); }
-  .ovc-add-row:hover .ovc-add-go { transform: translateX(2px); color: var(--ovt-accent, var(--accent-light, #60a5fa)); }
+  .ovc-add-row:hover .ovc-add-go { color: var(--ovt-accent, var(--accent-light, #60a5fa)); }
 }
 @keyframes ovc-add-in { from { opacity: 0; transform: translateY(8px) scale(.97); } }
 .ovc-add-inline { padding-top: 12px; }
@@ -600,16 +603,16 @@ html[data-ov-motion=off] .ovt-composer textarea::placeholder { animation: none; 
 .ovt-composer.ovc-v2:focus-within { border-color: color-mix(in srgb, var(--ovt-accent, var(--accent, #3b82f6)) 60%, var(--ovt-line, var(--border, rgba(148,163,184,.18)))); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ovt-accent, var(--accent, #3b82f6)) 16%, transparent); }
 .ovc-v2 .ovt-send--round { background: linear-gradient(150deg, color-mix(in srgb, var(--accent, #3b82f6) 85%, #fff), var(--accent-strong, var(--accent, #2563eb))); color: var(--on-accent-strong, #fff);
   box-shadow: 0 6px 18px -6px color-mix(in srgb, var(--accent, #3b82f6) 70%, transparent); transition: transform .2s cubic-bezier(.3, 1.4, .4, 1), opacity .2s, box-shadow .2s; }
-.ovc-v2 .ovt-send--round svg { width: 26px; height: 26px; stroke-width: 2.4; transition: transform .18s cubic-bezier(.3, 1.4, .4, 1); }
+.ovc-v2 .ovt-send--round svg { width: 26px; height: 26px; stroke-width: 2; transition: transform .18s cubic-bezier(.3, 1.4, .4, 1); }
 /* 4.236.0 (the owner, 11-13: "improve the send button … the icon's all screwed up"): with nothing to send it is a quiet
    outline round its arrow, not a grey disc; the moment there is, it fills with the accent on a spring, and the arrow
-   lifts under a pointer and on a press. */
+   stays centred under a pointer and on a press. */
 .ovc-v2 .ovt-send--round:disabled { opacity: 1; filter: none; background: linear-gradient(180deg, color-mix(in srgb, var(--text-primary, #e6edf7) 12%, transparent), color-mix(in srgb, var(--text-primary, #e6edf7) 4%, transparent)); color: var(--text-muted, #7386a3); box-shadow: inset 0 1px 0 rgba(255,255,255,.14), inset 0 -1px 0 rgba(0,0,0,.3), 0 4px 10px -5px rgba(0,0,0,.6); }   /* 4.248.0: a dim disk like its neighbours, never an outline */
 .ovc-v2 .ovt-send--round:not(:disabled) { animation: ovcSendReady .32s cubic-bezier(.34, 1.56, .64, 1); }
 @keyframes ovcSendReady { from { transform: scale(.8); } }
-@media (hover: hover) and (pointer: fine) { .ovc-v2 .ovt-send--round:not(:disabled):hover svg { transform: translateY(-2px); } }
-.ovc-v2 .ovt-send--round:not(:disabled):active { transform: scale(.9); }
-.ovc-v2 .ovt-send--round:not(:disabled):active svg { transform: translateY(-3px); }
+/* Feedback changes colour and shadow while the control and its drawing stay centred. */
+.ovc-v2 .ovt-send--round:not(:disabled):is(:hover, :active) { transform: none; translate: none; scale: none; }
+.ovc-v2 .ovt-c-tools > .ovt-btn:is(:hover, :active) { transform: none; translate: none; }
 html[data-ov-motion=off] .ovc-v2 .ovt-send--round, html[data-ov-motion=off] .ovc-v2 .ovt-send--round svg { animation: none; transition: none; }
 /* 4.239.0 (the owner, 11-13: the stream's side chat wrapped "Send a message…" onto two lines beside three tools,
    "improve composer … better responsive support and size on mobile to fit better"): the words keep one line; in a
@@ -625,17 +628,12 @@ html[data-ov-motion=off] .ovc-v2 .ovt-send--round, html[data-ov-motion=off] .ovc
   /* A finger and a mouse both get 44 px (4.388.0, UI note #391; PR #935's review: a 300 px desktop chat measured 36 px):
      the narrow chat keeps its tight row, not small buttons. */
 }
-/* 4.420.0 (the owner's phone, 12-13: "reduce space between" + and emoji): on a phone the first two tools' glyphs sit 34 px
-   apart (44 before). Each button keeps its whole 44 px target, none overlaps another and none is padded: the first's glyph
-   and its lit disc lean 5 px right, the second's 5 px left, the disc a 36 px circle behind the glyph. */
+/* The visible disc and glyph share the centre of the full 44 px touch target. */
 @media (pointer: coarse) {
-  .ovc-v2[data-preset=chat] .ovt-c-tools > .ovt-btn { --ovc-lean: 0px; position: relative; isolation: isolate; }
-  .ovc-v2[data-preset=chat] .ovt-c-tools > .ovt-btn:first-child { --ovc-lean: 5px; }
-  .ovc-v2[data-preset=chat] .ovt-c-tools > .ovt-btn:nth-child(2) { --ovc-lean: -5px; }
-  .ovc-v2[data-preset=chat] .ovt-c-tools > .ovt-btn > :is(svg),.ovc-v2[data-preset=chat] .ovt-c-tools > .ovt-btn > :is(.ovt-ic) { translate: var(--ovc-lean) 0; }
+  .ovc-v2[data-preset=chat] .ovt-c-tools > .ovt-btn { position: relative; isolation: isolate; }
   .ovc-v2[data-preset=chat] .ovt-c-tools > .ovt-btn,
   .ovc-v2[data-preset=chat] .ovt-c-tools > .ovt-btn:is(:hover, :focus-visible, :active, [aria-expanded="true"], [aria-pressed="true"]) { background: transparent; box-shadow: none; }
-  .ovc-v2[data-preset=chat] .ovt-c-tools > .ovt-btn::before { content: ""; position: absolute; z-index: -1; top: calc(50% - 18px); left: calc(50% - 18px + var(--ovc-lean));
+  .ovc-v2[data-preset=chat] .ovt-c-tools > .ovt-btn::before { content: ""; position: absolute; z-index: -1; top: calc(50% - 18px); left: calc(50% - 18px);
     width: 36px; height: 36px; border-radius: 50%; pointer-events: none; opacity: 0; scale: .85; transition: opacity .18s ease, scale .2s cubic-bezier(.3, 1.4, .4, 1);
     background: linear-gradient(180deg, color-mix(in srgb, var(--text-primary, #e6edf7) 12%, transparent), color-mix(in srgb, var(--text-primary, #e6edf7) 4%, transparent));
     box-shadow: inset 0 1px 0 rgba(255,255,255,.16), inset 0 -1px 0 rgba(0,0,0,.3); }
@@ -660,3 +658,18 @@ html[data-ov-motion=off] .ovc-v2 .ovt-send--round, html[data-ov-motion=off] .ovc
 .ovc-v2.ovc-v2.ovt-composer { background: var(--ovc-surface, var(--bg-card, #131c2e)); border-color: var(--ovc-line, var(--ovt-line, var(--border, rgba(148, 163, 184, .18)))); box-shadow: var(--ovc-shadow, none); }
 .ovc-v2.ovc-v2.ovt-composer:focus-within { border-color: color-mix(in srgb, var(--ovc-ring, var(--ovt-accent, var(--accent, #3b82f6))) 55%, var(--ovc-line, var(--ovt-line, rgba(148, 163, 184, .18)))); box-shadow: var(--ovc-shadow, 0 0 0), 0 0 0 4px color-mix(in srgb, var(--ovc-ring, var(--ovt-accent, var(--accent, #3b82f6))) 14%, transparent); }
 :is([data-ovc-skin=glass], .ovc-v2[data-ovc-skin=glass]) .ovc-v2.ovt-composer, .ovc-v2[data-ovc-skin=glass].ovt-composer { backdrop-filter: blur(14px) saturate(1.3); -webkit-backdrop-filter: blur(14px) saturate(1.3); }
+/* Trim typographic leading so labels and registry glyphs share their optical middle. */
+.ovc-add-rt { display: flex; flex-direction: column; gap: 4px; }
+.ovc-add-rt > b, .ovc-add-rt > small { text-box: trim-both cap alphabetic; }
+.ovc-add-rt:has(small) > b, .ovc-add-rt:has(small) > small { text-box-edge: ex alphabetic; }
+
+/* BEGIN SHARED ICON CELL — generated by scripts/icon-button-css.js */
+.ovc-v2 .ovt-c-tools > .ovt-btn, .ovc-v2 .ovt-send.ovt-send--round { --ov-icon-cell: 44px; --ov-icon-glyph: 26px; box-sizing: border-box; display: inline-grid; grid-template: 1fr / 1fr; place-items: center; flex: none; width: var(--ov-icon-cell); min-width: var(--ov-icon-cell); height: var(--ov-icon-cell); padding: 0; }
+.ovc-v2 .ovt-c-tools > .ovt-btn > svg, .ovc-v2 .ovt-c-tools > .ovt-btn > .ovk-i, .ovc-v2 .ovt-c-tools > .ovt-btn > [data-ov-icon], .ovc-v2 .ovt-c-tools > .ovt-btn > [data-ov-brand], .ovc-v2 .ovt-c-tools > .ovt-btn > canvas[data-icon], .ovc-v2 .ovt-send.ovt-send--round > svg, .ovc-v2 .ovt-send.ovt-send--round > .ovk-i, .ovc-v2 .ovt-send.ovt-send--round > [data-ov-icon], .ovc-v2 .ovt-send.ovt-send--round > [data-ov-brand], .ovc-v2 .ovt-send.ovt-send--round > canvas[data-icon] { grid-area: 1 / 1; display: block; width: var(--ov-icon-glyph); height: var(--ov-icon-glyph); margin: 0; vertical-align: 0; }
+.ovc-v2 .ovt-c-tools > .ovt-btn:is(:hover, :active, :focus-visible), .ovc-v2 .ovt-send.ovt-send--round:is(:hover, :active, :focus-visible) { transform: none; translate: none; scale: none; }
+.ovc-v2 .ovt-c-tools > .ovt-btn[hidden], .ovc-v2 .ovt-send.ovt-send--round[hidden] { display: none; }
+.ovc-emoji button { --ov-icon-cell: 38px; --ov-icon-glyph: 26px; box-sizing: border-box; display: inline-grid; grid-template: 1fr / 1fr; place-items: center; flex: none; width: var(--ov-icon-cell); min-width: var(--ov-icon-cell); height: var(--ov-icon-cell); padding: 0; }
+.ovc-emoji button > svg, .ovc-emoji button > .ovk-i, .ovc-emoji button > [data-ov-icon], .ovc-emoji button > [data-ov-brand], .ovc-emoji button > canvas[data-icon] { grid-area: 1 / 1; display: block; width: var(--ov-icon-glyph); height: var(--ov-icon-glyph); margin: 0; vertical-align: 0; }
+.ovc-emoji button:is(:hover, :active, :focus-visible) { transform: none; translate: none; scale: none; }
+.ovc-emoji button[hidden] { display: none; }
+/* END SHARED ICON CELL */
