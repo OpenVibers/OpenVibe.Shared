@@ -1,7 +1,7 @@
 /** The Dock's content-aware run list. All content comes from Network's action feed and Actor's skill catalogue. */
 (function (root) {
     'use strict';
-    const CSS_REV = { 'dock-runs.css': '6e0adf1140c1' };
+    const CSS_REV = { 'dock-runs.css': 'cd512d8b95b1' };
     // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function cssLink(id, file, rev, d) {

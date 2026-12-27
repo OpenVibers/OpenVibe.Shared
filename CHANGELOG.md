@@ -1,5 +1,9 @@
 # Changelog
 
+## 4.552.0 — 2026-12-27
+
+- Unfold repeated agent failures and keep Clear persistent (#1243)
+
 ## 4.551.0 — 2026-12-27
 
 - Analytics clean-up keeps to one service, and refuses a wrong number of days (#1267)
