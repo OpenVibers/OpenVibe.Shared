@@ -44,6 +44,15 @@ assert.match(html, /data-ovcv-panel="feed"[^>]*><div class="ovcv-feed"><article 
 assert.ok(html.includes('<a class="ovcv-file" href="/files/notes.pdf" target="_blank" rel="noopener">Notes</a>'), 'a file media becomes a safe link');
 assert.strictEqual((html.match(/class="ovcv-replies /g) || []).length, 4, 'replies appear in all four skins');
 assert.ok(html.includes('<span class="ovcv-author">Alice &lt;admin&gt;</span>'), 'author escaped');
+const built = t.renderContentThread({ id: 'anon-copy', items: [
+    { id: 1, text: 'A guest post', replies: [{ id: 2, text: 'Reply' }] },
+    { id: 3, author: 'Guest Speaker', text: 'On the show' },
+] });
+assert.match(built, /class="ovcv-author">anon<\/span>/, 'missing author gets the public anon label');
+assert.match(built, /<b class="ovcv-author">anon<\/b>/, 'missing reply author gets the same label');
+assert.match(built, /Guest Speaker/);
+assert.match(built, /A guest post/);
+
 assert.ok(html.includes('<p class="ovcv-text">First &lt;script&gt;alert(1)&lt;/script&gt; line</p>'), 'text escaped');
 assert.ok(html.includes('<p class="ovcv-reply-text">Reply &lt;b&gt;here&lt;/b&gt;</p>'), 'reply escaped');
 assert.ok(!html.includes('<script>alert(1)</script>') && !html.includes('<b>here</b>'), 'nothing from the text becomes markup');
