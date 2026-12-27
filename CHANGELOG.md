@@ -1,5 +1,10 @@
 # Changelog
 
+## 4.545.0 — 2026-12-27
+
+- Make footer.js keep the menu fields (cards, next, discover_ids, menu) the way navbar.js (#1241)
+- The footer: one calm piece that shows the network and leads into it (#1226)
+
 ## 4.544.0 — 2026-12-27
 
 - Link profile pictures and other feed cards to their OpenVibe sites (#1227)
