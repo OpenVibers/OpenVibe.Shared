@@ -11,8 +11,8 @@ const path = require('path');
 
 const SRC = fs.readFileSync(path.join(__dirname, '..', 'footer.js'), 'utf8');
 const FILE_CSS = fs.readFileSync(path.join(__dirname, '..', 'footer.css'), 'utf8');
-// Inspect the actual style delivered without JavaScript as well as the browser-only sheet.
-const CSS = require('../footer-server').ssr({service:'report',variant:'full'}).match(/<style id="ovf-css">([\s\S]*?)<\/style>/)[1];
+// The text a page may carry itself is the file a page links.
+const CSS = require('../footer-server').CSS;
 const fileLines = new Set(FILE_CSS.split('\n').map((l) => l.trim()));
 
 // (1) Every plain rule of the card (a selector that starts with .ovf-who and has no :is() list) is in footer.css as is.

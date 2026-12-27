@@ -92,7 +92,18 @@ function contentType(name) {
 }
 
 function vOf(req) {
-    return req.query ? req.query.v : new URL(req.url, 'http://x').searchParams.get('v');
+    if (req.query) return req.query.v;
+    try { return new URL(req.url || '/', 'http://x').searchParams.get('v'); } catch { return null; }
+}
+
+function etagMatches(header, hash) {
+    if (typeof header !== 'string' || !header) return false;
+    const target = `"${hash}"`;
+    for (const part of header.split(',')) {
+        const tag = part.trim();
+        if (tag === '*' || tag === target || tag === `W/${target}`) return true;
+    }
+    return false;
 }
 
 function cacheHeaders(res, name, hash, v) {
@@ -112,8 +123,8 @@ async function bodyFor(name) {
     const hash = hashOf(name);
     const key = `${name}:${hash}`;
     const hit = bodies.get(key);
-    if (hit) return hit;
-    if (bodies.size > 300) bodies.clear();
+    if (hit) { bodies.delete(key); bodies.set(key, hit); return hit; }
+    if (bodies.size >= 300) bodies.delete(bodies.keys().next().value);
     const raw = fs.readFileSync(fileOf(name));
     if (!name.endsWith('.js') && !name.endsWith('.css')) {
         const entry = { body: raw, minified: false };
@@ -147,20 +158,20 @@ function handler() {
             const v = vOf(req);
             res.setHeader('Content-Type', 'application/manifest+json');
             cacheHeaders(res, name, hash, v);
-            if (req.headers['if-none-match'] === `"${hash}"`) { res.statusCode = 304; return res.end(); }
+            if (etagMatches(req.headers['if-none-match'], hash)) { res.statusCode = 304; return res.end(); }
             if (req.method === 'HEAD') return res.end();
             return res.end(json);
         }
 
         // /favicon.ico (4.379.0): nginx sends a site's /favicon.ico here (snippets/ov-traffic.conf); the icon of the
         // host asked, as an SVG, which every browser and Google read whatever the name says.
-        const fav = name === 'favicon.ico' ? [name, require('./app-icon').siteForHost(req.hostname || (req.headers && req.headers.host))] : FAVICON_RE.exec(name);
+        const fav = name === 'favicon.ico' ? [name, appIcon.siteForHost(req.hostname || (req.headers && req.headers.host))] : FAVICON_RE.exec(name);
         if (fav) {
-            const svg = require('./app-icon').favicon({ site: fav[1] });
+            const svg = appIcon.favicon({ site: fav[1] });
             const hash = hashAsset(svg);
             res.setHeader('Content-Type', 'image/svg+xml; charset=utf-8');
             cacheHeaders(res, name, hash, vOf(req));
-            if (req.headers['if-none-match'] === `"${hash}"`) { res.statusCode = 304; return res.end(); }
+            if (etagMatches(req.headers['if-none-match'], hash)) { res.statusCode = 304; return res.end(); }
             if (req.method === 'HEAD') return res.end();
             return res.end(svg);
         }
@@ -170,7 +181,7 @@ function handler() {
         const v = vOf(req);
         res.setHeader('Content-Type', contentType(name));
         cacheHeaders(res, name, hash, v);
-        if (req.headers['if-none-match'] === `"${hash}"`) { res.statusCode = 304; return res.end(); }
+        if (etagMatches(req.headers['if-none-match'], hash)) { res.statusCode = 304; return res.end(); }
         if (req.method === 'HEAD') return res.end();
         bodyFor(name).then(({ body }) => res.end(body)).catch(next);
     };

@@ -93,7 +93,9 @@ ON_ICON.forEach((cls) => assert.ok(CSS.includes(`.ovg.${cls}{`) || CSS.includes(
 ['--fa-beat-scale', '--fa-bounce-height', '--fa-fade-opacity', '--fa-flip-angle', '--fa-rotate-angle', '--fa-animation-duration', '--fa-li-width',
     '--fa-border-color', '--fa-counter-background-color', '--fa-primary-color', '--fa-inverse'].forEach((v) => assert.ok(CSS.includes(v), `Font Awesome's ${v}`));
 assert.ok(!CSS.includes('360deg') && /\.ovg\.fa-spin[^{]*\{animation:ovgBreathe/.test(CSS), 'fa-spin breathes: nothing spins (L27)');
-assert.ok(CSS.includes('html[data-ov-motion=off] .ovg,html[data-ov-motion=off] .ovg[data-ovg=busy] circle,html[data-ov-motion=off] .ovg.ovg-draw>svg>*{animation:none!important;stroke-dashoffset:0!important}') && !CSS.includes('prefers-reduced-motion') && !CSS.includes('data-ov-motion=reduced'), 'motion off stops every animation and a drawn-in glyph is simply there; Calm plays them');
+assert.ok(CSS.includes('html[data-ov-motion=off] .ovg,html[data-ov-motion=off] .ovg[data-ovg=busy] path,html[data-ov-motion=off] .ovg.ovg-draw>svg>*{animation:none!important;stroke-dashoffset:0!important}') && !CSS.includes('prefers-reduced-motion'), 'motion off stops every animation and a drawn-in glyph is simply there; Calm plays them');
+assert.ok(CSS.includes('html[data-ov-motion=reduced] .ovg[data-ovg=busy] path{animation-duration:2s}'), 'Calm slows the busy pulse');
+assert.ok(!CSS.includes('ovgDotHop'), 'busy dots retain their optical centre during motion');
 
 // ── In a page ──
 (async () => {
@@ -117,7 +119,7 @@ assert.ok(CSS.includes('html[data-ov-motion=off] .ovg,html[data-ov-motion=off] .
     assert.ok(live.classList.contains('ovg') && live.dataset.ovg === 'live' && live.querySelector('svg path'), 'swapped in place');
     assert.strictEqual(live.getAttribute('aria-hidden'), 'true', 'a decorative icon is hidden from screen readers');
     assert.strictEqual($('#labelled').getAttribute('aria-hidden'), null, 'a labelled one is not');
-    assert.ok($('#spin').dataset.ovg === 'busy' && $('#spin').querySelectorAll('circle').length === 3, 'a spinner becomes three dots');
+    assert.ok($('#spin').dataset.ovg === 'busy' && $('#spin').querySelectorAll('path').length === 3, 'a spinner becomes three dots');
     assert.ok(!$('#gh').classList.contains('ovg') && !$('#unknown').classList.contains('ovg'), 'brands and unknown names stay Font Awesome');
     assert.ok(document.getElementById('ov-glyphs-css').tagName === 'LINK', 'the look is linked beside the script');
     const css = fs.readFileSync(path.join(__dirname, '..', 'ov-glyphs.css'), 'utf8');

@@ -91,11 +91,11 @@
             }
         }
         return Promise.all(jobs.map((j) => new Promise((ok, no) => {
-            const timer = root.setTimeout(() => no('style-timeout'), 15000);
-            j.n.addEventListener('load', () => { root.clearTimeout(timer); ok(); });
-            j.n.addEventListener('error', () => { root.clearTimeout(timer); no('style'); });
+            j.timer = root.setTimeout(() => no('style-timeout'), 15000);
+            j.n.addEventListener('load', () => { root.clearTimeout(j.timer); ok(); });
+            j.n.addEventListener('error', () => { root.clearTimeout(j.timer); no('style'); });
             j.old.parentNode.insertBefore(j.n, j.old.nextSibling);
-        }))).then(() => jobs, (why) => { jobs.forEach((j) => j.n.remove()); throw why; });
+        }))).then(() => jobs, (why) => { jobs.forEach((j) => { root.clearTimeout(j.timer); j.n.remove(); }); throw why; });
     }
 
     async function regions(ids) {

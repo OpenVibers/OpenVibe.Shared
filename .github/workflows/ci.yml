@@ -4,6 +4,8 @@ on:
     branches: [main]
     tags: ['v*']
   pull_request:
+permissions:
+  contents: read
 # 12-18 (speed audit): a newer push to the same pull request or branch cancels the run it replaces.
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.ref }}
@@ -70,8 +72,8 @@ jobs:
         run: node scripts/icon-audit.js --root .
       - name: pin drift (openvibe-* library pins)
         run: curl -fsSL https://raw.githubusercontent.com/OpenVibers/OpenVibe.Shared/main/scripts/pin-drift.js | node - "$GITHUB_WORKSPACE"
-      - name: install acorn (floating promises check)
-        run: npm i --no-save acorn@8 acorn-walk@8
+      - name: install acorn-walk (floating promises check)
+        run: npm i --no-save acorn-walk@8
       - name: floating promises (unawaited async calls)
         run: curl -fsSL https://raw.githubusercontent.com/OpenVibers/OpenVibe.Shared/main/scripts/floating-promises.js | node - "$GITHUB_WORKSPACE"
       - name: size report
@@ -109,6 +111,7 @@ jobs:
         if: ${{ env.SKIP_LEG != 'true' }}
         with:
           node-version: 22.22.1
+          cache: npm
       - run: npm ci --no-audit --no-fund
         if: ${{ env.SKIP_LEG != 'true' }}
       - run: npm test

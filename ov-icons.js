@@ -239,9 +239,9 @@ html[data-ov-motion=off] .ov-icon .ovi-comet{display:none}`;
         // games: the glyph game
         games: '<path fill-rule="evenodd" d="M7.6 6.3h8.8a5.8 5.8 0 0 1 0 11.5H7.6a5.8 5.8 0 0 1 0-11.5Zm-1.4 3.7v1.6H4.7v1.8h1.6v1.6H7.9v-1.6h1.6v-1.8H7.9v-1.6Zm9.2 1a1.2 1.2 0 1 0 0 2.3a1.2 1.2 0 0 0 0-2.3Zm2.5 1.6a1.2 1.2 0 1 0 0 2.3a1.2 1.2 0 0 0 0-2.3Z"/>',
         // community: the glyph members
-        community: '<circle cx="9.1" cy="7.1" r="3.5"/><path d="M2.6 19.6c0-3.7 2.9-6.3 6.4-6.3s6.4 2.6 6.4 6.3Z"/><circle cx="16.5" cy="6.6" r="2.8"/><path d="M16.7 12.4c2.8 0.4 4.7 2.7 4.7 6.2V19.6h-4.3c0-2.8-1-5.1-2.7-6.5Z"/>',
+        community: '<circle cx="9.1" cy="7.5" r="3.5"/><path d="M2.6 20c0-3.7 2.9-6.3 6.4-6.3s6.4 2.6 6.4 6.3Z"/><circle cx="16.5" cy="7" r="2.8"/><path d="M16.7 12.8c2.8 0.4 4.7 2.7 4.7 6.2V20h-4.3c0-2.8-1-5.1-2.7-6.5Z"/>',
         // chat: the glyph chat
-        chat: '<path d="M2.7 4.7A1.8 1.8 0 0 1 4.5 3h15.2a1.8 1.8 0 0 1 1.8 1.8v10.9a1.8 1.8 0 0 1-1.8 1.8H8.3L2.7 21.8Z"/>',
+        chat: '<path d="M2.7 4.3A1.8 1.8 0 0 1 4.5 2.6h15.2a1.8 1.8 0 0 1 1.8 1.8v10.9a1.8 1.8 0 0 1-1.8 1.8H8.3L2.7 21.4Z"/>',
         // domains: the glyph globe
         domains: '<path d="M2.6 11.1A9.5 9.5 0 0 1 12 2.6a4.5 9.5 0 0 0-4.5 8.5ZM21.4 11.1A9.5 9.5 0 0 0 12 2.6a4.5 9.5 0 0 1 4.5 8.5ZM2.6 12.9A9.5 9.5 0 0 0 12 21.5a4.5 9.5 0 0 1-4.5-8.5ZM21.4 12.9A9.5 9.5 0 0 1 12 21.5a4.5 9.5 0 0 0 4.5-8.5ZM12 2.6a2.7 9.5 0 0 0-2.7 8.5h5.3A2.7 9.5 0 0 0 12 2.6ZM12 21.5a2.7 9.5 0 0 1-2.7-8.5h5.3A2.7 9.5 0 0 1 12 21.5Z"/>',
         // bench: the glyph flag
@@ -319,7 +319,18 @@ html[data-ov-motion=off] .ov-icon .ovi-comet{display:none}`;
         applyProgress(el);
     }
 
-    function mount(rootEl) { (rootEl || document).querySelectorAll('.ov-appicon[data-icon]').forEach(fillApp); (rootEl || document).querySelectorAll('.ov-icon').forEach(mountOne); }
+    // The footer a server printed holds a letter where each site's mark goes (footer.js, placeGlyph): the marks are drawn in their place,
+    // and nothing else is touched (somebody may have a group open or a link focused).
+    function drawPlaces(rootEl) {
+        rootEl.querySelectorAll('.ovf-glyph[data-ovf-pending]').forEach((el) => {
+            const mark = bareGlyph(el.dataset.icon);
+            if (mark) { el.innerHTML = mark; el.removeAttribute('data-ovf-pending'); }
+        });
+    }
+    function mount(rootEl) {
+        const at = rootEl || document;
+        at.querySelectorAll('.ov-appicon[data-icon]').forEach(fillApp); at.querySelectorAll('.ov-icon').forEach(mountOne); drawPlaces(at);
+    }
 
     /** A site's (or an app's) steady hue: the same on every page and device (the menu's and Home's own). */
     function hue(id) { let x = 7; const t = String(id || 'ov'); let i = 0; while (i < t.length) { x = (x * 31 + t.charCodeAt(i)) % 360; i++; } return x; }
@@ -397,7 +408,8 @@ html[data-ov-motion=off] .ov-icon .ovi-comet{display:none}`;
                         if (n.nodeType !== 1) return;
                         if (n.classList.contains('ov-appicon') && n.hasAttribute('data-icon')) { fillApp(n); return; }
                         if (n.classList.contains('ov-icon')) { mountOne(n); return; }
-                        if (n.querySelector) { n.querySelectorAll('.ov-appicon[data-icon]').forEach(fillApp); n.querySelectorAll('.ov-icon').forEach(mountOne); }
+                        if (n.matches && n.matches('.ovf-glyph[data-ovf-pending]')) { drawPlaces(n.parentNode || document); return; }
+                        if (n.querySelector) { n.querySelectorAll('.ov-appicon[data-icon]').forEach(fillApp); n.querySelectorAll('.ov-icon').forEach(mountOne); drawPlaces(n); }
                     });
                 }
             }).observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-icon', 'data-progress'] });

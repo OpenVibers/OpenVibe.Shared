@@ -12,10 +12,11 @@ const { OpenVibeAuthClient } = require('./auth-client');
  * Priority: Authorization header → cookie → query param (WebSocket)
  */
 function extractToken(req) {
-    // 1. Authorization: Bearer <token>
+    // 1. Authorization: Bearer <token> (case-insensitive scheme per RFC 6750/9110)
     const authHeader = req.headers.authorization;
-    if (authHeader && authHeader.startsWith('Bearer ')) {
-        return authHeader.slice(7);
+    if (typeof authHeader === 'string') {
+        const match = /^bearer\s+(.+)$/i.exec(authHeader.trim());
+        if (match && match[1].trim()) return match[1].trim();
     }
     // 2. Cookie
     if (req.cookies?.ov_token) return req.cookies.ov_token;

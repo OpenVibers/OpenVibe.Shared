@@ -1,5 +1,63 @@
 # Changelog
 
+## 4.554.0 — 2026-12-27
+
+- Let shared actions use a paired row palette and hide Jump before its look (#1290)
+
+## 4.553.0 — 2026-12-27
+
+- Keep Find's own words and result count separate from filters (#1287)
+- Keep shared icons centred through hover, press and open states (#1253)
+- Compact quest achievement cards and use square emblems (#1289)
+
+## 4.552.0 — 2026-12-27
+
+- Unfold repeated agent failures and keep Clear persistent (#1243)
+
+## 4.551.0 — 2026-12-27
+
+- Analytics clean-up keeps to one service, and refuses a wrong number of days (#1267)
+- Error texts cover names like api_key and access_token too (#1268)
+- Settings: a failed check answers instead of hanging, and a bad address is a plain 400 (#1269)
+- Sign-in requests end after ten seconds, and Bearer is read in any case (#1270)
+- Outgoing requests know two more private IPv6 ranges; traces reach OpenVibe.Events (#1271)
+- Unchanged files answer 304 to every kind of cache check (#1273)
+- Bots are named the same way everywhere in the numbers (#1274)
+- Page changes clean up after themselves when a newer one overtakes them (#1275)
+- Live updates take their listeners with them when they stop (#1276)
+- The footer keeps to the bottom after it is drawn again; a date in a file name is no fingerprint (#1278)
+- The first menu finds its font under a site's own path (#1279)
+- The library's papers and checks say what is true today (#1280)
+
+## 4.550.0 — 2026-12-27
+
+- Render named achievements with inline replies and live counts (#1231)
+
+## 4.549.0 — 2026-12-27
+
+- Somebody who is not signed in is an anon, in every word people read (#1238)
+- Feed cards show the thing itself: the page, the picture, the post, right in the card (#1229)
+- Build the accessible phone deck with Mute always visible, using the layouts API (#1240)
+- One search-and-filter bar for every site: ov-find (#1225)
+- The Vibe panel: one clear start, straight rows, and pickers that fit their place (#1228)
+- Keep the footer status strip in three phone rows (#1277)
+- Recently shipped shows real changes, never version lines (#1281)
+
+## 4.548.0 — 2026-12-27
+
+- Render finished navbar on the first paint (#1242)
+
+## 4.547.0 — 2026-12-27
+
+- Main is red: package.test.js knows footer.js is a browser file now (#1250)
+- Preserve display-name case centrally and guard visible names (#1230)
+- The footer costs a page 3 KB: links in the HTML, the look and the marks from the cache (#1248)
+
+## 4.546.0 — 2026-12-27
+
+- In OpenVibe.Shared, have kit.share refuse to pass kind and id when the page says (#1234)
+- Show AI work figures and results with shared interactive charts (#1235)
+
 ## 4.545.0 — 2026-12-27
 
 - Make footer.js keep the menu fields (cards, next, discover_ids, menu) the way navbar.js (#1241)

@@ -210,7 +210,7 @@
     const siteKey = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9-]/g, '');
     const mark = (id, size = 18) => `<span class="ov-mark" data-size="${size}" data-wide data-variant="${esc(siteKey(id))}" data-static="1" aria-hidden="true"></span>`;
     // The footer owns the 18px slot; the menu owns the artwork, not this element.
-    // On a server footer-server.js hands over the drawings and the stylesheet's text: this file is a browser's and reads no other file.
+    // On a server footer-server.js hands over the stylesheet's text (for CSS, below): this file is a browser's and reads no other file.
     let onServer = null;
     // The short product colour list is checked against icons/product-colors.json.
     const productInk = {ai:'#a77bff',actor:'#7c8cff',bot:'#38bdf8',codes:'#2dd4bf',community:'#4ade80',compare:'#d4e157',games:'#ffb347',live:'#ff4d6d',video:'#ff8a5c',services:'#f472b6',exchange:'#c084fc'};
@@ -218,20 +218,12 @@
         const key = siteKey(id) || 'network';
         let h = 7; for (const ch of key) h = (h * 31 + ch.charCodeAt(0)) % 360;
         const ink = productInk[key === 'media-hub' ? 'video' : key] || `hsl(${h} 65% 55%)`;
-        const icons = onServer?.icons || root.OpenVibeIcons;
+        // A server prints the links and a letter in the mark's place, never 55 drawings on every page of every site: ov-icons.js, which
+        // a browser keeps for a year, draws them in the same 18 px when it arrives (it looks for data-ovf-pending itself).
+        const icons = onServer ? null : root.OpenVibeIcons;
         const svg = icons?.bareGlyph?.(key);
         return `<i class="ovf-glyph" data-icon="${key}"${svg ? '' : ' data-ovf-pending'} aria-hidden="true" style="--ink:${ink}">${svg || esc(key[0].toUpperCase())}</i>`;
     }
-    // If the standalone footer started first, paint just the outstanding marks. Do
-    // not rerender the footer (someone may have opened a group or focused a link).
-    if (typeof window !== 'undefined' && window.addEventListener) window.addEventListener('openvibe-icons-ready', () => {
-        const icons = root.OpenVibeIcons;
-        if (!icons?.bareGlyph) return;
-        document.querySelectorAll('.ovf-glyph[data-ovf-pending]').forEach(el => {
-            el.innerHTML = icons.bareGlyph(el.dataset.icon);
-            el.removeAttribute('data-ovf-pending');
-        });
-    });
     function currentSite(c, n) {
         if (n.id === c.service || (c.service === 'openre' && n.id === 'stream')) return true;
         if (typeof location === 'undefined') return sameUrl(c.siteUrl) === sameUrl(n.url);
@@ -649,7 +641,20 @@
     let _onlineAt = 0;
     let _pulseObserver = null;
     let _pulseTimer = null;
-    const fmtN = (n) => (n >= 10000 ? `${Math.round(n / 1000)}k` : n >= 1000 ? `${(n / 1000).toFixed(1).replace(/\.0$/, '')}k` : String(n));
+    // A count in at most four characters (9, 1.2k, 105k, 1.2m, 100m, 3.4b), so a phone's quarter-width cell holds it
+    // beside its graph. A value that rounds up to the next unit takes it: 999,999 is 1m, never 1000k.
+    const fmtN = (n) => {
+        if (!(n >= 1000)) return String(n);
+        const units = [[1e9, 'b'], [1e6, 'm'], [1e3, 'k']];
+        for (let i = 0; i < units.length; i++) {
+            const [d, u] = units[i], v = n / d;
+            if (v < 1) continue;
+            const s = v >= 10 ? String(Math.round(v)) : v.toFixed(1).replace(/\.0$/, '');
+            if (i > 0 && Number(s) >= 1000) { const [d2, u2] = units[i - 1]; return `${(n / d2).toFixed(1).replace(/\.0$/, '')}${u2}`; }
+            return s + u;
+        }
+        return String(n);
+    };
     // The watching eye (L8 polish): the chip says "2 Live" then this icon + the count. "watching" is not shown, but a
     // screen reader still hears it (a tooltip alone is not read): "8 watching", never a bare "8".
     const EYE_SVG = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>';
@@ -917,7 +922,7 @@
     let _shippedLoading = false;
     // shipped.js's content hash (scripts/sibling-revs.js writes it), and the footer's "shipped" line is fetched only when the
     // footer comes near the screen (4.138.0): most visits never scroll there, and it is 12 KB.
-    const FOOTER_REV = { 'shipped.js': '61f842a30931', 'footer.css': '6f15f2ea59b0' };
+    const FOOTER_REV = { 'shipped.js': '4d4de7bd52aa', 'footer.css': '1cb48704ec0a' };
     let _shippedSeen = null;
     function shippedWhenNear(el) {
         if (typeof IntersectionObserver !== 'function' || !el || !el.getBoundingClientRect) { loadShipped(); return; }
@@ -979,44 +984,54 @@
      * bottom and the room goes above it. A top margin of exactly the missing height, measured again whenever the page
      * or the window changes size; a page taller than the window is left as it is.
      */
+    let _floorEl = null;
+    let _floorBase = null;
+    let _floorRaf = 0;
     let _floorWatch = null;
+    let _floorRo = null;
     function floor(el) {
         if (!el || typeof window === 'undefined' || typeof el.getBoundingClientRect !== 'function' || typeof getComputedStyle !== 'function') return;
-        let raf = 0;
+        const prevEl = _floorEl;
+        _floorEl = el;
+        _floorBase = null;
         // 4.388.0 (the owner, 12-10, a viewer's "Page Unresponsive" on a live channel; a 3-minute profile there had this
         // function first among our own): it cleared its margin, read the layout and wrote the margin back, so every
         // resize anywhere on a 5,000-element page cost an extra full layout. It reads only now (what it added is known),
         // and writes only when the answer changes. The stylesheet's own margin is read once, and again after a resize.
-        let base = null;
         const fit = () => {
-            raf = 0;
-            if (!el.isConnected) return;
-            if (base === null) {
-                el.style.marginTop = '';
-                base = parseFloat(getComputedStyle(el).marginTop) || 0;
+            _floorRaf = 0;
+            const cur = _floorEl;
+            if (!cur || !cur.isConnected) return;
+            if (_floorBase === null) {
+                cur.style.marginTop = '';
+                _floorBase = parseFloat(getComputedStyle(cur).marginTop) || 0;
             }
-            const set = parseFloat(el.style.marginTop);
-            const added = Number.isFinite(set) ? set - base : 0;
+            const set = parseFloat(cur.style.marginTop);
+            const added = Number.isFinite(set) ? set - _floorBase : 0;
             // The page's real end: the footer's own bottom plus what the body keeps under it (the app bar's room on a
             // phone). The document's scrollHeight is never less than the window, so it cannot tell a short page.
             const bs = document.body ? getComputedStyle(document.body) : null;
             const under = bs ? (parseFloat(bs.paddingBottom) || 0) + (parseFloat(bs.marginBottom) || 0) : 0;
-            const gap = Math.floor(window.innerHeight - (el.getBoundingClientRect().bottom - added + window.scrollY + under));
-            const want = gap > 0 ? `${base + gap}px` : '';
-            if (el.style.marginTop !== want) el.style.marginTop = want;
+            const gap = Math.floor(window.innerHeight - (cur.getBoundingClientRect().bottom - added + window.scrollY + under));
+            const want = gap > 0 ? `${_floorBase + gap}px` : '';
+            if (cur.style.marginTop !== want) cur.style.marginTop = want;
         };
-        const soon = () => { if (!raf) raf = requestAnimationFrame(fit); };
+        const soon = () => { if (!_floorRaf) _floorRaf = requestAnimationFrame(fit); };
         fit();
+        if (_floorRo && prevEl && prevEl !== el) {
+            try { _floorRo.unobserve(prevEl); } catch { /* */ }
+            try { _floorRo.observe(el); } catch { /* */ }
+        }
         if (_floorWatch) return;
         _floorWatch = soon;
         // A new window size can bring a breakpoint with another margin: read the stylesheet's again.
-        window.addEventListener('resize', () => { base = null; soon(); }, { passive: true });
+        window.addEventListener('resize', () => { _floorBase = null; soon(); }, { passive: true });
         if (typeof ResizeObserver === 'function' && document.body) {
             // The page's own content changing height (a list loading, a route): the body's box, not the footer's margin.
                     // so setting it never wakes this observer.
             const main = Array.from(document.body.children).filter((c) => c !== el);
-            const ro = new ResizeObserver(() => soon());
-            main.concat(el).forEach((c) => { try { ro.observe(c); } catch { /* */ } });
+            _floorRo = new ResizeObserver(() => soon());
+            main.concat(el).forEach((c) => { try { _floorRo.observe(c); } catch { /* */ } });
         }
     }
 
@@ -1057,7 +1072,10 @@
         const c = { ...DEFAULTS, ...cfg };
         if (c.variant === 'auto') c.variant = autoFor(cfg.path, c.fullOn);   // the request's path, on the server
         const id = String(cfg.mountId || 'ov-footer').replace(/[^\w-]/g, '');
-        return `<style id="ovf-css">${footerCSS()}</style><footer id="${id}" class="ovf" data-variant="${c.variant === 'compact' ? 'compact' : 'full'}">${buildHTML(c)}</footer>${c.structuredData === false ? '' : structuredData(c)}`;
+        // The look comes from the browser's cache too (28 KB that every page carried): a stylesheet right before the footer holds back only what
+        // stands after it, so nothing shows undressed. footer.js finds it by its id and loads no second one.
+        const sheet = String(cfg.sharedBase || '/shared/').replace(/\/*$/, '/') + 'footer.css?v=' + FOOTER_REV['footer.css'];
+        return `<link id="ovf-css" rel="stylesheet" href="${esc(sheet)}"><footer id="${id}" class="ovf" data-variant="${c.variant === 'compact' ? 'compact' : 'full'}">${buildHTML(c)}</footer>${c.structuredData === false ? '' : structuredData(c)}`;
     }
 
     return { forServer(given) { onServer = given; }, init, ssr, setVariant, claim, buildHTML, render, structuredData, siteUrlOf, get CSS() { return footerCSS(); }, NETWORK, LEGAL, SOCIAL, detectService, pulseHTML, onlineHTML, cleanOnline, accountHTML, autoFor, get config() { return { ..._cfg }; }, get variant() { return shownVariant(_cfg.variant); } };

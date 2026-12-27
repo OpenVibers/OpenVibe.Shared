@@ -591,8 +591,8 @@ async function createPgConfigStore(opts = {}) {
     }
 
     /** The marker of one secret-class key: the active revision's row, or an env pin / default that no row holds. */
-    async function secretMarker(key) {
-        const row = await q.active.get(namespace);
+    async function secretMarker(key, activeRow) {
+        const row = activeRow !== undefined ? activeRow : await q.active.get(namespace);
         const values = row ? JSON.parse(row.values_json) : {};
         let value;
         let fromRow = false;
@@ -812,10 +812,13 @@ async function createPgConfigStore(opts = {}) {
                 for (const k of Object.keys(schema.properties)) if (!has(classification, k)) classification[k] = classOf(k, undefined);
             }
             const secrets = {};
-            for (const k of Object.keys(classification)) {
-                if (classification[k] !== 'secret' || !has(values, k)) continue;
-                const m = await store.secretMarker(k);
-                if (m) secrets[k] = m;
+            const secretKeys = Object.keys(classification).filter((k) => classification[k] === 'secret' && has(values, k));
+            if (secretKeys.length) {
+                const activeRow = await q.active.get(namespace);
+                for (const k of secretKeys) {
+                    const m = await secretMarker(k, activeRow);
+                    if (m) secrets[k] = m;
+                }
             }
             return {
                 service, namespace,
@@ -843,9 +846,5 @@ async function createPgConfigStore(opts = {}) {
     await boot();
     return store;
 }
-
-// ── /api/admin/config ───────────────────────────────────────────
-
-const TITLES = { 400: 'Bad Request', 403: 'Forbidden', 404: 'Not Found', 409: 'Conflict', 413: 'Payload Too Large', 422: 'Unprocessable Content', 500: 'Internal Server Error' };
 
 module.exports = { createPgConfigStore, configSchema };

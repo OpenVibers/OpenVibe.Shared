@@ -23,7 +23,7 @@
  */
 (function (root) {
     'use strict';
-    const CSS_REV = { 'surfaces.css': '9afc3e87c991' };
+    const CSS_REV = { 'surfaces.css': '11583057e3f0' };
     // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function cssLink(id, file, rev, d) {
@@ -205,6 +205,13 @@
             if (released) return;
             if (!trigger.isConnected) { api.release(); if (typeof o.onLost === 'function') o.onLost(); return; }
             const view = visible();
+            // Opt-in for page filters below a sticky bar. Shrink the available rectangle, rather than
+            // merely raising z-index over the bar; a short viewport (including a keyboard) stays usable.
+            if (o.strictFit) {
+                const inset = typeof o.topInset === 'function' ? Number(o.topInset()) : Number(o.topInset);
+                const top = Math.min(view.top + view.height, Math.max(view.top, Number.isFinite(inset) ? inset : view.top));
+                view.height = Math.max(0, view.height - (top - view.top)); view.top = top;
+            }
             // A component's own placement (position: absolute; right: 0, the old way) gives way to the layer's.
             el.style.position = 'fixed'; el.style.right = 'auto'; el.style.bottom = 'auto';
             if (!topLayer) el.style.zIndex = '1000';
@@ -212,19 +219,24 @@
                 el.setAttribute('data-ov-side', 'sheet');
                 el.style.left = el.style.top = '';
                 el.style.maxHeight = `${Math.round(view.height * 0.85)}px`;
+                if (o.strictFit) el.style.setProperty('--ov-anchor-sheet-bottom', `${Math.max(0, root.innerHeight - view.top - view.height)}px`);
                 el.style.transformOrigin = 'center bottom';
                 return;
             }
             const at = trigger.getBoundingClientRect();
+            if (o.strictFit) el.style.maxHeight = '';  // measure natural content on every change, not a previous short side
             // Its whole height (scrollHeight: a max-height from the last time does not count), the side with room for
             // it, no taller than that room, then its place on that side at the height it is drawn.
             const p = placeBox(at, { width: el.offsetWidth, height: Math.max(el.offsetHeight, el.scrollHeight) }, view, o);
             el.setAttribute('data-ov-side', p.side);
-            el.style.maxHeight = `${Math.max(120, Math.floor(p.maxHeight))}px`;
+            const available = Math.max(0, view.height - 2 * (o.margin == null ? 8 : o.margin));
+            el.style.maxHeight = `${o.strictFit ? Math.floor(Math.min(available, p.maxHeight >= 120 ? p.maxHeight : available)) : Math.max(120, Math.floor(p.maxHeight))}px`;
             el.style.maxWidth = `${Math.floor(p.maxWidth)}px`;
             const q = placeBox(at, { width: el.offsetWidth, height: el.offsetHeight }, view, Object.assign({}, o, { place: `${p.side}-${align}` }));
             el.style.left = `${Math.round(q.left)}px`;
-            el.style.top = `${Math.round(q.top)}px`;
+            const margin = o.margin == null ? 8 : o.margin;
+            const top = o.strictFit ? Math.max(view.top + margin, Math.min(q.top, view.top + view.height - margin - el.offsetHeight)) : q.top;
+            el.style.top = `${Math.round(top)}px`;
             el.style.transformOrigin = q.origin;
         }
         const later = () => { if (!queued) queued = requestAnimationFrame(update); };
@@ -245,6 +257,7 @@
                 try { ro && ro.disconnect(); } catch { /* */ }
                 if (topLayer && el.hasAttribute('popover')) { try { if (el.matches(':popover-open')) el.hidePopover(); } catch { /* closed */ } el.removeAttribute('popover'); }
                 for (const a of ['data-ov-anchored', 'data-ov-anim', 'data-ov-side']) el.removeAttribute(a);
+                el.style.removeProperty('--ov-anchor-sheet-bottom');
                 for (const k of ['left', 'top', 'right', 'bottom', 'position', 'zIndex', 'maxHeight', 'maxWidth', 'transformOrigin']) el.style[k] = '';
             },
         };

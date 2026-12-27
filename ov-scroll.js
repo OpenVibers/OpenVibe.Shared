@@ -55,7 +55,7 @@
     const raf = root.requestAnimationFrame ? root.requestAnimationFrame.bind(root) : (fn) => setTimeout(fn, 16);
     const caf = root.cancelAnimationFrame ? root.cancelAnimationFrame.bind(root) : (id) => clearTimeout(id);
 
-    function styles() { cssLink('ov-scroll-css', 'ov-scroll.css', CSS_REV['ov-scroll.css'], doc); }
+    function styles() { return cssLink('ov-scroll-css', 'ov-scroll.css', CSS_REV['ov-scroll.css'], doc); }
     const ICON = {
         prev: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg>',
         next: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>',
@@ -118,12 +118,13 @@
     }
 
     // ── overlay: a thin thumb over a list's edge ──────────────────────────────────
-    function overlay(el, opts) {
+    function overlay(el, opts, css) {
         el.classList.add('ovs-host', 'ovs-overlay');
         // A static list is made the rail's containing block; detach takes back only what this set (review #918 (3)).
         const setPosition = getComputedStyle(el).position === 'static';
         if (setPosition) el.style.position = 'relative';
         const rail = doc.createElement('div'); rail.className = 'ovs-rail'; rail.setAttribute('aria-hidden', 'true');
+        rail.style.display = 'none'; // until styled, the thumb's height would become real content
         const track = doc.createElement('div'); track.className = 'ovs-track';
         const thumb = doc.createElement('div'); thumb.className = 'ovs-thumb';
         track.appendChild(thumb); rail.appendChild(track);
@@ -140,6 +141,10 @@
         if (opts.end) {
             endBtn = doc.createElement('button');
             endBtn.type = 'button'; endBtn.className = 'ovs-end';
+            // The naked button (and its unstyled SVG) must neither paint nor make a fitting list scroll.
+            // Keep it out of layout and focus until the stylesheet and the first real away state agree.
+            endBtn.style.display = 'none'; endBtn.disabled = true; endBtn.tabIndex = -1;
+            endBtn.setAttribute('aria-hidden', 'true');
             endBtn.innerHTML = `${ICON.end}<span>Jump to the end</span>`;
             endBtn.addEventListener('focus', () => { endHadFocus = true; });
             endBtn.addEventListener('blur', (e) => {
@@ -159,6 +164,7 @@
         let rafId = 0, stopped = false;
         const place = (restoreEndFocus = false) => {
             if (stopped) return;
+            if (css?.sheet && rail.style.display === 'none') rail.style.display = '';
             const h = el.clientHeight, sh = el.scrollHeight, max = sh - h;
             el.classList.toggle('ovs-fits', max <= 2);
             track.style.height = `${Math.max(0, h - 4)}px`;
@@ -168,7 +174,8 @@
             thumb.style.transform = `translateY(${y}px)`;
             const atStart = el.scrollTop <= 2, atEnd = el.scrollTop >= max - 2;
             if (endBtn) {
-                const canJump = max > 2 && el.scrollTop < max - Math.max(160, h * 0.6);
+                const canJump = !!css?.sheet && max > 2 && el.scrollTop < max - Math.max(160, h * 0.6);
+                if (canJump && endBtn.style.display === 'none') endBtn.style.display = ''; // after first show, CSS owns fades
                 if (!canJump && (restoreEndFocus || doc.activeElement === endBtn)) focusList();
                 el.classList.toggle('ovs-away', canJump);
                 if (endBtn.disabled === canJump) {
@@ -185,6 +192,8 @@
             if (atEnd && wasEnd === false && max > 2) emit(el, 'ovscroll:end');
             wasStart = atStart; wasEnd = atEnd;
         };
+        const dressed = () => place();
+        if (css && !css.sheet) css.addEventListener('load', dressed, { once: true });
         const moving = () => {
             el.classList.add('ovs-moving');
             clearTimeout(idle);
@@ -231,7 +240,7 @@
             });
             mo.observe(el, { childList: true });
         }
-        return { update: place, parts: [rail, endBtn].filter(Boolean), setPosition, stop() { stopped = true; el.removeEventListener('scroll', moving); clearTimeout(idle); if (rafId) { try { caf(rafId); } catch { /* */ } rafId = 0; } if (drag) { drag = null; el.classList.remove('ovs-dragging'); } if (mo) mo.disconnect(); } };
+        return { update: place, parts: [rail, endBtn].filter(Boolean), setPosition, stop() { stopped = true; if (css) css.removeEventListener('load', dressed); el.removeEventListener('scroll', moving); clearTimeout(idle); if (rafId) { try { caf(rafId); } catch { /* */ } rafId = 0; } if (drag) { drag = null; el.classList.remove('ovs-dragging'); } if (mo) mo.disconnect(); } };
     }
 
     // ── thin / hidden: the plain element, styled only ───────────────────────────
@@ -256,8 +265,8 @@
         if (!MODES.includes(opts.mode)) return null;
         detached.delete(el);
         try {
-            styles();
-            const part = opts.mode === 'overlay' ? overlay(el, opts) : opts.mode === 'thin' ? thin(el) : opts.mode === 'hidden' ? hidden(el) : strip(el);
+            const css = styles();
+            const part = opts.mode === 'overlay' ? overlay(el, opts, css) : opts.mode === 'thin' ? thin(el) : opts.mode === 'hidden' ? hidden(el) : strip(el);
             let queued = 0, live = true;
             const update = () => { if (!live || queued) return; queued = raf(() => { queued = 0; if (live) part.update(); }); };
             el.addEventListener('scroll', update, { passive: true });

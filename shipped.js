@@ -68,7 +68,7 @@
     }
     function ovFetch(...args) { return ovNetworkFetch((...xs) => fetch(...xs), ...args); }
     // END network origin policy
-    const CSS_REV = { 'shipped.css': '434507c66feb', 'devblog.js': '25d2f0e81934', 'devblog.css': '819c85d65fff' };
+    const CSS_REV = { 'shipped.css': 'f926ba905869', 'devblog.js': '25d2f0e81934', 'devblog.css': '819c85d65fff' };
     // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function cssLink(id, file, rev, d) {
@@ -228,13 +228,24 @@
     // ── what a visitor reads ────────────────────────────────────
     // A library pin bump ("openvibe-shared v4.1.0 (was v4.0.0) (#34)", opened by pin-bump.js on every repo at once)
     // says nothing to a visitor: the one-liner and the short list pass over them, while the full log keeps every
-    // deployed commit. If nothing else shipped, the newest entry is shown anyway, so a site never looks dead.
+    // deployed commit. If nothing real shipped, the visitor's card stays hidden.
     const PIN_BUMP = /^openvibe-[a-z][a-z0-9-]* v\d+\.\d+\.\d+ \(was v\d+\.\d+\.\d+\)/;
     function isHousekeeping(e) { return Boolean(e && (e.kind === 'internal' || PIN_BUMP.test(String(e.subject || '')))); }
+    // "Pin Shared to 4.547.0", "Pin openvibe-sdk v0.512.0": a pin, one library, a version and nothing else. A change
+    // that only has a version somewhere in its words ("Pin your favorite creator on client 2.3.4") is a feature.
+    const PIN_LINE = /^pin\s+(?:openvibe[-.\s])?(?:shared|sdk|contracts|publishing|sw|codes-cli)(?:\s+library)?\s+(?:(?:to|at)\s+)?v?\d+\.\d+\.\d+(?:[-+][\w.-]+)?(?:\s*\(was\s+v?\d+\.\d+\.\d+\))?$/i;
+    function versionLine(title) {
+        const s = String(title || '').trim().replace(/(?:\s*\(#\d+\))+$/, '').replace(/\s*:$/, '');
+        // Keep changes named "Pin your favorite creator" or "Release a clearer receipt": only version lines.
+        return /^openvibe-[a-z][a-z0-9-]*\s+v?\d+\.\d+\.\d+\s*\(was\s+v?\d+\.\d+\.\d+\)/i.test(s)
+            || /^release\s+v?\d+\.\d+\.\d+(?:[-+][\w.-]+)?$/i.test(s)
+            || /^merge (?:remote-tracking )?branch\b/i.test(s)
+            || PIN_LINE.test(s);
+    }
     function forVisitors(entries, n) {
         const all = Array.isArray(entries) ? entries : [];
-        const told = all.filter((e) => !isHousekeeping(e));
-        return (told.length ? told : all).slice(0, n);
+        return all.filter(e => e && words(e) && !isHousekeeping(e)
+            && !versionLine(plainSubject(e)) && !versionLine(e.plain)).slice(0, n);
     }
 
     // ── latest: the one-liner ───────────────────────────────────
@@ -243,11 +254,11 @@
         const o = opts || {};
         const e = forVisitors(data && data.entries, 1)[0] || null;
         node.textContent = '';
-        if (!e || !e.subject) { node.hidden = true; return node; }
+        if (!e) { node.hidden = true; node.removeAttribute('title'); return node; }
         node.classList.add('ov-shipped-latest');
         const href = localHref(o.href) || (node.tagName === 'A' && node.getAttribute('href')) || null;
         if (node.tagName === 'A' && href) node.setAttribute('href', href);
-        const subject = plainSubject(e) || String(e.subject);   // no "(#580)", no leading site name (4.410.0)
+        const subject = plainSubject(e) || words(e);   // no "(#580)", no leading site name (4.410.0)
         const ic = el('span', { class: 'ov-shipped-ic' });
         ic.appendChild(rocket());
         const when = el('span', { class: 'ov-shipped-when' }, o.service ? 'Shipped · ' : `${siteName(e.service)} shipped · `);
@@ -382,6 +393,7 @@
         }
         const caption = total === null ? 'Visit OpenVibe.Blog' : 'See all ' + total.toLocaleString() + ' ' + (total === 1 ? 'post' : 'posts');
         box.appendChild(el('a', { class: 'ov-shipped-split-more', href: BLOG_ARCHIVE }, caption));
+        return total === 0;
     }
     function splitSite(id) {
         // These used the same Video site in the registry before and after its repository rename.
@@ -422,8 +434,11 @@
         const all = data && Array.isArray(data.entries) ? data.entries : null;
         const entries = forVisitors(all && all.filter((e) => e && typeof e.service === 'string' && /^[a-z][a-z0-9-]{0,39}$/.test(e.service)),
             clamp(o.limit, 1, 20, 5));
+        const empty = !!all && !entries.length;
+        box.parentElement.hidden = empty;
+        if (empty) return true;
         if (!entries.length) {
-            box.appendChild(el('p', { class: 'ov-shipped-split-note' }, all ? 'No code updates yet.' : 'Code updates are unavailable right now.'));
+            box.appendChild(el('p', { class: 'ov-shipped-split-note' }, 'Code updates are unavailable right now.'));
         } else {
             const values = data.vocabulary && Array.isArray(data.vocabulary.areas) ? data.vocabulary.areas : [];
             const areaNames = new Map(values.filter((v) => v && typeof v.id === 'string' && typeof v.label === 'string').map((v) => [v.id, v.label]));
@@ -451,6 +466,7 @@
         }
         const more = localHref(o.more);
         if (more) box.appendChild(el('a', { class: 'ov-shipped-split-more', href: more }, 'All code updates'));
+        return false;
     }
     function splitMount(node, o) {
         const existing = splitMounts.get(node);
@@ -472,28 +488,55 @@
             node.append(el('h2', { class: 'ov-shipped-split-title' }, o.title || 'Recently shipped across OpenVibe'), grid);
             node.hidden = false;
         });
+        let emptyCode = false, emptyBlog = false;
         const [entries, posts] = [
             feed({ limit: Math.min(50, clamp(o.limit, 1, 20, 5) * 3), api: o.api })
-                .then((data) => keepFocusPlace(() => drawSplitCode(code, data, o))),
+                .then((data) => keepFocusPlace(() => { emptyCode = drawSplitCode(code, data, o); })),
             readFeed(BLOG_API, 4500)
-                .then((data) => keepFocusPlace(() => drawSplitBlog(blog, data))),
+                .then((data) => keepFocusPlace(() => { emptyBlog = drawSplitBlog(blog, data); })),
         ];
-        const promise = Promise.all([entries, posts]).then(() => { tick(); return node; });
+        const promise = Promise.all([entries, posts]).then(() => {
+            if (emptyCode && emptyBlog) keepFocusPlace(() => { node.hidden = true; });
+            tick(); return node;
+        });
         splitMounts.set(node, { at: Date.now(), promise });
         return promise;
     }
 
 
+    // A page can give the shipped block a heading of its own (Tips uses a fold's summary).
+    // Only an exact adjacent heading is reused; never remove a heading from some other block.
+    function listHost(node, title) {
+        const wrap = node.parentElement?.classList.contains('ov-shipped-home') ? node.parentElement : null;
+        const outer = wrap?.parentElement;
+        const summary = outer?.tagName === 'DETAILS' && Array.from(outer.children).find(c => c.tagName === 'SUMMARY');
+        const same = h => !!h && !!title && h.textContent.trim() === title.trim();
+        const heading = summary && summary.querySelector('h1,h2,h3,h4,h5,h6');
+        if (same(heading) && Array.from(outer.children).every(c => c === summary || c === wrap)) {
+            outer.setAttribute('data-ov-shipped-host', '');
+            return { wrap, fold: outer, heading };
+        }
+        const previous = (wrap || node).previousElementSibling;
+        return { wrap, fold: null, heading: previous && /^H[1-6]$/.test(previous.tagName) && same(previous) ? previous : null };
+    }
+    function showList(node, host, show) {
+        node.hidden = !show;
+        if (host.wrap) host.wrap.hidden = !show;
+        if (host.fold) host.fold.hidden = !show;
+        else if (host.heading) host.heading.hidden = !show;
+    }
     /** Render a changelog answer into `node` (exported for tests). */
     function render(node, data, opts) {
         const o = opts || {};
         const entries = forVisitors(data && data.entries, clamp(o.limit, 1, 20, 5));
         const lead = devblogCard(data && data.latest_devblog);
+        const title = o.title === '' ? '' : o.title || "What's new";
+        const host = listHost(node, title);
         if (typeof document !== 'undefined') style();
         node.textContent = '';
-        if (!entries.length && !lead) { node.hidden = true; return node; }
+        if (!entries.length && !lead) { keepFocusPlace(() => showList(node, host, false)); return node; }
         node.classList.add('ov-shipped');
-        if (o.title !== '') node.appendChild(el('h3', {}, o.title || "What's new"));
+        if (title && !host.heading) node.appendChild(el('h3', {}, title));
         if (lead) { node.appendChild(lead); if (typeof document !== 'undefined' && !o.plain) upgradeLead(lead, data.latest_devblog); }
         const ul = el('ul', { class: 'ov-shipped-rows' });
         const showSite = o.showSite != null ? o.showSite : !o.service;
@@ -517,7 +560,7 @@
         const post = data.latest_post && safeUrl(data.latest_post.url) ? data.latest_post : null;
         if (post) links.appendChild(go(el('a', { class: 'ov-shipped-notes', href: post.url }, `Patch notes: ${String(post.title || 'latest').replace(/^Patch notes:\s*/, '')}`)));
         if (links.childNodes.length) node.appendChild(links);
-        keepFocusPlace(() => { node.hidden = false; });
+        keepFocusPlace(() => showList(node, host, true));
         tick();
         return node;
     }

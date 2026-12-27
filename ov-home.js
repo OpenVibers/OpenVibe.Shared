@@ -95,7 +95,7 @@
         return true;
     };
 
-    const CSS_REV = { 'ov-home.css': 'd10fb9a4f70b' };
+    const CSS_REV = { 'ov-home.css': '184b8b5b4f9a' };
     // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function cssLink(id, file, rev, d) {
@@ -2108,28 +2108,98 @@
         const ac = typeof AbortController === 'function' ? new AbortController() : null;
         const t = ac ? setTimeout(() => ac.abort(), 15000) : 0;   // 12-21: a request that never answers is a failure, with Retry
         return ovFetch(url, { credentials: 'omit', signal: ac ? ac.signal : undefined, headers: Object.assign({ Accept: 'application/json' }, signedIn(o) ? { Authorization: `Bearer ${o.token}` } : {}) })
-            .then((r) => (r.ok ? r.json() : null)).then((j) => (j && Array.isArray(j.items) ? j : null)).catch(() => null)
+            .then((r) => (r.ok ? r.json() : null)).then((j) => (j && Array.isArray(j.items) ? { ...j, items: j.items.map(visibleMediaGroup).filter(Boolean) } : null)).catch(() => null)
             .finally(() => clearTimeout(t));
     }
     // A preview is a video that starts by itself: Calm and Off both leave it to a tap, as does Data: Saver (plan 215;
     // html[data-ov-data], theme-loader.js) or the browser's data saver unless the person chose Full. The card keeps its
     // still art and still opens the full video.
-    const still = () => { try { const m = document.documentElement.getAttribute('data-ov-motion'), dt = document.documentElement.getAttribute('data-ov-data'); return dt === 'saver' || m === 'off' || m === 'reduced' || (!m && matchMedia('(prefers-reduced-motion: reduce)').matches) || (dt !== 'full' && !!(navigator.connection && navigator.connection.saveData)); } catch { return false; } };
+    const still = () => { try { const m = document.documentElement.getAttribute('data-ov-motion'), dt = document.documentElement.getAttribute('data-ov-data'); return dt === 'saver' || m === 'off' || m === 'reduced' || (!m && matchMedia('(prefers-reduced-motion: reduce)').matches) || (dt !== 'full' && !!(navigator.connection && (navigator.connection.saveData || /^(slow-2g|2g)$/.test(String(navigator.connection.effectiveType || ''))))); } catch { return false; } };
     const count = (n) => { const v = Number(n) || 0; return v >= 1000 ? `${(v / 1000).toFixed(v >= 10000 ? 0 : 1)}k` : String(v); };
     const replayCount = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 });
-    let player = null;   // one IntersectionObserver plays the preview in view and pauses the rest
+    // One active preview across every mounted Feed. Only supplied media is
+    // played: no link inspection or metadata request is used to discover it.
+    let player = null, activePreview = null, audioPlaying = null;
+    const visiblePreviews = new Map(), previewIntent = new WeakSet(), previewReset = new WeakMap();
+    // A hover, focus or touch hold belongs to the moment it happened. A card that leaves the page (a search
+    // detaches it) gets no pointerleave or blur, so its intent and any pending hold are dropped here; a restored
+    // card waits for a fresh one.
+    const forgetIntent = (box) => { previewReset.get(box)?.(); };
+    function richAllowed(c) {
+        const withheld = (x) => x && ((x.visibility && x.visibility !== 'public') || (x.audience && !['public', 'everyone'].includes(x.audience))
+            || ['private', 'unlisted', 'explicit', 'nsfw', 'sensitive'].some(k => x[k] != null && x[k] !== false));
+        return !withheld(c) && !withheld(c?.media);
+    }
+    // A folded row inherits the first item's address, media and identity; its title and counts describe the
+    // unfiltered group. Project once at feed/search intake so the reel, fallback, actions and seen ID all agree.
+    function visibleMediaGroup(c) {
+        const rows = c?.group?.items;
+        if (!Array.isArray(rows) || !(photoKind(c.kind) || c.kind === 'video' || c.kind === 'clip')) return c;
+        const items = rows.filter(x => x && richAllowed(x));
+        if (items.length === rows.length) return c; // preserve the supplied total for an ordinary paged group
+        if (!items.length || !richAllowed({ ...c, media: null })) return null;
+        const first = items[0], n = items.length;
+        const word = { avatar: 'profile pictures', banner: 'banners', pic: 'pictures', meme: 'memes', video: 'videos', clip: 'clips' }[c.kind];
+        return { kind: c.kind, site: c.site, site_name: c.site_name, actor: c.actor, subject: c.subject, at: c.at,
+            id: first.id, url: first.url, media: first.media, title: n === 1 ? first.title : `${n} ${word}`,
+            ...(n === 1 ? {} : { group: { count: n, items } }) };
+    }
+    function stopPreview() {
+        const box = activePreview; activePreview = null;
+        const v = box?.querySelector('.ovfd-video');
+        if (v) { v.pause(); v.removeAttribute('src'); v.load(); v.remove(); }
+    }
+    function choosePreview() {
+        for (const [box] of visiblePreviews) if (!box.isConnected) { visiblePreviews.delete(box); forgetIntent(box); player?.unobserve(box); }
+        let chosen = null, best = 0;
+        if (!still() && !document.hidden && !audioPlaying) {
+            for (const [box, ratio] of visiblePreviews) {
+                if (ratio < .6 || (!box.hasAttribute('data-preview-live') && !previewIntent.has(box))) continue;
+                // A person pointing at a recording takes priority over the live
+                // picture, then the most visible candidate wins.
+                const score = ratio + (previewIntent.has(box) ? 2 : 0);
+                if (score > best) { chosen = box; best = score; }
+            }
+        }
+        if (chosen === activePreview) return;
+        stopPreview();
+        if (!chosen) return;
+        const v = document.createElement('video');
+        v.muted = true; v.loop = true; v.playsInline = true; v.setAttribute('playsinline', ''); v.preload = 'none';
+        v.className = 'ovfd-video'; v.src = chosen.getAttribute('data-preview'); chosen.append(v); activePreview = chosen;
+        v.play().catch(() => { if (activePreview === chosen && v.isConnected) stopPreview(); });
+    }
     function watchPreview(box, c) {
-        const media = c.media || {};
-        const preview = safe(media.preview);
-        if (!preview || still() || typeof IntersectionObserver !== 'function') return;
-        player = player || new IntersectionObserver((es) => es.forEach((x) => {
-            const v = x.target.querySelector('video');
-            if (x.isIntersecting && x.intersectionRatio >= 0.6) {
-                if (!v) { const nv = document.createElement('video'); nv.muted = true; nv.loop = true; nv.playsInline = true; nv.setAttribute('playsinline', ''); nv.preload = 'none'; nv.src = x.target.getAttribute('data-preview'); nv.className = 'ovfd-video'; x.target.append(nv); nv.play().catch(() => {}); }
-                else v.play().catch(() => {});
-            } else if (v) v.pause();
-        }), { threshold: [0, 0.6] });
+        const preview = safe(c.media && c.media.preview);
+        if (!preview || !/^https:/.test(preview) || !richAllowed(c) || typeof IntersectionObserver !== 'function') return;
+        if (!player) {
+            player = new IntersectionObserver((es) => {
+                es.forEach((x) => {
+                    if (x.isIntersecting && x.target.isConnected) visiblePreviews.set(x.target, x.intersectionRatio);
+                    else { visiblePreviews.delete(x.target); if (!x.target.isConnected) forgetIntent(x.target); }
+                });
+                choosePreview();
+            }, { threshold: [0, .6, .8, 1] });
+            document.addEventListener('visibilitychange', choosePreview);
+            root.addEventListener?.('ov:display', choosePreview);
+            navigator.connection?.addEventListener?.('change', choosePreview);
+            if (typeof MutationObserver === 'function') new MutationObserver(() => {
+                if (activePreview && !activePreview.isConnected || audioPlaying && !audioPlaying.isConnected) { if (audioPlaying && !audioPlaying.isConnected) audioPlaying = null; choosePreview(); }
+            }).observe(document.documentElement, { childList: true, subtree: true });
+        }
         box.setAttribute('data-preview', preview);
+        if ((c.kind === 'live' || c.kind === 'stream') && c.live_now === true) box.setAttribute('data-preview-live', '');
+        else {
+            let hold = 0;
+            const on = () => { hold = 0; if (!box.isConnected) return; previewIntent.add(box); choosePreview(); }, off = () => { clearTimeout(hold); hold = 0; previewIntent.delete(box); choosePreview(); };
+            previewReset.set(box, () => { clearTimeout(hold); hold = 0; previewIntent.delete(box); });
+            box.addEventListener('pointerenter', (e) => { if (e.pointerType !== 'touch') on(); });
+            box.addEventListener('pointerleave', off);
+            box.addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch') hold = setTimeout(on, 350); });
+            box.addEventListener('pointerup', off); box.addEventListener('pointercancel', off);
+            const link = box.closest('a') || box.parentElement;
+            if (link) { link.addEventListener('focus', on); link.addEventListener('blur', off); }
+        }
         player.observe(box);
     }
     const glyph = (name) => { const g = svgIcon(name); g.setAttribute('class', 'ovfd-gl'); return g; };
@@ -2546,18 +2616,18 @@
         const m = /^f:([a-z][a-z0-9-]{0,39}):([a-z][a-z0-9_-]{0,39}):([A-Za-z0-9._:~-]{1,160})$/.exec(String((c && c.id) || ''));
         return m ? { service: m[1], type: m[2], id: m[3] } : null;
     }
-    function commentSheet(c, url, o, onCount) {
+    function commentSheet(c, url, o, onCount, inline = null) {
         const ref = cardRef(c);
         if (!ref || typeof fetch !== 'function') return false;
         feedStyles();
         const base = `${o.frameBase || FRAME}/comments`;
         const auth = () => (signedIn(o) ? { Authorization: `Bearer ${o.token}` } : {});
-        const old = document.querySelector('.ovfd-sheet-wrap'); if (old) old.remove();
-        const wrap = h('div', 'ovfd-sheet-wrap');
+        const old = inline ? inline.querySelector('.ovfd-inline') : document.querySelector('.ovfd-sheet-wrap'); if (old) { old.remove(); if (inline) return true; }
+        const wrap = h('div', inline ? 'ovfd-inline' : 'ovfd-sheet-wrap');
         const scrim = h('div', 'ovfd-sheet-scrim');
-        const sheet = h('section', 'ovfd-sheet'); sheet.setAttribute('role', 'dialog'); sheet.setAttribute('aria-modal', 'true'); sheet.setAttribute('aria-label', 'Comments');
+        const sheet = h('section', 'ovfd-sheet'); sheet.setAttribute('role', inline ? 'region' : 'dialog'); if (!inline) sheet.setAttribute('aria-modal', 'true'); sheet.setAttribute('aria-label', 'Comments');
         const head = h('div', 'ovfd-sheet-h');
-        const title = h('b', 'ovfd-sheet-t', String(c.title || 'Comments').replace(/\s+/g, ' ').slice(0, 140));
+        const title = h('b', 'ovfd-sheet-t', String(inline ? 'Replies' : c.title || 'Comments').replace(/\s+/g, ' ').slice(0, 140));
         const open = h('a', 'ovfd-sheet-ib'); open.href = url; open.setAttribute('aria-label', 'Open the post'); open.title = 'Open the post'; open.append(glyph('out'));
         const x = h('button', 'ovfd-sheet-ib'); x.type = 'button'; x.setAttribute('aria-label', 'Close'); x.title = 'Close'; x.append(glyph('x'));
         head.append(title, open, x);
@@ -2571,7 +2641,15 @@
         const err = h('p', 'ovfd-sheet-err'); err.hidden = true;
         const field = h('div', 'ovfd-sheet-field'); field.append(box, send);
         form.append(to, field, err);
-        sheet.append(head, list, form); wrap.append(scrim, sheet); document.body.append(wrap);
+        sheet.append(head, list, form); if (!inline) wrap.append(scrim); wrap.append(sheet); (inline || document.body).append(wrap);
+        if (inline) {
+            form.setAttribute('data-ovc-compose', ''); form.setAttribute('data-ovc-no-files', ''); form.setAttribute('action', `#reply-${c.id}`);
+            box.setAttribute('data-ovt-text', ''); send.setAttribute('data-ovt-send', ''); err.setAttribute('data-ovt-note', '');
+            const tools = h('div', 'ovt-c-tools'); tools.setAttribute('data-ovc-tools', ''); form.prepend(tools);
+            const enhance = () => root.OpenVibeComposer && root.OpenVibeComposer.enhance(form);
+            if (root.OpenVibeComposer) enhance();
+            else { let script = document.getElementById('ov-composer-script'); if (!script) { script = h('script'); script.id = 'ov-composer-script'; script.src = new URL('ov-composer.js', CSS_SELF || location.href).href; document.head.append(script); } script.addEventListener('load', enhance, { once: true }); }
+        }
         requestAnimationFrame(() => wrap.classList.add('is-in'));
         // The layer manager (OVSurfaces) dismisses its top layer on Escape, in the capture phase and before any listener added
         // later: the sheet joins it, so Escape (and a swipe down) closes the sheet alone, never the menu under it. Its own
@@ -2580,7 +2658,7 @@
         let shut = false;
         // The wrapper holds the scrim and the sheet: promoting the wrapper keeps the dock/centre flex layout and the
         // outside-click scrim above the page, while the sheet itself stays its own swiping/translating element.
-        const layer = S && typeof S.sheet === 'function' ? S.sheet({ el: sheet, header: head, body: list, close: () => close(true), promoteEl: wrap }) : null;
+        const layer = !inline && S && typeof S.sheet === 'function' ? S.sheet({ el: sheet, header: head, body: list, close: () => close(true), promoteEl: wrap }) : null;
         const esc = (e) => { if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); close(); } };
         const close = (fromLayer) => {
             if (shut) return; shut = true;
@@ -2588,11 +2666,11 @@
             if (layer) { if (fromLayer !== true) layer.close(); layer.destroy(); }
             wrap.classList.remove('is-in'); wrap.classList.add('is-leaving'); setTimeout(() => wrap.remove(), 200);
         };
-        if (layer) layer.open(); else document.addEventListener('keydown', esc, true);
+        if (layer) layer.open(); else if (!inline) document.addEventListener('keydown', esc, true);
         scrim.addEventListener('click', () => close()); x.addEventListener('click', () => close());
         box.addEventListener('input', () => { send.disabled = !box.value.trim(); box.style.height = 'auto'; box.style.height = `${Math.min(box.scrollHeight, 160)}px`; });
         box.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (!send.disabled) form.requestSubmit ? form.requestSubmit() : form.dispatchEvent(new Event('submit', { cancelable: true })); } });
-        let thread = null, parent = null, total = 0;
+        let thread = null, parent = null, total = 0, readRevision = 0, sending = false, readWhileSending = false;
         const replyTo = (m) => { parent = m; to.hidden = false; to.textContent = ''; const name = String(ovAccountLabel(m) || ovAccountLabel(m.author) || 'them').slice(0, 60); to.append(h('span', '', `Replying to ${name}`)); const un = h('button', 'ovfd-sheet-un', 'Cancel'); un.type = 'button'; un.addEventListener('click', () => { parent = null; to.hidden = true; }); to.append(un); box.focus(); };
         function row(m, nested) {
             const li = h('article', `ovfd-cm${nested ? ' is-reply' : ''}`);
@@ -2630,52 +2708,82 @@
             if (Array.isArray(m.replies) && m.replies.length) { const rs = h('div', 'ovfd-cm-replies'); m.replies.forEach((r) => rs.append(row(r, true))); wrapRow.append(rs); }
             return wrapRow;
         }
-        const fallback = () => { wrap.remove(); document.removeEventListener('keydown', esc, true); try { location.assign(`${url}#comments`); } catch { /* */ } };
-        (async () => {
+        const fallback = () => { if (inline) { list.textContent = ''; list.append(h('p', 'ovh-note', 'Comments could not load. Close and reopen to retry.')); return; } wrap.remove(); document.removeEventListener('keydown', esc, true); try { location.assign(`${url}#comments`); } catch { /* */ } };
+        const loadComments = async (focus = false) => {
+            const revision = ++readRevision, token = o.token;
+            const current = () => revision === readRevision && token === o.token && wrap.isConnected && !shut;
+            // A refresh while a reply is on its way leaves the box as the send left it (closed until the answer).
+            box.disabled = !signedIn(o) || sending; box.placeholder = signedIn(o) ? 'Write a reply' : 'Sign in to reply';
             try {
                 const r = await ovFetch(`${base}/resolve`, { method: 'POST', credentials: 'omit', headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...auth() }, body: JSON.stringify({ ref }) });
+                if (!current()) return;
                 if (!r.ok) return fallback();
                 // Network answers { created, thread: { id, … } } (Community's resolve). Read it there: the old read took the
                 // id from the top, found none and left for the item's page on every card (the owner's phone, 12-12: the
                 // comment button "doesn't work"; the tests' fakes answered a shape Network never sends).
                 const got = await r.json();
+                if (!current()) return;
                 thread = got && got.thread && typeof got.thread === 'object' ? got.thread : null;
                 if (!thread || !/^cth_/.test(String(thread.id || ''))) return fallback();
                 const t = await ovFetch(`${base}/threads/${encodeURIComponent(thread.id)}?sort=old&limit=50`, { credentials: 'omit', headers: { Accept: 'application/json', ...auth() } });
+                if (!current()) return;
                 if (!t.ok) return fallback();
                 const d = await t.json();
+                if (!current()) return;
                 const items = Array.isArray(d.comments) ? d.comments : [];
                 total = Number(d.thread && d.thread.comment_count) || items.length;
+                // Community counts the whole thread but lists one page of it: whether this count already holds the reply
+                // on its way cannot be told from the rows, so its answer must not add to it.
+                if (sending) readWhileSending = true;
+                if (typeof onCount === 'function') onCount(total);
                 list.textContent = '';
                 if (!items.length) list.append(h('p', 'ovh-note ovfd-sheet-none', 'No comments yet. Say the first thing.'));
                 items.forEach((m) => list.append(row(m)));
                 const forum = d.thread && typeof d.thread.forum_url === 'string' && /^\/forum\//.test(d.thread.forum_url) ? `https://openvibe.community${d.thread.forum_url}` : '';
                 if (forum) { open.href = forum; open.setAttribute('aria-label', 'Open the forum post'); open.title = 'Open the forum post'; }
-                if (signedIn(o)) box.focus({ preventScroll: true });
-            } catch { fallback(); }
-        })();
+                if (focus && signedIn(o)) box.focus({ preventScroll: true });
+            } catch { if (current()) fallback(); }
+        };
+        loadComments(true);
+        if (inline) inline.addEventListener('ov-achievement-refresh', () => { if (wrap.isConnected) loadComments(); });
         form.addEventListener('submit', async (e) => {
             e.preventDefault();
-            const message = box.value.trim();
-            if (!message || !thread) return;
+            const typed = box.value, message = typed.trim();
+            if (!message || !thread || sending) return;
+            // The reply goes where it was aimed when sent, whatever is picked while it travels.
+            const aim = parent;
+            ++readRevision; sending = true; readWhileSending = false;
             send.disabled = true; box.disabled = true; err.hidden = true;
             try {
                 const r = await ovFetch(`${base}/threads/${encodeURIComponent(thread.id)}/comments`, { method: 'POST', credentials: 'omit', headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...auth() },
-                    body: JSON.stringify({ message, ...(parent ? { parent_id: parent.id } : {}) }) });
+                    body: JSON.stringify({ message, ...(aim ? { parent_id: aim.id } : {}) }) });
                 const j = await r.json().catch(() => ({}));
                 if (!r.ok) throw new Error(j.detail || j.error || 'That did not send');
-                const none = list.querySelector('.ovfd-sheet-none'); if (none) none.remove();
-                const mine = { username: o.user && o.user.username, display_name: (o.user && (ovAccountLabel(o.user))) || 'You', author: o.user ? { avatar_url: o.user.avatar_url } : null, created_at: new Date().toISOString(), my_vote: 0, upvotes: 0, ...j, message: j.message || message };
-                if (parent) {
-                    const at = [...list.querySelectorAll('.ovfd-cm-wrap')].find((w) => w.__id === parent.id);
-                    let rs = at && at.querySelector(':scope > .ovfd-cm-replies');
-                    if (at && !rs) { rs = h('div', 'ovfd-cm-replies'); at.append(rs); }
-                    (rs || list).append(row(mine, !!rs));
-                } else list.append(row(mine));
-                box.value = ''; box.style.height = ''; parent = null; to.hidden = true;
-                total += 1; if (typeof onCount === 'function') onCount(total);
+                const posted = j.comment && typeof j.comment === 'object' ? j.comment : j;
+                // A read that started while the reply travelled may predate it: it no longer paints. A read that finished
+                // already shows it (and counts it): the answer then adds no second row and no second count.
+                ++readRevision;
+                const shown = posted.id != null && [...list.querySelectorAll('.ovfd-cm-wrap')].some((w) => String(w.__id) === String(posted.id));
+                if (!shown) {
+                    const none = list.querySelector('.ovfd-sheet-none'); if (none) none.remove();
+                    const mine = { username: o.user && o.user.username, display_name: (o.user && (ovAccountLabel(o.user))) || 'You', author: o.user ? { avatar_url: o.user.avatar_url } : null, created_at: new Date().toISOString(), my_vote: 0, upvotes: 0, ...posted, message: posted.message || message };
+                    if (aim) {
+                        const at = [...list.querySelectorAll('.ovfd-cm-wrap')].find((w) => String(w.__id) === String(aim.id));
+                        let rs = at && at.querySelector(':scope > .ovfd-cm-replies');
+                        if (at && !rs) { rs = h('div', 'ovfd-cm-replies'); at.append(rs); }
+                        (rs || list).append(row(mine, !!rs));
+                    } else list.append(row(mine));
+                    // Counted once: only when no read painted during the send. After one that did, the count stays the read's
+                    // (it may already hold this reply, e.g. past the 50 rows it lists) until the refresh below reads it again.
+                    if (!readWhileSending) { total += 1; if (typeof onCount === 'function') onCount(total); }
+                }
+                // Only the text that was sent is cleared: a newer draft typed meanwhile stays.
+                if (box.value === typed) { box.value = ''; box.style.height = ''; }
+                if (parent === aim) { parent = null; to.hidden = true; }
+                if (inline) refreshAchievements(c.id);
                 list.scrollTop = list.scrollHeight;
             } catch (x2) { err.hidden = false; err.textContent = (x2 && x2.message) || 'That did not send. Try again.'; }
+            sending = false;
             box.disabled = !signedIn(o); send.disabled = !box.value.trim();
             box.focus();
         });
@@ -2722,7 +2830,7 @@
         reply.setAttribute('aria-label', Number(n.comments) > 0 ? `${num(n.comments)} comments` : 'Comment'); reply.title = 'Comment';
         reply.addEventListener('click', (e) => {
             if (e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;   // a new tab, as asked
-            if (commentSheet(c, url, o, (total) => { reply.lastChild.textContent = count(total); reply.setAttribute('aria-label', `${num(total)} comments`); })) e.preventDefault();
+            if (commentSheet(c, url, o, (total) => { reply.lastChild.textContent = count(total); reply.setAttribute('aria-label', `${num(total)} comments`); }, Array.isArray(c.achievements) ? reply.closest('.ovfd-post') : null)) e.preventDefault();
         });
         if (talk) row.append(reply);
         // 4.456.0: a heart on every card that is one thing (likeButton); a card that is not keeps its likes as a number.
@@ -2802,9 +2910,13 @@
         const destinations = pictureDestinations(c); if (destinations) post.append(destinations);
         return post;
     }
-    // The likes a person gave on this page (card id → { on, n }), so a card drawn again (the menu's feed, then the page's)
-    // says the same.
+    // The likes a person gave on this page (card id → { on, n, viewer }), so a card drawn again (the menu's feed, then the
+    // page's) says the same, for the same viewer only. `likeEras` counts each card id's refusals: a like answer that
+    // started before one belongs to the card that was refused and is dropped, never kept for the card made public again.
     const likedHere = new Map();
+    const likeEras = new Map();
+    const likeViewers = new WeakMap();   // each heart → the viewer it was drawn for
+    const keptLike = (key, viewer) => { const kept = likedHere.get(key); return kept && viewer && kept.viewer === viewer ? kept : null; };
     /** A burst of little hearts from a button (4.456.0): Calm moves them less, Off draws none. */
     function burst(btn) {
         if (typeof document === 'undefined') return;
@@ -2828,11 +2940,11 @@
     function likeButton(c, o) {
         const ref = cardRef(c);
         const key = String(c.id || '');
-        const kept = likedHere.get(key);
+        const kept = keptLike(key, o.token);
         let on = kept ? kept.on : (c.liked === true || Number(c.counts && c.counts.liked) > 0);
         let total = kept ? kept.n : Math.max(0, Number(c.counts && c.counts.likes) || 0);
         let busy = false;
-        const b = h('button', 'ovfd-act-b ovfd-like'); b.type = 'button';
+        const b = h('button', 'ovfd-act-b ovfd-like'); b.type = 'button'; likeViewers.set(b, o.token);
         const n = h('span', 'ovfd-act-n');
         b.append(glyph('heart'), n);
         const paint = () => {
@@ -2854,6 +2966,7 @@
             }
             busy = true;
             const was = { on, total };
+            const viewer = o.token, at = likeEras.get(key) || 0;
             on = !on; total = Math.max(0, total + (on ? 1 : -1)); paint();
             if (on) burst(b);
             const base = `${o.frameBase || FRAME}/comments`;
@@ -2866,7 +2979,10 @@
                 const v = await ovFetch(`${base}/threads/${encodeURIComponent(thread.id)}/section-reactions`, { method: 'POST', credentials: 'omit', headers,
                     body: JSON.stringify({ section_id: 'item', value: on ? 1 : 0 }) });
                 if (!v.ok) throw new Error(String(v.status));
-                likedHere.set(key, { on, n: total });
+                // Changed while it waited (another account, or the card refused since): this answer says nothing now.
+                if (o.token !== viewer || (likeEras.get(key) || 0) !== at) return;
+                likedHere.set(key, { on, n: total, viewer });
+                if (Array.isArray(c.achievements)) refreshAchievements(c.id);
             } catch {
                 on = was.on; total = was.total; paint();
                 b.title = 'That did not go through: try again';
@@ -2874,7 +2990,344 @@
         });
         return b;
     }
+    // One rendering for the feed, Quest, Chat and Community. Discussion stays in Community.
+    const achievementCards = new Set();
+    let achievementStream = null;
+    function refreshAchievements(id) {
+        for (const entry of achievementCards) {
+            if (!entry.el.isConnected) { achievementCards.delete(entry); continue; }
+            if (!id || entry.id === id) entry.refresh();
+        }
+    }
+    function watchAchievements() {
+        if (achievementStream || typeof root.EventSource !== 'function' || document.hidden) return;
+        achievementStream = new root.EventSource('https://openvibe.events/realtime/stream?topics=community.achievement.changed,quest.completed');
+        achievementStream.onmessage = (message) => {
+            let event; try { event = JSON.parse(message.data).event; } catch { return; }
+            if (!event || event.visibility !== 'public') return;
+            const p = event.payload || {};
+            if (event.source === 'community' && event.event_type === 'community.achievement.changed' && p.ref) refreshAchievements(`f:${p.ref.service}:${p.ref.type}:${p.ref.id}`);
+            if (event.source === 'quest' && event.event_type === 'quest.completed' && p.group_id) {
+                for (const entry of achievementCards) if (entry.id === `f:quest:achievement:${p.group_id}`) entry.grow(p.achievement);
+            }
+        };
+        achievementStream.addEventListener('gap', () => refreshAchievements());
+        achievementStream.onopen = () => refreshAchievements();
+    }
+    // Hooked when the first achievement card is made, so a page (or a stubbed test) without one adds no listener.
+    let achievementHooks = false;
+    function hookAchievements() {
+        if (achievementHooks) return; achievementHooks = true;
+        document.addEventListener('visibilitychange', () => {
+            if (document.hidden && achievementStream) { achievementStream.close(); achievementStream = null; }
+            else if (!document.hidden && achievementCards.size) { watchAchievements(); refreshAchievements(); }
+        });
+        root.addEventListener('openvibe-auth-changed', () => refreshAchievements());
+    }
+    // A completion id is not the quest's slug. Only the public Quest route can name an emblem on the fixed proxy.
+    function questEmblem(item) {
+        if (item.kind !== 'quest') return undefined;
+        try {
+            const target = new URL(item.url);
+            if (target.origin !== 'https://openvibe.quest' || target.username || target.password) return undefined;
+            const match = /^\/quests\/([a-z0-9-]{1,80})\/?$/.exec(target.pathname);
+            if (!match) return undefined;
+            return location.origin === 'https://openvibe.quest'
+                ? `https://openvibe.quest/quests/${match[1]}/badge.svg?shape=square`
+                : ovNetworkUrl(`https://openvibe.network/api/v1/feed/badges/quests/${match[1]}.svg`);
+        } catch { return undefined; }
+    }
+    const achievementReward = (value) => {
+        const words = String(value ?? '').replace(/\s+/g, ' ').trim().slice(0, 160);
+        if (/^Badge: /i.test(words)) return words.slice(7) + ' badge';
+        if (/^Offers \d+(?:[.,]\d+)? OpenCoins$/i.test(words)) return words.slice(7) + ' offered';
+        return words;
+    };
+    function achievementCard(c, options = {}) {
+        // Main's rich-card rule (richAllowed): a card or achievement that is not public shows no named list, picture or reward.
+        if (!richAllowed(c) || !Array.isArray(c.achievements) || !c.achievements.some(richAllowed)) return null;
+        feedStyles(); hookAchievements();
+        const o = { ...options };
+        // Pages use the same Network viewer token as the menu. It is never sent to a third party.
+        if (!Object.prototype.hasOwnProperty.call(options, 'token')) {
+            Object.defineProperty(o, 'token', { get: () => root.OpenVibeNavbar?.viewerToken?.() || null });
+            Object.defineProperty(o, 'user', { get: () => o.token ? {} : null });
+        } else if (o.token && !o.user) o.user = {};
+        const url = safe(c.url); if (!url) return null;
+        const body = h('div', 'ovfd-achievement');
+        const head = h('div', 'ovfd-head ovfd-achievement-head');
+        const who = h('div', 'ovfd-who');
+        const heading = h('h3');
+        const meta = h('small', 'ovfd-achievement-meta');
+        joinMeta(meta, [brandOf(c), timeEl(c.at, { relative: true, site: c.site_name || c.site })]);
+        who.append(heading, meta); head.append(who);
+        const list = h('div', 'ovfd-achievement-list');
+        body.append(head, list);
+        // Network's answer for this ref, once it has refused it (no longer public, deleted, or every achievement withheld):
+        // the card keeps its place but no longer names anyone or anything, until a later read finds it public again.
+        let withheld = false, avatarWithheld = false, headKey = null, face = null, sentence = null;
+        const draw = () => {
+            if (withheld) {
+                // The new profile link, picture and name mark are just as private as the old title on refusal.
+                if (face) face.remove(); face = null; headKey = null; sentence = null;
+                heading.textContent = 'This achievement is no longer shared'; list.textContent = ''; return;
+            }
+            const items = c.achievements.filter(richAllowed);
+            const name = c.actor && (c.actor.name || c.actor.display_name || c.actor.username);
+            const actor = name ? { ...c.actor, name } : null;
+            const subject = subjectOf(c), handle = actor && (actor.handle || actor.username);
+            const profile = actor && (subject && profileIsPublic(actor) ? ovNetworkUrl(`https://openvibe.network/u/${subject}`)
+                : /^[A-Za-z0-9_.-]{1,40}$/.test(String(handle || '')) ? ovNetworkUrl(`https://openvibe.network/@${encodeURIComponent(handle)}`) : null);
+            const avatar = actor && !avatarWithheld ? safe(ovNetworkUrl(actor.avatar)) : null;
+            const key = JSON.stringify([name, profile, avatar, actor?.fx, actor?.handle]);
+            // Counts and rows may refresh without replacing the same person's picture or focusable link.
+            if (headKey !== key) {
+                if (face) face.remove();
+                face = h(profile ? 'a' : 'span', 'ovfd-tile-wrap ovfd-achievement-face');
+                if (profile) { face.href = profile; face.tabIndex = -1; }
+                face.append(faceOf({ ...c, actor: actor ? { ...actor, avatar } : null }));
+                const trophy = h('span', 'ovfd-badge ovfd-achievement-trophy'); trophy.append(glyph('trophy')); face.append(trophy);
+                face.setAttribute('aria-hidden', 'true'); head.insertBefore(face, who);
+                heading.textContent = '';
+                if (actor) {
+                    const person = h(profile ? 'a' : 'span', 'ovfd-achievement-person');
+                    if (profile) person.href = profile;
+                    person.append(nameOf(c, { ...actor, level: null }, o)); heading.append(person);
+                }
+                sentence = h('span', 'ovfd-achievement-sentence'); heading.append(sentence);
+                headKey = key;
+            }
+            sentence.textContent = c.kind === 'quest' ? `${name ? '' : 'A member'} finished ${items.length === 1 ? 'a quest' : `${items.length} quests`}`
+                : (name ? ` · ${c.title}` : c.title);
+            const expanded = !!list.querySelector('details[open]');
+            list.textContent = '';
+            const itemRow = (item) => {
+                const target = safe(item.url);
+                const row = h(target ? 'a' : 'div', 'ovfd-achievement-item');
+                if (target) row.href = target;
+                // Which completion a row is, so a page that folds later ones in (Chat's Global card) can tell them apart.
+                if (item.id) row.dataset.ovAchievementId = String(item.id).slice(0, 120);
+                const sign = h('span', 'ovfd-achievement-sign'), fallback = glyph(item.kind === 'item' ? 'gift' : 'star');
+                sign.append(fallback); sign.setAttribute('aria-hidden', 'true');
+                const emblem = questEmblem(item);
+                const picture = emblem === undefined ? safe(item.image) : emblem;
+                if (picture && (emblem !== undefined || /^https:/.test(picture))) {
+                    const img = mediaImage(picture, 1);
+                    img.onload = () => { fallback.setAttribute('hidden', ''); };
+                    img.onerror = () => { img.remove(); fallback.removeAttribute('hidden'); };
+                    sign.append(img);
+                }
+                const info = h('span', 'ovfd-achievement-info');
+                // A single level/item already has its title in the heading.
+                const titled = c.kind === 'quest' || items.length > 1 || item.title !== c.title;
+                if (titled) {
+                    const title = h('b', 'ovfd-achievement-title', String(item.title || '').slice(0, 200)); title.title = title.textContent; info.append(title);
+                }
+                const earned = (Array.isArray(item.rewards) ? item.rewards : []).slice(0, 8).map(achievementReward).filter(Boolean);
+                const words = earned.join(' · ');
+                if (words) { const rewards = h('small', 'ovfd-achievement-rewards', words); rewards.title = words; info.append(rewards); }
+                row.append(sign, info);
+                if (target) {
+                    const action = item.kind === 'quest' ? 'Try it' : 'View';
+                    const go = h('span', 'ovfd-achievement-try', action);
+                    go.append(glyph('chev')); go.setAttribute('aria-hidden', 'true'); row.append(go);
+                    // The link's name says what the row shows: its title (even when only the card's heading draws it),
+                    // what it gave and what a press does.
+                    row.setAttribute('aria-label', `${item.title || c.title || 'Achievement'}: ${[...earned, action].join(', ')}`);
+                }
+                return row;
+            };
+            items.slice(0, 3).forEach((item) => list.append(itemRow(item)));
+            if (items.length > 3) { const more = h('details'); more.open = expanded; more.append(h('summary', '', `and ${items.length - 3} more`)); items.slice(3).forEach((item) => more.append(itemRow(item))); list.append(more); }
+        };
+        draw();
+        const el = withTalk(body, c, url, o, c.kind || 'quest');
+        el.classList.add('ovfd', 'ovfd-achievement-card');
+        // A refusal clears everything the public card had mounted: its names, its open discussion (rows, forum link, draft
+        // box) and its action row with the counts it read. Any read still on its way belongs to the old card (`era`) and
+        // paints nothing; only a later public read builds the row again, from that read's own counts.
+        let era = 0;
+        const born = o.token;   // c.liked, if the item came with one, is this viewer's
+        const withhold = () => {
+            const key = String(c.id || '');
+            withheld = true; avatarWithheld = true; era += 1; c.achievements = []; c.counts = {}; delete c.liked;
+            // The compact ref answer confirms the public achievements, not a fresh avatar. After a refusal,
+            // show initials until fresh card data supplies the picture again; never restore the old picture.
+            likedHere.delete(key); likeEras.set(key, (likeEras.get(key) || 0) + 1);
+            el.querySelectorAll('.ovfd-inline, .ovfd-acts').forEach((x) => x.remove());
+            draw();
+        };
+        let busy = false, pending = false;
+        const refresh = async () => {
+            if (busy) { pending = true; return; } busy = true;
+            try {
+                const token = o.token, at = era;
+                const current = () => el.isConnected && o.token === token && era === at && !withheld;
+                // Another account since the heart was drawn: it says nothing of the old viewer's like, even if Community
+                // does not answer now.
+                const heart = el.querySelector('.ovfd-like');
+                if (heart && likeViewers.get(heart) !== token) {
+                    if (token !== born) { delete c.liked; if (c.counts) delete c.counts.liked; }
+                    heart.replaceWith(likeButton(c, o));
+                }
+                const headers = { Accept: 'application/json', 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) };
+                const base = `${o.frameBase || FRAME}/comments`;
+                const ref = cardRef(c);
+                // Every achievement card (a Quest group, a Games level or unlock, an Inventory item) is read again from
+                // Network's public ref: 404 is its answer for anything withdrawn, made private or whose person is gone.
+                // That answer is sent without a token, so it clears the card even after an account switch or once the card
+                // has left the page. A failed read (5xx, no network) is not a refusal: the last confirmed card stays.
+                const canonical = ref ? await ovFetch(`https://openvibe.network/api/v1/feed/items/ref?${new URLSearchParams(ref)}`, { credentials: 'omit', cache: 'no-store' }) : null;
+                const refused = !!canonical && [403, 404, 410].includes(canonical.status);
+                const item = canonical?.ok ? (await canonical.json())?.item : null;
+                if (refused || (item && !richAllowed(item))) { withhold(); return; }
+                if (item && Array.isArray(item.achievements) && item.achievements.length) {
+                    const merged = [...new Map([...(withheld ? [] : c.achievements), ...item.achievements].map((a) => [a.id, a])).values()].slice(0, 100);
+                    if (!merged.some(richAllowed)) { withhold(); return; }
+                    if (el.isConnected && o.token === token && era === at) {
+                        const back = withheld;
+                        withheld = false; c.achievements = merged;
+                        // After a refusal the old actor (handle, name mark, picture, privacy) was never confirmed again: the
+                        // ref answer confirms only who (`by`) and the stable subject, so a restored card draws just those until
+                        // fresh card data brings the rest.
+                        if (back) {
+                            c.actor = item.by ? { name: String(item.by) } : null;
+                            const confirmed = subjectOf(item); if (confirmed) c.subject = confirmed;
+                        } else if (item.by) c.actor = { ...c.actor, name: item.by };
+                        draw();
+                        if (back && !el.querySelector(':scope > .ovfd-acts')) body.after(actsOf(c, url, o));
+                    }
+                }
+                if (withheld) return;
+                const res = await ovFetch(`${base}/resolve`, { method: 'POST', credentials: 'omit', headers, body: JSON.stringify({ ref: cardRef(c) }) });
+                if (!res.ok) return;
+                const data = await res.json(); const thread = data.thread;
+                if (!current() || !thread || !/^cth_/.test(thread.id)) return;
+                const reply = el.querySelector('.ovfd-reply'); const n = Number(thread.comment_count) || 0;
+                if (reply) { reply.lastChild.textContent = n ? count(n) : ''; reply.setAttribute('aria-label', n ? `${num(n)} comments` : 'Comment'); }
+                const votes = await ovFetch(`${base}/threads/${encodeURIComponent(thread.id)}/section-reactions`, { credentials: 'omit', headers });
+                if (votes.ok) {
+                    const v = (await votes.json()).sections?.item || {}; const total = Number(v.up) || 0;
+                    if (!current()) return;
+                    c.counts = { ...c.counts, likes: total, comments: n }; likedHere.set(String(c.id), { on: v.mine === 1, n: total, viewer: token });
+                    const old = el.querySelector('.ovfd-like'); if (old) old.replaceWith(likeButton(c, o));
+                }
+                if (current()) el.dispatchEvent(new Event('ov-achievement-refresh'));
+            } catch { /* A failed read leaves the last confirmed counts; a reconnect retries. */ }
+            finally { busy = false; if (pending) { pending = false; refresh(); } }
+        };
+        el.addEventListener('ov-achievement-data', (event) => {
+            const next = event.detail;
+            if (withheld || next?.id !== c.id || !Array.isArray(next.achievements)) return;
+            // The same rule as a new card: data that is not public, or names nothing public, withholds this one.
+            if (!richAllowed(next) || !next.achievements.some(richAllowed)) { withhold(); return; }
+            c.achievements = next.achievements.slice(0, 100); c.actor = next.actor; avatarWithheld = false; draw();
+        });
+        // A completion that arrives after Network refused the group does not bring its names back; only a public read does.
+        achievementCards.add({ el, id: c.id, refresh, grow: (item) => { if (!withheld && item && c.achievements.length < 100 && !c.achievements.some((x) => x.id === item.id)) { c.achievements.push(item); draw(); } } });
+        // The caller inserts the returned node synchronously.
+        setTimeout(() => { if (el.isConnected) { refresh(); watchAchievements(); } }, 0);
+        return el;
+    }
+    function enhanceAchievements(scope = document) {
+        if (!scope || typeof scope.querySelectorAll !== 'function') return;
+        scope.querySelectorAll('[data-ov-achievement-card]').forEach((host) => {
+            if (host.dataset.ovAchievementReady) return;
+            let card; try { card = JSON.parse(host.getAttribute('data-ov-achievement-card')); } catch { return; }
+            if (!card || !Array.isArray(card.achievements) || !card.achievements.length) return;
+            const el = achievementCard(card); if (!el) return;
+            host.dataset.ovAchievementReady = '1'; host.replaceChildren(el);
+        });
+    }
+    if (typeof document.addEventListener === 'function') {
+        if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => enhanceAchievements()); else if (document.querySelector?.('[data-ov-achievement-card]')) setTimeout(() => enhanceAchievements(), 0);
+        document.addEventListener('ov:boost:load', () => enhanceAchievements());
+    }
+    const storyCard = (c, kind) => ['wiki', 'news', 'article'].includes(kind) || isBlogPost(c);
+    const cleanFact = (v, max = 80) => typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max) : '';
+    const photoKind = (kind) => kind === 'pic' || kind === 'meme' || kind === 'avatar' || kind === 'banner';
+    function imageRatio(media, kind, rich = true) {
+        const r = Number(media?.ratio), photo = rich && (photoKind(kind) || (kind === 'post' && !media?.length && !media?.preview));
+        return Number.isFinite(r) && r > 0 ? Math.max(photo ? .25 : .8, Math.min(photo ? 4 : 1.91, r)) : (photo || kind === 'pic' || kind === 'meme' ? 1 : 16 / 9);
+    }
+    let imageObserver = null;
+    const attachedImages = new WeakSet();
+    function mediaImage(url, ratio) {
+        const img = h('img'); img.alt = ''; img.loading = 'lazy'; img.decoding = 'async'; img.referrerPolicy = 'no-referrer';
+        img.width = Math.max(1, Math.round(1000 * ratio)); img.height = 1000;
+        // Native lazy-loading can ask for several screens of art on a wide
+        // masonry feed. Keep the known frame, but ask only as it becomes visible.
+        if (typeof IntersectionObserver !== 'function') { img.src = url; return img; }
+        img.dataset.ovfdSrc = url; img.classList.add('ovfd-awaiting-image');
+        imageObserver = imageObserver || new IntersectionObserver((entries) => entries.forEach(({ target, isIntersecting }) => {
+            if (target.isConnected) attachedImages.add(target);
+            else if (attachedImages.has(target)) { imageObserver.unobserve(target); return; }
+            if (!isIntersecting || !target.isConnected || !target.dataset.ovfdSrc) return;
+            const src = target.dataset.ovfdSrc; delete target.dataset.ovfdSrc; imageObserver.unobserve(target);
+            target.src = src; target.classList.remove('ovfd-awaiting-image');
+        }), { rootMargin: '0px', threshold: .01 });
+        imageObserver.observe(img); return img;
+    }
+    function richFacts(c, kind, story) {
+        if (!richAllowed(c)) return null;
+        const line = h('span', 'ovfd-rich-facts');
+        const fact = (text) => { if (text) line.append(h('span', 'ovfd-rich-fact', text)); };
+        const numeric = (x) => typeof x === 'number' && Number.isFinite(x) && x >= 0;
+        const site = String(c.site || '');
+        if (story) {
+            if (numeric(c.read_minutes) && c.read_minutes > 0) fact(`${Math.ceil(c.read_minutes)} min read`);
+            else if (cleanFact(c.text, 500)) fact('<1 min excerpt'); // This is the 280-char excerpt, never a guess at the whole page.
+            const names = Array.isArray(c.source_sites) ? [...new Set(c.source_sites.filter(x => typeof x === 'string' && SITE_ID.test(x)))].slice(0, 4) : [];
+            names.forEach((name) => { const mark = h('span', 'ovfd-rich-source'); mark.append(siteIcon(name, 14), document.createTextNode(cap(name.replace(/-/g, ' ')))); line.append(mark); });
+        } else if (kind === 'game' || site === 'games') { if (numeric(c.score)) fact(`Score ${num(c.score)}`); }
+        else if (kind === 'tool' || site === 'tools') fact('Tool');
+        else if (kind === 'deal') {
+            const p = c.price;
+            if (p && numeric(p.amount) && /^[A-Z]{3}$/.test(String(p.currency || ''))) {
+                try { fact(p.amount === 0 ? 'Free' : new Intl.NumberFormat('en-US', { style: 'currency', currency: p.currency }).format(p.amount)); } catch { /* never invent a currency */ }
+            }
+            fact(cleanFact(c.store, 60));
+        } else if (kind === 'paste') fact(cleanFact(c.language, 40) || 'Paste');
+        else if (kind === 'track' || site === 'music') { fact('Track'); if (numeric(c.media?.length)) fact(lenOf(c.media.length)); }
+        else if (kind === 'place' || site === 'places') fact(cleanFact(c.location_label, 60) || 'Place');
+        else if (kind === 'avatar' || kind === 'banner' || kind === 'profile_picture') fact(kind === 'banner' ? 'Profile banner' : 'Profile picture');
+        else if (kind === 'quest' || kind === 'badge') fact('Badge');
+        // The address is supplied by the Feed; no preview fetch, query, or
+        // metadata is inferred by visiting it. If Embeds is present, reuse its
+        // passive link classification without constructing a second anchor.
+        if (!story && kind !== 'deal') {
+            const u = safe(c.url); const host = u ? new URL(u).hostname : '';
+            if (host && !/(^|\.)openvibe\.|^openre\.stream$|^open\.shoes$/.test(host)) {
+                const info = root.OVEmbeds?.linkInfo?.(u);
+                fact(cleanFact(info?.sub, 60) || host);
+            }
+        }
+        return line.childNodes.length ? line : null;
+    }
+    function richReply(c, kind) {
+        if (!richAllowed(c) || !['post', 'chat', 'thread'].includes(kind)) return null;
+        const reply = c.latest_reply;
+        if (!reply || !richAllowed(reply) || !cleanFact(reply.text, 240)) return null;
+        const box = h('span', 'ovfd-rich-reply');
+        box.append(h('b', '', cleanFact(reply.by, 60) ? `Newest reply · ${cleanFact(reply.by, 60)}` : 'Newest reply'), h('span', '', cleanFact(reply.text, 240)));
+        return box;
+    }
+    // A track gets a native player only when its already-approved media data
+    // actually includes a first-party public audio source. Otherwise its card
+    // opens the track; no guessed asset URL or automatic playback.
+    function trackPlayer(post, c) {
+        if (!post || !richAllowed(c) || !(c.kind === 'track' || c.site === 'music') || c.media?.audio_public !== true) return post;
+        const url = safe(c.media.audio);
+        if (!url || new URL(url).protocol !== 'https:' || new URL(url).hostname !== 'openvibe.media') return post;
+        const audio = h('audio', 'ovfd-track-player'); audio.setAttribute('controls', ''); audio.setAttribute('preload', 'none'); audio.setAttribute('src', url);
+        audio.setAttribute('aria-label', 'Play track');
+        audio.addEventListener('play', () => { if (audioPlaying && audioPlaying !== audio) audioPlaying.pause(); audioPlaying = audio; stopPreview(); });
+        const done = () => { if (audioPlaying === audio) { audioPlaying = null; choosePreview(); } };
+        audio.addEventListener('pause', done); audio.addEventListener('ended', done);
+        const footer = post.querySelector(':scope > .ovfd-acts'); post.insertBefore(audio, footer || null); return post;
+    }
     function feedCard(c, o) {
+        if (Array.isArray(c.achievements) && c.achievements.length) { const card = achievementCard(c, o); if (card) return card; }
         const kind = isRundown(c) ? 'rundown' : String(c.kind || 'post');
         const url = safe(c.url);
         if (!url) return null;
@@ -2883,7 +3336,9 @@
         // one (Network), the site's art until then, tried again as the frame arrives.
         // A blog post is a card of its own even without a cover (isBlogPost): never an activity line or an update row.
         const blogPost = isBlogPost(c);
-        if (ACTS.has(kind) && kind !== 'stream' && !blogPost && !(c.media && safe(c.media.thumb))) return withTalk(activity(c), c, url, o, kind);
+        const rich = richAllowed(c), story = rich && storyCard(c, kind);
+        const richChat = rich && kind === 'chat' && !!personOf(c) && !/^#\S+:\s*\d+ messages this hour$/.test(String(c.title || '')) && !!cleanFact(c.text, 500);
+        if (ACTS.has(kind) && kind !== 'stream' && !blogPost && !(c.media && safe(c.media.thumb)) && !(story && cleanFact(c.text, 500)) && !richChat) return withTalk(activity(c), c, url, o, kind);
         if (kind === 'update' && !blogPost && !(c.media && safe(c.media.thumb))) {
             const a = h('a', 'ovfd-update'); a.href = url;
             const ic = h('span', 'ovh-ic'); ic.append(siteIcon(c.site || 'ov', 20));
@@ -2894,8 +3349,9 @@
         const coupon = kind === 'deal' && c.site === 'coupons';
         const couponRun = coupon && Array.isArray(c.group?.items) && c.group.items.length >= 2;
         // The run contains one real link per offer, never links inside a card-wide anchor.
-        const a = h(couponRun ? 'div' : 'a', `ovfd-card ovfd-k-${kind.replace(/[^a-z]/g, '')}${coupon ? ' is-coupon' : ''}${blogPost ? ' ovfd-blog-a' : ''}`);
-        if (!couponRun) a.href = url;
+        const picRun = rich && photoKind(kind) && Array.isArray(c.group?.items) && c.group.items.filter(x => /^https:/.test(safe(x?.media?.thumb) || '')).length >= 2;
+        const a = h(couponRun || picRun ? 'div' : 'a', `ovfd-card ovfd-k-${kind.replace(/[^a-z]/g, '')}${coupon ? ' is-coupon' : ''}${blogPost ? ' ovfd-blog-a' : ''}${story ? ' ovfd-rich-story' : ''}`);
+        if (!couponRun && !picRun) a.href = url;
         if (kind === 'rundown') a.setAttribute('aria-label', `The Rundown: ${String(c.title || '').replace(/^Rundown:\s*/i, '').slice(0, 160)}`);
         const head = h('span', 'ovfd-head');
         const face = h('span', 'ovfd-face');
@@ -2961,12 +3417,13 @@
         if (reel) a.append(reel.reel);
         else if (thumb && /^https:/.test(thumb)) {
             const box = h('span', 'ovfd-media');
-            const r = Number(media.ratio) > 0 ? Math.max(0.8, Math.min(1.91, Number(media.ratio))) : (kind === 'pic' || kind === 'meme' ? 1 : 16 / 9);
+            const r = imageRatio(media, kind, rich);
             box.style.aspectRatio = String(r);
-            const img = h('img'); img.alt = ''; img.loading = 'lazy'; img.decoding = 'async'; img.src = thumb; box.append(img);
+            if (blogPost) a.classList.add('ovfd-has-media');
+            const img = mediaImage(thumb, r); box.append(img);
             // A picture that does not load leaves no empty frame (11-14, the owner: "broken images").
             img.onerror = () => {
-                if (!['clip', 'video', 'live', 'stream'].includes(kind) && !blogPost) { box.classList.add('is-broken'); return; }
+                if (!['clip', 'video', 'live', 'stream'].includes(kind)) { box.classList.add('is-broken'); a.classList.remove('ovfd-has-media'); return; }
                 box.classList.add('is-empty'); mediaArt(box, c.site);
                 // A stream's first frame may not be there yet: asked again a few times, and drawn when it comes.
                 const tries = Number(img.dataset.tries || 0);
@@ -2981,8 +3438,8 @@
             if (kind === 'live' && c.counts && c.counts.viewers) box.append(h('span', 'ovfd-len ovfd-viewers', `${count(c.counts.viewers)} watching`));
             if (kind === 'stream' && /\/replay\//.test(url)) box.append(h('span', 'ovfd-len ovfd-ended', 'Replay'));
             a.append(box);
-            if (kind === 'clip' || kind === 'video' || kind === 'live') watchPreview(box, c);
-        } else if ((kind === 'live' && c.live_now) || kind === 'stream' || blogPost) {
+            if (kind === 'clip' || kind === 'video' || kind === 'live' || kind === 'stream') watchPreview(box, c);
+        } else if ((kind === 'live' && c.live_now) || kind === 'stream') {
             const box = h('span', 'ovfd-media is-empty'); box.style.aspectRatio = String(16 / 9);
             mediaArt(box, c.site || 'live');
             if (c.counts && c.counts.viewers) box.append(h('span', 'ovfd-len ovfd-viewers', `${count(c.counts.viewers)} watching`));
@@ -2997,7 +3454,9 @@
         if (kind === 'post' && /^Status:\s*/.test(title) && c.text && String(c.text).startsWith(title.replace(/^Status:\s*/, '').replace(/…$/, '').slice(0, 40))) title = '';
         if (kind === 'live' || kind === 'stream') title = title.replace(/^.{1,60}? went live:?\s*/i, '') || title;
         if (kind === 'rundown') title = title.replace(/^Rundown:\s*/i, '') || title;
-        if (title && title.trim().slice(0, coupon ? 300 : 160) !== lifted) a.append(h('b', 'ovfd-title', title.slice(0, coupon ? 300 : 200)));
+        if (title && title.trim().slice(0, coupon ? 300 : 160) !== lifted) {
+            const heading = h(picRun ? 'a' : 'b', 'ovfd-title', title.slice(0, coupon ? 300 : 200)); if (picRun) heading.href = url; a.append(heading);
+        }
         if (reel && reel.same && reel.same !== title) a.append(h('small', 'ovfd-reel-same', reel.same.slice(0, 120)));
         if (kind === 'report') { const st = statOf(c); if (st) a.append(st); }
         // A card without a person says its text in the line under its name already (not twice).
@@ -3008,7 +3467,9 @@
             // The first offer's legacy text on a run is not a summary of every offer.
             const terms = couponTerms(c.text);
             if (!couponRun && terms) a.append(h('p', 'ovfd-text', terms));
-        } else if (c.text && (kind === 'post' || kind === 'update' || !thumb) && kind !== 'report' && !textInMeta) a.append(h('p', `ovfd-text${kind === 'update' ? ' is-lede' : ''}`, String(c.text).slice(0, 500)));
+        } else if (c.text && (kind === 'post' || kind === 'update' || !thumb || rich) && kind !== 'report' && !textInMeta) a.append(h('p', `ovfd-text${kind === 'update' || story ? ' is-lede' : ''}${rich && kind === 'paste' ? ' is-paste' : ''}`, String(c.text).slice(0, 500)));
+        const facts = richFacts(c, kind, story); if (facts) a.append(facts);
+        const reply = richReply(c, kind); if (reply) a.append(reply);
         const many = reel ? null : groupList(c, couponRun ? url : null);
         if (many) a.append(many);
         // A run of deals says its count in its own link ("See all 37 deals"), not again under it.
@@ -3021,12 +3482,14 @@
             const post = h('article', `ovfd-post ovfd-k-${kind.replace(/[^a-z]/g, '')}`);
             post.append(a, actsOf(c, url, o));
             const destinations = pictureDestinations(c); if (destinations) post.append(destinations);
-            return post;
+            return trackPlayer(post, c);
         }
         // A run of deals says its views once, over its rows (4.261.0); the count row would say the same again.
         if (many && kind === 'deal' && many.querySelector('.ovfd-group-sum')) return withActs(a, c, url, o);
         if (people || counts) { const row = counts || h('span', 'ovfd-counts'); if (people) row.prepend(people); a.append(row); }
-        return many ? withActs(a, c, url, o) : withTalk(a, c, url, o, kind);
+        // A run gets the row of the thing it shows first (withActs), one thing its own; a public track's player sits above it.
+        function rowOf() { return many ? withActs(a, c, url, o) : withTalk(a, c, url, o, kind); }
+        return trackPlayer(rowOf(), c);
     }
     /**
      * Ask 46 (the owner, 12-19): a blog post is set apart from the other cards: a wider card of its own (two columns of a
@@ -3047,7 +3510,7 @@
             const a = h('a', 'ovfd-blog-row'); a.href = safe(x.url);
             const ph = h('span', 'ovfd-blog-ph');
             const thumb = x.media && safe(x.media.thumb);
-            if (thumb && /^https:/.test(thumb)) { const img = h('img'); img.alt = ''; img.loading = 'lazy'; img.decoding = 'async'; img.src = thumb; img.onerror = () => { img.remove(); ph.append(siteIcon('blog', 24)); }; ph.append(img); }
+            if (thumb && /^https:/.test(thumb)) { const img = mediaImage(thumb, 16/9); img.onerror = () => { img.remove(); ph.append(siteIcon('blog', 24)); }; ph.append(img); }
             else ph.append(siteIcon('blog', 24));
             const words = h('span', 'ovfd-blog-w');
             words.append(h('b', '', String(x.title || '').replace(/\s+/g, ' ').trim().slice(0, 160)));
@@ -3100,34 +3563,41 @@
      * points the card's link at it, so each opens its own page (a middle click and Copy link too).
      */
     function reelOf(c, a) {
-        if (!['video', 'clip', 'pic', 'meme'].includes(String(c.kind || ''))) return null;
+        if (!['video', 'clip', 'pic', 'meme', 'avatar', 'banner'].includes(String(c.kind || ''))) return null;
         const g = c.group && Array.isArray(c.group.items) ? c.group.items : [];
         const pic = (x) => { const th = x && x.media && safe(x.media.thumb); return th && /^https:/.test(th) ? th : ''; };
         const shown = g.filter((x) => pic(x)).slice(0, 4);
         if (shown.length < 2) return null;
-        const reel = h('span', `ovfd-reel is-n${shown.length}`);
+        const pictures = photoKind(c.kind) && richAllowed(c), links = pictures && a.tagName.toLowerCase() === 'div';
+        const reel = h('span', `ovfd-reel is-n${shown.length}${pictures ? ' is-pictures' : ''}`);
         const titles = new Set(shown.map((x) => String(x.title || '').trim()));
         const same = titles.size === 1 ? [...titles][0] : '';
         const home = a.href;
         const more = Math.max(0, (Number(c.group.count) || g.length) - shown.length);
         shown.forEach((x, i) => {
-            const tile = h('span', 'ovfd-reel-i'); tile.style.setProperty('--i', String(i));
+            const url = safe(x.url);
+            const tile = h(links && url ? 'a' : 'span', 'ovfd-reel-i'); tile.style.setProperty('--i', String(i));
+            if (links && url) { tile.href = url; tile.setAttribute('aria-label', cleanFact(x.title, 120) || `Picture ${i + 1}`); }
             const box = h('span', 'ovfd-reel-pic');
-            const img = h('img'); img.alt = ''; img.loading = 'lazy'; img.decoding = 'async'; img.src = pic(x); box.append(img);
+            const r = pictures && richAllowed(x) ? imageRatio(x.media, c.kind) : 16/9;
+            box.style.aspectRatio = String(r);
+            const img = mediaImage(pic(x), r); box.append(img);
             img.onerror = () => { img.remove(); box.classList.add('is-empty'); mediaArt(box, c.site); };
             const len = x.media && x.media.length;
             if (len) box.append(h('span', 'ovfd-len', lenOf(len)));
             if (more > 0 && i === shown.length - 1) box.append(h('span', 'ovfd-reel-more', `+${num(more)}`));
             tile.append(box);
             if (!same && x.title) tile.append(h('span', 'ovfd-reel-t', String(x.title).slice(0, 120)));
-            const url = safe(x.url);
-            if (url) {
+            if (!links && url) {
                 const point = () => { a.href = url; };
                 tile.addEventListener('pointerenter', point);
                 tile.addEventListener('pointerdown', point);
                 tile.addEventListener('pointerleave', () => { a.href = home; });
             }
             reel.append(tile);
+            // A grouped recording or clip keeps its own supplied preview too;
+            // the same single active player is shared with standalone cards.
+            if (['video', 'clip'].includes(c.kind) && richAllowed(c) && richAllowed(x)) watchPreview(box, { ...x, kind: c.kind });
         });
         return { reel, same };
     }
@@ -3173,7 +3643,7 @@
             const th = pic(x);
             // Rows line up: where one has a picture, the others hold its place (a deal's: its store's first letter).
             if (th) {
-                const img = h('img'); img.alt = ''; img.loading = 'lazy'; img.decoding = 'async'; img.src = th; row.append(img);
+                const img = mediaImage(th, 16/9); row.append(img);
                 img.onerror = () => { const ph = h('i', `ovfd-group-ph${isDeal ? ' is-deal' : ''}`); ph.append(isDeal ? glyph('tag') : siteIcon(c.site || 'ov', 20)); img.classList.add('is-broken'); img.before(ph); };
             }
             else if (isDeal) { const ph = h('i', 'ovfd-group-ph is-deal'); ph.append(glyph('tag')); row.append(ph); }
@@ -3406,7 +3876,7 @@
                 if (pulses.has(k)) { pulses.get(k).ovfdPulse.push(x); continue; }
                 const e = { ovfdPulse: [x] }; pulses.set(k, e); rest.push(e); continue;
             }
-            if (!nobody(x) && ['game', 'quest', 'member', 'follow', 'avatar', 'banner'].includes(String(x.kind)) && !x.group) {
+            if (!nobody(x) && ['game', 'quest', 'member', 'follow', 'avatar', 'banner'].includes(String(x.kind)) && !x.group && !x.achievements?.length) {
                 const k = `${dayOf(at)}|${x.kind}|${x.site}|${sameWords(x)}`;
                 const e = sames.get(k);
                 if (e && !e.ovfdSame.some((y) => y.actor && x.actor && y.actor.name === x.actor.name)) { e.ovfdSame.push(x); continue; }
@@ -3772,6 +4242,15 @@
             if (!query) {
                 if (pausedCards) {
                     list.replaceChildren(...pausedCards);
+                    // Disconnected preview targets can have been pruned while searching.
+                    // Re-observe the original boxes, keeping their handlers but not their old
+                    // hover, focus or pending touch hold: a recording waits for a fresh one.
+                    if (player) list.querySelectorAll('[data-preview]').forEach(box => {
+                        visiblePreviews.delete(box);
+                        forgetIntent(box);
+                        player.unobserve(box);
+                        player.observe(box);
+                    });
                     pausedCards = null;
                     more(!cursor);
                 } else {
@@ -3800,7 +4279,7 @@
                 const t = ac ? setTimeout(() => ac.abort(), 15000) : 0;
                 try {
                     const r = await ovFetch(`${feedBase}/search?${qs}`, { credentials: 'omit', headers: headers(), signal: ac ? ac.signal : undefined });
-                    if (r.ok) { const j = await r.json(); if (Array.isArray(j.items)) found = j.items; }
+                    if (r.ok) { const j = await r.json(); if (Array.isArray(j.items)) found = j.items.map(visibleMediaGroup).filter(Boolean); }
                 } finally { clearTimeout(t); }
             } catch { /* the loaded cards remain searchable */ }
             if (current !== searchSeq) return;
@@ -4005,5 +4484,5 @@
         if (typeof o.look === 'function') { try { o.look(box); } catch { /* the Display button stays a link */ } }
     }
     // glimpse: true says feed() takes { glimpse } (4.329.0); a page checks it before asking for one.
-    root.OpenVibeHome = { home, wallTop, timeline, feed, loadPulse, youCard, actorCard: (box, o) => actor(box, o), _defaultHome: defaultHome, _groups: { mineOf, groupInto, takeOut, storeOf, layoutFrom }, _plans: { rows: plansRows, in: plansIn }, glimpse: true };
+    root.OpenVibeHome = { home, wallTop, timeline, feed, loadPulse, card: achievementCard, enhanceAchievements, youCard, actorCard: (box, o) => actor(box, o), _defaultHome: defaultHome, _groups: { mineOf, groupInto, takeOut, storeOf, layoutFrom }, _plans: { rows: plansRows, in: plansIn }, glimpse: true };
 })(typeof window !== 'undefined' ? window : globalThis);

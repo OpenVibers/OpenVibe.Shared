@@ -1,16 +1,18 @@
 {
   "name": "openvibe-shared",
-  "version": "4.545.0",
+  "version": "4.554.0",
   "description": "Shared navbar, footer, themes, icons, legal pages, SEO, auth and analytics for every OpenVibe site",
   "main": "index.js",
   "bin": {
     "openvibe-build-assets": "./scripts/build-assets.js",
-    "ov-icon-audit": "./scripts/icon-audit.js"
+    "ov-icon-audit": "./scripts/icon-audit.js",
+    "ov-icon-alignment": "./scripts/icon-ink-cli.js"
   },
   "exports": {
     "./seo-actions": "./seo-actions.js",
     ".": "./index.js",
     "./offer-card": "./offer-card.js",
+    "./ov-phone-deck": "./ov-phone-deck.js",
     "./ov-arrange": "./ov-arrange.js",
     "./ov-arrange-core": "./ov-arrange-core.js",
     "./pins": "./scripts/pins.js",
@@ -36,6 +38,8 @@
     "./brand": "./brand.js",
     "./bottom": "./bottom.js",
     "./browser-harness": "./browser-harness.js",
+    "./icon-alignment": "./scripts/icon-alignment.js",
+    "./says-anon": "./test/helpers/says-anon.js",
     "./field-rings": "./field-rings.js",
     "./builtin-themes": "./builtin-themes.js",
     "./cache-policy": "./cache-policy.js",
@@ -234,7 +238,8 @@
     "./ov-find": "./ov-find.js",
     "./sw": "./sw.js",
     "./live-value": "./live-value.js",
-    "./live-value.js": "./live-value.js"
+    "./live-value.js": "./live-value.js",
+    "./name-display-audit": "./name-display-audit.js"
   },
   "files": [
     "*.js",
@@ -242,6 +247,7 @@
     "*.woff2",
     "*.svg",
     "glyph-codepoints.json",
+    "crawl-sites.json",
     "glyph-fonts/",
     "OFL-Nunito.txt",
     "analytics/",
@@ -252,6 +258,7 @@
     "templates/",
     "CHANGELOG.md",
     "docs/agent-layer.md",
+    "test/helpers/says-anon.js",
     "docs/terms-linker.md",
     "docs/vibes-pay.md"
   ],
@@ -285,19 +292,21 @@
   ],
   "license": "MIT",
   "dependencies": {
+    "acorn": "^8.19.0",
     "clean-css": "^5.3.3",
     "htmlparser2": "10.1.0",
     "jsonwebtoken": "^9.0.0",
     "linkedom": "^0.18.13",
     "saxes": "6.0.0",
     "structured-headers": "2.1.1",
-    "terser": "^5.51.2"
+    "terser": "^5.51.2",
+    "acorn": "^8.19.0"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.5.8",
     "express": "^4.22.3",
-    "openvibe-contracts": "https://git.openvibe.codes/api/v1/repos/openvibers/openvibe.contracts/archive/v0.512.0.tar.gz",
-    "openvibe-sdk": "https://git.openvibe.codes/api/v1/repos/openvibers/openvibe.sdk/archive/v0.258.0.tar.gz"
+    "openvibe-contracts": "https://git.openvibe.codes/api/v1/repos/openvibers/openvibe.contracts/archive/v0.513.0.tar.gz",
+    "openvibe-sdk": "https://git.openvibe.codes/api/v1/repos/openvibers/openvibe.sdk/archive/v0.260.0.tar.gz"
   },
   "pinBump": {
     "openvibe-sdk": [
