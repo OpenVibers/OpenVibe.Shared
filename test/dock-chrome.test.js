@@ -697,7 +697,7 @@ const NO_FLOATING = "!document.querySelector('#ovdk-pill, .ovdk-pill') && [...do
             assert.match(me.text, /Ready · \$0\.12 of \$1\.00 today/, 'its state and today\'s spend');
             assert.strictEqual(me.go, 'Pause Juniper', 'and Pause on its card');
             await p.evaluate("document.querySelector('.ovs-door-host .ovse-dclose').click()");
-            await until(p, "!!document.querySelector('.ovs-door-host .ovse-compose textarea[data-ov-trending=\"own\"]')", 'the box, with its ideas');
+            await until(p, "!!document.querySelector('.ovs-door-host .ovse-compose textarea[data-ov-trending=\"off\"]')", 'the writing box, without ghost suggestions');
             const readsBeforeSend = runsReads;
             await p.evaluate("(() => { const t = document.querySelector('.ovs-door-host .ovse-compose textarea'); t.value = 'Remind me to stretch every 2 hours'; t.dispatchEvent(new Event('input', { bubbles: true })); const f = t.closest('form'); if (f.requestSubmit) f.requestSubmit(); else f.dispatchEvent(new Event('submit', { cancelable: true })); return 1; })()");
             await until(p, "!!document.querySelector('.ovs-door-host .ovse-thread .ovse-me')", 'my words at once');
