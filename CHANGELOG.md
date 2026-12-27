@@ -1,5 +1,11 @@
 # Changelog
 
+## 4.553.0 — 2026-12-27
+
+- Keep Find's own words and result count separate from filters (#1287)
+- Keep shared icons centred through hover, press and open states (#1253)
+- Compact quest achievement cards and use square emblems (#1289)
+
 ## 4.552.0 — 2026-12-27
 
 - Unfold repeated agent failures and keep Clear persistent (#1243)
