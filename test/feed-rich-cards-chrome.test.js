@@ -15,19 +15,19 @@ const grouped = {...items[4],id:'f:live:video:100',title:'Two recordings',group:
 ]}};
 const play = [items[3], {...items[3], id:'f:live:live:99', title:'Second live', media:thumb('second-live',16/9,{preview:'https://feed-pictures.test/second-live.mp4'})}, items[4],items[5],grouped];
 const bytes = new Map();
-function page(list, theme) {
+function page(list, theme, restore = false) {
  const light=theme==='light', black=theme==='black';
  const color=light?'#f8f9fb':black?'#000':'#0d1420', text=light?'#20242a':'#e8ecf3';
  return `<!doctype html><html data-theme-mode="${theme}" data-ov-motion="full" data-ov-data="full"><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,"><style>:root{--text-primary:${text};--text-secondary:${light?'#384250':'#a8b3c4'};--text-muted:${light?'#4b5563':'#a0aabc'};--bg-primary:${color};--bg-card:${color};--bg-tertiary:${light?'#e3e7ed':'#202836'};--accent:#3370c6;color-scheme:${light?'light':'dark'}}body{margin:0;background:${color};color:${text};font:15px/1.5 system-ui}#feed{width:100%;max-width:100%;box-sizing:border-box;padding:8px}</style><script>
  window.__shifts=[]; new PerformanceObserver(list=>{for(const e of list.getEntries())if(!e.hadRecentInput)window.__shifts.push({t:e.startTime,value:e.value})}).observe({type:'layout-shift',buffered:true});
  window.__list=${JSON.stringify(list).replace(/</g, '\\u003c')};window.__apiBytes=0; navigator.sendBeacon=()=>true;
- window.fetch=(url)=>{const u=String(url); const j=u.includes('/feed/examples')?{examples:[]} : u.startsWith('/api/v1/feed?')?{items:window.__list,next_cursor:null}:{};window.__apiBytes+=new TextEncoder().encode(JSON.stringify(j)).length;return Promise.resolve({ok:true,json:async()=>j});};
- </script><script src="/ov-home.js"></script></head><body><main id="feed"></main><script>OpenVibeHome.feed(document.getElementById('feed'),{frameBase:'/api/v1',siteLines:false,masonry:302});</script></body></html>`;
+ window.fetch=(url)=>{const u=String(url); const j=u.includes('/feed/examples')?{examples:[]} : u.startsWith('/api/v1/feed/search?')?{items:[]} : u.startsWith('/api/v1/feed?')?{items:window.__list,next_cursor:null}:{};window.__apiBytes+=new TextEncoder().encode(JSON.stringify(j)).length;return Promise.resolve({ok:true,json:async()=>j});};
+ </script><script src="/ov-home.js"></script></head><body><main id="feed"></main><script>window.__feed=OpenVibeHome.feed(document.getElementById('feed'),{frameBase:'/api/v1',siteLines:false,${restore ? "kinds:['live','video','clip'],glimpse:1" : 'masonry:302'}});</script></body></html>`;
 }
 let activeKey='';
 const server=http.createServer((req,res)=>{
  const u=new URL(req.url,'http://local'); let body,type,code=200;
- if(u.pathname==='/') { body=Buffer.from(page(u.searchParams.has('mixed')?['avatar','banner','pic','meme'].map(kind=>mixedPictures(kind,'first')):u.searchParams.has('play')?play:items,u.searchParams.get('theme')||'dark'));type='text/html'; }
+ if(u.pathname==='/') { body=Buffer.from(page(u.searchParams.has('mixed')?['avatar','banner','pic','meme'].map(kind=>mixedPictures(kind,'first')):u.searchParams.has('restore')?play.filter(x=>x.id!=='f:live:live:99'):u.searchParams.has('play')?play:items,u.searchParams.get('theme')||'dark',u.searchParams.has('restore')));type='text/html'; }
  else if(['/ov-home.js','/ov-home.css','/shared/ov-home.css','/ov-embeds.js'].includes(u.pathname)) {const f=path.basename(u.pathname);body=fs.readFileSync(path.join(ROOT,f));type=f.endsWith('.js')?'application/javascript':'text/css';}
  else {body=Buffer.alloc(0);type='text/plain';code=404;}
  bytes.set(activeKey,(bytes.get(activeKey)||0)+body.length);
@@ -57,6 +57,29 @@ async function intercept(p,key,{hold=false}={}){
  const tmpDir=fs.mkdtempSync(path.join(os.tmpdir(),'ov-rich-feed-'));let browser;
  try{
   browser=await h.launch({tmpDir});
+  // Clearing a search in an expanded scoped feed restores its original card nodes.
+  // Their live preview must resume even though the observer stopped watching the
+  // detached card while the search was open.
+  {
+   const ctx=await browser.newContext(),p=await h.openPage(browser,ctx,{width:390,height:700});
+   activeKey='search-restore'; await intercept(p,activeKey);
+   try {
+    await p.goto(`${base}/?restore=1`,{maxMs:8000});
+    await h.eventually(async()=>assert.ok(await p.evaluate("!!document.querySelector('.ovfd-glimpse-more')")));
+    await p.evaluate("document.querySelector('.ovfd-glimpse-more').click()");
+    await p.evaluate(`window.__original=document.querySelector('[data-feed-id="f:live:live:4"] [data-preview]');window.__original.scrollIntoView({block:'center'});`);
+    const playing=`(() => {const v=window.__original.querySelector('.ovfd-video');return document.querySelectorAll('.ovfd-video').length===1&&!!v&&!v.paused&&v.muted&&v.readyState>=2})()`;
+    await h.eventually(async()=>assert.ok(await p.evaluate(playing),'live plays before search'));
+    await p.evaluate("window.__feed.search('no matching cards')");
+    await h.eventually(async()=>assert.ok(await p.evaluate("!window.__original.isConnected && !window.__original.querySelector('.ovfd-video') && document.querySelector('.ovfd-results').textContent.includes('0 results')"),'search detaches the playing card and stops it'));
+    await p.evaluate(`document.querySelector('[aria-label="Clear feed search"]').click()`);
+    await h.eventually(async()=>assert.ok(await p.evaluate(`window.__original.isConnected && document.querySelector('[data-feed-id="f:live:live:4"] [data-preview]')===window.__original`),'clear restores the same card'));
+    await p.evaluate("window.scrollTo(0,document.documentElement.scrollHeight)");
+    await h.eventually(async()=>assert.ok(await p.evaluate("window.__original.getBoundingClientRect().bottom<0 && !window.__original.querySelector('.ovfd-video')"),'scroll away stops the preview'));
+    await p.evaluate("window.__original.scrollIntoView({block:'center'})");
+    await h.eventually(async()=>assert.ok(await p.evaluate(playing),'restored card plays again after scrolling back'));
+   } finally {await p.close();await ctx.dispose();}
+  }
   for(const width of [390,720,1280]) for(const theme of cols){
    const ctx=await browser.newContext();const p=await h.openPage(browser,ctx,{width,height:900});const key=`${width}/${theme}`; activeKey=key;bytes.set(key,0);
    const held=await intercept(p,key,{hold:true});

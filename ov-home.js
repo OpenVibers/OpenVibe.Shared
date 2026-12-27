@@ -3934,6 +3934,13 @@
             if (!query) {
                 if (pausedCards) {
                     list.replaceChildren(...pausedCards);
+                    // Disconnected preview targets can have been pruned while searching.
+                    // Re-observe the original boxes, retaining their existing intent handlers.
+                    if (player) list.querySelectorAll('[data-preview]').forEach(box => {
+                        visiblePreviews.delete(box);
+                        player.unobserve(box);
+                        player.observe(box);
+                    });
                     pausedCards = null;
                     more(!cursor);
                 } else {
