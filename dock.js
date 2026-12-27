@@ -187,7 +187,7 @@
     }
 
     // Each sibling's content hash (scripts/sibling-revs.js writes it), so a release gives each a new URL.
-    const DOCK_REV = { 'ov-chat-cards.js': 'fc8cfe3deeed', 'ov-tabs.js': 'bbf1fe8ebd07', 'dock-vibe.js': 'f2b351a60605', 'dock-code.js': 'e94e0f7579a7', 'dock-mount.js': 'c5fca805030f', 'dock-runs.js': '07b7a809dd78', 'ai-marks-client.js': 'f4a880a9f206', 'action-center.js': '657c17693e2f', 'dock-timeline.js': 'e51bb55c87c7', 'dock-actor.js': 'a97482f290e5', 'dock-agent.js': '5a3b26ae33b8', 'dock-timer.js': 'ad50f65c80e6', 'dock-share.js': 'b4a37eaf16c0', 'dock-card.js': '40e27865adb6', 'dock-chat-edits.js': '6cf8c6b6daa5', 'ov-linkcard.js': '7b9898598d58', 'dock.css': '9b624d9d2030', 'ov-chat-embed.js': '543fc055b615', 'ov-picker.js': 'd43f464ac6c0', 'ov-composer.js': 'ff8b93c6366b' };
+    const DOCK_REV = { 'ov-chat-cards.js': 'fc8cfe3deeed', 'ov-tabs.js': 'bbf1fe8ebd07', 'dock-vibe.js': '2bf5af15101c', 'dock-code.js': 'e94e0f7579a7', 'dock-mount.js': 'c5fca805030f', 'dock-runs.js': '07b7a809dd78', 'ai-marks-client.js': 'f4a880a9f206', 'action-center.js': '657c17693e2f', 'dock-timeline.js': 'e51bb55c87c7', 'dock-actor.js': 'a97482f290e5', 'dock-agent.js': '5a3b26ae33b8', 'dock-timer.js': 'ad50f65c80e6', 'dock-share.js': 'b4a37eaf16c0', 'dock-card.js': '40e27865adb6', 'dock-chat-edits.js': '6cf8c6b6daa5', 'ov-linkcard.js': '7b9898598d58', 'dock.css': '9b624d9d2030', 'ov-chat-embed.js': '543fc055b615', 'ov-picker.js': '902c766959cb', 'ov-composer.js': 'f9d23aaa71c5' };
     function load(src, test) {
         return new Promise((ok) => {
             if (test()) return ok(true);
