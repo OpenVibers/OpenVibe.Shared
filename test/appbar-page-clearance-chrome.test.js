@@ -12,7 +12,8 @@ if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('appba
 function page(kind, theme) {
     const own = kind === 'own', innernear = kind === 'innernear', inner = kind === 'inner' || innernear, short = kind === 'short', near = kind === 'near' || innernear;
     const filler = short ? '80px' : kind === 'button' ? '840px' : near ? '0px' : '1600px';
-    const last = kind === 'button' || near ? '<button id="end">Send the report</button>' : '<p id="end">Last lines of the page.</p>';
+    const last = kind === 'button' || near ? '<button id="end">Send the report</button>' : '<p id="end">Last lines of the page.</p>'
+        + (kind === 'fold' ? '<div style="height:0;overflow:hidden"><p style="height:760px;margin:0">A folded part of the footer</p></div>' : '');
     return `<!doctype html><html data-theme="${theme}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Phone page clearance</title><link rel="icon" href="data:,">
 <link id="ovb-styles" rel="stylesheet" href="/shared/bottom.css"><link id="openvibe-appbar-styles" rel="stylesheet" href="/shared/appbar.css">
 <style>
@@ -55,7 +56,7 @@ async function end(p) { await p.evaluate("document.scrollingElement.scrollTop=1e
       for(const [width,height] of [[390,844],[360,640],[1280,800]]) for(const theme of ['light','dark']){
         const ctx=await browser.newContext();
         const p=await h.openPage(browser,ctx,{width,height});
-        for(const kind of ['long','short','button','own','inner','near','innernear']){
+        for(const kind of ['long','short','button','own','inner','near','innernear','fold']){
           await p.goto(`http://127.0.0.1:${server.address().port}/?kind=${kind}&theme=${theme}`,{maxMs:6000});
           await h.eventually(async()=>assert.ok(await p.evaluate("!!document.querySelector('.ovnav-appbar')")));
           await h.eventually(async()=>{
@@ -66,6 +67,7 @@ async function end(p) { await p.evaluate("document.scrollingElement.scrollTop=1e
             if(width<=760){
                 assert.ok(v.barVisible&&v.barHeight>=44,label);
                 assert.ok(v.bottom<=v.barTop+1,label+' last element not hidden');
+                assert.ok(v.bodyPad<=v.barHeight+2,label+' never more room than the bar takes: '+v.bodyPad);   // a folded part made it 870 px (2026-12-27)
                 assert.ok(Math.abs(parseFloat(v.clearance)-v.barHeight)<=1,label+' measured variable');
                 assert.ok(Math.abs(v.scrollPad-v.barHeight)<=1,label+' scroll padding');
                 if(kind!=='short'){
@@ -134,7 +136,7 @@ async function end(p) { await p.evaluate("document.scrollingElement.scrollTop=1e
         }
         await p.close(); await ctx.dispose();
       }
-      assert.equal(count,42);
+      assert.equal(count,48);
       console.log('appbar-page-clearance-chrome: 42 actual mounted page geometries, anchor, focus, panel, measured-height, fullscreen and embed visibility');
     }finally{await browser.close();server.close();fs.rmSync(tmpDir,{recursive:true,force:true});}
 })().catch(e=>{console.error(e);process.exit(1)});

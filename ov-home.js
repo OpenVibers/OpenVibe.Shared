@@ -95,7 +95,7 @@
         return true;
     };
 
-    const CSS_REV = { 'ov-home.css': 'c02d7dbfe496' };
+    const CSS_REV = { 'ov-home.css': 'd8e6f5d9bd9d' };
     // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function cssLink(id, file, rev, d) {
@@ -1095,10 +1095,12 @@
                 el.append(head);
             }
             if (known(o)) { const own = ownApps(); if (own) el.append(calm(own)); }
-            const grid = h('div', 'ovh-grid'); grid.setAttribute('aria-label', 'Your home');
+            const grid = h('div', 'ovh-grid ovh-home'); grid.setAttribute('aria-label', 'Your home');
             L.home.forEach((id, i) => grid.append(homeTile(id, i)));
             el.append(grid);
             if (signedIn(o) && o.plans !== false && !state.edit) el.append(plansSlot(o));
+            if (state.edit) state.open = null;
+            else if (state.open) tray(grid, state.open, [...grid.children]);
             if (state.edit) {
                 el.append(h('p', 'ovh-hint', 'Hold an app, then drag it (a quick swipe scrolls), or use the arrow keys. Hold it over another app to make a group (Shift and an arrow). − takes it off Home; All puts it back.'));
             }
@@ -1107,13 +1109,57 @@
             icons();
         }
 
+        /**
+         * A folder opens where it stands (2026-12-26): its apps in a tray under its own row, in tiles like the rest, while the
+         * apps after it move down. A second press, or another folder, closes it. Nobody leaves the view they arranged.
+         */
+        const homeGrid = () => el.querySelector('.ovh-home');
+        function toggleTray(id) {
+            const grid = homeGrid();
+            if (!grid) return;
+            const tiles = [...grid.children].filter((x) => !x.classList.contains('ovh-tray'));
+            const was = new Map(tiles.map((x) => [x, x.offsetTop])), old = grid.querySelector('.ovh-tray');
+            if (old) old.remove();
+            tiles.forEach((x) => { if (x.classList.contains('is-open')) { x.classList.remove('is-open'); x.setAttribute('aria-expanded', 'false'); } });
+            state.open = state.open === id ? null : id;
+            const box = state.open ? tray(grid, state.open, tiles) : null;
+            if (document.documentElement.getAttribute('data-ov-motion') === 'off' || typeof grid.animate !== 'function') return;
+            const how = { duration: 320, easing: 'cubic-bezier(.2, 1, .3, 1)' };
+            tiles.forEach((x) => { const by = was.get(x) - x.offsetTop; if (by) x.animate([{ transform: `translateY(${by}px)` }, { transform: 'none' }], how); });
+            if (box) box.animate([{ opacity: 0, clipPath: 'inset(0 0 100% 0 round 18px)' }, { opacity: 1, clipPath: 'inset(0 0 0 0 round 18px)' }], how);
+        }
+        function tray(grid, id, tiles) {
+            const f = L.folders.find((x) => x.id === id), t = tiles.find((x) => x.getAttribute('data-id') === `folder:${id}`);
+            if (!f || !t) { state.open = null; return null; }
+            t.classList.add('is-open'); t.setAttribute('aria-expanded', 'true');
+            const top = t.offsetTop, last = tiles.filter((x) => x.offsetTop === top).pop() || t;
+            const box = h('div', 'ovh-tray'); box.setAttribute('role', 'group'); box.setAttribute('aria-label', f.name);
+            box.style.setProperty('--at', `${Math.round(t.offsetLeft + t.offsetWidth / 2)}px`);
+            const inner = h('div', 'ovh-grid ovh-tray-grid');
+            const apps = f.apps.map((x) => L.byId.get(x) || (o.tools || []).find((y) => y.id === x)).filter(Boolean);
+            apps.slice(0, 24).forEach((a) => inner.append(appTile(o, a)));
+            box.append(inner);
+            const foot = h('div', 'ovh-tray-foot');
+            if (f.mine) {
+                const edit = h('button', 'ovh-link', 'Rename or change'); edit.type = 'button';
+                edit.addEventListener('click', () => { state.open = null; state.view = 'folder'; state.folder = f.id; paint(); });
+                foot.append(edit);
+            }
+            if (f.more) { const m = h('a', 'ovh-link', f.more.label); m.href = f.more.href; foot.append(m); }
+            if (foot.childNodes.length) box.append(foot);
+            last.after(box);
+            icons();
+            return box;
+        }
+
         function homeTile(id, i) {
             let t;
             if (id.startsWith('folder:')) {
                 const f = L.folders.find((x) => `folder:${x.id}` === id);
                 t = folderTile(o, f, L.byId, state.edit ? 'button' : 'a');
                 // In Edit too: a tap opens the group, where your own are named and their apps taken out.
-                t.addEventListener('click', (e) => { e.preventDefault(); if (Date.now() < state.suppress) return; state.view = 'folder'; state.folder = f.id; paint(); });
+                t.addEventListener('click', (e) => { e.preventDefault(); if (Date.now() < state.suppress) return; if (state.edit) { state.view = 'folder'; state.folder = f.id; paint(); return; } toggleTray(f.id); });
+                if (!state.edit) t.setAttribute('aria-expanded', 'false');
             } else {
                 const a = L.byId.get(id);
                 t = appTile(o, a, { tag: state.edit ? 'button' : 'a' });
@@ -1339,7 +1385,7 @@
             // button in the corner so it's more compact").
             const total = L.byId.size;
             const all = h('button', 'ovh-allbtn'); all.type = 'button';
-            all.append(svgIcon('grid'), h('b', '', String(total)));
+            all.append(svgIcon('grid'), h('span', '', 'All apps'), h('b', '', String(total)));
             all.setAttribute('aria-label', `All apps (${total})`); all.setAttribute('data-ov-tip', `All apps (${total})`);
             all.addEventListener('click', () => { state.view = 'drawer'; paint(); });
             const tools = h('div', 'ovh-headtools'); tools.append(all, edit);
@@ -1475,31 +1521,12 @@
         }
 
         /**
-         * All apps as a phone's app library (4.415.0; the owner 12-12, All apps on a phone with "why the plus" over it: "I
-         * don't think I clicked on edit mode … I still see plus buttons … I miss the old groups … like a phone where you can
-         * group things … an app drawer … weird and inconsistent … not intuitive"). Groups are cards: their first apps one
-         * tap away, the card's corner (or its name) opens the whole group. A–Z is every app in one grid; typing in the pill
-         * finds one. No badge unless you are arranging Home (Edit, where + puts an app on it); otherwise a long press puts
-         * the app on Home and says so.
+         * All apps: every app in one grid from A to Z, drawn like Home (2026-12-26, the owner: "both the grouped and a to z
+         * suck and are confusing … all apps should just be like a-z apps simpler and only accessible from that button").
+         * Typing in the pill finds one. A long press puts an app on Home and says so; while Home is being arranged, + does.
          */
-        function libSets(q) {
-            const groups = (o.groups && o.groups.length ? o.groups : [{ id: '', name: 'OpenVibe' }]).slice();
-            const all = [...L.byId.values()].filter((a) => !q || a.title.toLowerCase().includes(q)).sort((a, b) => a.title.localeCompare(b.title));
-            const sets = [];
-            const yours = all.filter((a) => a.id.startsWith('you:'));
-            if (yours.length) sets.push({ key: 'yours', name: 'Yours', list: yours });
-            groups.forEach((g, gi) => {
-                const list = all.filter((a) => !a.id.startsWith('you:') && (g.id ? a.group === g.id : true));
-                if (list.length) sets.push({ key: `g:${g.id || gi}`, name: g.name, list });
-            });
-            const placed = new Set(sets.flatMap((x) => x.list.map((a) => a.id)));
-            const rest = all.filter((a) => !placed.has(a.id));
-            if (rest.length) sets.push({ key: 'more', name: 'More', list: rest });
-            L.folders.forEach((f) => {
-                const list = f.apps.map((id) => L.byId.get(id)).filter(Boolean).filter((a) => !q || a.title.toLowerCase().includes(q));
-                if (list.length) sets.push({ key: `f:${f.id}`, name: f.name, list, folder: true });
-            });
-            return { sets, all };
+        function everyApp(q) {
+            return [...L.byId.values()].filter((a) => !q || a.title.toLowerCase().includes(q)).sort((a, b) => a.title.localeCompare(b.title));
         }
         /** An app in the library: opens on a tap; a long press puts it on Home; in Edit, + does. */
         function libTile(a, { small = false } = {}) {
@@ -1540,30 +1567,6 @@
             t.classList.remove('is-on'); void t.offsetWidth; t.classList.add('is-on');
             clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('is-on'), 1800);
         }
-        function libCard(set, i) {
-            const card = h('section', 'ovh-lib-card'); card.style.setProperty('--i', String(i));
-            card.setAttribute('aria-label', `${set.name}, ${set.list.length} apps`);
-            const head = h('button', 'ovh-lib-head'); head.type = 'button';
-            const gi = h('i', 'ovh-sec-ic'); gi.append(svgIcon(set.folder ? 'home' : groupGlyph(set.name)));
-            head.append(gi, h('b', '', set.name), h('span', 'ovh-lib-n', String(set.list.length)));
-            head.setAttribute('aria-label', `Open ${set.name}: ${set.list.length} apps`);
-            head.addEventListener('click', () => { state.view = 'group'; state.group = set.key; paint(); });
-            const cells = h('div', 'ovh-lib-cells');
-            const many = set.list.length > 4;
-            (many ? set.list.slice(0, 3) : set.list.slice(0, 4)).forEach((a) => cells.append(libTile(a, { small: true })));
-            if (many) {
-                const more = h('button', 'ovh-app ovh-lib-more'); more.type = 'button';
-                more.setAttribute('aria-label', `All ${set.list.length} apps in ${set.name}`);
-                const mini = h('span', 'ovh-lib-mini');
-                set.list.slice(3, 7).forEach((a) => { const c = h('span'); c.style.setProperty('--ovh-h', String(hueOf(a.site || a.id))); c.append(siteIcon(a.site, 22)); mini.append(c); });
-                more.append(mini, h('span', 'ovh-name', `${set.list.length - 3} more`));
-                more.addEventListener('click', () => { state.view = 'group'; state.group = set.key; paint(); });
-                cells.append(more);
-            }
-            card.append(head, cells);
-            return card;
-        }
-
         function paintDrawer() {
             el.textContent = '';
             // 4.229.0 (the owner, 11-12: "confusing"): one search. The menu's own pill reads "Find among 64 apps" and
@@ -1575,60 +1578,23 @@
                 field = h('input', 'ovh-filter'); field.type = 'search'; field.placeholder = `Find among ${L.byId.size} apps`; field.setAttribute('aria-label', 'Find an app'); field.value = state.filter;
                 head.append(field);
             }
-            const bar = h('div', 'ovh-libbar'); bar.setAttribute('role', 'group'); bar.setAttribute('aria-label', 'Show apps');
-            const seg = (label, az) => {
-                const b = h('button', '', label); b.type = 'button'; b.setAttribute('aria-pressed', String(Boolean(state.az) === az));
-                b.addEventListener('click', () => { state.az = az; bar.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); draw(); });
-                return b;
-            };
-            bar.append(seg('Groups', false), seg('A–Z', true));
-            el.append(bar);
             if (state.edit) el.append(h('p', 'ovh-hint', 'Arranging Home: + puts an app on it. Tap Done on Home when you are finished.'));
             const body = h('div', 'ovh-lib');
             el.append(body);
             const draw = () => {
                 body.textContent = '';
                 const q = state.filter.trim().toLowerCase();
-                const { sets, all } = libSets(q);
-                if (!all.length && !sets.length) { body.append(h('p', 'ovh-note', 'No app has that name.')); return; }
-                if (q || state.az) {
-                    const grid = h('div', 'ovh-grid'); grid.setAttribute('aria-label', q ? `Apps named like ${q}` : 'Every app, A to Z');
-                    all.forEach((a) => grid.append(libTile(a)));
-                    body.append(grid);
-                    if (!state.edit) body.append(h('p', 'ovh-hint', 'Hold an app to put it on Home.'));
-                    icons();
-                    return;
-                }
-                const lib = h('div', 'ovh-lib-grid');
-                sets.forEach((set, i) => lib.append(libCard(set, i)));
-                body.append(lib);
-                if (!state.edit) body.append(h('p', 'ovh-hint', 'Tap a group to see all of it. Hold an app to put it on Home.'));
+                const all = everyApp(q);
+                if (!all.length) { body.append(h('p', 'ovh-note', 'No app has that name.')); return; }
+                const grid = h('div', 'ovh-grid'); grid.setAttribute('aria-label', q ? `Apps named like ${q}` : 'Every app, A to Z');
+                all.forEach((a) => grid.append(libTile(a)));
+                body.append(grid);
+                if (!state.edit) body.append(h('p', 'ovh-hint', 'Hold an app to put it on Home.'));
                 icons();
             };
             if (field) field.addEventListener('input', () => { state.filter = field.value; draw(); });
             drawerDraw = draw;
             draw();
-        }
-        /** One group of the library, whole: its apps in a grid, Back to All apps. */
-        function paintGroup() {
-            const { sets } = libSets('');
-            const set = sets.find((x) => x.key === state.group);
-            if (!set) { state.view = 'drawer'; return paintDrawer(); }
-            el.textContent = '';
-            const head = backHead(set.name, { count: set.list.length });
-            const back = head.querySelector('.ovh-back');
-            if (back) {
-                const fresh = back.cloneNode(true);
-                fresh.setAttribute('aria-label', 'Back to all apps'); fresh.setAttribute('data-ov-tip', 'All apps');
-                fresh.addEventListener('click', () => { state.view = 'drawer'; state.group = null; paint(); });
-                back.replaceWith(fresh);
-            }
-            el.append(head);
-            const grid = h('div', 'ovh-grid'); grid.setAttribute('aria-label', set.name);
-            set.list.forEach((a) => grid.append(libTile(a)));
-            el.append(grid);
-            if (!state.edit) el.append(h('p', 'ovh-hint', 'Hold an app to put it on Home.'));
-            icons();
         }
         let drawerDraw = null;
 
@@ -1656,10 +1622,8 @@
 
         function paint() {
             // The menu hears which view shows, so its pill can search inside it (All apps) or go back to searching OpenVibe.
-            // A group of All apps is still All apps to the pill (its words, its finder).
-            if (typeof o.onView === 'function') { try { o.onView(state.view === 'group' ? 'drawer' : state.view, { apps: L.byId.size, tab: known(o) ? state.tab : 'apps' }); } catch { /* the menu's own */ } }
+            if (typeof o.onView === 'function') { try { o.onView(state.view, { apps: L.byId.size, tab: known(o) ? state.tab : 'apps' }); } catch { /* the menu's own */ } }
             if (state.view === 'folder') return paintFolder(); if (state.view === 'drawer') return paintDrawer();
-            if (state.view === 'group') return paintGroup();
             if (state.view === 'settings') return paintSettings();
             return paintHome();
         }
@@ -1682,18 +1646,17 @@
         return {
             repaint: paint,
             /** 4.229.0: which view shows ('home', 'drawer' for All apps, 'folder'), and the pill's words for All apps. */
-            get view() { return state.view === 'group' ? 'drawer' : state.view; },   // 4.415.0: a group of All apps is All apps to the menu
+            get view() { return state.view; },
             apps: () => L.byId.size,
             filter(q) {
                 state.filter = String(q || '');
-                if (state.view === 'group' && state.filter.trim()) { state.view = 'drawer'; state.group = null; paint(); return; }
                 if (state.view === 'drawer' && drawerDraw) drawerDraw();
             },
             /** 4.284.0: the menu's box, on History, filters the places you were. */
             filterRecent(q) { state.hfilter = String(q || '').slice(0, 80); if (histDraw) histDraw(); },
             get tab() { return state.tab; },
             /** Show 'drawer' (All apps) or 'home' from outside: a menu address (you/apps) opens All apps. */
-            show(view) { if (view !== 'drawer' && view !== 'home') return; state.view = view; state.folder = null; state.group = null; state.filter = ''; paint(); },
+            show(view) { if (view !== 'drawer' && view !== 'home') return; state.view = view; state.folder = null; state.open = null; state.filter = ''; paint(); },
             /** The menu learned more (history, the catalogue): redraw with it, unless the person is arranging. */
             update(next) { o = next; L = layoutOf(o); if (!state.drag && !state.edit && state.view === 'home') paint(); },
         };
@@ -1986,24 +1949,30 @@
     function paintToday(box, t) {
         const now = Date.now(), dated = !!todayDay(t.day), today = new Date(now).toISOString().slice(0, 10);
         if (dated && t.day > today) return;
-        const rows = [
-            ['people', 'people', 'People'], ['streams', 'streams', 'Streams'],
-            ['posts', 'posts', 'Posts'], ['videos', 'new_videos', 'New videos'],
-        ].map(([k, field, label]) => {
-            if (dated) return { label, actual: todayNumber(t[field + '_today']), series: todaySeries(t, field, now) };
+        const read = (k, field, label) => {
+            if (dated) return { id: k, label, actual: todayNumber(t[field + '_today']), series: todaySeries(t, field, now) };
             // Older Network versions send nested undated arrays. Keep their past display, never pace them.
             const v = t[k] && typeof t[k] === 'object' ? t[k] : { today: t[k] };
             const series = (Array.isArray(v.series) ? v.series : []).map(todayNumber).filter((n) => n != null).slice(-14).map((value) => ({ value }));
-            return { label, actual: todayNumber(v.today), series };
-        }).filter(({ actual }) => actual != null);
+            return { id: k, label, actual: todayNumber(v.today), series };
+        };
+        // Network's own list (`stats`: id, label, value, its last days, where it leads) as it comes; without it, the day's fields.
+        const rows = (Array.isArray(t.stats) ? t.stats.filter((x) => x && x.label).map((x) => ({ id: String(x.id || ''), label: String(x.label).slice(0, 24), actual: todayNumber(x.value), href: safe(x.href),
+            series: (Array.isArray(x.series) ? x.series : []).map(todayNumber).filter((n) => n != null).slice(-14).map((value) => ({ value })) }))
+            : [['people', 'people', 'People'], ['streams', 'streams', 'Streams'], ['posts', 'posts', 'Posts'], ['videos', 'new_videos', 'New videos']].map((x) => read(...x)))
+            // A zero is no news: "0 People" stood here every evening, when the day begins anew (2026-12-26).
+            .filter(({ actual }) => actual > 0).slice(0, 8);
         if (!rows.length) return;
         const s = h('div', 'ovh-sec');
-        s.append(h('span', '', dated && t.day !== today ? 'OpenVibe on ' + t.day : 'Today on OpenVibe')); box.append(s);
+        s.append(h('span', '', t.title && Array.isArray(t.stats) ? String(t.title).slice(0, 40) : dated && t.day !== today ? 'OpenVibe on ' + t.day : 'Today on OpenVibe')); box.append(s);
         const grid = h('div', 'ovh-today');
-        rows.forEach(({ label, actual, series }) => {
-            const c = h('div', 'ovh-stat');
-            c.append(h('b', '', num(actual)), h('small', '', label));
+        grid.style.setProperty('--n', String(rows.length > 4 ? Math.ceil(rows.length / 2) : rows.length));
+        rows.forEach(({ label, actual, series, href }) => {
+            const c = h(href ? 'a' : 'div', 'ovh-stat');
+            if (href) c.href = href;
+            c.append(h('b', '', num(actual)));
             const sp = spark(series); if (sp) c.append(sp);
+            c.append(h('small', '', label));
             grid.append(c);
         });
         box.append(grid);
@@ -2482,13 +2451,24 @@
         });
         return row;
     }
+    /** The largest count among those the feed really knows (a number, 0 included); null when none is known. */
+    function mostKnown(list) {
+        let best = null;
+        for (const v of list) {
+            if (v == null || v === '' || typeof v === 'boolean') continue;
+            const n = Number(v);
+            if (Number.isFinite(n) && n >= 0 && (best == null || n > best)) best = n;
+        }
+        return best;
+    }
     /** The person just saw this card: its views say one more (once a page, like the view the beacon sends). */
     function bumpViews(card) {
-        const s = card && card.querySelector && card.querySelector('.ovfd-views');
+        const s = card && card.querySelector && (card.querySelector(':scope > .ovfd-acts .ovfd-views') || card.querySelector('.ovfd-views'));
         if (!s || s.dataset.bumped) return;
         const v = (Number(s.dataset.n) || 0) + 1;
         s.dataset.n = String(v); s.dataset.bumped = '1';
-        s.setAttribute('aria-label', `${num(v)} views`); s.title = `${num(v)} views`;
+        s.hidden = false;
+        s.setAttribute('aria-label', `${num(v)} ${v === 1 ? 'view' : 'views'}`); s.title = s.getAttribute('aria-label'); s.dataset.label = s.title;
         if (s.lastChild && s.lastChild.nodeType === 3) s.lastChild.nodeValue = count(v);
     }
     /** A length as people read it: 5203 → 1:26:43, 95 → 1:35; a length already written ("12:04") stays. */
@@ -2706,13 +2686,23 @@
         const row = h('div', 'ovfd-acts');
         // 12-12 (the owner's phone: "use full width", "move views x comment share here", circling the icons in the corner):
         // one row under the card, views first, then comments, likes and share, each a cell of the row.
-        // The views cell is the card's .ovfd-views (0 included, as every card says its views; bumpViews adds the person's
-        // own look to its last text), unless the card says who watched it live and nobody viewed it since.
-        const seen = Math.max(0, Number(n.views) || 0);
-        const live = Math.max(0, Number(n.watchers) || 0);
-        if (seen || !live) { const vw = h('span', 'ovfd-act-b is-static ovfd-act-views ovfd-views'); vw.dataset.n = String(seen); vw.append(glyph('eye'), document.createTextNode(count(seen))); vw.setAttribute('aria-label', `${num(seen)} views`); vw.title = `${num(seen)} views`; row.append(vw); }
-        // Who watched it live (a stream, its recording): its own cell and face, never a second eye beside the views.
-        if (live) { const wt = h('span', 'ovfd-act-b is-static ovfd-act-views'); wt.append(glyph('people'), document.createTextNode(count(live))); wt.setAttribute('aria-label', `${num(live)} watched`); wt.title = `${num(live)} watched it live`; row.append(wt); }
+        // Separate cells at the left. A known zero waits for this person's view; an unknown count has no cell.
+        const metric = (icon, value, label, extra = '') => {
+            const b = h('button', `ovfd-act-b ovfd-act-views ovfd-act-metric ${extra}`.trim());
+            b.type = 'button'; b.append(glyph(icon), document.createTextNode(count(value)));
+            b.setAttribute('aria-label', label); b.title = label; b.dataset.label = label;
+            b.addEventListener('click', () => { b.classList.add('is-showing'); setTimeout(() => b.classList.remove('is-showing'), 2400); });
+            return b;
+        };
+        const shown = mostKnown([n.views]);
+        const knownViews = shown != null;
+        const seen = knownViews ? shown : 0;
+        const live = n.watchers != null && Number.isFinite(Number(n.watchers)) ? Math.max(0, Number(n.watchers)) : 0;
+        if (knownViews) {
+            const vw = metric('eye', seen, `${num(seen)} ${seen === 1 ? 'view' : 'views'}`, 'ovfd-views');
+            vw.dataset.n = String(seen); vw.hidden = seen === 0; row.append(vw);
+        }
+        if (live) row.append(metric('people', live, `${num(live)} ${live === 1 ? 'person' : 'people'} watched it live`));
         // 12-12 (the owner's phone on an ended "went live" card: "live chat data + add chat replay"): its chat, from Network's
         // ended-stream analytics, a cell that opens the replay (Network points an ended stream's card at /replay/<id>,
         // where the chat replays beside the recording).
@@ -2759,6 +2749,28 @@
     // is the item's own (Network opens it for any public item, Network #1337) and, on the forum, a thread on Around
     // OpenVibe (Community #571). 4.456.0: every card has the row (withTalk); a run or the site's numbers have their views
     // and share, and the comments and heart of the thing they show first (withActs).
+    // Destinations are navigation only. Sharing an object requires its owning service's public reference.
+    function profilePicture(c) {
+        return /^f:network:avatar:/.test(String(c.id || ''))
+            && /^https:\/\/openvibe\.pics\/faces\/med_[0-9A-Za-z]{26}$/.test(String(c.url || ''));
+    }
+    function pictureDestinations(c) {
+        const row = h('nav', 'ovfd-destinations'); row.setAttribute('aria-label', 'Explore this picture');
+        const link = (label, url) => { const a = h('a', '', label); a.href = url; row.append(a); };
+        if (profilePicture(c)) {
+            // No source image is passed without a separate, explicit reuse permission.
+            link('Make one like it', 'https://openvibe.studio/photo');
+            if (/^usr_[0-9A-HJKMNP-TV-Z]{26}$/.test(String(c.subject || ''))) link('More by them', `https://openvibe.pics/new-faces?by=${c.subject}`);
+        } else {
+            const destination = { pic: 'pics', meme: 'meme', video: 'video', clip: 'video', deal: 'deals', paste: 'community', news: 'news' }[c.kind];
+            if (!destination) return null;
+            let host; try { host = new URL(c.url).hostname; } catch { return null; }
+            if (host === `openvibe.${destination}` || (c.kind === 'deal' && host === 'openvibe.coupons')) return null;
+            row.setAttribute('aria-label', 'Explore more');
+            link(`More on OpenVibe.${destination[0].toUpperCase() + destination.slice(1)}`, `https://openvibe.${destination}/`);
+        }
+        return row.children.length ? row : null;
+    }
     function withTalk(el, c, url, o, kind) {
         if (!el) return el;
         // 4.456.0 (the owner: "the community posts need the comment and share and other buttons, like ideally everything in
@@ -2770,6 +2782,7 @@
         const line = el.classList && el.classList.contains('ovfd-act');
         const post = h('article', `ovfd-post ovfd-k-${kind.replace(/[^a-z]/g, '')}${line ? ' is-line' : ''}${isBlogPost(c) ? ' ovfd-blog' : ''}`);
         post.append(el, actsOf(c, url, o));
+        const destinations = pictureDestinations(c); if (destinations) post.append(destinations);
         return post;
     }
     /**
@@ -2780,10 +2793,13 @@
         if (!el) return el;
         const items = c && c.group && Array.isArray(c.group.items) ? c.group.items : [];
         const focus = items.find((x) => cardRef(x)) || null;
-        const target = focus ? { ...focus, counts: { ...(focus.counts || {}), views: Number(c.counts && c.counts.views) || Number(focus.counts && focus.counts.views) || 0 } } : { ...c, id: '' };
+        // A known zero is a count (it waits for the first look); no known count at all stays none, so the row omits it.
+        const runViews = mostKnown([c.counts && c.counts.views, focus && focus.counts && focus.counts.views]);
+        const target = focus ? { ...focus, counts: { ...(focus.counts || {}), ...(runViews != null ? { views: runViews } : {}) } } : { ...c, id: '' };
         const post = h('article', `ovfd-post ovfd-k-${String(c.kind || 'post').replace(/[^a-z]/g, '')} is-run${isBlogPost(c) ? ' ovfd-blog' : ''}`);
         if (el.querySelectorAll) el.querySelectorAll(':scope > .ovfd-counts .ovfd-views').forEach((v) => { const box = v.parentElement; v.remove(); if (box && !box.childElementCount) box.remove(); });
         post.append(el, actsOf(target, url, o, { talk: !!focus }));
+        const destinations = pictureDestinations(c); if (destinations) post.append(destinations);
         return post;
     }
     // The likes a person gave on this page (card id → { on, n }), so a card drawn again (the menu's feed, then the page's)
@@ -2904,7 +2920,8 @@
         } else if (personOf(c)) {
             const p = personOf(c);
             who.append(nameOf(c, p, o));
-            joinMeta(meta, [brandOf(c), cardTime(c)]);
+            const onPics = profilePicture(c);
+            joinMeta(meta, [brandOf(onPics ? { ...c, url: 'https://openvibe.network/', site: 'network' } : c), onPics ? 'On OpenVibe.Pics' : '', cardTime(c)]);
         } else {
             // Nobody behind it (a site's own card, or a picture whose author the feed does not know yet): the site's name,
             // then what it is and when, never "Community · Community".
@@ -3003,6 +3020,7 @@
             // Views and who watched live are cells of the row under the card (12-12), not a line inside it.
             const post = h('article', `ovfd-post ovfd-k-${kind.replace(/[^a-z]/g, '')}`);
             post.append(a, actsOf(c, url, o));
+            const destinations = pictureDestinations(c); if (destinations) post.append(destinations);
             return post;
         }
         // A run of deals says its views once, over its rows (4.261.0); the count row would say the same again.
@@ -3591,7 +3609,7 @@
         const add = (x, card, more = []) => { if (!card) return; list.append(card); seen.watch(card, x && x.id, more.map((one) => one && one.id)); };
         // A card of several items: seen once, all of them are, so its views are the most any of them has (never their sum,
         // which would count one person once per row). 4.535.0: "OpenVibe right now" and a site's updates always said 0.
-        const mostViews = (items) => items.reduce((n, x) => Math.max(n, Number(x.counts && x.counts.views) || 0), 0);
+        const mostViews = (items) => mostKnown(items.map((x) => x && x.counts && x.counts.views));
         const addAll = (items, card, acts) => add(items[0], withActs(card, { ...acts, url: items[0].url, counts: { views: mostViews(items) } }, safe(items[0].url) || acts.home, o), items.slice(1));
         // Names wear what their people wear (OpenVibe.Inventory through items.js, where the page has it).
         const decorate = () => {

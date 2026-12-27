@@ -6,6 +6,15 @@
 - Session buttons keep clicks through background refreshes. Search says “Search your sessions,” and phone navbar controls receive their own taps beside the balances button.
 - The session menu stays on screen when its stylesheet arrives after its first opening.
 
+## 4.544.0 — 2026-12-27
+
+- Link profile pictures and other feed cards to their OpenVibe sites (#1227)
+- The menu opens at once on one arrangement, the bar is never seen without its look, the row of apps rests on one (#1233)
+
+## 4.543.0 — 2026-12-26
+
+- Show recording views beside live audience in feed cards (#1224)
+
 ## 4.542.0 — 2026-12-26
 
 - Save, Follow and share buttons can be read on every site and theme (#1217)
