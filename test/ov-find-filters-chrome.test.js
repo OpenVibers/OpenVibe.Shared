@@ -81,6 +81,45 @@ async function input(p,sel,value) { await get(p,`(() => {const i=document.queryS
     const base='http://127.0.0.1:'+server.address().port, tmp=fs.mkdtempSync(path.join(os.tmpdir(),'ov-find-filter-')), browser=await h.launch({tmpDir:tmp});
     try {
         const ctx=await browser.newContext();
+        // All commits bubble, including callback-driven ones. Canceling the default GET must not
+        // suppress onChange. history:false lets this fixture detect even a same-page URL write.
+        const checks=await h.openPage(browser,ctx,{width:390,height:700,block:['https://*']});
+        await checks.goto(base+'/models',{maxMs:5000});
+        const actual=await get(checks,`(() => {
+            const out = { callback: [], events: [], writes: [] }, start = location.href;
+            for (const withCallback of [true,false]) {
+                const host = document.body.appendChild(document.createElement('div'));
+                host.addEventListener('ov-find-change', e => {
+                    e.preventDefault(); out.events.push([e.detail.values.q, e.bubbles, e.defaultPrevented]);
+                });
+                const api = OpenVibeFind.mount(host,{ fields:[], history:false,
+                    ...(withCallback && {onChange: v => out.callback.push(v.q)}) });
+                api.set({q:withCallback?'with callback':'without callback'});
+                out.writes.push(location.href !== start); api.destroy(); host.remove();
+            }
+            return out;
+        })()`);
+        const capped=await get(checks,`(() => {
+            const key='ov-find.views:test-cap', read=()=>JSON.parse(localStorage.getItem(key));
+            localStorage.setItem(key,JSON.stringify(Array.from({length:20},(_,i)=>({label:'View '+i,values:{q:'old '+i}}))));
+            const host=document.body.appendChild(document.createElement('div'));
+            const api=OpenVibeFind.mount(host,{fields:[],history:false,storageKey:'test-cap',onChange(){}});
+            api.set({q:'explicitly saved'}); host.querySelector('.ov-find-toolbar > .ov-find-chip').click();
+            const sec=()=>host.querySelector('.ov-find-saved'), btn=t=>[...sec().querySelectorAll('button')].find(b=>b.textContent===t);
+            sec().querySelector('input').value='New view'; btn('Save current filters').click();
+            const full=/full/i.test(sec().textContent), pending=read(), cancel=btn('Cancel'), replace=btn('Replace oldest');
+            if(cancel) cancel.click(); const declined=read(); btn('Save current filters').click();
+            if(btn('Replace oldest')) btn('Replace oldest').click(); const confirmed=read();
+            api.destroy();host.remove();localStorage.removeItem(key);
+            return {full,offer:!!replace,pending,declined,confirmed};
+        })()`);
+        const original=Array.from({length:20},(_,i)=>({label:'View '+i,values:{q:'old '+i}}));
+        assert.deepEqual({events:actual.events,full:capped.full,offer:capped.offer},
+            {events:[['with callback',true,true],['without callback',true,true]],full:true,offer:true},'both event paths and visible full-list offer');
+        assert.deepEqual(actual.callback,['with callback']); assert.deepEqual(actual.writes,[false,false]);
+        assert.deepEqual(capped.pending,original); assert.deepEqual(capped.declined,original,'offering or declining cannot remove a view');
+        assert.deepEqual(capped.confirmed,[...original.slice(1),{label:'New view',values:{q:'explicitly saved'}}],'explicit replacement removes oldest only');
+        await checks.close();
         const first=root+' .ov-find-chip-set:nth-of-type(1) .ov-find-chip';
         const more=root+' .ov-find-toolbar > .ov-find-chip';
         for (const width of [320,390,768,1280,1900]) for(const theme of ['dark','light']) {

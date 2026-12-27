@@ -22,7 +22,7 @@
     }
 })(typeof globalThis !== 'undefined' ? globalThis : this, function (root) {
     'use strict';
-    const CSS_REV = { 'ov-find.css': '6bc243ac3f97', 'ov-mark.js': 'fb018c9a4840', 'surfaces.js': '4e6b57014f29' };
+    const CSS_REV = { 'ov-find.css': 'bf57e0ded95e', 'ov-mark.js': 'fb018c9a4840', 'surfaces.js': 'd5d813ba99e9' };
     const SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     const PHOTO_MAX = 5 * 1024 * 1024;
     const STATUS = { confirmed: 'Confirmed', reported: 'Reported', disputed: 'Pages differ' };
@@ -545,7 +545,8 @@
                 dest.search = write(opts, clean, params).toString();
                 if (history) dest.hash = root.location.hash;
                 const event = new CustomEvent('ov-find-change', { detail: { values: clean }, bubbles: true, cancelable: true });
-                const navigate = typeof opts.onChange !== 'function' && box.dispatchEvent(event);
+                const unhandled = box.dispatchEvent(event);
+                const navigate = unhandled && typeof opts.onChange !== 'function';
                 if (navigate && !fromBack) { if (dest.href !== root.location.href) root.location.assign(dest.href); return; }
                 if (history && !fromBack && changed && dest.href !== root.location.href) root.history.pushState(root.history.state, '', dest.href);
                 const reported = typeof opts.onChange === 'function' ? opts.onChange(snapshot()) : undefined;
@@ -652,8 +653,24 @@
             function savedViews() {
                 const sec = el('section', 'ov-find-saved'), title = el('h3', '', 'Saved views'); sec.appendChild(title);
                 const name = labelledInput(sec, 'View name', 'text', '', { maxLength: 60 }), save = button('Save current filters');
-                save.onclick = () => { const label = words(name.value).slice(0, 60); if (!label || kept.length >= 20) return; kept.push({ label, values: snapshot() }); saveKept(); drawPresets(); render(null); body.querySelector('.ov-find-saved input').focus(); };
-                sec.appendChild(save);
+                const notice = el('p'); notice.setAttribute('role', 'status');
+                const confirm = el('div'), replace = button('Replace oldest'), cancel = button('Cancel');
+                confirm.hidden = true; confirm.append(replace, cancel);
+                const store = (replaceOldest) => {
+                    const label = words(name.value).slice(0, 60);
+                    if (!label) { notice.textContent = 'Enter a view name first.'; name.focus(); return; }
+                    if (replaceOldest) kept.shift();
+                    kept.push({ label, values: snapshot() }); saveKept(); drawPresets(); render(null);
+                    body.querySelector('.ov-find-saved input').focus();
+                };
+                save.onclick = () => {
+                    if (kept.length < 20) { store(false); return; }
+                    notice.textContent = 'Your saved views are full (20). Replace the oldest view, “' + kept[0].label + '”?';
+                    confirm.hidden = false; cancel.focus();
+                };
+                cancel.onclick = () => { confirm.hidden = true; notice.textContent = ''; save.focus(); };
+                replace.onclick = () => { if (!confirm.hidden) store(true); };
+                sec.append(save, notice, confirm);
                 kept.forEach((v, idx) => {
                     const row = el('div', 'ov-find-saved-row'), input = labelledInput(row, 'Saved view ' + (idx + 1), 'text', v.label, { maxLength: 60 });
                     const rename = button('Rename'), del = button('Delete'); rename.onclick = () => { const label = words(input.value).slice(0, 60); if (!label) return; v.label = label; saveKept(); drawPresets(); };

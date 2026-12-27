@@ -809,13 +809,18 @@ res.send(Find.form({ ...spec, values, count: rows.length }) + renderRows(rows) +
   controller with `values`, `set(values)`, `clear()`, `setCount(n)`, `close()`, `destroy()`. Use the
   values as data; the page's own results loader is responsible for discarding its older network responses.
   `onChange(values)` may return a count (or a promise of a count); the controller only displays the latest
-  answer's count. Without a callback, the enhanced form navigates to its own GET route, just like the native form.
-  A client can also handle the cancelable bubbling `ov-find-change` event on the form. A local results page
-  gets one address/history entry per committed edit; Back restores the typed controls. `history:false`
-  is available for a secondary component independent of the address.
-- `views: [{label, icon, values}]` puts presets first; More filters lets a person explicitly save, rename or
-  delete a local view (set `storageKey` to distinguish different bars on the same route).
-  No queries or filters are stored automatically. `suggest(q)` may return an array or a promise of
+  answer's count. Every committed edit emits a cancelable, bubbling `ov-find-change` with
+  `event.detail.values`, including when a callback is present. Without a callback it performs a normal GET
+  unless a listener calls `preventDefault()`. Canceling the GET does not suppress the callback.
+  By default a same-route local results page writes the search text and filters to the URL and browser
+  history; Back restores the controls. For a page that must keep edits out of the address, set
+  `history:false` **and** use `onChange` or cancel the event to handle results locally. Native GET forms
+  still put submitted values in the URL.
+- `views: [{label, icon, values}]` puts presets first. Saving a view explicitly keeps its search text
+  and filters in this browser’s local storage, even with `history:false`; ordinary edits do not create
+  saved views. More filters lets a person rename or delete a view. At 20 saved views, a new one can
+  replace the oldest only after confirmation. Use `storageKey` to distinguish bars on the same route.
+  `suggest(q)` may return an array or a promise of
   `{label, icon?, values}` patches, and stale suggestions are discarded. `onMic` optionally adds a
   microphone button; the caller implements it. Set `send:true` or a label to show an explicit submit button.
 - `visibleFields` defaults to 4 (`more:true` puts a field only in the grouped sheet). Every selected field can
