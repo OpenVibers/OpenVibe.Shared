@@ -9,6 +9,11 @@ const { gzipSync } = require('node:zlib');
 const h = require('../browser-harness');
 const frame = require('../frame');
 
+if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) {
+    console.log('finished-nav-hydrates-chrome: skipped (no Chrome; set CHROME_BIN)');
+    process.exit(0);
+}
+
 const root = path.join(__dirname, '..');
 const links = [
     { id: 'videos', label: 'Videos', href: '/', icon: 'fa-play' },
