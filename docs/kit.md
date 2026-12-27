@@ -773,3 +773,62 @@ prints any sideways scroll, so the gallery doubles as the visual test.
 ### Page identity
 
 `kit.pageHead({ back: { label: 'Home', href: '/' }, icon: 'video', title: 'Record a video', lede: 'Record, review and share your video.', actions: [{ href: '/videos', icon: 'video', label: 'Your videos' }] })` renders the named back chip, page icon tile, H1 and accessible icon actions. On phones the lede is one line with a native **About this** disclosure; all its words remain server-rendered and work without JavaScript. Keep breadcrumb structured data in the site's BreadcrumbList JSON-LD. `head()` remains available for sticky application toolbars.
+
+
+## Search and filter: OpenVibeFind
+
+Use the same descriptor for every site's results page. The existing AI Find link/photo/result card is still
+`OVFind`; the list filter is `OpenVibeFind` in the same opt-in `ov-find.js` / `ov-find.css` assets.
+The server builder produces a real GET form, with native fields/selects and a submit button. A page with the
+script enhances the same form; a script-free page still sends the controls to the site's own search route.
+For example, a complete small server-rendered models filter (in your route handler):
+
+```js
+const Find = require('openvibe-shared/ov-find').OpenVibeFind;
+const spec = { action: '/models', label: 'Search models', resultLabel: 'models',
+    fields: [{ id: 'max_price', label: 'Price', kind: 'max', min: 0, max: 20, step: .25, unit: '$', icon: 'coin' },
+        { id: 'maker', label: 'Maker', kind: 'many', options: [{ value: 'google', label: 'Google' }, { value: 'openai', label: 'OpenAI' }] },
+        { id: 'vision', label: 'Can see pictures', kind: 'switch', icon: 'eye' }] };
+const values = Find.read(spec, new URL(req.url, 'http://local').searchParams);
+const rows = models.filter(m => values.max_price == null || m.price <= values.max_price)
+    .filter(m => (!values.q || m.name.toLowerCase().includes(values.q.toLowerCase())) && (!values.maker || values.maker.includes(m.maker)) && (!values.vision || m.vision));
+res.send(Find.form({ ...spec, values, count: rows.length }) + renderRows(rows) +
+    '<link id="ov-find-css" rel="stylesheet" href="/shared/ov-find.css"><script src="/shared/ov-find.js" defer></script>');
+```
+
+- Each field is `{ id, label, kind, icon?, group?, hint?, more? }`: `text`, `choice`, `many`, `range`,
+  `max`, `min`, `switch`, `sort`, `date`. Options are `{value, label, icon?, count?}` (string IDs,
+  no commas); numeric fields take `min, max, step, unit`. Range values are `{min?, max?}`, numeric inputs
+  are numbers (including zero), many is an array of strings, switch is true when set, date is an ISO calendar
+  day, and unset/invalid values are absent. Range URL names default to `id_min` and `id_max` (override via
+  `minName/maxName`); other fields use their IDs. `queryName` defaults to q; `params` preserves extra native
+  GET parameters. `read` accepts a query string or URLSearchParams. `write` returns new URLSearchParams,
+  preserving unrelated keys without mutating the input. Native multiple selects send repeated keys, accepted
+  by the same decoder as comma-separated chips.
+- On an existing form (or an empty host), `OpenVibeFind.mount(box, {fields, onChange, ...})` returns a
+  controller with `values`, `set(values)`, `clear()`, `setCount(n)`, `close()`, `destroy()`. Use the
+  values as data; the page's own results loader is responsible for discarding its older network responses.
+  `onChange(values)` may return a count (or a promise of a count); the controller only displays the latest
+  answer's count. Without a callback, the enhanced form navigates to its own GET route, just like the native form.
+  A client can also handle the cancelable bubbling `ov-find-change` event on the form. A local results page
+  gets one address/history entry per committed edit; Back restores the typed controls. `history:false`
+  is available for a secondary component independent of the address.
+- `views: [{label, icon, values}]` puts presets first; More filters lets a person explicitly save, rename or
+  delete a local view (set `storageKey` to distinguish different bars on the same route).
+  No queries or filters are stored automatically. `suggest(q)` may return an array or a promise of
+  `{label, icon?, values}` patches, and stale suggestions are discarded. `onMic` optionally adds a
+  microphone button; the caller implements it. Set `send:true` or a label to show an explicit submit button.
+- `visibleFields` defaults to 4 (`more:true` puts a field only in the grouped sheet). Every selected field can
+  be cleared; the More panel includes all fields. The shared layer manager opens below/above the chip, under
+  the actual navbar; `topInset` may be a number or a callback for a site's own fixed header. On narrow
+  screens the panel becomes a bottom sheet. Panels have their own scrolling and Escape returns focus.
+- Set `layout:'side'` to put the form in a results grid's sidebar; its chips become a column from 900px
+  and return to a horizontal rail on phones. The caller owns the results grid. Customize
+  `--ov-find-accent`, `--ov-find-surface`, `--ov-find-radius`, `--ov-find-panel-width`,
+  and `--ov-find-side-width` without rewriting component styles. Explicitly load the shared glyphs (or
+  the Frame's normal glyph loader) and optionally `surfaces.js` before the bar; otherwise the bar loads
+  its layer manager from beside itself.
+
+`node scripts/kit-gallery.js --find` shows model, deal and video examples. The browser's light/dark themes
+use the shared tokens, and motion follows the page's preference. The bar is a filter for the caller's existing
+results, not a new service or an account/API action.

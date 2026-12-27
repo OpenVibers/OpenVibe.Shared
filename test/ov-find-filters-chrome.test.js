@@ -1,0 +1,183 @@
+'use strict';
+// Real Chrome, synthetic loopback only. Each panel below a sticky header, legacy AI box alongside the new
+// controller, typed inputs, one history step per edit, no-JS GET and persistent explicit views.
+const assert = require('assert/strict');
+const fs = require('fs'), os = require('os'), path = require('path'), http = require('http');
+const h = require('../browser-harness'), find = require('../ov-find').OpenVibeFind;
+if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('ov-find-filters-chrome: browser part skipped (no Chrome)'); process.exit(0); }
+const ROOT = path.join(__dirname, '..'), opts = { action: '/models', label: 'Search models', resultLabel: 'models', count: 42,
+    params: { keep: 'yes' }, views: [{ label: 'Free', icon: 'coin', values: { price: { max: 0 } } }],
+    fields: [
+        { id: 'price', label: 'Price', kind: 'range', icon: 'coin', min: 0, max: 10, step: .25, unit: '$', group: 'Cost' },
+        { id: 'maker', label: 'Maker', kind: 'many', icon: 'cpu', group: 'Model', options: ['Google','OpenAI','Anthropic','DeepSeek','Mistral','Cohere','Meta','Qwen','xAI','Other'].map((label, i) => ({ value: label.toLowerCase(), label, count: i })) },
+        { id: 'vision', label: 'Can see pictures', kind: 'switch', icon: 'eye', group: 'Model' },
+        { id: 'type', label: 'Type', kind: 'choice', options: [{ value: 'chat', label: 'Chat' }, { value: 'video', label: 'Video' }], group: 'Model' },
+        { id: 'name', label: 'Name', kind: 'text', hint: 'Enter part of a name', group: 'Model' },
+        { id: 'speed', label: 'Speed', kind: 'max', min: 0, max: 500, step: 10, unit: 'ms', group: 'Performance' },
+        { id: 'rating', label: 'Rating', kind: 'min', min: 0, max: 5, step: .5, group: 'Performance' },
+        { id: 'sort', label: 'Sort', kind: 'sort', options: ['new', 'old'], group: 'Order' },
+        { id: 'date', label: 'Date', kind: 'date', group: 'Order' },
+    ] };
+const assets = new Set(['ov-find.js','ov-find.css','surfaces.js','surfaces.css','ov-mark.js','ov-glyphs.js','ov-glyphs.css','ov-glyphs-font.css','ov-glyphs.svg','ov-glyphs.woff2','ov-glyphs-light.woff2','ov-glyphs-thin.woff2','ov-glyphs-bold.woff2','ov-glyphs-solid.woff2']);
+const got = [];
+function page(url) {
+    const mode = url.searchParams.get('theme') === 'light' ? 'light' : 'dark';
+    const values = find.read(opts, url.searchParams);
+    return `<!doctype html><html data-theme-mode="${mode}" data-ov-motion="off"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,">
+<link id="ov-find-css" rel="stylesheet" href="/ov-find.css"><style>
+:root {--text-primary:#e6edf7;--text-secondary:#a6b3c8;--bg-card:#131c2e;--bg-secondary:#1b2538;--bg-input:#0e1524;--border:#59667c;--accent:#5b8cff;--on-accent:#081226;background:#161b25;color:var(--text-primary);font:16px/1.4 system-ui,sans-serif}
+html[data-theme-mode="light"] {--text-primary:#111827;--text-secondary:#475569;--bg-card:#fff;--bg-secondary:#eef2f7;--bg-input:#fff;--border:#9aabc2;--accent:#2457d6;--on-accent:#fff;background:#fff}
+body {margin:0;min-height:1800px} nav {position:sticky;top:0;height:64px;background:var(--bg-card);z-index:999;padding:12px;box-sizing:border-box} main {padding:12px;max-width:1100px;margin:auto} #legacy {margin-top:25px} #spacer {height:450px}
+</style><nav data-ov-find-nav>Site bar</nav><main>
+<div id="result">${opts.count-Object.keys(values).length} models</div><div id="filters">${find.form({ ...opts, values, count: opts.count-Object.keys(values).length })}</div>
+<div id="legacy" data-ov-find data-endpoint="/legacy"></div><div id="spacer"></div><div id="side"></div></main>
+${url.searchParams.has('lazy')?'':'<script src="/surfaces.js"></script>'}<script src="/ov-glyphs.js"></script><script src="/ov-find.js"></script>
+<script>
+window.changes=[]; window.suggestions=[]; window.pending=[];
+const f=document.querySelector('#filters form');
+if (!new URLSearchParams(location.search).has('plain')) window.filter=OpenVibeFind.mount(f,{ onChange(v){window.changes.push(v); return 42 - Object.keys(v).length;},
+suggest(q){return new Promise(resolve=>window.suggestions.push({q,resolve}));} });
+window.side=OpenVibeFind.mount(document.getElementById('side'),{fields:[{id:'name',kind:'text',label:'Second name'}],layout:'side',history:false,onChange(){}});
+</script>`;
+}
+const server = http.createServer((req, res) => {
+    const url = new URL(req.url, 'http://local'), name = path.basename(url.pathname);
+    if (assets.has(name)) { res.writeHead(200, {'content-type':name.endsWith('.js')?'application/javascript':name.endsWith('.css')?'text/css':name.endsWith('.woff2')?'font/woff2':'image/svg+xml'}); return res.end(fs.readFileSync(path.join(ROOT,name))); }
+    if (url.pathname === '/legacy' && req.method === 'POST') {
+        let body='';req.on('data', c=>body+=c);req.on('end',()=>{got.push(JSON.parse(body));res.writeHead(200,{'content-type':'application/json'});res.end(JSON.stringify({things:[{name:'Legacy result',facts:[]}]}));}); return;
+    }
+    if (url.pathname === '/models') { res.writeHead(200,{'content-type':'text/html'}); return res.end(page(url)); }
+    res.writeHead(404); res.end();
+});
+const wait = (ms) => new Promise((r) => setTimeout(r,ms));
+const key = (p, name, code) => p.send('Input.dispatchKeyEvent', { type:'keyDown',key:name,code:name,windowsVirtualKeyCode:code, ...(name==='Enter'?{text:'\r',unmodifiedText:'\r'}:{}) }).then(()=>p.send('Input.dispatchKeyEvent',{type:'keyUp',key:name,code:name,windowsVirtualKeyCode:code}));
+const root = '#filters .ov-find';
+const get = (p, e) => p.evaluate(e);
+const inspect = (p) => get(p, `(() => { const panel=document.querySelector('${root} .ov-find-panel'), b=panel.getBoundingClientRect(), nav=document.querySelector('nav').getBoundingClientRect(), bar=document.querySelector('${root} .ov-find-bar').getBoundingClientRect(), body=panel.querySelector('.ov-find-panel-body');
+return { box:[b.left,b.top,b.right,b.bottom], nav:nav.bottom, w:document.documentElement.clientWidth,h:innerHeight,scroll:document.documentElement.scrollWidth,bar:bar.height,
+side:panel.dataset.ovSide, topLayer:panel.matches(':popover-open'), focus:document.activeElement===panel.querySelector('.ov-find-done'), scrollPanel:body.scrollHeight>body.clientHeight };})()`);
+async function open(p, selector, w) {
+    await get(p, `(() => { const b=document.querySelector(${JSON.stringify(selector)});b.scrollIntoView({inline:'nearest',block:'nearest'});b.focus(); return true;})()`);
+    await key(p,'Enter',13);
+    try { await h.eventually(async()=>assert.ok((await inspect(p)).topLayer),{timeout:4000,every:50}); }
+    catch (e) { console.error('panel state', selector, await get(p, `({active:document.activeElement.outerHTML.slice(0,220),manager:!!window.OVSurfaces,panel:document.querySelector('${root} .ov-find-panel').outerHTML.slice(0,350)})`), p.state.errors); throw e; }
+    await wait(80);
+    const a=await inspect(p);
+    assert.ok(a.box[0]>=-1 && a.box[1]>=a.nav-1 && a.box[2]<=a.w+1 && a.box[3]<=a.h+1, JSON.stringify(a));
+    assert.equal(a.scroll,a.w,'no sideways document scroll'); assert.equal(a.bar,48); assert.equal(a.focus,true);
+    assert.equal(a.side==='sheet',w<560,'mobile sheet; desktop anchor');
+    if (w<560) assert.ok(await get(p,`getComputedStyle(document.querySelector('${root} .ov-find-handle')).display!=='none'`));
+    return a;
+}
+async function close(p, selector) {
+    await key(p,'Escape',27);
+    assert.equal(await get(p,`document.activeElement===document.querySelector(${JSON.stringify(selector)})`),true,'Escape returns to chip');
+    assert.equal(await get(p,`document.querySelector('${root} .ov-find-panel').hidden`),true);
+}
+async function click(p, sel) { await get(p,`document.querySelector(${JSON.stringify(sel)}).click()`); }
+async function input(p,sel,value) { await get(p,`(() => {const i=document.querySelector(${JSON.stringify(sel)});i.focus();i.value=${JSON.stringify(value)};i.dispatchEvent(new Event('input',{bubbles:true}));return true})()`); }
+(async()=>{
+    await new Promise(r=>server.listen(0,'127.0.0.1',r));
+    const base='http://127.0.0.1:'+server.address().port, tmp=fs.mkdtempSync(path.join(os.tmpdir(),'ov-find-filter-')), browser=await h.launch({tmpDir:tmp});
+    try {
+        const ctx=await browser.newContext();
+        const first=root+' .ov-find-chip-set:nth-of-type(1) .ov-find-chip';
+        const more=root+' .ov-find-toolbar > .ov-find-chip';
+        for (const width of [320,390,768,1280,1900]) for(const theme of ['dark','light']) {
+            const p=await h.openPage(browser,ctx,{width,height:700,block:['https://*']});
+            await p.goto(base+'/models?keep=yes&theme='+theme,{maxMs:5000});
+            assert.equal(await get(p,'!!window.filter && !!window.OVFind && !!document.querySelector("#legacy .ovfn-go")'),true);
+            const sel = await get(p,`[...document.querySelectorAll('${root} .ov-find-chip-set .ov-find-chip')].map(x=>x.getAttribute('aria-label'))`);
+            assert.equal(sel.length,4);
+            assert.equal(await get(p,'getComputedStyle(document.querySelector("#side .ov-find-chips")).flexDirection'),width>=900?'column':'row');
+            const sizes=await get(p,`[...document.querySelectorAll('${root} .ov-find-chip, ${root} .ov-find-query')].every(b=>b.getBoundingClientRect().height>=44)`);
+            assert.ok(sizes,'44px targets');
+            for(let k=1;k<=4;k++) { const s=root+' .ov-find-chip-set:nth-of-type('+k+') .ov-find-chip'; await open(p,s,width); await close(p,s); }
+            const tall=await open(p,more,width); assert.ok(tall.scrollPanel,'long sheet has own scroller');
+            await close(p,more);
+            // Move the bar towards the bottom edge of the screen: the anchor flips or clamps, never covers nav.
+            await get(p,`scrollTo(0,0);document.querySelector('#result').style.height='480px'`);
+            const low=await open(p,more,width); await close(p,more);
+            if(width>=560) assert.equal(low.side,'top','near bottom uses room above the chip');
+            console.log(`ov-find-filters: ${width}x700 ${theme}, all 5 panels + lower edge, bar ${tall.bar}px, overflow ${tall.scroll-tall.w}, focus yes`);
+            if(width===390 && theme==='dark') {
+                await get(p,`document.querySelector('#result').style.height=''; scrollTo(0,0)`);
+                // Arrow along chips; actual Enter opens, Escape returns. Two handles and their number fields work.
+                await get(p,`document.querySelector(${JSON.stringify(first)}).focus()`); await key(p,'ArrowRight',39);
+                assert.equal(await get(p,'document.activeElement.getAttribute("aria-label")'),'Maker');
+                await open(p,first,width);
+                const before=await get(p,'history.length');
+                await input(p,root+' .ov-find-panel input[type=number]:nth-of-type(1)','1');
+                // The maximum number field is a separate label; keep an open end then set it twice in one edit.
+                const max=root+' .ov-find-numbers label:nth-child(2) input';
+                await input(p,max,'2');
+                await get(p,`(()=>{const s=document.querySelectorAll('${root} .ov-find-track input')[1];s.focus();s.value='2.25';s.dispatchEvent(new Event('input',{bubbles:true}));})()`); await wait(280);
+                assert.deepEqual(await get(p,'filter.values.price'),{min:1,max:2.25});
+                assert.equal(await get(p,'history.length'),before+1,'one debounced history entry');
+                assert.equal(await get(p,'new URLSearchParams(location.search).get("price_max")'),'2.25');
+                await close(p,first);
+                await get(p,'history.back()'); await h.eventually(async()=>assert.deepEqual(await get(p,'filter.values'),{}),{timeout:3000,every:50});
+                await open(p,root+' .ov-find-chip-set:nth-of-type(2) .ov-find-chip',width);
+                await input(p,root+' .ov-find-panel input[type=search]','open');
+                assert.equal((await get(p,`[...document.querySelectorAll('${root} .ov-find-option:not([hidden])')].map(x=>x.textContent.trim())`))[0].startsWith('OpenAI'),true);
+                await click(p,root+' .ov-find-option input[value=openai]');
+                assert.deepEqual(await get(p,'filter.values.maker'),['openai']); await close(p,root+' .ov-find-chip-set:nth-of-type(2) .ov-find-chip');
+                await open(p,more,width);
+                const set = async (label,type,value)=>get(p,`(() => {const f=[...document.querySelectorAll('${root} fieldset')].find(x=>x.querySelector('legend').textContent===${JSON.stringify(label)});const i=f.querySelector(${JSON.stringify('input[type='+type+']')});i.focus();i.value=${JSON.stringify(value)};i.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+                await set('Name','text','A model'); await set('Speed','number','200'); await set('Rating','number','4.5'); await set('Date','date','2028-02-29');
+                await get(p,`document.querySelector('${root} input[role=switch]').click();document.querySelector('${root} input[value=chat]').click();document.querySelector('${root} input[value=new]').click()`);
+                assert.deepEqual(await get(p,'filter.values'),{maker:['openai'],vision:true,type:'chat',name:'A model',speed:200,rating:4.5,sort:'new',date:'2028-02-29'});
+                await input(p,root+' .ov-find-saved input','My filter');
+                await get(p,`[...document.querySelectorAll('${root} .ov-find-saved button')].find(b=>b.textContent==='Save current filters').click()`);
+                assert.equal(await get(p,`[...document.querySelectorAll('${root} .ov-find-presets button')].at(-1).textContent`),'My filter');
+                await input(p,root+' .ov-find-saved-row input','Renamed');
+                await get(p,`[...document.querySelectorAll('${root} .ov-find-saved-row button')].find(b=>b.textContent==='Rename').click()`);
+                await close(p,more);
+                await get(p,'filter.clear()'); assert.deepEqual(await get(p,'filter.values'),{});
+                await get(p,`[...document.querySelectorAll('${root} .ov-find-presets button')].find(b=>b.textContent==='Renamed').click()`);
+                assert.equal(await get(p,'filter.values.rating'),4.5);
+                await get(p,'filter.clear()');
+                await input(p,root+' .ov-find-query','old'); await wait(25);
+                await input(p,root+' .ov-find-query','cheap vision'); await wait(25);
+                await get(p,`suggestions.find(s=>s.q==='cheap vision').resolve([{label:'Cheap',values:{price:{max:2}}}]);suggestions.find(s=>s.q==='old').resolve([{label:'Stale',values:{vision:true}}])`);
+                await h.eventually(async()=>assert.equal(await get(p,`document.querySelector('${root} .ov-find-suggestions').textContent`),'Cheap'),{timeout:3000,every:50});
+                await click(p,root+' .ov-find-suggestions button'); assert.equal(await get(p,'filter.values.price.max'),2);
+                assert.equal(got.length,0,'filter never calls the legacy endpoint');
+                await get(p,`document.querySelector('#legacy .ovfn-q').value='local test';document.querySelector('#legacy .ovfn-go').click()`);
+                await h.eventually(async()=>assert.equal(await get(p,'document.querySelector("#legacy .ovfn-out").textContent'),'Legacy result'),{timeout:3000,every:50});
+                assert.deepEqual(got,[{q:'local test'}]);
+                await p.goto(base+'/models?keep=yes&theme=dark&price_max=2&maker=openai',{maxMs:5000});
+                assert.deepEqual(await get(p,'filter.values'),{price:{max:2},maker:['openai']});
+                assert.equal(await get(p,`[...document.querySelectorAll('${root} .ov-find-presets button')].at(-1).textContent`),'Renamed','explicit preset persists across reload');
+                await open(p,more,width); await get(p,`[...document.querySelectorAll('${root} .ov-find-saved-row button')].find(b=>b.textContent==='Delete').click()`);
+                assert.equal(await get(p,`document.querySelectorAll('${root} .ov-find-saved-row').length`),0); await close(p,more);
+            }
+            await p.close();
+        }
+        const native=await h.openPage(browser,ctx,{width:390,height:700,js:false,block:['https://*']});
+        await native.goto(base+'/models?keep=yes&price_max=2&maker=openai',{maxMs:5000});
+        assert.equal(await get(native,'typeof window.OpenVibeFind'),'undefined','no page script executed');
+        assert.equal(await get(native,'document.querySelector("form").method'),'get');
+        await get(native,`document.querySelector('input[name=q]').value='native search';document.querySelector('input[name=price_max]').value='3';document.querySelector('form button[type=submit]').scrollIntoView({block:'center'});`);
+        assert.equal(await get(native,'document.querySelector("form").checkValidity()'),true,'native form validity');
+        const at=await get(native,`(()=>{const r=document.querySelector('form button[type=submit]').getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()`);
+        assert.equal(await get(native,`document.elementFromPoint(${at.x},${at.y}).closest('button[type=submit]')!==null`),true,'native submit physically visible');
+        for (const type of ['mousePressed','mouseReleased']) await native.send('Input.dispatchMouseEvent',{type,...at,button:'left',clickCount:1});
+        await h.eventually(async()=>assert.equal(await get(native,'new URLSearchParams(location.search).get("q")'),'native search'),{timeout:5000,every:100});
+        assert.equal(await get(native,'new URLSearchParams(location.search).get("price_max")'),'3');
+        assert.equal(await get(native,'new URLSearchParams(location.search).get("maker")'),'openai');
+        assert.equal(await get(native,'new URLSearchParams(location.search).get("keep")'),'yes');
+        await h.eventually(async()=>assert.equal(await get(native,'document.querySelector("#result").textContent'),'39 models'),{timeout:3000,every:50});
+        await native.close();
+        const auto=await h.openPage(browser,ctx,{width:390,height:700,block:['https://*']});
+        await auto.goto(base+'/models?plain=1&lazy=1&keep=yes&price_max=2',{maxMs:5000});
+        await h.eventually(async()=>assert.equal(await get(auto,'!!document.querySelector("#filters form").__ovFilter && !!window.OVSurfaces'),true),{timeout:3000,every:50});
+        await open(auto,root+' .ov-find-chip-set:nth-of-type(1) .ov-find-chip',390);
+        await close(auto,root+' .ov-find-chip-set:nth-of-type(1) .ov-find-chip');
+        await input(auto,root+' .ov-find-query','markup only');
+        await h.eventually(async()=>assert.equal(await get(auto,'new URLSearchParams(location.search).get("q")'),'markup only'),{timeout:5000,every:100});
+        await h.eventually(async()=>assert.equal(await get(auto,'document.querySelector("#result").textContent'),'40 models'),{timeout:3000,every:50});
+        await auto.close();
+        console.log('ov-find-filters-chrome: 10 viewport/theme cases, history, all kinds, suggestions, saved views, native GET, legacy coexistence ok');
+    } finally { await browser.close(); server.close(); fs.rmSync(tmp,{recursive:true,force:true}); }
+})().catch(e=>{console.error(e);process.exitCode=1;});
