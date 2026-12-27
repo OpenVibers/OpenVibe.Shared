@@ -5,7 +5,7 @@
 **Docs:** https://openvibe.services · **For AI:** https://openvibe.network/llms.txt
 **Install and test:** `npm ci && npm test`
 
-**Status:** alpha, v4.547.0 (every release is a tag; see [CHANGELOG.md](CHANGELOG.md)). Every deployed
+**Status:** alpha, v4.548.0 (every release is a tag; see [CHANGELOG.md](CHANGELOG.md)). Every deployed
 consumer installs a tagged release and none keeps a vendored copy
 ([docs/migration-plan.md](docs/migration-plan.md) is done); each repository's `package.json` names
 the tag it pins.
@@ -900,6 +900,14 @@ kit.head({ title: 'Settings', back: { href: '/', label: 'Home' }, tabs: kit.tabs
 OpenVibeNavbar.init({ …, appBar: true });   // phones: the links with icons as a bottom tab bar
 ```
 
+**Signed-out copy.** Use “anon” and “anons” in labels and help text; do not change
+wire fields, stored values, selectors or addresses. Site tests can call
+`require('openvibe-shared/says-anon').assertSaysAnon([file, { path: 'page.html', text: html }])`
+with authored files or rendered fixtures. A guest post and a guest on a show
+are unrelated; pass exact additional phrases with `{ allow: [...] }`
+when they are not sign-in labels. The check looks at HTML text, accessible
+attributes and literal copy, so use rendered fixtures for computed labels.
+
 ### The navbar (`navbar.js`)
 
 ```text
@@ -934,10 +942,11 @@ Sign-in and history: history: { type: 'tool'|'stream'|'video'|'clip'|'paste'|'th
   'https://site/auth/login?silent=1&next={url}' — when nobody is signed in
   here, one top-level prompt=none round trip per tab per ten minutes picks up
   the Network session, including a first visit with third-party cookies blocked.
-  Guests return with sso=none; an explicit local sign-out (ov_sso_hint=guest),
+  Anons return with sso=none; an explicit local sign-out (ov_sso_hint=guest),
   bots and unavailable sessionStorage suppress the attempt. The site's login
   handler must return silent failures without showing a login form (openvibe-sdk/sso).
   OpenVibeSSO.fedcm remains available for browser-native sign-in flows.
+
 One menu (4.187): the OpenVibe mark is a button that opens the OpenVibe menu
   on its first tab, as the menu button does (there is no separate site
   switcher). The site's name stays the link home; switcher: false keeps the

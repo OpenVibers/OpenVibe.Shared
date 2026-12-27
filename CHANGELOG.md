@@ -5,6 +5,10 @@
 - Composer, notification and player icon controls use registry drawings and a generated grid cell; interaction feedback keeps their geometry steady.
 - Real Chrome icon-ink gates measure button/text alignment, row dimensions and stroke weight at phone and desktop widths in dark and light. The audit CLI saves viewport evidence and explicit coverage gaps.
 
+## 4.548.0 — 2026-12-27
+
+- Render finished navbar on the first paint (#1242)
+
 ## 4.547.0 — 2026-12-27
 
 - Main is red: package.test.js knows footer.js is a browser file now (#1250)
