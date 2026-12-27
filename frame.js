@@ -67,18 +67,19 @@ function inlineIcons(html) {
     let markId = 0;
     return String(html || '')
         // data-ov-drawn names what was drawn, so ov-glyphs.js keeps this drawing only while the element still asks for it.
-        .replace(/<i\b([^>]*\bdata-ov-icon="([a-z0-9-]+)"[^>]*)><\/i>/gi, (_all, attrs, name) => `<i ${attrs} data-ov-drawn="icon:${name}">${icon(name)}</i>`)
+        .replace(/<i\b([^>]*\bdata-ov-icon="([a-z0-9-]+)"[^>]*)><\/i>/g, (_all, attrs, name) => `<i ${attrs} data-ov-drawn="icon:${name}">${icon(name)}</i>`)
         .replace(/<i\b([^>]*\bclass="[^"]*\bfa-[a-z0-9-]+[^"]*"[^>]*)><\/i>/gi, (all, attrs) => {
             const names = /\bfa-[a-z0-9-]+\b/g;
             const name = [...attrs.matchAll(names)].map(x => x[0]).find(x => glyphs.fromFa(x));
             // The server draws no data-fa-transform: an icon that carries one is left for ov-glyphs.js to draw.
-            return name && !/\bdata-fa-transform="[^"]+"/.test(attrs) ? `<i ${attrs} data-ov-drawn="fa:${name.slice(3)}">${icon(name)}</i>` : all;
+            return name && !/\bdata-fa-transform=(?:"[^"]+"|'[^']+')/.test(attrs) ? `<i ${attrs} data-ov-drawn="fa:${name.slice(3)}">${icon(name)}</i>` : all;
         })
         .replace(/<i\b([^>]*\bdata-ov-brand="([a-z0-9-]+)"[^>]*)><\/i>/gi, (all, attrs, name) => {
             const drawn = brands.svg(name);
             return drawn ? `<i ${attrs} data-ov-drawn="brand:${name}">${drawn}</i>` : all;
         })
-        .replace(/<span\b([^>]*\bclass="[^"]*\bov-mark\b[^"]*"[^>]*)><\/span>/gi, (_all, attrs) => {
+        .replace(/<span\b([^>]*\bclass="[^"]*\bov-mark\b[^"]*"[^>]*)><\/span>/gi, (all, attrs) => {
+            if (/\bdata-static=(?:"1"|'1')/.test(attrs)) return all;
             const wide = /\bdata-wide\b/.test(attrs);
             const size = Number(/\bdata-size="(\d+)"/.exec(attrs)?.[1] || 42);
             return `<span ${attrs} data-ov="server">${mark.svg({ wide, size, id: `ovm-first-${markId++}` })}</span>`;
@@ -94,7 +95,7 @@ const SERVER_NAV_CSS = `<style data-ov-first-nav>@font-face{font-family:'OV Bran
 .openvibe-navbar[data-ov-hydrate] .openvibe-navbar-avatar{box-sizing:border-box}.openvibe-navbar[data-ov-hydrate] .openvibe-navbar-login{box-sizing:border-box;display:inline-grid;place-items:center;flex:none;width:44px;height:44px;border-radius:50%;background:var(--accent-strong,#1d4ed8);color:var(--on-accent-strong,#fff);text-decoration:none}.openvibe-navbar[data-ov-hydrate] .ovsi{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 @media(max-width:860px){.openvibe-navbar[data-ov-hydrate] .openvibe-navbar-links,.openvibe-navbar[data-ov-hydrate] .openvibe-navbar-spacer{display:none}.openvibe-navbar[data-ov-hydrate] .openvibe-navbar-right{margin-left:auto}}@media(max-width:400px){.openvibe-navbar[data-ov-hydrate] .openvibe-navbar-right{gap:1px}.openvibe-navbar[data-ov-hydrate] .ovnav-orb.ovnav-burger{width:44px;height:44px}}</style>`;
 
-function finishedNav({ name, service, home = '/', links, navbar = {}, url } = {}) {
+function finishedNav({ name, service, home = '/', links, navbar = {}, url, base = '/shared' } = {}) {
     let serverUrl = url;
     try { serverUrl = new URL(url || home, 'https://openvibe.network').href; } catch { serverUrl = 'https://openvibe.network/'; }
     const target = new URL(serverUrl);
@@ -105,7 +106,9 @@ function finishedNav({ name, service, home = '/', links, navbar = {}, url } = {}
     // a dropdown's places too.
     const source = Array.isArray(links) ? links : Array.isArray(navbar.links) ? navbar.links
         : navbarModule._defaults.linksFor(service || navbar.service);
-    return `${SERVER_NAV_CSS}<div id="navbar-mount">${inlineIcons(printed)}<noscript><style>.openvibe-navbar[data-ov-hydrate]{display:none}</style></noscript>${noscriptNav({ name: name || navbar.brandName, home, links: reachable(source) })}</div>`;
+    const cleanBase = String(base || '/shared').replace(/\/+$/, '');
+    const navCss = cleanBase === '/shared' ? SERVER_NAV_CSS : SERVER_NAV_CSS.replace("url('/shared/ov-brand.woff2", `url('${cleanBase}/ov-brand.woff2`);
+    return `${navCss}<div id="navbar-mount">${inlineIcons(printed)}<noscript><style>.openvibe-navbar[data-ov-hydrate]{display:none}</style></noscript>${noscriptNav({ name: name || navbar.brandName, home, links: reachable(source) })}</div>`;
 }
 
 /** Bring a hand-written document onto the same server bar as shell.page. */
