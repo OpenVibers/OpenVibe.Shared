@@ -235,6 +235,7 @@ const STYLES = Object.freeze([
     'ov-termcard.css',
     'ov-run.css',
     'ov-save.css',
+    'ov-small-actions.css', // one opaque colour pair for the standalone action buttons
     'ov-scroll.css',
     'ov-tv.css',
     'ov-find.css',

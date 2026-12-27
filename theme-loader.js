@@ -50,6 +50,12 @@
     // END network origin policy
     // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
+    // The display look, and beside it the shared actions' one readable pair (Save, Share, Follow, view counts): a Share
+    // button stands on a page before ov-share.css is fetched. Two links in parallel, not an @import chain, before paint.
+    function displayCss() {
+        cssLink('ov-display-css', 'theme-loader.css', TRY_REV['theme-loader.css']);
+        cssLink('ov-small-actions-css', 'ov-small-actions.css', TRY_REV['ov-small-actions.css']);
+    }
     function cssLink(id, file, rev, d) {
         d = d || (typeof document !== 'undefined' ? document : null);
         if (!d) return null;
@@ -288,7 +294,7 @@
     function fadeNext() {
         if (typeof document === 'undefined' || !document.head || motionOf() === 'off') return;
         const el = document.documentElement;
-        cssLink('ov-display-css', 'theme-loader.css', TRY_REV['theme-loader.css']);
+        displayCss();
         el.classList.add('ov-theme-fade');
         clearTimeout(_fadeTimer); _fadeTimer = setTimeout(function () { el.classList.remove('ov-theme-fade'); }, 600);
     }
@@ -521,7 +527,7 @@
         if (attr) el.setAttribute('data-ov-motion', attr); else el.removeAttribute('data-ov-motion');
         if (d.text === '100') { el.style.removeProperty('--ov-text-scale'); el.removeAttribute('data-ov-text'); } else { el.style.setProperty('--ov-text-scale', String(parseInt(d.text, 10) / 100)); el.setAttribute('data-ov-text', d.text); }
         for (const k in COMFORT_ATTRS) { const [attr, off] = COMFORT_ATTRS[k]; if (d[k] && d[k] !== off) el.setAttribute(attr, d[k]); else el.removeAttribute(attr); }
-        if (document.head) cssLink('ov-display-css', 'theme-loader.css', TRY_REV['theme-loader.css']);
+        if (document.head) displayCss();
         paceLoops();
         try { window.dispatchEvent(new CustomEvent('ov:display', { detail: d })); } catch (e) { /* */ }
     }
@@ -550,7 +556,7 @@
     const TRY_KEY = 'ov_try';
     const TRY_ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
     // The try bar's file beside this loader, by content hash (scripts/sibling-revs.js): loaded only while trying.
-    const TRY_REV = { 'theme-try.js': '42a444357de0', 'theme-loader.css': 'e0baaa036ce2' };
+    const TRY_REV = { 'theme-try.js': '42a444357de0', 'theme-loader.css': 'e0baaa036ce2', 'ov-small-actions.css': 'afb05806e8fc' };
     const tryName = function (id) { return String(id).split('-').map(function (w) { return w ? w[0].toUpperCase() + w.slice(1) : w; }).join(' '); };
     function paintTry() {
         applyVars(_trying.vars);

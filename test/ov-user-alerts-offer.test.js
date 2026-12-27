@@ -118,6 +118,7 @@ async function press(mounted, label) {
         const m = await open();
         assert.strictEqual(await press(m, 'Follow'), null);
         assert.ok([...host.querySelectorAll('.ovu-more button')].some((b) => b.textContent === 'Unfollow'), 'the follow went through');
+        assert.equal([...host.querySelectorAll('.ovu-more button')].find(b => b.textContent === 'Unfollow').getAttribute('data-ov-small-action'), 'following', 'the selected Follow uses the inverse readable pair');
         m.destroy();
         globalThis.OpenVibeNotifications = N;
     }

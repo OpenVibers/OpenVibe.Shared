@@ -323,11 +323,13 @@
         const MAIN = new Set(['follow', 'add-friend']), QUIET = new Set(['unfollow', 'unmute', 'unblock', 'unfriend', 'cancel-request', 'mute']), DANGER = new Set(['block', 'report']);
         for (const x of more) {
             const cls = MAIN.has(x.id) ? 'is-main' : DANGER.has(x.id) ? 'is-quiet is-danger' : QUIET.has(x.id) ? 'is-quiet' : '';
-            if (x.href) { const a = link(doc, String(x.label).slice(0, 40), x.href); if (a) { a.className = cls; row.appendChild(a); } continue; }
+            const followColour = x.id === 'follow' ? 'follow' : x.id === 'unfollow' ? 'following' : null;
+            if (x.href) { const a = link(doc, String(x.label).slice(0, 40), x.href); if (a) { a.className = cls; if (followColour) a.setAttribute('data-ov-small-action', followColour); row.appendChild(a); } continue; }
             if (!/^(PUT|POST|DELETE)$/.test(String(x.method || '')) || !/^\/api\/v1\/[A-Za-z0-9_\/%.-]{1,200}$/.test(String(x.path || ''))) continue;
             // Do not dispatch an old producer's name-addressed action after reassignment.
             if (!x.path.split('/').includes(pinned) && x.body?.target !== pinned) continue;
             const b = element(doc, 'button', String(x.label).slice(0, 40), cls); b.type = 'button';
+            if (followColour) b.setAttribute('data-ov-small-action', followColour);
             if (x.id === 'report' && x.state && x.state.reported) { b.textContent = 'Reported'; b.disabled = true; }
             b.addEventListener('click', () => section.__ovuAct(x, b));
             row.appendChild(b);
