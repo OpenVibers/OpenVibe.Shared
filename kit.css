@@ -723,6 +723,8 @@ html[data-ov-motion=off] .ovk-gone-card, html[data-ov-motion=off] .ovk-gone-ring
    so Calm keeps it; with motion off the loader gives it no length. */
 @view-transition { navigation: auto; }
 :where(:root)::view-transition-old(root), :where(:root)::view-transition-new(root) { animation-duration: .18s; }
+html[data-ov-motion=reduced]::view-transition-old(root), html[data-ov-motion=reduced]::view-transition-new(root) { animation-duration: .09s; }
+html[data-ov-motion=off]::view-transition-old(root), html[data-ov-motion=off]::view-transition-new(root) { animation-duration: 0s; }
 #navbar-mount, .openvibe-navbar { view-transition-name: ov-navbar; }
 /* One element carries a name: a navbar inside its mount would be a second ov-navbar, and the browser skips the whole
    transition on a duplicate name ("Unexpected duplicate view-transition-name: ov-navbar", every site's navigation, 11-15). */

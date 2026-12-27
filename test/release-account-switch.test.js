@@ -25,8 +25,8 @@ const PAGE = (extra = '') => `<!doctype html><html><head>
 <meta name="ov-release" content="${A}" data-url="/release.json">
 <link rel="stylesheet" href="/css/app.css?v=111111111111">
 </head><body><main data-ov-content="docs" data-ov-rev="1"><p>old text for alice</p>${extra}</main></body></html>`;
-// The server renders the region for whoever the request's cookie names (none: a guest).
-const REGION = (who) => `<!doctype html><html><body><main data-ov-content="docs" data-ov-rev="2"><p>new text for ${who || 'a guest'}</p></main></body></html>`;
+// The server renders the region for whoever the request's cookie names (none: an anon).
+const REGION = (who) => `<!doctype html><html><body><main data-ov-content="docs" data-ov-rev="2"><p>new text for ${who || 'an anon'}</p></main></body></html>`;
 
 function fakeEventSource() {
     const all = [];
@@ -119,7 +119,7 @@ const note = (p) => {
         p.stop();
     }
 
-    // ── Signing out is an account change too: a guest never sees the signed-in rendering ──
+    // ── Signing out is an account change too: an anon never sees the signed-in rendering ──
     {
         const p = await open({ html: PAGE('<input>') });
         p.focus(p.document.querySelector('main input'));
@@ -128,7 +128,7 @@ const note = (p) => {
         await p.switchTo(null);
         p.blur(); p.tick(); await p.settle();
         note(p);
-        assert.match(p.text(), /new text for a guest/);
+        assert.match(p.text(), /new text for an anon/);
         p.stop();
     }
 

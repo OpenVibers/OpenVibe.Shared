@@ -825,7 +825,7 @@ html[data-ov-motion="off"] .ovse *, html[data-ov-motion="off"] .ovse-sheet, html
 .ovse.is-blank .ovse-compose { order: 3; flex: none; min-width: 0; }
 .ovse.is-blank .ovse-mention { order: 4; }
 .ovse.is-blank .ovse-ctx { order: 5; }
-.ovse.is-blank .ovse-ctxrow > :is(.ovse-road, .ovse-cost) { display: none; }
+.ovse.is-blank .ovse-ctxrow > :is(.ovse-road), .ovse.is-blank .ovse-ctxrow > :is(.ovse-cost) { display: none; }
 .ovse.is-blank .ovse-starters { order: 6; display: grid; grid-template-columns: minmax(0,1fr); margin: 2px 0 0; gap: 2px; align-items: start; }
 .ovse.is-blank .ovse-starter { min-height: 44px; min-width: 0; padding: 8px 10px; border: 0; border-radius: 10px; background: transparent; color: var(--ovse-dim); }
 .ovse.is-blank .ovse-starter:hover { color: var(--ovse-fg); background: color-mix(in srgb, var(--ovse-fg) 6%, transparent); transform: none; }
@@ -836,7 +836,7 @@ html[data-ov-motion="off"] .ovse *, html[data-ov-motion="off"] .ovse-sheet, html
 .ovse.is-blank .ovse-ctx.is-warn { color: var(--warning-text, var(--warning, #f59e0b)); }
 .ovse.is-blank .ovse-ctx:hover { background: color-mix(in srgb, var(--ovse-fg) 6%, transparent); }
 .ovse.is-blank .ovse-ctx > span { color: inherit; overflow-wrap: anywhere; white-space: normal; text-align: left; }
-.ovse.is-blank .ovse-ctx > span :is(em,i) { display: inline !important; }
+.ovse.is-blank .ovse-ctx > span :is(em), .ovse.is-blank .ovse-ctx > span :is(i) { display: inline !important; }
 .ovse-ctx-route { flex: none; color: var(--ovse-mute); font-size: 12px; max-width: 46%; white-space: normal; text-align: left; }
 .ovse.is-blank .ovse-ctx.is-warn .ovse-ctx-route { color: inherit; }
 
@@ -884,7 +884,7 @@ html[data-ov-motion="off"] .ovse *, html[data-ov-motion="off"] .ovse-sheet, html
 .ovse .ovse-agents.is-folded .ovse-actor.is-on .ovse-actor-who { background: color-mix(in srgb, var(--ovse-acc) 12%, transparent); }
 .ovse .ovse-agents.is-folded .ovse-actor-t, .ovse .ovse-agents.is-folded .ovse-actor-top { display: block; width: 100%; min-width: 0; }
 .ovse .ovse-agents.is-folded .ovse-actor-top b { display: block; white-space: normal; overflow-wrap: anywhere; overflow: visible; text-overflow: clip; font-size: 12.5px; line-height: 1.2; }
-.ovse .ovse-agents.is-folded :is(.ovse-face,.ovse-codes-face,.ovse-ai-face) { width: 36px; height: 36px; border-radius: 50%; }
+.ovse .ovse-agents.is-folded :is(.ovse-face), .ovse .ovse-agents.is-folded :is(.ovse-codes-face), .ovse .ovse-agents.is-folded :is(.ovse-ai-face) { width: 36px; height: 36px; border-radius: 50%; }
 .ovse .ovse-agents.is-folded > .ovse-agents-fold, .ovse .ovse-agents > .ovse-agents-fold { display: flex; grid-column: 1 / -1; align-items: center; justify-content: center;
   justify-self: stretch; width: 100%; min-width: 44px; height: 44px; min-height: 44px; gap: 7px; }
 .ovse .ovse-agents.is-list { grid-template-columns: minmax(0,1fr); }
@@ -901,6 +901,6 @@ html[data-ov-motion="off"] .ovse *, html[data-ov-motion="off"] .ovse-sheet, html
 .ovse .ovse-agents-fold .ovse-g { transform-origin: center center; }
 @media (pointer: coarse) {
     .ovse .ovse-ctxrow .ovse-mode { min-height: 44px; height: 44px; min-width: 44px; }
-    .ovse .ovse-ctxrow :is(.ovse-ctx,.ovse-road,.ovse-level) { min-height: 44px; min-width: 44px; }
+    .ovse .ovse-ctxrow :is(.ovse-ctx), .ovse .ovse-ctxrow :is(.ovse-road), .ovse .ovse-ctxrow :is(.ovse-level) { min-height: 44px; min-width: 44px; }
 }
 html[data-ov-motion="off"] .ovse .ovse-mode, html[data-ov-motion="off"] .ovse .ovse-starter { transition: none; animation: none; }

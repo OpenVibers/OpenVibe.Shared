@@ -1,5 +1,9 @@
 # Changelog
 
+## 4.548.0 — 2026-12-27
+
+- Render finished navbar on the first paint (#1242)
+
 ## 4.547.0 — 2026-12-27
 
 - Main is red: package.test.js knows footer.js is a browser file now (#1250)

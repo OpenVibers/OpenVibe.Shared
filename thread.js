@@ -559,7 +559,7 @@ function contentAuthor(a) {
         const name = a.name || a.display_name || a.username;
         if (typeof name === 'string' && name.trim()) return name.trim();
     }
-    return 'guest';
+    return 'anon';
 }
 function contentMediaOf(row) {
     const raw = Array.isArray(row.media) ? row.media : row.media ? [row.media] : [];
