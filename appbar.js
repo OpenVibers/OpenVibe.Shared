@@ -43,7 +43,7 @@
 
     function spec(ctx) {
         const cfg = ctx.config.appBar;
-        if (!cfg) return null;
+        if (!cfg || (root.top && root.top !== root)) return null; // an embedded page has no phone bar
         const path = (typeof location !== 'undefined' && location.pathname) || '/';
         // A trailing slash on either side is the same place (4.427.0: a tab written /inventory/workshop/ never lit).
         const trim = (p) => (p.length > 1 ? p.replace(/\/+$/, '') : p);
@@ -163,7 +163,7 @@
             return;
         }
         if (barEl) { barEl.remove(); barEl = null; }
-        if (!s || s.items.length < 2) { if (de && de.classList) de.classList.remove('ov-has-appbar'); return; }
+        if (!s || s.items.length < 2) { if (de && de.classList) de.classList.remove('ov-has-appbar'); if (root.OpenVibeBottom) root.OpenVibeBottom.refresh(); return; }
         styles();
         const { navIcon, escapeAttr, escapeHtml } = ctx;
         const bar = document.createElement('nav');
