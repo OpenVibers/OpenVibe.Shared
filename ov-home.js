@@ -3024,6 +3024,25 @@
         });
         root.addEventListener('openvibe-auth-changed', () => refreshAchievements());
     }
+    // A completion id is not the quest's slug. Only the public Quest route can name an emblem on the fixed proxy.
+    function questEmblem(item) {
+        if (item.kind !== 'quest') return undefined;
+        try {
+            const target = new URL(item.url);
+            if (target.origin !== 'https://openvibe.quest' || target.username || target.password) return undefined;
+            const match = /^\/quests\/([a-z0-9-]{1,80})\/?$/.exec(target.pathname);
+            if (!match) return undefined;
+            return location.origin === 'https://openvibe.quest'
+                ? `https://openvibe.quest/quests/${match[1]}/badge.svg?shape=square`
+                : ovNetworkUrl(`https://openvibe.network/api/v1/feed/badges/quests/${match[1]}.svg`);
+        } catch { return undefined; }
+    }
+    const achievementReward = (value) => {
+        const words = String(value ?? '').replace(/\s+/g, ' ').trim().slice(0, 160);
+        if (/^Badge: /i.test(words)) return words.slice(7) + ' badge';
+        if (/^Offers \d+(?:[.,]\d+)? OpenCoins$/i.test(words)) return words.slice(7) + ' offered';
+        return words;
+    };
     function achievementCard(c, options = {}) {
         // Main's rich-card rule (richAllowed): a card or achievement that is not public shows no named list, picture or reward.
         if (!richAllowed(c) || !Array.isArray(c.achievements) || !c.achievements.some(richAllowed)) return null;
@@ -3036,35 +3055,87 @@
         } else if (o.token && !o.user) o.user = {};
         const url = safe(c.url); if (!url) return null;
         const body = h('div', 'ovfd-achievement');
+        const head = h('div', 'ovfd-head ovfd-achievement-head');
+        const who = h('div', 'ovfd-who');
         const heading = h('h3');
         const meta = h('small', 'ovfd-achievement-meta');
         joinMeta(meta, [brandOf(c), timeEl(c.at, { relative: true, site: c.site_name || c.site })]);
+        who.append(heading, meta); head.append(who);
         const list = h('div', 'ovfd-achievement-list');
-        body.append(heading, meta, list);
+        body.append(head, list);
         // Network's answer for this ref, once it has refused it (no longer public, deleted, or every achievement withheld):
         // the card keeps its place but no longer names anyone or anything, until a later read finds it public again.
-        let withheld = false;
+        let withheld = false, avatarWithheld = false, headKey = null, face = null, sentence = null;
         const draw = () => {
-            if (withheld) { heading.textContent = 'This achievement is no longer shared'; list.textContent = ''; return; }
+            if (withheld) {
+                // The new profile link, picture and name mark are just as private as the old title on refusal.
+                if (face) face.remove(); face = null; headKey = null; sentence = null;
+                heading.textContent = 'This achievement is no longer shared'; list.textContent = ''; return;
+            }
             const items = c.achievements.filter(richAllowed);
             const name = c.actor && (c.actor.name || c.actor.display_name || c.actor.username);
+            const actor = name ? { ...c.actor, name } : null;
+            const subject = subjectOf(c), handle = actor && (actor.handle || actor.username);
+            const profile = actor && (subject && profileIsPublic(actor) ? ovNetworkUrl(`https://openvibe.network/u/${subject}`)
+                : /^[A-Za-z0-9_.-]{1,40}$/.test(String(handle || '')) ? ovNetworkUrl(`https://openvibe.network/@${encodeURIComponent(handle)}`) : null);
+            const avatar = actor && !avatarWithheld ? safe(ovNetworkUrl(actor.avatar)) : null;
+            const key = JSON.stringify([name, profile, avatar, actor?.fx, actor?.handle]);
+            // Counts and rows may refresh without replacing the same person's picture or focusable link.
+            if (headKey !== key) {
+                if (face) face.remove();
+                face = h(profile ? 'a' : 'span', 'ovfd-tile-wrap ovfd-achievement-face');
+                if (profile) { face.href = profile; face.tabIndex = -1; }
+                face.append(faceOf({ ...c, actor: actor ? { ...actor, avatar } : null }));
+                const trophy = h('span', 'ovfd-badge ovfd-achievement-trophy'); trophy.append(glyph('trophy')); face.append(trophy);
+                face.setAttribute('aria-hidden', 'true'); head.insertBefore(face, who);
+                heading.textContent = '';
+                if (actor) {
+                    const person = h(profile ? 'a' : 'span', 'ovfd-achievement-person');
+                    if (profile) person.href = profile;
+                    person.append(nameOf(c, { ...actor, level: null }, o)); heading.append(person);
+                }
+                sentence = h('span', 'ovfd-achievement-sentence'); heading.append(sentence);
+                headKey = key;
+            }
+            sentence.textContent = c.kind === 'quest' ? `${name ? '' : 'A member'} finished ${items.length === 1 ? 'a quest' : `${items.length} quests`}`
+                : (name ? ` · ${c.title}` : c.title);
             const expanded = !!list.querySelector('details[open]');
-            heading.textContent = c.kind === 'quest' ? `${name || 'A member'} finished ${items.length === 1 ? 'a quest' : `${items.length} quests`}` : (name ? `${name} · ${c.title}` : c.title);
             list.textContent = '';
             const itemRow = (item) => {
-                const row = h('div', 'ovfd-achievement-item');
-                const sign = h('span', 'ovfd-achievement-sign'); sign.append(glyph(item.kind === 'item' ? 'gift' : 'star'));
-                const picture = safe(item.image);
-                if (picture && /^https:/.test(picture)) { const img = mediaImage(picture, 1); img.onerror = () => img.remove(); sign.append(img); }
-                const info = h('div', 'ovfd-achievement-info');
-                // A single level/item already has its title in the heading.
-                if (c.kind === 'quest' || items.length > 1 || item.title !== c.title) info.append(h('b', '', String(item.title || '').slice(0, 200)));
-                const rewards = h('ul', 'ovfd-achievement-rewards');
-                for (const reward of (item.rewards || []).slice(0, 8)) rewards.append(h('li', '', String(reward).slice(0, 160)));
-                info.append(rewards);
                 const target = safe(item.url);
-                if (target) { const a = h('a', 'ovfd-achievement-try', item.kind === 'quest' ? 'Try it' : 'View'); a.href = target; info.append(a); }
-                row.append(sign, info); return row;
+                const row = h(target ? 'a' : 'div', 'ovfd-achievement-item');
+                if (target) row.href = target;
+                // Which completion a row is, so a page that folds later ones in (Chat's Global card) can tell them apart.
+                if (item.id) row.dataset.ovAchievementId = String(item.id).slice(0, 120);
+                const sign = h('span', 'ovfd-achievement-sign'), fallback = glyph(item.kind === 'item' ? 'gift' : 'star');
+                sign.append(fallback); sign.setAttribute('aria-hidden', 'true');
+                const emblem = questEmblem(item);
+                const picture = emblem === undefined ? safe(item.image) : emblem;
+                if (picture && (emblem !== undefined || /^https:/.test(picture))) {
+                    const img = mediaImage(picture, 1);
+                    img.onload = () => { fallback.setAttribute('hidden', ''); };
+                    img.onerror = () => { img.remove(); fallback.removeAttribute('hidden'); };
+                    sign.append(img);
+                }
+                const info = h('span', 'ovfd-achievement-info');
+                // A single level/item already has its title in the heading.
+                const titled = c.kind === 'quest' || items.length > 1 || item.title !== c.title;
+                if (titled) {
+                    const title = h('b', 'ovfd-achievement-title', String(item.title || '').slice(0, 200)); title.title = title.textContent; info.append(title);
+                }
+                const earned = (Array.isArray(item.rewards) ? item.rewards : []).slice(0, 8).map(achievementReward).filter(Boolean);
+                const words = earned.join(' · ');
+                if (words) { const rewards = h('small', 'ovfd-achievement-rewards', words); rewards.title = words; info.append(rewards); }
+                row.append(sign, info);
+                if (target) {
+                    const action = item.kind === 'quest' ? 'Try it' : 'View';
+                    const go = h('span', 'ovfd-achievement-try', action);
+                    go.append(glyph('chev')); go.setAttribute('aria-hidden', 'true'); row.append(go);
+                    // The link's name says what the row shows: its title (even when only the card's heading draws it),
+                    // what it gave and what a press does.
+                    row.setAttribute('aria-label', `${item.title || c.title || 'Achievement'}: ${[...earned, action].join(', ')}`);
+                }
+                return row;
             };
             items.slice(0, 3).forEach((item) => list.append(itemRow(item)));
             if (items.length > 3) { const more = h('details'); more.open = expanded; more.append(h('summary', '', `and ${items.length - 3} more`)); items.slice(3).forEach((item) => more.append(itemRow(item))); list.append(more); }
@@ -3079,7 +3150,9 @@
         const born = o.token;   // c.liked, if the item came with one, is this viewer's
         const withhold = () => {
             const key = String(c.id || '');
-            withheld = true; era += 1; c.achievements = []; c.counts = {}; delete c.liked;
+            withheld = true; avatarWithheld = true; era += 1; c.achievements = []; c.counts = {}; delete c.liked;
+            // The compact ref answer confirms the public achievements, not a fresh avatar. After a refusal,
+            // show initials until fresh card data supplies the picture again; never restore the old picture.
             likedHere.delete(key); likeEras.set(key, (likeEras.get(key) || 0) + 1);
             el.querySelectorAll('.ovfd-inline, .ovfd-acts').forEach((x) => x.remove());
             draw();
@@ -3114,7 +3187,13 @@
                     if (el.isConnected && o.token === token && era === at) {
                         const back = withheld;
                         withheld = false; c.achievements = merged;
-                        if (item.by) c.actor = { ...c.actor, name: item.by };
+                        // After a refusal the old actor (handle, name mark, picture, privacy) was never confirmed again: the
+                        // ref answer confirms only who (`by`) and the stable subject, so a restored card draws just those until
+                        // fresh card data brings the rest.
+                        if (back) {
+                            c.actor = item.by ? { name: String(item.by) } : null;
+                            const confirmed = subjectOf(item); if (confirmed) c.subject = confirmed;
+                        } else if (item.by) c.actor = { ...c.actor, name: item.by };
                         draw();
                         if (back && !el.querySelector(':scope > .ovfd-acts')) body.after(actsOf(c, url, o));
                     }
@@ -3142,7 +3221,7 @@
             if (withheld || next?.id !== c.id || !Array.isArray(next.achievements)) return;
             // The same rule as a new card: data that is not public, or names nothing public, withholds this one.
             if (!richAllowed(next) || !next.achievements.some(richAllowed)) { withhold(); return; }
-            c.achievements = next.achievements.slice(0, 100); c.actor = next.actor; draw();
+            c.achievements = next.achievements.slice(0, 100); c.actor = next.actor; avatarWithheld = false; draw();
         });
         // A completion that arrives after Network refused the group does not bring its names back; only a public read does.
         achievementCards.add({ el, id: c.id, refresh, grow: (item) => { if (!withheld && item && c.achievements.length < 100 && !c.achievements.some((x) => x.id === item.id)) { c.achievements.push(item); draw(); } } });
