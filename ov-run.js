@@ -54,59 +54,39 @@
 (function (root) {
     'use strict';
     // BEGIN network origin policy (scripts/build-network-origin.js)
-    function ovIsLocalPage(scope = globalThis) {
-        const location = scope.location || (scope.window && scope.window.location);
-        const host = String(location && (location.hostname || '')).toLowerCase().replace(/\.$/, '');
-        return host === 'localhost' || host === '127.0.0.1' || host === '[::1]' || host === '::1' || host.endsWith('.test') || host.endsWith('.localhost');
+    function ovNetworkQuiet(scope = globalThis) {
+        return scope.OV_LOCAL_QUIET === true || scope.window?.OV_LOCAL_QUIET === true;
+    }
+    function ovNetworkNamed(scope) {
+        return (scope.document || scope.window?.document)?.documentElement?.getAttribute?.('data-ov-network') || scope.OV_NETWORK_ORIGIN;
+    }
+    function ovNetworkBase(value, scope) {
+        const here = scope.location || scope.window?.location;
+        try {
+            const base = new URL(value, here?.href || here?.origin);
+            return /^https?:$/.test(base.protocol) && !base.username && !base.password && !/(^|\.)openvibe\.network$/i.test(base.hostname) ? base : null;
+        } catch { return null; }
     }
     function ovNetworkUrl(input, scope = globalThis) {
-        if (!ovIsLocalPage(scope)) return input;
-        const raw = typeof input === 'string' ? input : input && (input.url || input.href);
-        // Do not rewrite other services, explicitly configured development endpoints, or relative requests.
+        if (!ovNetworkQuiet(scope)) return input;
+        const raw = typeof input === 'string' ? input : input?.url || input?.href;
         if (typeof raw !== 'string' || !/^(?:https?:)?\/\/openvibe\.network(?::\d+)?(?:[/?#]|$)/i.test(raw)) return input;
-        const location = scope.location || scope.window.location;
-        const doc = scope.document || (scope.window && scope.window.document);
-        const html = doc && doc.documentElement;
-        const named = (html && typeof html.getAttribute === 'function' && html.getAttribute('data-ov-network')) || scope.OV_NETWORK_ORIGIN;
-        if (typeof named !== 'string' || !named.trim()) return null;
+        const named = ovNetworkNamed(scope);
+        const base = typeof named === 'string' && named.trim() && ovNetworkBase(named.trim(), scope);
+        if (!base) return null;
         try {
-            const base = new URL(named.trim(), location.href || location.origin);
-            if (!/^https?:$/.test(base.protocol) || base.username || base.password || /(^|\.)openvibe\.network$/i.test(base.hostname)) return null;
-            const asked = new URL(raw, location.href || location.origin);
+            const asked = new URL(raw, 'https://openvibe.network');
             const next = base.origin + base.pathname.replace(/\/+$/, '') + asked.pathname + asked.search + asked.hash;
             if (typeof input === 'string') return next;
             if (typeof Request === 'function' && input instanceof Request) return new Request(next, input);
             return new URL(next);
         } catch { return null; }
     }
-    function ovConfigureNetwork(value, scope = globalThis) {
-        if (!ovIsLocalPage(scope) || typeof value !== 'string' || !value.trim() || scope.OV_NETWORK_ORIGIN) return false;
-        const doc = scope.document || (scope.window && scope.window.document);
-        if (doc && doc.documentElement && doc.documentElement.getAttribute && doc.documentElement.getAttribute('data-ov-network')) return false;
-        try {
-            const location = scope.location || scope.window.location;
-            const base = new URL(value.trim(), location.href || location.origin);
-            if (!/^https?:$/.test(base.protocol) || base.username || base.password || /(^|\.)openvibe\.network$/i.test(base.hostname)) return false;
-            scope.OV_NETWORK_ORIGIN = base.origin + base.pathname.replace(/\/+$/, '');
-            return true;
-        } catch { return false; }
-    }
     function ovNetworkFetch(fetcher, input, ...args) {
         const url = ovNetworkUrl(input);
-        if (url === null) return Promise.reject(new TypeError('Network unavailable on this local page'));
-        return fetcher(url, ...args);
+        return url === null ? Promise.reject(new TypeError('Network unavailable on this quiet page')) : fetcher(url, ...args);
     }
-    function ovNetworkBeacon(input, ...args) {
-        const url = ovNetworkUrl(input);
-        return url !== null && typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function'
-            ? navigator.sendBeacon(url, ...args) : false;
-    }
-    function ovNetworkAsset(input) {
-        // Static shared files are available on a local fixture's own /shared path.
-        return ovIsLocalPage() && typeof input === 'string' && input.startsWith('https://openvibe.network/shared/')
-            ? input.slice('https://openvibe.network'.length) : input;
-    }
-    const fetch = typeof globalThis.fetch === 'function' ? (...args) => ovNetworkFetch((...xs) => globalThis.fetch(...xs), ...args) : undefined;
+    function ovFetch(...args) { return ovNetworkFetch((...xs) => fetch(...xs), ...args); }
     // END network origin policy
     const CSS_REV = { 'ov-run.css': '4027c0d26fd0' };
     // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
@@ -357,7 +337,7 @@
         };
         if (signal) signal.addEventListener('abort', stop, { once: true });
         const once = async () => {
-            const r = await fetch(url, { headers: { ...headers, Accept: 'text/event-stream', 'Last-Event-ID': last }, signal, credentials: 'omit' });
+            const r = await ovFetch(url, { headers: { ...headers, Accept: 'text/event-stream', 'Last-Event-ID': last }, signal, credentials: 'omit' });
             if (!r.ok || !r.body) throw new Error(`stream ${r.status}`);
             const reader = r.body.getReader(); activeReader = reader;
             const dec = new TextDecoder(); let buf = '', skipLF = false;
@@ -424,7 +404,7 @@
         const tokenOf = () => (typeof o.token === 'function' ? o.token() : o.token) || '';
         const headers = () => { const t = tokenOf(); return t ? { Authorization: `Bearer ${t}` } : {}; };
         const api = async (path, init = {}) => {
-            const r = await fetch(`${base}/runs${path}`, { ...init, credentials: 'omit', headers: { Accept: 'application/json', ...(init.body ? { 'Content-Type': 'application/json' } : {}), ...headers(), ...(init.headers || {}) } });
+            const r = await ovFetch(`${base}/runs${path}`, { ...init, credentials: 'omit', headers: { Accept: 'application/json', ...(init.body ? { 'Content-Type': 'application/json' } : {}), ...headers(), ...(init.headers || {}) } });
             const j = await r.json().catch(() => ({}));
             if (!r.ok) { const e = new Error(j.error || `The runs did not answer (${r.status})`); e.status = r.status; e.code = j.code; throw e; }
             return j;
@@ -438,7 +418,7 @@
             for (const f of (Array.isArray(files) ? files : []).slice(0, 10)) {
                 if (!f || typeof f.size !== 'number') continue;
                 if (f.size > 10 * 1024 * 1024) throw new Error(`${f.name || 'That file'} is over 10 MB`);
-                const r = await fetch(`${base}/runs/files`, { method: 'POST', credentials: 'omit', body: f,
+                const r = await ovFetch(`${base}/runs/files`, { method: 'POST', credentials: 'omit', body: f,
                     headers: { Accept: 'application/json', 'Content-Type': f.type || 'application/octet-stream', 'X-Filename': encodeURIComponent(String(f.name || 'file').slice(0, 200)), ...headers() } });
                 const j = await r.json().catch(() => ({}));
                 if (!r.ok || !j.file) { const e = new Error(j.error || `${f.name || 'A file'} did not upload`); e.status = r.status; throw e; }
@@ -470,7 +450,7 @@
         async function actionRows(runs) {
             if (!actionsBase || !['all', 'task'].includes(state.filter)) return [];
             try {
-                const r = await fetch(`${actionsBase}/api/v1/me/actions`, { headers: { Accept: 'application/json', ...headers() }, credentials: 'omit' });
+                const r = await ovFetch(`${actionsBase}/api/v1/me/actions`, { headers: { Accept: 'application/json', ...headers() }, credentials: 'omit' });
                 if (!r.ok) return [];
                 const doc = await r.json();
                 const shown = new Set(runs.map((x) => x.ref));
@@ -509,7 +489,7 @@
         async function loadAgent() {
             if (!o.agent || !tokenOf()) return null;
             if (agentAt && Date.now() - agentAt < 20000) return agent;
-            try { const r = await fetch(`${base}/actor`, { credentials: 'omit', headers: { Accept: 'application/json', ...headers() } }); agent = r.ok ? await r.json() : null; }
+            try { const r = await ovFetch(`${base}/actor`, { credentials: 'omit', headers: { Accept: 'application/json', ...headers() } }); agent = r.ok ? await r.json() : null; }
             catch { agent = null; }
             agentAt = Date.now();
             return agent;
@@ -554,7 +534,7 @@
                 go.innerHTML = paused ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/></svg>' : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 5.5v13M15.5 5.5v13"/></svg>';
                 go.addEventListener('click', async () => {
                     go.disabled = true;
-                    try { const r = await fetch(`${base}/actor/${paused ? 'resume' : 'pause'}`, { method: 'POST', credentials: 'omit', headers: { Accept: 'application/json', 'Content-Type': 'application/json', ...headers() }, body: '{}' }); if (r.ok) { agentAt = 0; await loadAgent(); } }
+                    try { const r = await ovFetch(`${base}/actor/${paused ? 'resume' : 'pause'}`, { method: 'POST', credentials: 'omit', headers: { Accept: 'application/json', 'Content-Type': 'application/json', ...headers() }, body: '{}' }); if (r.ok) { agentAt = 0; await loadAgent(); } }
                     catch { /* the row stays as it was */ }
                     if (slot.isConnected) paintAgent(slot);
                 });
@@ -739,7 +719,7 @@
             save.addEventListener('click', async () => {
                 save.disabled = true; note.textContent = 'Saving…';
                 try {
-                    const r = await fetch(`${base}/actor`, { method: 'PATCH', credentials: 'omit', headers: { Accept: 'application/json', 'Content-Type': 'application/json', ...headers() }, body: JSON.stringify({ name: nameIn.value.trim().slice(0, 80), ...(touched || !wornUrl() ? { avatar: { blob: { hue: pick.hue, shape: pick.shape } } } : {}) }) });
+                    const r = await ovFetch(`${base}/actor`, { method: 'PATCH', credentials: 'omit', headers: { Accept: 'application/json', 'Content-Type': 'application/json', ...headers() }, body: JSON.stringify({ name: nameIn.value.trim().slice(0, 80), ...(touched || !wornUrl() ? { avatar: { blob: { hue: pick.hue, shape: pick.shape } } } : {}) }) });
                     if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j.detail || j.error || 'That did not save.'); }
                     agentAt = 0; await loadAgent();
                     sheet.remove();
@@ -753,7 +733,7 @@
                 const go = el('button', 'ovr-sheet-btn'); go.type = 'button'; go.append(svg(paused ? 'play' : 'pause'), el('span', '', paused ? 'Resume' : 'Pause'));
                 go.addEventListener('click', async () => {
                     go.disabled = true;
-                    try { await fetch(`${base}/actor/${paused ? 'resume' : 'pause'}`, { method: 'POST', credentials: 'omit', headers: { Accept: 'application/json', 'Content-Type': 'application/json', ...headers() }, body: '{}' }); agentAt = 0; await loadAgent(); }
+                    try { await ovFetch(`${base}/actor/${paused ? 'resume' : 'pause'}`, { method: 'POST', credentials: 'omit', headers: { Accept: 'application/json', 'Content-Type': 'application/json', ...headers() }, body: '{}' }); agentAt = 0; await loadAgent(); }
                     catch { /* it stays as it was */ }
                     sheet.remove(); const strip = box.querySelector('.ovr-people'); if (strip) paintPeople(strip);
                 });
@@ -800,7 +780,7 @@
                 if (!nm) { note.textContent = 'Give it a name.'; name.focus(); return; }
                 go.disabled = true; note.textContent = 'Making it…';
                 try {
-                    const r = await fetch(`${base}/actor/agents`, { method: 'POST', credentials: 'omit', headers: { Accept: 'application/json', 'Content-Type': 'application/json', ...headers() }, body: JSON.stringify({ name: nm, instructions }) });
+                    const r = await ovFetch(`${base}/actor/agents`, { method: 'POST', credentials: 'omit', headers: { Accept: 'application/json', 'Content-Type': 'application/json', ...headers() }, body: JSON.stringify({ name: nm, instructions }) });
                     const j = await r.json().catch(() => ({}));
                     if (!r.ok) throw new Error(j.detail || j.error || (r.status === 404 ? 'Make it on OpenVibe.Actor for now.' : 'It was not made.'));
                     sheet.remove();
@@ -855,7 +835,7 @@
                 if (id === worn()) return;
                 note.textContent = 'Putting it on…';
                 try {
-                    const r = await fetch(`${base}/actor/face`, { method: 'POST', credentials: 'omit', headers: json(), body: JSON.stringify({ face: id }) });
+                    const r = await ovFetch(`${base}/actor/face`, { method: 'POST', credentials: 'omit', headers: json(), body: JSON.stringify({ face: id }) });
                     if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j.detail || j.error || 'That picture did not go on.'); }
                     agentAt = 0; await loadAgent();
                     note.textContent = ''; paint(); repaint();
@@ -868,7 +848,7 @@
                 go.disabled = true; note.textContent = 'Drawing three pictures…';
                 const mark = root.OVMark && typeof root.OVMark.busy === 'function' ? (() => { try { return root.OVMark.busy(go); } catch { return null; } })() : null;
                 try {
-                    const r = await fetch(`${base}/actor/pictures/generate`, { method: 'POST', credentials: 'omit', headers: json(),
+                    const r = await ovFetch(`${base}/actor/pictures/generate`, { method: 'POST', credentials: 'omit', headers: json(),
                         body: JSON.stringify({ name: agentName(), description: words.value.trim().slice(0, 200) || undefined, style, n: 3 }) });
                     const j = await r.json().catch(() => ({}));
                     if (!r.ok) throw new Error(j.detail || j.error || 'The pictures did not come. Try again in a moment.');
@@ -881,7 +861,7 @@
                     if (mark && mark.fail) mark.fail();
                 } finally { go.disabled = false; }
             });
-            fetch(`${base}/actor/pictures`, { credentials: 'omit', headers: { Accept: 'application/json', ...headers() } })
+            ovFetch(`${base}/actor/pictures`, { credentials: 'omit', headers: { Accept: 'application/json', ...headers() } })
                 .then((r) => (r.ok ? r.json() : null)).then((j) => {
                     if (!j || !sec.isConnected) return;
                     list = Array.isArray(j.faces) ? j.faces.filter((p) => p && httpsUrl(p.url)) : [];
@@ -1061,7 +1041,7 @@
                     [...box2.querySelectorAll('button')].forEach((x) => { x.disabled = true; });
                     try {
                         if (it) {
-                            const res = await fetch(`${actionsBase}/api/v1/me/actions/${encodeURIComponent(it.service)}/${encodeURIComponent(it.id)}/${id}`, { method: 'POST', credentials: 'omit', headers: { Accept: 'application/json', 'Content-Type': 'application/json', ...headers() }, body: '{}' });
+                            const res = await ovFetch(`${actionsBase}/api/v1/me/actions/${encodeURIComponent(it.service)}/${encodeURIComponent(it.id)}/${id}`, { method: 'POST', credentials: 'omit', headers: { Accept: 'application/json', 'Content-Type': 'application/json', ...headers() }, body: '{}' });
                             if (!res.ok) { const j = await res.json().catch(() => ({})); throw new Error(j.detail || j.error || j.title || `That did not go through (${res.status})`); }
                         } else await api(`/${encodeURIComponent(r.ref || r.id)}/approvals/${encodeURIComponent(w.approval)}`, { method: 'POST', body: JSON.stringify({ answer: id }) });
                         say(id === 'approve' ? 'Approved' : 'Declined');

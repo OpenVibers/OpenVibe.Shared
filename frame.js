@@ -14,7 +14,6 @@
 //   NAMES              the Frame's one name on every layer, and the old names kept only as listed compatibility aliases
 const footerModule = require('./footer');
 const navbarModule = require('./navbar');
-const { ovIsLocalPage } = require('./network-origin');
 
 // The Frame's names (the owner, 2026-09-24: "the OpenVibe Frame", never "chrome"). Each layer has one current name. An
 // old name lives on only as an alias listed here, with who keeps it, why and when it goes; README "Frame names and old
@@ -102,14 +101,9 @@ function shippedRev() {
     }
     return _shippedRev;
 }
-function shippedScript({ base = NETWORK, host = null } = {}) {
+function shippedScript({ base = NETWORK } = {}) {
     const v = shippedRev();
-    let local = false;
-    if (host) {
-        try { local = ovIsLocalPage({ location: new URL('http://' + host) }); } catch { /* no named request host */ }
-    }
-    const prefix = local && base === NETWORK ? '' : String(base).replace(/\/+$/, '');
-    return `<script src="${esc(prefix)}/shared/shipped.js${v ? `?v=${v}` : ''}" defer></script>`;
+    return `<script src="${esc(String(base).replace(/\/+$/, ''))}/shared/shipped.js${v ? `?v=${v}` : ''}" defer></script>`;
 }
 
 module.exports = { footer: (cfg) => footerModule.ssr(cfg), noscriptNav, serverNav, shipped, updatesBody, shippedScript, preloadTags, NAMES };

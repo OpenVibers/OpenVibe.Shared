@@ -28,59 +28,39 @@
  */
 'use strict';
 // BEGIN network origin policy (scripts/build-network-origin.js)
-function ovIsLocalPage(scope = globalThis) {
-    const location = scope.location || (scope.window && scope.window.location);
-    const host = String(location && (location.hostname || '')).toLowerCase().replace(/\.$/, '');
-    return host === 'localhost' || host === '127.0.0.1' || host === '[::1]' || host === '::1' || host.endsWith('.test') || host.endsWith('.localhost');
+function ovNetworkQuiet(scope = globalThis) {
+    return scope.OV_LOCAL_QUIET === true || scope.window?.OV_LOCAL_QUIET === true;
+}
+function ovNetworkNamed(scope) {
+    return (scope.document || scope.window?.document)?.documentElement?.getAttribute?.('data-ov-network') || scope.OV_NETWORK_ORIGIN;
+}
+function ovNetworkBase(value, scope) {
+    const here = scope.location || scope.window?.location;
+    try {
+        const base = new URL(value, here?.href || here?.origin);
+        return /^https?:$/.test(base.protocol) && !base.username && !base.password && !/(^|\.)openvibe\.network$/i.test(base.hostname) ? base : null;
+    } catch { return null; }
 }
 function ovNetworkUrl(input, scope = globalThis) {
-    if (!ovIsLocalPage(scope)) return input;
-    const raw = typeof input === 'string' ? input : input && (input.url || input.href);
-    // Do not rewrite other services, explicitly configured development endpoints, or relative requests.
+    if (!ovNetworkQuiet(scope)) return input;
+    const raw = typeof input === 'string' ? input : input?.url || input?.href;
     if (typeof raw !== 'string' || !/^(?:https?:)?\/\/openvibe\.network(?::\d+)?(?:[/?#]|$)/i.test(raw)) return input;
-    const location = scope.location || scope.window.location;
-    const doc = scope.document || (scope.window && scope.window.document);
-    const html = doc && doc.documentElement;
-    const named = (html && typeof html.getAttribute === 'function' && html.getAttribute('data-ov-network')) || scope.OV_NETWORK_ORIGIN;
-    if (typeof named !== 'string' || !named.trim()) return null;
+    const named = ovNetworkNamed(scope);
+    const base = typeof named === 'string' && named.trim() && ovNetworkBase(named.trim(), scope);
+    if (!base) return null;
     try {
-        const base = new URL(named.trim(), location.href || location.origin);
-        if (!/^https?:$/.test(base.protocol) || base.username || base.password || /(^|\.)openvibe\.network$/i.test(base.hostname)) return null;
-        const asked = new URL(raw, location.href || location.origin);
+        const asked = new URL(raw, 'https://openvibe.network');
         const next = base.origin + base.pathname.replace(/\/+$/, '') + asked.pathname + asked.search + asked.hash;
         if (typeof input === 'string') return next;
         if (typeof Request === 'function' && input instanceof Request) return new Request(next, input);
         return new URL(next);
     } catch { return null; }
 }
-function ovConfigureNetwork(value, scope = globalThis) {
-    if (!ovIsLocalPage(scope) || typeof value !== 'string' || !value.trim() || scope.OV_NETWORK_ORIGIN) return false;
-    const doc = scope.document || (scope.window && scope.window.document);
-    if (doc && doc.documentElement && doc.documentElement.getAttribute && doc.documentElement.getAttribute('data-ov-network')) return false;
-    try {
-        const location = scope.location || scope.window.location;
-        const base = new URL(value.trim(), location.href || location.origin);
-        if (!/^https?:$/.test(base.protocol) || base.username || base.password || /(^|\.)openvibe\.network$/i.test(base.hostname)) return false;
-        scope.OV_NETWORK_ORIGIN = base.origin + base.pathname.replace(/\/+$/, '');
-        return true;
-    } catch { return false; }
-}
 function ovNetworkFetch(fetcher, input, ...args) {
     const url = ovNetworkUrl(input);
-    if (url === null) return Promise.reject(new TypeError('Network unavailable on this local page'));
-    return fetcher(url, ...args);
+    return url === null ? Promise.reject(new TypeError('Network unavailable on this quiet page')) : fetcher(url, ...args);
 }
-function ovNetworkBeacon(input, ...args) {
-    const url = ovNetworkUrl(input);
-    return url !== null && typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function'
-        ? navigator.sendBeacon(url, ...args) : false;
-}
-function ovNetworkAsset(input) {
-    // Static shared files are available on a local fixture's own /shared path.
-    return ovIsLocalPage() && typeof input === 'string' && input.startsWith('https://openvibe.network/shared/')
-        ? input.slice('https://openvibe.network'.length) : input;
-}
-const fetch = typeof globalThis.fetch === 'function' ? (...args) => ovNetworkFetch((...xs) => globalThis.fetch(...xs), ...args) : undefined;
+function ovFetch(...args) { return ovNetworkFetch((...xs) => fetch(...xs), ...args); }
 // END network origin policy
 
 const VERSION = '4.164.0';                                  // the release this worker ships in: a bump replaces the caches
@@ -142,7 +122,7 @@ function staticType(res) {
 async function cacheFirst(req, cache) {
     const hit = await cache.match(req);
     if (hit) return hit;
-    const res = await fetch(req);
+    const res = await ovFetch(req);
     if (cacheable(res) && staticType(res)) { try { await cache.put(req, res.clone()); await trim(cache); } catch { /* full or gone */ } }
     return res;
 }
@@ -161,7 +141,7 @@ async function trim(cache) {
 /** The site's manifest of the shell it serves, by content hash: the site's own answer, when it has one. */
 async function shellUrls() {
     try {
-        const res = await fetch('/ov-sw-manifest.json', { cache: 'no-store' });
+        const res = await ovFetch('/ov-sw-manifest.json', { cache: 'no-store' });
         if (!res.ok) return SHELL;
         const body = await res.json();
         const list = Array.isArray(body && body.shell) ? body.shell.filter((u) => typeof u === 'string' && u.startsWith('/')) : [];
@@ -175,7 +155,7 @@ async function warmShell(cache) {
     const urls = (await shellUrls()).filter((u) => { try { return isHashed(new URL(u, self_.location.origin)); } catch { return false; } });
     await Promise.all(urls.map(async (url) => {
         try {
-            const res = await fetch(new Request(url, { cache: 'reload' }));
+            const res = await ovFetch(new Request(url, { cache: 'reload' }));
             if (cacheable(res) && staticType(res)) await cache.put(url, res);
         } catch { /* that file is not on this site */ }
     }));
@@ -186,7 +166,7 @@ async function warmShell(cache) {
 /** Ask the network whether the worker may keep working. No answer means yes: a hiccup must not take the cache away. */
 async function checkKillSwitch() {
     try {
-        const res = await fetch(KILL_URL, { cache: 'no-store' });
+        const res = await ovFetch(KILL_URL, { cache: 'no-store' });
         if (!res.ok) return false;
         const cfg = await res.json();
         if (!cfg || cfg.enabled !== false) return false;

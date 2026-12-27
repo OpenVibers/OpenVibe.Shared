@@ -21,59 +21,39 @@
 (function (root) {
     'use strict';
     // BEGIN network origin policy (scripts/build-network-origin.js)
-    function ovIsLocalPage(scope = globalThis) {
-        const location = scope.location || (scope.window && scope.window.location);
-        const host = String(location && (location.hostname || '')).toLowerCase().replace(/\.$/, '');
-        return host === 'localhost' || host === '127.0.0.1' || host === '[::1]' || host === '::1' || host.endsWith('.test') || host.endsWith('.localhost');
+    function ovNetworkQuiet(scope = globalThis) {
+        return scope.OV_LOCAL_QUIET === true || scope.window?.OV_LOCAL_QUIET === true;
+    }
+    function ovNetworkNamed(scope) {
+        return (scope.document || scope.window?.document)?.documentElement?.getAttribute?.('data-ov-network') || scope.OV_NETWORK_ORIGIN;
+    }
+    function ovNetworkBase(value, scope) {
+        const here = scope.location || scope.window?.location;
+        try {
+            const base = new URL(value, here?.href || here?.origin);
+            return /^https?:$/.test(base.protocol) && !base.username && !base.password && !/(^|\.)openvibe\.network$/i.test(base.hostname) ? base : null;
+        } catch { return null; }
     }
     function ovNetworkUrl(input, scope = globalThis) {
-        if (!ovIsLocalPage(scope)) return input;
-        const raw = typeof input === 'string' ? input : input && (input.url || input.href);
-        // Do not rewrite other services, explicitly configured development endpoints, or relative requests.
+        if (!ovNetworkQuiet(scope)) return input;
+        const raw = typeof input === 'string' ? input : input?.url || input?.href;
         if (typeof raw !== 'string' || !/^(?:https?:)?\/\/openvibe\.network(?::\d+)?(?:[/?#]|$)/i.test(raw)) return input;
-        const location = scope.location || scope.window.location;
-        const doc = scope.document || (scope.window && scope.window.document);
-        const html = doc && doc.documentElement;
-        const named = (html && typeof html.getAttribute === 'function' && html.getAttribute('data-ov-network')) || scope.OV_NETWORK_ORIGIN;
-        if (typeof named !== 'string' || !named.trim()) return null;
+        const named = ovNetworkNamed(scope);
+        const base = typeof named === 'string' && named.trim() && ovNetworkBase(named.trim(), scope);
+        if (!base) return null;
         try {
-            const base = new URL(named.trim(), location.href || location.origin);
-            if (!/^https?:$/.test(base.protocol) || base.username || base.password || /(^|\.)openvibe\.network$/i.test(base.hostname)) return null;
-            const asked = new URL(raw, location.href || location.origin);
+            const asked = new URL(raw, 'https://openvibe.network');
             const next = base.origin + base.pathname.replace(/\/+$/, '') + asked.pathname + asked.search + asked.hash;
             if (typeof input === 'string') return next;
             if (typeof Request === 'function' && input instanceof Request) return new Request(next, input);
             return new URL(next);
         } catch { return null; }
     }
-    function ovConfigureNetwork(value, scope = globalThis) {
-        if (!ovIsLocalPage(scope) || typeof value !== 'string' || !value.trim() || scope.OV_NETWORK_ORIGIN) return false;
-        const doc = scope.document || (scope.window && scope.window.document);
-        if (doc && doc.documentElement && doc.documentElement.getAttribute && doc.documentElement.getAttribute('data-ov-network')) return false;
-        try {
-            const location = scope.location || scope.window.location;
-            const base = new URL(value.trim(), location.href || location.origin);
-            if (!/^https?:$/.test(base.protocol) || base.username || base.password || /(^|\.)openvibe\.network$/i.test(base.hostname)) return false;
-            scope.OV_NETWORK_ORIGIN = base.origin + base.pathname.replace(/\/+$/, '');
-            return true;
-        } catch { return false; }
-    }
     function ovNetworkFetch(fetcher, input, ...args) {
         const url = ovNetworkUrl(input);
-        if (url === null) return Promise.reject(new TypeError('Network unavailable on this local page'));
-        return fetcher(url, ...args);
+        return url === null ? Promise.reject(new TypeError('Network unavailable on this quiet page')) : fetcher(url, ...args);
     }
-    function ovNetworkBeacon(input, ...args) {
-        const url = ovNetworkUrl(input);
-        return url !== null && typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function'
-            ? navigator.sendBeacon(url, ...args) : false;
-    }
-    function ovNetworkAsset(input) {
-        // Static shared files are available on a local fixture's own /shared path.
-        return ovIsLocalPage() && typeof input === 'string' && input.startsWith('https://openvibe.network/shared/')
-            ? input.slice('https://openvibe.network'.length) : input;
-    }
-    const fetch = typeof globalThis.fetch === 'function' ? (...args) => ovNetworkFetch((...xs) => globalThis.fetch(...xs), ...args) : undefined;
+    function ovFetch(...args) { return ovNetworkFetch((...xs) => fetch(...xs), ...args); }
     // END network origin policy
     // BEGIN username helpers (scripts/build-usernames.js)
     function ovAccountLabel(p) {
@@ -124,7 +104,7 @@
         if (seen.has(key)) return seen.get(key);
         const generation = loginGeneration;
         const signal = typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined;
-        const request = fetch(`${api()}/api/v1/profiles/${encodeURIComponent(username.toLowerCase())}`, { credentials: 'omit', cache: 'no-store', headers: { Accept: 'application/json' }, signal })
+        const request = ovFetch(`${api()}/api/v1/profiles/${encodeURIComponent(username.toLowerCase())}`, { credentials: 'omit', cache: 'no-store', headers: { Accept: 'application/json' }, signal })
             .then(r => (r.ok ? r.json() : null)).then(b => b?.profile || null).catch(() => null)
             .then((p) => generation === loginGeneration ? p : null)
             .finally(() => { if (seen.get(key) === request) seen.delete(key); });
@@ -268,7 +248,7 @@
     function me() {
         if (mePromise && meGeneration === loginGeneration) return mePromise;
         const generation = loginGeneration;
-        const request = fetch('/auth/me', { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } })
+        const request = ovFetch('/auth/me', { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } })
             .then(r => r.ok ? r.json() : null).then(b => b?.user || null).catch(() => null)
             .then((u) => generation === loginGeneration ? u : null)
             .finally(() => { if (mePromise === request) { mePromise = null; meGeneration = -1; } });

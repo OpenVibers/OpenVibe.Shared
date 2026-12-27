@@ -43,59 +43,39 @@
 (function (root) {
     'use strict';
     // BEGIN network origin policy (scripts/build-network-origin.js)
-    function ovIsLocalPage(scope = globalThis) {
-        const location = scope.location || (scope.window && scope.window.location);
-        const host = String(location && (location.hostname || '')).toLowerCase().replace(/\.$/, '');
-        return host === 'localhost' || host === '127.0.0.1' || host === '[::1]' || host === '::1' || host.endsWith('.test') || host.endsWith('.localhost');
+    function ovNetworkQuiet(scope = globalThis) {
+        return scope.OV_LOCAL_QUIET === true || scope.window?.OV_LOCAL_QUIET === true;
+    }
+    function ovNetworkNamed(scope) {
+        return (scope.document || scope.window?.document)?.documentElement?.getAttribute?.('data-ov-network') || scope.OV_NETWORK_ORIGIN;
+    }
+    function ovNetworkBase(value, scope) {
+        const here = scope.location || scope.window?.location;
+        try {
+            const base = new URL(value, here?.href || here?.origin);
+            return /^https?:$/.test(base.protocol) && !base.username && !base.password && !/(^|\.)openvibe\.network$/i.test(base.hostname) ? base : null;
+        } catch { return null; }
     }
     function ovNetworkUrl(input, scope = globalThis) {
-        if (!ovIsLocalPage(scope)) return input;
-        const raw = typeof input === 'string' ? input : input && (input.url || input.href);
-        // Do not rewrite other services, explicitly configured development endpoints, or relative requests.
+        if (!ovNetworkQuiet(scope)) return input;
+        const raw = typeof input === 'string' ? input : input?.url || input?.href;
         if (typeof raw !== 'string' || !/^(?:https?:)?\/\/openvibe\.network(?::\d+)?(?:[/?#]|$)/i.test(raw)) return input;
-        const location = scope.location || scope.window.location;
-        const doc = scope.document || (scope.window && scope.window.document);
-        const html = doc && doc.documentElement;
-        const named = (html && typeof html.getAttribute === 'function' && html.getAttribute('data-ov-network')) || scope.OV_NETWORK_ORIGIN;
-        if (typeof named !== 'string' || !named.trim()) return null;
+        const named = ovNetworkNamed(scope);
+        const base = typeof named === 'string' && named.trim() && ovNetworkBase(named.trim(), scope);
+        if (!base) return null;
         try {
-            const base = new URL(named.trim(), location.href || location.origin);
-            if (!/^https?:$/.test(base.protocol) || base.username || base.password || /(^|\.)openvibe\.network$/i.test(base.hostname)) return null;
-            const asked = new URL(raw, location.href || location.origin);
+            const asked = new URL(raw, 'https://openvibe.network');
             const next = base.origin + base.pathname.replace(/\/+$/, '') + asked.pathname + asked.search + asked.hash;
             if (typeof input === 'string') return next;
             if (typeof Request === 'function' && input instanceof Request) return new Request(next, input);
             return new URL(next);
         } catch { return null; }
     }
-    function ovConfigureNetwork(value, scope = globalThis) {
-        if (!ovIsLocalPage(scope) || typeof value !== 'string' || !value.trim() || scope.OV_NETWORK_ORIGIN) return false;
-        const doc = scope.document || (scope.window && scope.window.document);
-        if (doc && doc.documentElement && doc.documentElement.getAttribute && doc.documentElement.getAttribute('data-ov-network')) return false;
-        try {
-            const location = scope.location || scope.window.location;
-            const base = new URL(value.trim(), location.href || location.origin);
-            if (!/^https?:$/.test(base.protocol) || base.username || base.password || /(^|\.)openvibe\.network$/i.test(base.hostname)) return false;
-            scope.OV_NETWORK_ORIGIN = base.origin + base.pathname.replace(/\/+$/, '');
-            return true;
-        } catch { return false; }
-    }
     function ovNetworkFetch(fetcher, input, ...args) {
         const url = ovNetworkUrl(input);
-        if (url === null) return Promise.reject(new TypeError('Network unavailable on this local page'));
-        return fetcher(url, ...args);
+        return url === null ? Promise.reject(new TypeError('Network unavailable on this quiet page')) : fetcher(url, ...args);
     }
-    function ovNetworkBeacon(input, ...args) {
-        const url = ovNetworkUrl(input);
-        return url !== null && typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function'
-            ? navigator.sendBeacon(url, ...args) : false;
-    }
-    function ovNetworkAsset(input) {
-        // Static shared files are available on a local fixture's own /shared path.
-        return ovIsLocalPage() && typeof input === 'string' && input.startsWith('https://openvibe.network/shared/')
-            ? input.slice('https://openvibe.network'.length) : input;
-    }
-    const fetch = typeof globalThis.fetch === 'function' ? (...args) => ovNetworkFetch((...xs) => globalThis.fetch(...xs), ...args) : undefined;
+    function ovFetch(...args) { return ovNetworkFetch((...xs) => fetch(...xs), ...args); }
     // END network origin policy
     // BEGIN username helpers (scripts/build-usernames.js)
     function ovAccountLabel(p) {
@@ -411,7 +391,7 @@
     async function pull() {
         const t = token(); if (!t) return;
         try {
-            const r = await fetch(NET, { headers: { authorization: `Bearer ${t}`, accept: 'application/json' }, credentials: 'omit' });
+            const r = await ovFetch(NET, { headers: { authorization: `Bearer ${t}`, accept: 'application/json' }, credentials: 'omit' });
             if (!r.ok) return;
             const j = await r.json();
             synced = true; rev = j.rev != null ? j.rev : null;
@@ -423,7 +403,7 @@
     async function push() {
         const t = token(); if (!t || !synced) return;
         try {
-            const r = await fetch(NET, { method: 'PUT', headers: { authorization: `Bearer ${t}`, 'content-type': 'application/json', accept: 'application/json' }, credentials: 'omit', body: JSON.stringify({ prefs, rev }) });
+            const r = await ovFetch(NET, { method: 'PUT', headers: { authorization: `Bearer ${t}`, 'content-type': 'application/json', accept: 'application/json' }, credentials: 'omit', body: JSON.stringify({ prefs, rev }) });
             if (r.status === 409) { await pull(); return; }
             if (r.ok) { const j = await r.json().catch(() => ({})); if (j.rev != null) rev = j.rev; }
         } catch { /* kept locally */ }
@@ -610,7 +590,7 @@
                 // The person's token when the bar has one (any site); else the Network's own cookie (on the Network).
                 // 4.310.0 (the owner's phone, 11-18: "Failed to fetch" and a 502 from a token the bar had let run out): one
                 // renewal of the bar's token and one more try; a connection that drops says so in words.
-                const send = (t) => fetch(`${base}/api/frame/caption`, { method: 'POST', credentials: t ? 'omit' : 'include', headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...(t ? { Authorization: `Bearer ${t}` } : {}) }, body: JSON.stringify({ image: { data_url: dataUrl } }) });
+                const send = (t) => ovFetch(`${base}/api/frame/caption`, { method: 'POST', credentials: t ? 'omit' : 'include', headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...(t ? { Authorization: `Bearer ${t}` } : {}) }, body: JSON.stringify({ image: { data_url: dataUrl } }) });
                 const renew = async () => { try { const n = root.OpenVibeNavbar; return n && typeof n.renewToken === 'function' ? await n.renewToken() : null; } catch { return null; } };
                 let r;
                 try { r = await send(token()); }
@@ -1316,7 +1296,7 @@
             note.textContent = q ? 'Searching…' : '';
             try {
                 const url = q ? `${GIF_API}/search?q=${encodeURIComponent(q)}` : `${GIF_API}/trending`;
-                const res = await fetch(url, { credentials: 'omit', headers: { Accept: 'application/json' } });
+                const res = await ovFetch(url, { credentials: 'omit', headers: { Accept: 'application/json' } });
                 const data = await res.json().catch(() => ({}));
                 if (mine !== seq) return;
                 if (!res.ok) { note.textContent = res.status === 503 ? 'GIFs are not set up yet.' : 'GIFs could not load right now.'; grid.replaceChildren(); return; }
@@ -1336,7 +1316,7 @@
             panel.hidden = true;
             if (!takesFiles) { ctx.insert(`${g.full_url} `); return; }
             try {
-                const res = await fetch(g.full_url, { credentials: 'omit' });
+                const res = await ovFetch(g.full_url, { credentials: 'omit' });
                 const blob = await res.blob();
                 const name = `${String(g.title || 'gif').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'gif'}.gif`;
                 ctx.add([new File([blob], name, { type: blob.type || 'image/gif' })]);
@@ -1468,7 +1448,7 @@
             if (!list.children.length) { note.hidden = false; note.textContent = 'Searching…'; }
             try {
                 ctl = typeof AbortController === 'function' ? new AbortController() : null;
-                const r = await fetch(`${frame}/api/frame/code/search?q=${encodeURIComponent(q)}&limit=8`, { credentials: 'omit', headers: { accept: 'application/json' }, signal: ctl ? ctl.signal : undefined });
+                const r = await ovFetch(`${frame}/api/frame/code/search?q=${encodeURIComponent(q)}&limit=8`, { credentials: 'omit', headers: { accept: 'application/json' }, signal: ctl ? ctl.signal : undefined });
                 const j = await r.json().catch(() => ({}));
                 if (my !== gen) return;
                 if (!r.ok) throw new Error(j.error || 'Search is unavailable right now');
@@ -1546,7 +1526,7 @@
         let view = 0;
         const leave = () => { if (keep) keep(); keep = null; return ++view; };
         const get = async (path) => {
-            const r = await fetch(base + path, { credentials: 'omit', headers: { accept: 'application/json' } });
+            const r = await ovFetch(base + path, { credentials: 'omit', headers: { accept: 'application/json' } });
             const j = await r.json().catch(() => null);
             if (!r.ok) throw new Error((j && (j.detail || j.title)) || 'OpenVibe Tools did not answer');
             return j;
@@ -1565,7 +1545,7 @@
             const t = token(), sub = personOf(t);
             if (!t || !sub) throw new Error('Sign in to use the tools people make.');
             if (as && sub !== as) throw new Error('You switched accounts: open the tool again.');
-            const r = await fetch(base + path, { ...init, credentials: 'omit', headers: { accept: 'application/json', authorization: `Bearer ${t}`, ...(init.body ? { 'content-type': 'application/json' } : {}) } });
+            const r = await ovFetch(base + path, { ...init, credentials: 'omit', headers: { accept: 'application/json', authorization: `Bearer ${t}`, ...(init.body ? { 'content-type': 'application/json' } : {}) } });
             const j = await r.json().catch(() => null);
             return { r, j, sub, said: String((j && ((j.error && (j.error.detail || j.error.title)) || j.detail || j.title)) || `It did not work (${r.status})`).slice(0, 300) };
         };
@@ -1756,7 +1736,7 @@
                 if (d.made) { runMade(d, value, at, go, slot); return; }
                 go.disabled = true; go.textContent = 'Running…'; say2('');
                 try {
-                    const r = await fetch(`${base}/tools/${encodeURIComponent(d.id)}/run`, { method: 'POST', credentials: 'omit', headers: { 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify({ input: value, wait_ms: 20000 }) });
+                    const r = await ovFetch(`${base}/tools/${encodeURIComponent(d.id)}/run`, { method: 'POST', credentials: 'omit', headers: { 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify({ input: value, wait_ms: 20000 }) });
                     const j = await r.json().catch(() => null);
                     go.disabled = false; go.textContent = 'Run';
                     if (at !== view) return;
@@ -1869,7 +1849,7 @@
     async function loadChoices(frame, task, { fresh = false } = {}) {
         const key = `${frame}|${task}`;
         if (!fresh && choicesCache.has(key)) return choicesCache.get(key);
-        const job = fetch(`${frame}/choices?task=${encodeURIComponent(task)}`, { credentials: 'include', headers: { Accept: 'application/json' } })
+        const job = ovFetch(`${frame}/choices?task=${encodeURIComponent(task)}`, { credentials: 'include', headers: { Accept: 'application/json' } })
             .then((r) => (r.ok ? r.json() : Promise.reject(new Error('Models are unavailable right now.'))))
             .then((d) => {
                 const data = Array.isArray(d.groups) ? d : (() => { const o = d.options || {}; return { recommended: d.recommended, groups: [['openvibe', 'OpenVibe'], ['keys', 'Your keys'], ['machines', 'Your computers']].map(([id, title]) => ({ id, title, rows: o[id] || [] })) }; })();
@@ -2081,7 +2061,7 @@
             if (runOpts) return runOpts;
             const tok = viewerToken();
             try {
-                const r = await fetch(`${frame}/run-options`, { credentials: tok ? 'omit' : 'include', headers: { Accept: 'application/json', ...(tok ? { Authorization: `Bearer ${tok}` } : {}) } });
+                const r = await ovFetch(`${frame}/run-options`, { credentials: tok ? 'omit' : 'include', headers: { Accept: 'application/json', ...(tok ? { Authorization: `Bearer ${tok}` } : {}) } });
                 if (r.ok) { const d = await r.json(); if (d && Array.isArray(d.agents) && Array.isArray(d.places)) runOpts = d; }
             } catch { /* the short list stands */ }
             return runOpts || fallbackRun();
@@ -2479,7 +2459,7 @@
         }
         // Ask or Do through the Frame: start the run, then follow its events (AG-UI) into the card.
         async function viaFrame(value, ctl) {
-            const r = await fetch(`${frame}/${value.verb}`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(value) });
+            const r = await ovFetch(`${frame}/${value.verb}`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(value) });
             const d = await r.json().catch(() => ({}));
             if (!r.ok || !d.run) throw new Error(d.detail || d.error || (r.status === 401 ? 'Sign in to ask.' : 'Could not ask right now.'));
             const events = d.events || `${frame.replace(/\/api\/frame\/?$/, '')}/api/v1/runs/${encodeURIComponent(d.run)}/events`;

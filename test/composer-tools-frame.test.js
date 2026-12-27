@@ -15,7 +15,7 @@ if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('compo
 
 const ROOT = path.join(__dirname, '..');
 const PAGE = `<!doctype html><html lang="en" data-ov-network="/"><head><meta charset="utf-8"><title>Tools</title><link rel="icon" href="data:,">
-<script>window.__asked = []; const real = window.fetch; window.fetch = async (u, init) => { const url = String(u); window.__asked.push(url);
+<script>window.OV_LOCAL_QUIET = true; window.__asked = []; const real = window.fetch; window.fetch = async (u, init) => { const url = String(u); window.__asked.push(url);
   if (url.startsWith(location.origin + '/api/frame/tools')) return new Response(JSON.stringify({ tools: [{ id: 'count', name: 'Word Counter', description: 'Words.' }] }), { status: 200, headers: { 'content-type': 'application/json' } });
   return new Response('{}', { status: 200, headers: { 'content-type': 'application/json' } }); };</script>
 <script src="/ov-composer.js"></script></head><body><div id="host"></div>
