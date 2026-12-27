@@ -270,7 +270,10 @@ function adminRoutes(stores, o = {}) {
                 if (err) return typeof next === 'function' ? next(err) : fail(req, res, err);
                 if (i >= guards.length) return Promise.resolve().then(() => fn(req, res)).catch((e) => fail(req, res, e));
                 const g = guards[i++];
-                try { g(req, res, step); } catch (e) { step(e); }
+                try {
+                    const out = g(req, res, step);
+                    if (out && typeof out.then === 'function') out.catch((e) => step(e));
+                } catch (e) { step(e); }
             };
             step();
         };
@@ -292,7 +295,10 @@ function adminRoutes(stores, o = {}) {
     }
     /** For a plain http server: dispatches the eight routes, calls next() (or answers 404) for anything else. */
     function handle(req, res, next) {
-        const url = new URL(req.url || '/', 'http://x');
+        let url;
+        try { url = new URL(req.url || '/', 'http://x'); } catch {
+            return sendProblem(res, 400, 'config.bad_url', { detail: 'malformed request URL', ctx: req && req.ov });
+        }
         const method = String(req.method || 'GET').toLowerCase();
         const rest = url.pathname === basePath ? '' : url.pathname.startsWith(`${basePath}/`) ? url.pathname.slice(basePath.length + 1) : null;
         let m = null;
