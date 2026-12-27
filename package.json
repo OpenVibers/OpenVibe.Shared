@@ -11,6 +11,7 @@
     "./seo-actions": "./seo-actions.js",
     ".": "./index.js",
     "./offer-card": "./offer-card.js",
+    "./ov-phone-deck": "./ov-phone-deck.js",
     "./ov-arrange": "./ov-arrange.js",
     "./ov-arrange-core": "./ov-arrange-core.js",
     "./pins": "./scripts/pins.js",
