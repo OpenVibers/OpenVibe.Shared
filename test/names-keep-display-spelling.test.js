@@ -69,5 +69,41 @@ const subject = 'usr_01JZ0000000000000000000AAA';
     await OpenVibeItems.decorate(offline);
     assert.equal(offline.querySelector('a').textContent, 'alex', 'failed request preserves usable text');
     assert.equal(offline.querySelector('a').getAttribute('href'), '/@alex');
+
+    // nested-opt-out: a marked wrapper never rewrites a protected descendant; its ordinary text still corrects.
+    OpenVibeItems._cache.clear();
+    global.fetch = async () => ({ ok: true, json: async () => ({ equipped: [{ subject, username: 'sample', display_name: 'Sample', slots: {} }] }) });
+    const { document: nested } = parseHTML(`<main>
+        <a id="h" data-ov-subject="${subject}" href="/@sample"><span data-ov-handle>@sample</span></a>
+        <a id="c" data-ov-subject="${subject}" href="/@sample"><code>sample</code></a>
+        <a id="p" data-ov-subject="${subject}" href="/@sample"><button data-copy="sample">sample</button></a>
+        <a id="mixed" data-ov-subject="${subject}" href="/@sample"><b>sample</b> <span data-ov-handle>@sample</span><code>sample</code></a>
+    </main>`);
+    const protectedHtml = new Map(['h', 'c', 'p'].map(id => [id, nested.getElementById(id).innerHTML]));
+    const mixed = nested.getElementById('mixed'), name = mixed.querySelector('b'), handle = mixed.querySelector('[data-ov-handle]');
+    let named = false;
+    name.addEventListener('click', () => { named = true; });
+    await OpenVibeItems.decorate(nested);
+    for (const [id, html] of protectedHtml) assert.equal(nested.getElementById(id).innerHTML, html, `nested-opt-out: ${id} protected child unchanged`);
+    assert.equal(handle.textContent, '@sample', 'nested-opt-out: protected handle exact');
+    assert.equal(mixed.querySelector('code').textContent, 'sample', 'nested-opt-out: protected code exact');
+    assert.equal(name.textContent, 'Sample', 'nested-opt-out: ordinary child corrects');
+    assert.equal(mixed.textContent, 'Sample @samplesample');
+    assert.equal(mixed.querySelector('b'), name, 'nested-opt-out: identity kept');
+    assert.equal(mixed.querySelector('[data-ov-handle]'), handle);
+    name.dispatchEvent(new nested.defaultView.Event('click'));
+    assert.equal(named, true, 'nested-opt-out: listener kept');
+    assert.equal(mixed.getAttribute('href'), '/@sample');
+
+    // expired-offline-cache: an expired entry whose refresh fails never writes its old spelling over the page.
+    OpenVibeItems._cache.clear();
+    OpenVibeItems._cache.set(subject, { at: Date.now() - 2 * 60 * 60 * 1000, slots: {}, username: 'sample', display_name: 'Sample' });
+    global.fetch = async () => { throw new Error('offline'); };
+    const { document: expired } = parseHTML(`<main><a data-ov-subject="${subject}" href="/@sample">SAMPLE</a></main>`);
+    const expiredHtml = expired.querySelector('main').innerHTML;
+    await OpenVibeItems.decorate(expired);
+    assert.equal(expired.querySelector('a').textContent, 'SAMPLE', 'expired-offline-cache: current spelling unchanged');
+    assert.equal(expired.querySelector('a').getAttribute('href'), '/@sample', 'expired-offline-cache: href unchanged');
+    assert.equal(expired.querySelector('main').innerHTML.replace(/ data-ov-items="1"/, ''), expiredHtml, 'expired-offline-cache: markup unchanged');
     console.log('Marked names keep display spelling, markup and handles with no extra request');
 })().catch(error => { console.error(error); process.exitCode = 1; });

@@ -10,6 +10,10 @@ const { Parser } = require('htmlparser2');
 const HANDLE = /(?:^|_)(?:username|handle)$|Username$|Handle$/;
 const DISPLAY = /(?:display_?name|displayUsername|ovAccountLabel|userLabel|personName|^who$|^name$)/i;
 const property = n => n && (n.type === 'Identifier' ? n.name : n.value);
+// A name that says it is the display spelling (displayUsername) is not a handle, even though it ends in one.
+const handleName = name => typeof name === 'string' && !DISPLAY.test(name) && HANDLE.test(name);
+// Whole-string transforms keep the full handle visible; slices are initials.
+const SAME_TEXT = ['toUpperCase', 'toLowerCase', 'toLocaleUpperCase', 'toLocaleLowerCase', 'trim', 'trimStart', 'trimEnd', 'normalize'];
 function children(node) {
     return Object.values(node).flatMap(v => Array.isArray(v) ? v : [v]).filter(v => v && typeof v.type === 'string');
 }
@@ -21,15 +25,18 @@ function containsDisplay(node) {
 }
 function bare(node) {
     if (!node) return false;
-    if (node.type === 'Identifier') return HANDLE.test(node.name);
-    if (node.type === 'MemberExpression') return HANDLE.test(property(node.property) || '');
+    if (node.type === 'Identifier') return handleName(node.name);
+    if (node.type === 'MemberExpression') return handleName(property(node.property));
+    // a && b shows b whenever it shows anything; a || b / a ?? b shows a first, b only without a display name.
+    if (node.type === 'LogicalExpression' && node.operator === '&&') return bare(node.right);
     if (node.type === 'LogicalExpression') return containsDisplay(node.left) ? bare(node.left) : bare(node.left) || bare(node.right);
     if (node.type === 'BinaryExpression' && node.operator === '+' && children(node).some(n => n.type === 'Literal' && typeof n.value === 'string' && /<[a-z]/i.test(n.value))) return false;
     if (node.type === 'ConditionalExpression') return bare(node.consequent) || bare(node.alternate);
     if (node.type === 'CallExpression') {
         if (DISPLAY.test(property(node.callee) || property(node.callee.property) || '')) return false;
-        // Initials are not a full visible name. URL encoders are attribute/identifier work.
-        if (node.callee.type === 'MemberExpression' && ['slice', 'charAt', 'substring', 'toUpperCase'].includes(property(node.callee.property))) return false;
+        // Initials are not a full visible name; a whole handle in another case still is. URL encoders are attribute/identifier work.
+        if (node.callee.type === 'MemberExpression' && ['slice', 'charAt', 'substring'].includes(property(node.callee.property))) return false;
+        if (node.callee.type === 'MemberExpression' && SAME_TEXT.includes(property(node.callee.property))) return bare(node.callee.object);
         const callee = property(node.callee) || property(node.callee.property) || '';
         return /^(?:esc|escape|escapeHtml|escapeHTML|_escapeHtml|String|raw|text)$/.test(callee) && node.arguments.some(bare);
     }

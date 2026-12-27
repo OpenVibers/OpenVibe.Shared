@@ -105,7 +105,11 @@
         const missing = want.filter((s) => { const h = cache.get(s); return (!h || now - h.at > TTL_MS) && !waiting.has(s); });
         for (let i = 0; i < missing.length; i += BATCH) {
             const chunk = missing.slice(i, i + BATCH);
-            const p = fetchSets(chunk).catch(() => { for (const s of chunk) if (!cache.has(s)) cache.set(s, { at: Date.now(), slots: {} }); });
+            // A failed read keeps whatever slots were there (or none) but never a spelling: an expired entry's old
+            // display name must not overwrite the page's current text, exactly as with no cache at all.
+            const p = fetchSets(chunk).catch(() => {
+                for (const s of chunk) { const h = cache.get(s); cache.set(s, h ? { at: h.at, slots: h.slots } : { at: Date.now(), slots: {} }); }
+            });
             for (const s of chunk) waiting.set(s, p);
             p.then(() => { for (const s of chunk) waiting.delete(s); });
         }
@@ -245,24 +249,31 @@
 
     // The equipped answer carries the public spelling too. Only case may change: a different display name,
     // extra words or a length-changing Unicode fold never replaces the page's text. Keep its text nodes,
-    // markup, whitespace and attributes (especially href) intact. Typed/copyable handles opt out explicitly.
+    // markup, whitespace and attributes (especially href) intact. Typed/copyable handles opt out explicitly,
+    // on the name, an ancestor or a descendant: a protected child is never read or written, only the rest is.
+    const KEEP_SPELLING = '[data-ov-handle], input, textarea, select, code, pre, [contenteditable]:not([contenteditable="false"]), [data-clipboard-text], [data-copy]';
     function spellName(el, person) {
         if (!person || typeof person.display_name !== 'string' || !person.display_name) return;
-        if (el.closest('[data-ov-handle], input, textarea, select, code, pre, [contenteditable]:not([contenteditable="false"]), [data-clipboard-text], [data-copy]')) return;
-        const text = el.textContent;
+        if (el.closest(KEEP_SPELLING)) return;
+        const nodes = [];
+        (function collect(node) {
+            for (const child of node.childNodes) {
+                if (child.nodeType === 3) nodes.push(child);
+                else if (child.nodeType === 1 && !child.matches(KEEP_SPELLING)) collect(child);
+            }
+        })(el);
+        const text = nodes.map((node) => node.nodeValue).join('');
         const match = /^(\s*)(@?)(.*?)(\s*)$/.exec(text);
         if (!match || match[3].length !== person.display_name.length || match[3].toLowerCase() !== person.display_name.toLowerCase()) return;
         const next = match[1] + match[2] + person.display_name + match[4];
         if (next === text) return;
         let offset = 0;
-        function write(node) {
-            if (node.nodeType === 3) {
-                const length = node.nodeValue.length;
-                node.nodeValue = next.slice(offset, offset + length);
-                offset += length;
-            } else for (const child of node.childNodes) write(child);
+        for (const node of nodes) {
+            const length = node.nodeValue.length;
+            const value = next.slice(offset, offset + length);
+            if (value !== node.nodeValue) node.nodeValue = value;
+            offset += length;
         }
-        write(el);
     }
 
     async function decorate(node) {
