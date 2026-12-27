@@ -1034,3 +1034,8 @@ html[data-ov-motion=off] .ovfd-aiwork>.ovfd-card:hover{transform:none}
 html[data-ov-motion=reduced] .ovfd-blog-more>li{animation-name:ovfd-blog-fade;animation-duration:.3s}
 @media (prefers-reduced-motion:reduce){html:not([data-ov-motion]) .ovfd-blog-more>li{animation-name:ovfd-blog-fade;animation-duration:.3s}}
 html[data-ov-motion=off] .ovfd-blog-more>li{animation:none}
+
+/* A card's product destinations stay separate from its shared interaction row. */
+.ovfd-destinations{display:flex;flex-wrap:wrap;gap:0 16px;padding:0 14px 4px;font-size:13px}
+.ovfd-destinations a{display:inline-flex;align-items:center;min-height:44px;color:var(--text-secondary);text-decoration:none}
+.ovfd-destinations a:hover,.ovfd-destinations a:focus-visible{color:var(--text-primary);text-decoration:underline}
