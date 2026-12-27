@@ -1,4 +1,4 @@
-@import url("./ov-small-actions.css?v=fff62c73e80c");
+@import url("./ov-small-actions.css?v=593631c726d8");
 /* openvibe-shared/ov-user.css — the look ov-user.js uses, loaded beside it so a strict style-src shows it. */
 .ovu { position: relative; display: grid; gap: 14px; padding: 0 0 18px; color: var(--text-primary, #e6edf7); font: 500 14.5px/1.4 var(--font, Inter, system-ui, sans-serif); }
 .ovu-banner { position: relative; height: 92px; overflow: hidden; background: linear-gradient(135deg, hsl(var(--ovu-h, 220) 70% 42%), hsl(calc(var(--ovu-h, 220) + 40) 70% 28%)); }

@@ -2,6 +2,11 @@
  * Canvas and CanvasText are a pair from one colour scheme, not a card colour from one
  * palette and ink from another. A site may supply no variables, only one, a translucent
  * card, or a locally different surface: none can split these controls' colours.
+ * A row may opt in by setting BOTH --ov-row-paper and --ov-row-ink on the containing row
+ * (opaque, readable colours, at least 4.5:1). An optional --ov-row-line sets its normal border.
+ * With either colour missing, even with --ov-row-line, keep the system pair. Style queries
+ * check the inherited pair together; browsers without them keep the system pair too.
+ * The opt-in uses the exact pair, including inverse selection, so tinting cannot erode its contrast.
  *
  * The real widget classes also keep their own size, glyph and behaviour. The specificity
  * beats their former colour-only state rules and the ordinary host button/link rules.
@@ -21,15 +26,29 @@
     --ov-action-paper: Canvas;
     --ov-action-ink: CanvasText;
     background: var(--ov-action-paper);
-    background: color-mix(in srgb, var(--ov-action-paper) 94%, var(--ov-action-ink));
+    background: color-mix(in srgb, var(--ov-action-paper) var(--ov-action-weight, 94%), var(--ov-action-ink));
     color: var(--ov-action-ink);
     border: 1px solid var(--ov-action-ink);
+    border-color: color-mix(in srgb, var(--ov-action-paper) 76%, var(--ov-action-ink));
     box-sizing: border-box;
     opacity: 1;
     filter: none;
     box-shadow: none;
     text-shadow: none;
     transition: transform .12s ease;
+}
+/* A single style query gates the two colours and optional line, never individual fallbacks. */
+@container style(--ov-row-paper) and style(--ov-row-ink) {
+    .ov-save.ov-save.ov-save:is(button,a,span,[role="button"]),
+    [data-ov-share-sheet][data-ov-share-sheet][data-ov-share-sheet]:is(button,a,span,[role="button"]),
+    .ov-view-count.ov-view-count.ov-view-count:is(button,a,span,[role="button"]),
+    .ovu-more [data-ov-small-action][data-ov-small-action]:is(button,a,span,[role="button"]),
+    .openvibe-usercard-actions [data-act="follow"][data-act="follow"]:where(button):is(button,a,span,[role="button"]) {
+        --ov-action-paper: var(--ov-row-paper);
+        --ov-action-ink: var(--ov-row-ink);
+        --ov-action-weight: 100%;
+        border-color: var(--ov-row-line, color-mix(in srgb, var(--ov-action-paper) 76%, var(--ov-action-ink)));
+    }
 }
 /* The chosen theme wins over the device; with no named mode the system pair follows
  * the device. These declarations affect only the shared actions, never bare inputs. */
@@ -50,7 +69,7 @@
 .ovu-more [data-ov-small-action][data-ov-small-action]:is(button,a,span,[role="button"]):hover:not(.is-static):not(:is([aria-pressed="true"],.is-on,.is-done,[data-ov-small-action="following"])),
 .openvibe-usercard-actions [data-act="follow"][data-act="follow"]:where(button):is(button,a,span,[role="button"]):hover:not(.is-static):not(:is([aria-pressed="true"],.is-on,.is-done,[data-ov-small-action="following"])) {
     background: var(--ov-action-paper);
-    background: color-mix(in srgb, var(--ov-action-paper) 85%, var(--ov-action-ink));
+    background: color-mix(in srgb, var(--ov-action-paper) var(--ov-action-weight, 85%), var(--ov-action-ink));
     color: var(--ov-action-ink);
     border-color: var(--ov-action-ink);
 }
@@ -59,7 +78,7 @@
 .ov-view-count.ov-view-count.ov-view-count:is(button,a,span,[role="button"]):active:not(.is-static):not(:is([aria-pressed="true"],.is-on,.is-done,[data-ov-small-action="following"])),
 .ovu-more [data-ov-small-action][data-ov-small-action]:is(button,a,span,[role="button"]):active:not(.is-static):not(:is([aria-pressed="true"],.is-on,.is-done,[data-ov-small-action="following"])),
 .openvibe-usercard-actions [data-act="follow"][data-act="follow"]:where(button):is(button,a,span,[role="button"]):active:not(.is-static):not(:is([aria-pressed="true"],.is-on,.is-done,[data-ov-small-action="following"])) {
-    background: color-mix(in srgb, var(--ov-action-paper) 78%, var(--ov-action-ink));
+    background: color-mix(in srgb, var(--ov-action-paper) var(--ov-action-weight, 78%), var(--ov-action-ink));
 }
 .ov-save.ov-save.ov-save:is(button,a,span,[role="button"]):is([aria-pressed="true"],.is-on,.is-done,[data-ov-small-action="following"]),
 [data-ov-share-sheet][data-ov-share-sheet][data-ov-share-sheet]:is(button,a,span,[role="button"]):is([aria-pressed="true"],.is-on,.is-done,[data-ov-small-action="following"]),
@@ -67,7 +86,7 @@
 .ovu-more [data-ov-small-action][data-ov-small-action]:is(button,a,span,[role="button"]):is([aria-pressed="true"],.is-on,.is-done,[data-ov-small-action="following"]),
 .openvibe-usercard-actions [data-act="follow"][data-act="follow"]:where(button):is(button,a,span,[role="button"]):is([aria-pressed="true"],.is-on,.is-done,[data-ov-small-action="following"]) {
     background: var(--ov-action-ink);
-    background: color-mix(in srgb, var(--ov-action-ink) 94%, var(--ov-action-paper));
+    background: color-mix(in srgb, var(--ov-action-ink) var(--ov-action-weight, 94%), var(--ov-action-paper));
     color: var(--ov-action-paper);
     border-color: var(--ov-action-paper);
     /* An inverse selection also needs a boundary on the opposite-coloured page. */
@@ -78,14 +97,14 @@
 .ov-view-count.ov-view-count.ov-view-count:is(button,a,span,[role="button"]):is([aria-pressed="true"],.is-on,.is-done,[data-ov-small-action="following"]):hover,
 .ovu-more [data-ov-small-action][data-ov-small-action]:is(button,a,span,[role="button"]):is([aria-pressed="true"],.is-on,.is-done,[data-ov-small-action="following"]):hover,
 .openvibe-usercard-actions [data-act="follow"][data-act="follow"]:where(button):is(button,a,span,[role="button"]):is([aria-pressed="true"],.is-on,.is-done,[data-ov-small-action="following"]):hover {
-    background: color-mix(in srgb, var(--ov-action-ink) 85%, var(--ov-action-paper));
+    background: color-mix(in srgb, var(--ov-action-ink) var(--ov-action-weight, 85%), var(--ov-action-paper));
 }
 .ov-save.ov-save.ov-save:is(button,a,span,[role="button"]):is([aria-pressed="true"],.is-on,.is-done,[data-ov-small-action="following"]):active,
 [data-ov-share-sheet][data-ov-share-sheet][data-ov-share-sheet]:is(button,a,span,[role="button"]):is([aria-pressed="true"],.is-on,.is-done,[data-ov-small-action="following"]):active,
 .ov-view-count.ov-view-count.ov-view-count:is(button,a,span,[role="button"]):is([aria-pressed="true"],.is-on,.is-done,[data-ov-small-action="following"]):active,
 .ovu-more [data-ov-small-action][data-ov-small-action]:is(button,a,span,[role="button"]):is([aria-pressed="true"],.is-on,.is-done,[data-ov-small-action="following"]):active,
 .openvibe-usercard-actions [data-act="follow"][data-act="follow"]:where(button):is(button,a,span,[role="button"]):is([aria-pressed="true"],.is-on,.is-done,[data-ov-small-action="following"]):active {
-    background: color-mix(in srgb, var(--ov-action-ink) 78%, var(--ov-action-paper));
+    background: color-mix(in srgb, var(--ov-action-ink) var(--ov-action-weight, 78%), var(--ov-action-paper));
 }
 .ov-save.ov-save.ov-save:is(button,a,span,[role="button"]):focus-visible,
 [data-ov-share-sheet][data-ov-share-sheet][data-ov-share-sheet]:is(button,a,span,[role="button"]):focus-visible,
@@ -145,5 +164,13 @@ html[data-ov-contrast="more"] .openvibe-usercard-actions [data-act="follow"][dat
     [data-ov-share-sheet][data-ov-share-sheet][data-ov-share-sheet],
     .ov-view-count.ov-view-count.ov-view-count,
     .ovu-more [data-ov-small-action][data-ov-small-action],
-    .openvibe-usercard-actions [data-act="follow"][data-act="follow"]:where(button) { forced-color-adjust: auto; }
+    .openvibe-usercard-actions [data-act="follow"][data-act="follow"]:where(button) {
+        /* Use the user's forced system colours as a pair; a row palette cannot override them.
+         * Explicit inverse selection and the two-tone focus ring remain visible. */
+        forced-color-adjust: none;
+        --ov-action-paper: Canvas;
+        --ov-action-ink: CanvasText;
+        --ov-action-weight: 100%;
+        border-color: var(--ov-action-ink);
+    }
 }

@@ -116,7 +116,10 @@ async function forceStates(p) {
 function verify(rows,at) {
     const bad=[];
     for(const r of rows){
-        if(r.text<4.5||r.paintedText<4.5||r.iconContrast<3||r.paintedIcon<3||r.border<1||r.borderContrast<3||r.edge<3||r.opacity!==1||r.bg[3]!==255)
+        // A quiet normal border is deliberately not a second high-contrast label. The standalone
+        // row test checks its exact 24% mix. Keep the stronger inverse-selected boundaries.
+        const selected=r.id.includes('/pressed');
+        if(r.text<4.5||r.paintedText<4.5||r.iconContrast<3||r.paintedIcon<3||r.border<1||(selected&&(r.borderContrast<3||r.edge<3))||r.opacity!==1||r.bg[3]!==255)
             bad.push({id:r.id,text:r.text,paintedText:r.paintedText,icon:r.iconContrast,paintedIcon:r.paintedIcon,border:r.border,borderContrast:r.borderContrast,edge:r.edge,opacity:r.opacity,bg:r.bg,paint:r.paint});
         if(r.id.includes('focus')&&(r.outline<2||r.focus<3))bad.push({id:r.id,outline:r.outline,focus:r.focus});
     }
