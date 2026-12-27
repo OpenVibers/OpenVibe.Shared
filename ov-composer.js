@@ -186,6 +186,34 @@
             document.head.appendChild(sc);
         });
     }
+    // Whose "My emotes" a panel may show (Shared#913). Every confirmed identity change (the navbar's session answer with
+    // another person or none) and every account switch or auth change starts a new session generation: a private read
+    // lands only in the generation it was sent in, and the rows already drawn go at once, open panel or closed. The
+    // public sets are nobody's and stay.
+    const emotePanels = new Set();
+    const mineSession = { gen: 0, who: undefined };
+    const whoOf = (u) => (u ? String(subjectOf(u) || u.id || u.subject_id || u.sub || u.username || '?') : '');
+    function mineIdentityChanged(signedIn) {
+        mineSession.gen += 1;
+        emotePanels.forEach((p) => { if (!p.isConnected) emotePanels.delete(p); else p._ovMineReset(signedIn); });
+    }
+    let watchingIdentity = false;
+    function watchIdentity() {
+        if (watchingIdentity || typeof document === 'undefined' || !document.addEventListener) return;
+        watchingIdentity = true;
+        document.addEventListener('openvibe-navbar-auth', (e) => {
+            const who = whoOf(e && e.detail && e.detail.user);
+            if (who === mineSession.who) return;
+            mineSession.who = who;
+            mineIdentityChanged(!!who);
+        });
+        // A switch or an auth change says who no longer, only that it changed: until the navbar confirms, nobody's.
+        const unknown = () => { mineSession.who = undefined; mineIdentityChanged(false); };
+        for (const t of ['openvibe-auth-changed', 'openvibe-switch-account']) {
+            document.addEventListener(t, unknown);
+            if (root.addEventListener && root !== document) root.addEventListener(t, unknown);
+        }
+    }
     function needWindow() {
         return new Promise((ok) => {
             if (root.OVWindow) return ok(root.OVWindow);
@@ -1348,26 +1376,43 @@
                     else if (!own.isConnected) panel.prepend(own);
                     ['7tv', 'bttv', 'ffz'].forEach((n) => renderSet(n, (base && base[n]) || []));
                 };
+                // A read lands only in the open it was asked for: a closed panel (the menu's account switch closes
+                // it, being outside) or a later open drops it, so one account's emotes never show for another. A
+                // private read also needs the session generation it was sent in (an identity change meanwhile drops it).
+                const openNow = (gen) => panel._ovGen === gen && panel.isConnected && !panel.hidden;
+                const readMine = (E, gen) => {
+                    const sgen = mineSession.gen;
+                    const mineAlive = () => openNow(gen) && mineSession.gen === sgen;
+                    E.mine().then((list) => { if (mineAlive()) renderSet('mine', list || []); }).catch(() => { if (mineAlive()) renderSet('mine', []); });
+                };
                 const refreshEmotes = () => {
                     const gen = (panel._ovGen = (panel._ovGen || 0) + 1);
-                    // A read lands only in the open it was asked for: a closed panel (the menu's account switch closes
-                    // it, being outside) or a later open drops it, so one account's emotes never show for another.
-                    const alive = () => panel._ovGen === gen && panel.isConnected && !panel.hidden;
+                    const alive = () => openNow(gen);
                     own.textContent = ''; own.remove();
                     SET_ORDER.forEach(clearSet);
                     needEmotes().then((E) => {
                         if (!alive()) return;
+                        panel._ovEmotes = E;
                         if (E && E.setsBase && E.mine) {
                             E.setsBase().then((base) => { if (alive()) renderBase(base); }).catch(() => { if (alive()) renderBase({}); });
-                            E.mine().then((list) => { if (alive()) renderSet('mine', list || []); }).catch(() => { if (alive()) renderSet('mine', []); });
+                            readMine(E, gen);
                         } else if (E && E.sets) {
-                            E.sets().then((all) => { if (!alive()) return; renderBase(all || {}); renderSet('mine', (all && all.mine) || []); }).catch(() => { if (alive()) { renderBase({}); renderSet('mine', []); } });
+                            const sgen = mineSession.gen;
+                            E.sets().then((all) => { if (!alive()) return; renderBase(all || {}); if (mineSession.gen === sgen) renderSet('mine', (all && all.mine) || []); }).catch(() => { if (alive()) { renderBase({}); renderSet('mine', []); } });
                         } else if (E) {
                             E.list().then((l) => { if (alive()) renderBase({ openvibe: l }); }).catch(() => { if (alive()) renderBase({}); });
                         } else renderBase({});
                     }).catch(() => { if (alive()) { renderBase({}); renderSet('mine', []); } });
                 };
                 panel._ovRefreshEmotes = refreshEmotes;
+                // Another person, or none: their rows go now; an open panel asks again for the person now signed in.
+                panel._ovMineReset = (signedIn) => {
+                    clearSet('mine');
+                    const E = panel._ovEmotes;
+                    if (signedIn && !panel.hidden && panel.isConnected && E && E.setsBase && E.mine) readMine(E, panel._ovGen);
+                };
+                emotePanels.add(panel);
+                watchIdentity();
                 EMOJI.forEach((e) => {
                     const b = el('button', 'ovc-emoji-btn'); b.type = 'button'; b.appendChild(emojiCanvas(document, e)); b.setAttribute('aria-label', e);
                     b.addEventListener('click', () => { ctx.insert(e); panel.hidden = true; });

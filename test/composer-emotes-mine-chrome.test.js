@@ -6,16 +6,19 @@ const serveCss = require('./helpers/serve-css');
 //   - a stalled mine read never hides the public sets (base and mine render independently);
 //   - a pending read from an earlier open never paints over the current one (generation guard), and a read that
 //     lands while the panel is closed paints nothing (the menu's account switch closes it first);
-//   - emote and emoji buttons are the panel's icon cell (main's rule since #1253: scripts/icon-button-css.js, 38 px),
-//     each in its own cell, so no two targets overlap.
+//   - on a touch screen (the harness's 390 px is one) every emote and emoji button answers a hit test across a whole
+//     44 px, measured with elementFromPoint from its centre outwards (the contiguous extent, not the cell's width);
+//   - auth-change-invalidates-open-panel: a confirmed identity change (the navbar's session answer) clears an open
+//     panel's My emotes at once and asks again for the new person; a confirmed absence drops a held read; an account
+//     switch or auth change clears the rows too; the public sets stay through all of it.
 // No sleeps: each step waits for what it checks (the held read is delivered, then a task passes in the page).
 // The emote APIs are stubbed in the page (window.fetch). Skipped without Chrome.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-// The emoji panel's cell, from the one recipe that writes it into ov-composer.css.
-const CELL = parseFloat(require('../scripts/icon-button-css').COMPONENTS['ov-composer.css'].find((c) => c.selector === '.ovc-emoji button').size);
+// A finger's target (WCAG 2.5.5, the coarse cell of scripts/icon-button-css.js).
+const TOUCH = 44;
 const http = require('node:http');
 const h = require('../browser-harness');
 if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('composer-emotes-mine-chrome: skipped (no Chrome)'); process.exit(0); }
@@ -75,17 +78,28 @@ window.box = OpenVibeComposer.mount(document.getElementById('d'), { preset: 'cha
         assert.ok((await btns()).includes('OpenVibe'), 'public set offered too');
         // Measured once the panel has settled: it opens with a small scale (ovc-in).
         await until(`document.querySelector('.ovc-emoji').getAnimations().every((x) => x.playState !== 'running')`, 'the panel settles');
-        const size = await page.evaluate(`(() => { const b = [...document.querySelectorAll('.ovc-emoji button')].find((x) => x.getAttribute('aria-label') === 'myPog'); const r = b.getBoundingClientRect(); return { w: r.width, h: r.height }; })()`);
-        assert.ok(Math.abs(size.w - CELL) <= 0.5 && Math.abs(size.h - CELL) <= 0.5, `emote buttons are ${CELL} px icon cells (${JSON.stringify(size)})`);
-        // The emoji row: each target in its own cell, no neighbour's target over it.
-        const overlap = await page.evaluate(`(() => {
-            const r = [...document.querySelectorAll('.ovc-emoji > .ovc-emoji-btn')].map((b) => b.getBoundingClientRect());
-            let worst = 0;
-            for (let i = 1; i < r.length; i++) if (Math.abs(r[i].top - r[i - 1].top) < 1) worst = Math.max(worst, r[i - 1].right - r[i].left);
-            return { worst, w: r[0].width, perRow: r.filter((x) => Math.abs(x.top - r[0].top) < 1).length };
+        assert.ok(await page.evaluate(`matchMedia('(pointer: coarse)').matches`), 'the 390 px page is a touch screen');
+        // The hit area each button really answers: from its centre outwards, a quarter pixel at a time, while
+        // elementFromPoint is the button or what is in it (a neighbour drawn over it, or a gap, ends the run).
+        const hits = (pick) => page.evaluate(`(() => {
+            const b = (${pick})();
+            b.scrollIntoView({ block: 'center', inline: 'nearest' });
+            const r = b.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+            const on = (x, y) => { const e = document.elementFromPoint(x, y); return !!e && (e === b || b.contains(e)); };
+            const run = (dx, dy) => { let d = 0; while (d < 60 && on(cx + (d + 0.25) * dx, cy + (d + 0.25) * dy)) d += 0.25; return d; };
+            return { name: b.getAttribute('aria-label'), w: run(-1, 0) + run(1, 0), h: run(0, -1) + run(0, 1), centre: on(cx, cy) };
         })()`);
-        assert.ok(Math.abs(overlap.w - CELL) <= 0.5 && overlap.worst <= 0.01, `emoji targets are ${CELL} px and never overlap (${JSON.stringify(overlap)})`);
-        assert.ok(overlap.perRow >= 8, `eight emoji to a row at 390 px (${JSON.stringify(overlap)})`);
+        const targets = [
+            await hits(`() => [...document.querySelectorAll('.ovc-emoji button')].find((x) => x.getAttribute('aria-label') === 'myPog')`),
+            await hits(`() => [...document.querySelectorAll('.ovc-emoji button')].find((x) => x.getAttribute('aria-label') === 'OpenVibe')`),
+            await hits(`() => document.querySelectorAll('.ovc-emoji > .ovc-emoji-btn')[1]`),
+            await hits(`() => document.querySelectorAll('.ovc-emoji > .ovc-emoji-btn')[4]`),
+        ];
+        const short = targets.filter((t) => !t.centre || t.w < TOUCH || t.h < TOUCH);
+        assert.deepEqual(short, [], `every emote and emoji button answers across ${TOUCH} px on a touch screen (${JSON.stringify(targets)})`);
+        const perRow = await page.evaluate(`(() => { const r = [...document.querySelectorAll('.ovc-emoji > .ovc-emoji-btn')].map((b) => b.getBoundingClientRect()); return r.filter((x) => Math.abs(x.top - r[0].top) < 1).length; })()`);
+        assert.ok(perRow >= 8, `eight emoji to a row at 390 px (${perRow})`);
+        await page.evaluate(`document.querySelector('.ovc-emoji').scrollTop = 0; 1`);
 
         // 2. Reopen refetches: a changed set replaces the old rows.
         await toggle();
@@ -140,6 +154,40 @@ window.box = OpenVibeComposer.mount(document.getElementById('d'), { preset: 'cha
         await toggle();   // open again: the new account's read
         await untilBtn('newAccount');
         assert.ok(!(await btns()).includes('oldAccount'), 'the old account\'s emotes never show');
+
+        // 7. auth-change-invalidates-open-panel. The panel stays open throughout (nothing taps outside it): the
+        //    navbar confirms another person, and their rows replace the last person's without a reopen.
+        const auth = (user) => page.evaluate(`document.dispatchEvent(new CustomEvent('openvibe-navbar-auth', { detail: { user: ${JSON.stringify(user)}, token: null } })); 1`);
+        const has = async (code) => (await btns()).includes(code);
+        await page.evaluate(`window.__mine.list = [{ code: 'personB', url: 'https://x.test/b.png', title: 'personB' }]; 1`);
+        assert.ok(!(await page.evaluate(`document.querySelector('.ovc-emoji').hidden`)) && await has('newAccount'), 'open, showing the first person\'s emotes');
+        await auth({ id: 'usr_B', username: 'b' });
+        assert.ok(!(await has('newAccount')), 'a confirmed identity change clears the open panel\'s My emotes at once');
+        await untilBtn('personB');
+        assert.ok(await has('OpenVibe'), 'the public sets stay through an identity change');
+        // The same person confirmed again changes nothing (no flicker, no second read).
+        await auth({ id: 'usr_B', username: 'b' });
+        assert.ok(await has('personB'), 'the same person again keeps their rows');
+        // A held private read, then the navbar confirms nobody is signed in: the read is dropped, nothing paints.
+        await toggle();   // close
+        await page.evaluate(`window.__mine.mode = 'hold'; window.__mine.held = null; window.__mine.delivered = false; window.__mine.list = [{ code: 'heldOld', url: 'https://x.test/h.png', title: 'heldOld' }]; 1`);
+        await toggle();   // open: the read is held
+        await until(`typeof window.__mine.held === 'function'`, 'the held read is asked for');
+        await auth(null);
+        await releaseHeld();
+        assert.ok(!(await page.evaluate(`document.querySelector('.ovc-emoji').hidden`)), 'the panel is still open');
+        assert.ok(!(await has('heldOld')), 'a read held across a confirmed absence never paints');
+        await untilBtn('OpenVibe');
+        // An account switch, or an auth change, said on the window: the open panel's rows go too.
+        await toggle(); await page.evaluate(`window.__mine.mode = 'list'; window.__mine.list = [{ code: 'personD', url: 'https://x.test/d.png', title: 'personD' }]; 1`); await toggle();
+        await untilBtn('personD');
+        await page.evaluate(`window.dispatchEvent(new Event('openvibe-auth-changed')); 1`);
+        assert.ok(!(await has('personD')), 'an auth change clears My emotes in the open panel');
+        assert.ok(await has('OpenVibe'), 'and leaves the public sets');
+        await toggle(); await toggle();
+        await untilBtn('personD');
+        await page.evaluate(`document.dispatchEvent(new CustomEvent('openvibe-switch-account', { detail: { accountId: 'x' } })); 1`);
+        assert.ok(!(await has('personD')), 'an account switch clears My emotes in the open panel');
         console.log('composer-emotes-mine-chrome: ok');
     } finally { await browser.close(); server.close(); }
 })().catch((e) => { console.error(e); process.exit(1); });

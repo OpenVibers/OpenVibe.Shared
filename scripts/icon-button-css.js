@@ -15,7 +15,7 @@ const COMPONENTS = {
     'kit.css': { selector: '.ovk-icon-btn, .ov-icon-button', size: '40px', glyph: '24px', touch: true },
     'ov-composer.css': [
         { selector: '.ovc-v2 .ovt-c-tools > .ovt-btn, .ovc-v2 .ovt-send.ovt-send--round', size: '44px', glyph: '26px' },
-        { selector: '.ovc-emoji button', size: '38px', glyph: '26px' },
+        { selector: '.ovc-emoji button', size: '38px', glyph: '26px', touch: true },
     ],
     'notification-ui.css': [
         { selector: '.openvibe-nv-actions button, .openvibe-nv-actions a', size: '34px', glyph: '20px', touch: true },
