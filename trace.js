@@ -26,7 +26,7 @@ const { AsyncLocalStorage } = require('async_hooks');
 
 const als = new AsyncLocalStorage();
 const TRACE_RE = /^00-([0-9a-f]{32})-([0-9a-f]{16})-([0-9a-f]{2})$/;
-const OPENVIBE_HOST = /(^|\.)(openvibe\.(network|live|tools|media|community|chat|games|tips|vip|codes|wiki|blog|news|reviews|deals|coupons|trade|host)|openre\.stream)$/i;
+const OPENVIBE_HOST = /(^|\.)(openvibe\.(network|live|tools|media|community|chat|games|tips|vip|codes|wiki|blog|news|reviews|deals|coupons|trade|host|events)|openre\.stream)$/i;
 const LOOPBACK_HOST = /^(127\.\d+\.\d+\.\d+|localhost|\[?::1\]?)$/i;
 
 function fromHeaders(headers = {}) {
@@ -47,14 +47,21 @@ function outboundHeaders(ctx = current()) {
     return out;
 }
 
+let cachedTraceHostsRaw = null;
+let cachedTraceHosts = [];
 function extraHosts() {
-    return String(process.env.TRACE_HOSTS || '').split(',').map((h) => h.trim().toLowerCase()).filter(Boolean);
+    const raw = String(process.env.TRACE_HOSTS || '');
+    if (raw !== cachedTraceHostsRaw) {
+        cachedTraceHostsRaw = raw;
+        cachedTraceHosts = raw.split(',').map((h) => h.trim().toLowerCase().replace(/\.$/, '')).filter(Boolean);
+    }
+    return cachedTraceHosts;
 }
 /** Does a call to this URL stay inside the network (loopback or an OpenVibe host)? */
 function insideNetwork(url) {
     let host;
     try { host = new URL(url).hostname.toLowerCase(); } catch { return false; }
-    host = host.replace(/^\[|\]$/g, '');
+    host = host.replace(/^\[|\]$/g, '').replace(/\.$/, '');
     return LOOPBACK_HOST.test(host) || OPENVIBE_HOST.test(host) || extraHosts().includes(host);
 }
 
