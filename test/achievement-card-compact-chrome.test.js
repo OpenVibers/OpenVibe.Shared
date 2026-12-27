@@ -89,7 +89,7 @@ const measure = `(() => {
                 const ax=await p.send('Accessibility.getFullAXTree'), names=ax.nodes.filter(n=>!n.ignored&&n.role?.value==='link').map(n=>n.name?.value);
                 console.log(width,theme,'AX rewardless',controls.map(x=>x.label), 'computed initial decoration',controls.map(x=>x.underline), 'names',names.filter(x=>x&&/Reached level|Earned a fixture/.test(x)));
                 for(let n=0;n<examples.length;n++){
-                    const x=examples[n],r=controls[n],name=x.title+': View';
+                    const x=examples[n],r=controls[n],name=x.title+': '+[...(x.rewards||[]),'View'].join(', ');
                     assert.equal(r.href,x.url);assert.equal(r.initial,'F');assert.equal(r.underline,'none');assert.equal(r.rewardless,!x.rewards);
                     assert.equal(r.label,name);assert.ok(names.includes(name),'row is named in real AX tree: '+name);
                     assert.ok(r.h>=56);assert.deepEqual(r.sign,[40,40]);

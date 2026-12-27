@@ -3121,16 +3121,17 @@
                 if (titled) {
                     const title = h('b', 'ovfd-achievement-title', String(item.title || '').slice(0, 200)); title.title = title.textContent; info.append(title);
                 }
-                const words = (Array.isArray(item.rewards) ? item.rewards : []).slice(0, 8).map(achievementReward).filter(Boolean).join(' · ');
+                const earned = (Array.isArray(item.rewards) ? item.rewards : []).slice(0, 8).map(achievementReward).filter(Boolean);
+                const words = earned.join(' · ');
                 if (words) { const rewards = h('small', 'ovfd-achievement-rewards', words); rewards.title = words; info.append(rewards); }
                 row.append(sign, info);
                 if (target) {
                     const action = item.kind === 'quest' ? 'Try it' : 'View';
                     const go = h('span', 'ovfd-achievement-try', action);
                     go.append(glyph('chev')); go.setAttribute('aria-hidden', 'true'); row.append(go);
-                    // Every full-row link has the same title and action, even when the card
-                    // heading already names a rewardless item. Its rewards remain visible text.
-                    row.setAttribute('aria-label', String(item.title || c.title || 'Achievement') + ': ' + action);
+                    // The link's name says what the row shows: its title (even when only the card's heading draws it),
+                    // what it gave and what a press does.
+                    row.setAttribute('aria-label', `${item.title || c.title || 'Achievement'}: ${[...earned, action].join(', ')}`);
                 }
                 return row;
             };

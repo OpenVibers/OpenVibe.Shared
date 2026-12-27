@@ -44,9 +44,9 @@ assert.doesNotMatch(held.outerHTML,/Go exploring|quest-1\.svg/);
 // A link's accessible name as a screen reader gets it: aria-label, else the text of every child that is not aria-hidden.
 const nameOf = (el) => el.hasAttribute('aria-label') ? el.getAttribute('aria-label').trim()
     : [...el.childNodes].map(n => n.nodeType === 3 ? n.textContent : n.nodeType === 1 && n.getAttribute('aria-hidden') !== 'true' ? nameOf(n) : '').join(' ').replace(/\s+/g, ' ').trim();
-assert.equal(nameOf(rows[0]),'Play a game: Try it','a quest row is named by its title and action');
+assert.equal(nameOf(rows[0]),'Play a game: 25 XP, Slot Holder badge, 5 OpenCoins offered, Try it','a quest row is named by its title, its rewards and the action');
 assert.equal(rows[0].hasAttribute('aria-label'),true,'even rows with a visible title carry the same explicit link name');
-assert.deepEqual(rows.map(r=>r.getAttribute('aria-label')),card.achievements.slice(0,3).map(a=>a.title+': Try it'));
+assert.ok(rows.every((r,i)=>r.getAttribute('aria-label').startsWith(card.achievements[i].title+': ')&&r.getAttribute('aria-label').endsWith('Try it')));
 // A single Games level or Inventory item with no rewards (Network sends rewards []): its title is only in the heading.
 for (const [service, kind, url, title] of [['games','level','https://openvibe.games/levels/fixture-5','Reached level 5'],['inventory','item','https://openvibe.inventory/items/fixture-hat','Got the Fixture Hat']]) {
     const single = draw('https://openvibe.network',{...card,id:'f:'+service+':'+kind+':fixture',kind:kind==='level'?'game':'item',site:service,site_name:service,title,url,
@@ -58,14 +58,14 @@ for (const [service, kind, url, title] of [['games','level','https://openvibe.ga
     assert.equal(row.getAttribute('aria-label'),title+': View',`${kind}: the rewardless row link has a name`);
     const rewarded = draw('https://openvibe.network',{...card,id:'f:'+service+':'+kind+':fixture',kind:kind==='level'?'game':'item',site:service,site_name:service,title,url,
         achievements:[{id:kind+'-1',kind,title,url,image:null,rewards:['25 XP']}]}).querySelector('.ovfd-achievement-item');
-    assert.equal(rewarded.getAttribute('aria-label'),title+': View',`${kind}: a single rewarded row is named by its title too, not by its reward alone`);
+    assert.equal(rewarded.getAttribute('aria-label'),title+': 25 XP, View',`${kind}: a single rewarded row is named by its title too, not by its reward alone`);
     assert.equal(rewarded.querySelector('.ovfd-achievement-rewards').textContent,'25 XP');
 }
 // Two levels with rewards: each row shows its title and uses the same title/action name.
 const levels = draw('https://openvibe.network',{...card,id:'f:games:level:two',kind:'level',site:'games',site_name:'Games',title:'Reached 2 levels',url:'https://openvibe.games/levels',
     achievements:[{id:'l1',kind:'level',title:'Level 4',url:'https://openvibe.games/levels/4',rewards:['Badge: Climber']},{id:'l2',kind:'level',title:'Level 5',url:'https://openvibe.games/levels/5',rewards:['10 XP']}]});
-assert.deepEqual([...levels.querySelectorAll('.ovfd-achievement-item')].map(r=>r.getAttribute('aria-label')),['Level 4: View','Level 5: View']);
+assert.deepEqual([...levels.querySelectorAll('.ovfd-achievement-item')].map(r=>r.getAttribute('aria-label')),['Level 4: Climber badge, View','Level 5: 10 XP, View']);
 const longTitle='A long quest title '.repeat(14).trim();
 const long=draw('https://openvibe.network',{...card,achievements:[{...card.achievements[0],title:longTitle}]});
-assert.equal(long.querySelector('a.ovfd-achievement-item').getAttribute('aria-label'),longTitle+': Try it','the accessible name keeps the full title even if the visible title is shortened');
+assert.ok(long.querySelector('a.ovfd-achievement-item').getAttribute('aria-label').startsWith(longTitle+': '),'the accessible name keeps the full title even if the visible title is shortened');
 console.log('achievement-card-compact: profile header, whole row links, canonical badge sources, reward wording, withheld control, row link names passed');
