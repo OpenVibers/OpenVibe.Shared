@@ -164,12 +164,14 @@ html[data-ov-motion=off] .ovf-who[open] :is(.ovf-who-facts),html[data-ov-motion=
 .ovf-pulse.is-waiting{min-height:100px}
 .ovf-now.ovf-network-pulse{display:grid;gap:0}
 .ovf-network-pulse .ovf-who[open]{padding:0;border:0;background:none;border-radius:0}
-.ovf-network-pulse .ovf-who>summary{height:44px;width:55%;padding:0;box-sizing:border-box;flex-wrap:nowrap;overflow:hidden;gap:5px}
+.ovf-network-pulse .ovf-who>summary{height:44px;width:55%;padding:0;box-sizing:border-box;flex-wrap:nowrap;overflow:hidden;gap:8px}
 .ovf-network-pulse .ovf-who-g{white-space:nowrap;font-size:12px;flex:none}
 .ovf-network-pulse .ovf-who-n{white-space:nowrap;flex:none}
 .ovf-network-pulse .ovf-who-faces{flex:none}
 .ovf-network-pulse .ovf-who-spacer{height:44px}
 .ovf-status>.ovf-shipped.ov-shipped-latest{border:0;border-radius:0;background:none;box-shadow:none;padding:0}.ovf-status>.ovf-shipped,.ovf-live-note{position:absolute!important;top:0;right:0;box-sizing:border-box;width:44%;min-width:44px;height:44px;min-height:44px;display:flex;align-items:center;justify-content:flex-end;gap:6px;overflow:hidden;font-size:13px}
+.ovf-status>.ovf-shipped .ov-shipped-ic{flex:0 0 32px;width:32px;height:32px;border-radius:50%}
+.ovf-status>.ovf-shipped .ov-shipped-txt{flex:1 1 auto;min-width:0;overflow:hidden}
 .ovf-status.is-live>.ovf-shipped{display:none!important}
 .ovf-network-pulse .ovf-live-note{white-space:nowrap;text-overflow:ellipsis}
 .ovf-network-pulse .ovf-split-l a,.ovf-network-pulse .ovf-split-l li>span{min-height:32px;box-sizing:border-box}
@@ -225,11 +227,18 @@ html[data-ov-motion=off] .ovf-who[open] :is(.ovf-who-facts),html[data-ov-motion=
 .ovf-grid,.ovf-own{display:block}
 .ovf-network header{gap:4px 10px}
 .ovf-site-group .ovf-fold-body{grid-template-columns:repeat(2,minmax(0,1fr))}
-.ovf-network-pulse .ovf-who>summary{width:61%;gap:3px}.ovf-network-pulse .ovf-who-g{display:none}
+/* Reserve the same three rows before the counts or shipped title arrive. The
+   disclosure may grow without putting the last row over its contents. */
+.ovf-status{padding-bottom:48px}
+.ovf-network-pulse .ovf-who>summary{width:100%;gap:8px}.ovf-network-pulse .ovf-who-g{display:none}
 .ovf-network-pulse .ovf-who-faces{max-width:38px;overflow:hidden}
-.ovf-status>.ovf-shipped,.ovf-live-note{width:38%;font-size:12px}
-.ovf-pulse,.ovf-pulse.is-waiting{min-height:144px}
-.ovf-numbers{grid-template-columns:repeat(2,minmax(0,1fr));min-height:100px;gap:2px 8px}
+.ovf-status>.ovf-shipped,.ovf-live-note{top:auto;bottom:0;left:0;right:0;width:100%;max-width:none;font-size:12px;justify-content:flex-start}
+.ovf-status>.ovf-shipped.ov-shipped-latest{max-width:none}
+.ovf-status>.ovf-shipped b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;-webkit-line-clamp:unset;line-clamp:unset}
+.ovf-pulse,.ovf-pulse.is-waiting{min-height:100px}
+.ovf-numbers{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);min-height:56px;gap:4px}
+.ovf-numbers .ovf-stat{grid-template-columns:auto minmax(0,1fr)}
+.ovf-numbers .ovf-stat svg{width:min(40px,100%)}
 .ovf-footer-end,.ovf-end{gap:4px 10px}.ovf-context .ovf-related{display:grid;gap:0}.ovf-context .ovf-related a{min-height:44px;justify-content:flex-start}
 .ovf-guest{flex-wrap:wrap}
 }
