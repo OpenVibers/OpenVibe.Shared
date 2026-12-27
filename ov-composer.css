@@ -560,7 +560,7 @@ html[data-ov-motion=off] .ovc-v2 .ovt-c-tools > .ovt-btn { transition: none; }
 .ovc-add-row .ovc-add-ic svg { width: 21px; height: 21px; }
 .ovc-add-rt { flex: 1; min-width: 0; display: grid; gap: 1px; }
 .ovc-add-rt b { font-size: 15px; font-weight: 700; color: var(--text-primary, #e6edf7); }
-.ovc-add-rt small { font-size: 12.5px; color: var(--text-muted, #8b98ad); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ovc-add-rt small { padding-block: .25em; margin-block: -.25em; font-size: 12.5px; color: var(--text-muted, #8b98ad); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ovc-add-go { flex: none; width: 16px; height: 16px; color: var(--text-muted, #8b98ad); transition: transform .2s; }
 .ovc-add-row:active { filter: brightness(.94); }
 .ovc-add-tile:focus-visible, .ovc-add-row:focus-visible, .ovc-add-x:focus-visible { outline: 2px solid var(--accent, #3b82f6); outline-offset: 2px; }

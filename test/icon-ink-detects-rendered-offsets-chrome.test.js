@@ -23,6 +23,7 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2} section
 #first-line{display:flex;align-items:flex-start;width:240px;gap:8px;line-height:24px} #first-line svg{flex:none}
 #thumb-link{display:block;width:128px;height:auto} #thumb{display:flex;align-items:center;justify-content:center;width:128px;height:72px;background:#aaa} #thumb-link small{display:block}
 #glass{position:fixed;bottom:30px;right:20px;width:110px;height:44px;display:flex;gap:8px;backdrop-filter:blur(12px);background:#8884;z-index:10} #glass span{text-box:trim-both cap alphabetic} html{scrollbar-width:thin} #right{position:absolute;right:16px;top:16px} #long-page{height:4400px} #multiline{display:flex;width:240px;height:60px;gap:12px} #multiline span{line-height:20px;text-box:trim-both ex alphabetic}
+#cut,#kept{display:block;overflow:hidden;white-space:nowrap;text-box:trim-both cap alphabetic} #kept{padding-block:.25em;margin-block:-.25em}
 </style></head><body>
 <section><button id="good">${circle}</button></section>
 <div><button id="auto-outline">${circle}</button></div>
@@ -42,7 +43,7 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2} section
 <p id="first-line">${circle}<span>A start-aligned drawing belongs to the first line of these several lines of words.</span></p>
 <a id="thumb-link"><span id="thumb">${circle}</span><small>Replay removed</small></a>
 <section><button id="multiline">${circle}<span>Two lines<br>of words</span></button></section><button id="right">${circle}</button><div id="long-page"></div><section><button id="tail">${circle}</button></section>
-<button id="glass">${circle}<span>Read</span></button></body></html>`;
+<button id="glass">${circle}<span>Read</span></button><p><span id="cut">Typing</span></p><p><span id="kept">Typing</span></p></body></html>`;
 const baselineControl = { selector: '#one svg', control: '#one', ink: {}, box: { x: 10, y: 20, width: 40, height: 40 }, anchor: { x: 0, y: 10 } };
 const stateResult = (entry) => ({ entries: [entry] });
 assert.deepStrictEqual(stateFindings(stateResult(baselineControl), stateResult({ ...baselineControl, box: { ...baselineControl.box, y: 120 }, anchor: { x: 0, y: 110 } })), [], 'content inserted above the row is not a moved control');
@@ -72,6 +73,7 @@ const server = http.createServer((req, res) => { res.setHeader('content-type', '
                 assert.strictEqual(roots.entries.find((e) => e.control === '#padding').identity, replaced.entries.find((e) => e.control === '#padding').identity, 'surviving Chrome nodes keep their identity between captures');
                 const has = (id, what) => result.findings.some((f) => f.control === id && f.what === what);
                 assert(!result.findings.some((f) => f.control === '#good'), JSON.stringify(result.findings));
+                assert.deepStrictEqual(result.findings.filter((f) => f.what === 'text-cut').map((f) => f.selector), ['#cut'], 'a trimmed label that cuts its letters is found, one with room for them is not');
                 assert(!result.findings.some((f) => f.control === '#glass'), 'paint hidden behind a frosted control does not contaminate its glyph or text ink');
                 assert.strictEqual(result.entries.find((e) => e.control === '#loading-label').iconOnly, false, 'a loading ellipsis is a visible label, not empty space in an icon-only control');
                 assert(!result.findings.some((f) => f.control === '#card'), 'a lower card paragraph is not text beside the icon');

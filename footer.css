@@ -201,7 +201,7 @@ html[data-ov-motion=off] .ovf-who[open] :is(.ovf-who-facts),html[data-ov-motion=
 .ovf-site-group .ovf-fold-body a{width:100%;min-height:32px;box-sizing:border-box;padding:0 3px;gap:8px;border-radius:6px;font-size:13.5px;overflow:hidden}
 .ovf-site-group a>[data-variant]{width:18px;height:18px;flex:none}
 /* Mixed-case labels use the midpoint between cap and x-height metrics; glyph offsets stay in the registry. */
-.ovf-site-group a>span:last-child{line-height:1;text-box-trim:trim-both;text-box-edge:cap alphabetic;padding-block:.2em;translate:0 calc((1ex - 1cap)/4);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ovf-site-group a>span:last-child{line-height:1;text-box-trim:trim-both;text-box-edge:cap alphabetic;padding-block:.35em;margin-block:-.15em;translate:0 calc((1ex - 1cap)/4);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ovf-site-group a[aria-current=true]{background:none;color:var(--text-primary);font-weight:750}
 .ovf-related{display:flex;gap:9px 18px;flex-wrap:wrap;align-items:center;margin-top:2px}
 .ovf-related a{gap:8px;align-items:center;justify-content:center;min-height:36px;max-width:100%}

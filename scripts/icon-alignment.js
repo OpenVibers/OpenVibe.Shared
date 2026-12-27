@@ -280,8 +280,37 @@ function findings(entries, limit = 1) {
     return out.sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount));
 }
 
+// Runs in the page. Trimming a label's box (text-box-trim) to centre its icon must never cut its letters: a trimmed box
+// that hides its overflow drops the tails of g, p and y. The letters' own ink is asked of the font, not of the picture.
+function cutText(rootSelector) {
+    const pen = document.createElement('canvas').getContext('2d'), out = [];
+    for (const el of document.querySelectorAll(`:is(${rootSelector}), :is(${rootSelector}) *`)) {
+        const css = getComputedStyle(el);
+        if (!css.textBoxTrim || css.textBoxTrim === 'none' || css.overflowY === 'visible' || css.visibility === 'hidden' || Number(css.opacity) === 0) continue;
+        const box = el.getBoundingClientRect();
+        if (box.width < 2 || box.height < 2) continue;
+        pen.font = `${css.fontStyle} ${css.fontWeight} ${css.fontSize} ${css.fontFamily}`;
+        const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+        while (walk.nextNode()) {
+            const text = walk.currentNode.data.trim();
+            if (!text) continue;
+            const range = document.createRange();
+            range.selectNodeContents(walk.currentNode);
+            const line = [...range.getClientRects()].pop();
+            if (!line) continue;
+            const m = pen.measureText(text), baseline = line.bottom - m.fontBoundingBoxDescent;
+            const below = baseline + m.actualBoundingBoxDescent - box.bottom;
+            const above = box.top - ([...range.getClientRects()][0].bottom - m.fontBoundingBoxDescent - m.actualBoundingBoxAscent);
+            const amount = Math.max(below, above);
+            if (amount > 1) out.push({ selector: el.id ? '#' + el.id : `${el.tagName.toLowerCase()}.${[...el.classList].join('.')}`, what: 'text-cut', text: text.slice(0, 40), amount: Math.round(amount * 100) / 100 });
+        }
+    }
+    return out;
+}
+
 async function capturePage(page, { root = 'body', limit = 1, evidence = false, visibleOnly = false } = {}) {
     try {
+        const cut = await page.evaluate(`(${cutText.toString()})(${JSON.stringify(root)})`);
         const all = await page.evaluate(`(${prepare.toString()})(${JSON.stringify(root)}, ${visibleOnly})`);
         let entries = all;
         // A viewport screenshot includes the scrollbar; layoutViewport.clientWidth does not.
@@ -289,7 +318,7 @@ async function capturePage(page, { root = 'body', limit = 1, evidence = false, v
         const clip = await page.evaluate('({x:scrollX,y:scrollY,width:innerWidth,height:innerHeight,scale:1})');
         if (visibleOnly) entries = entries.filter((e) => e.rect.y >= clip.y + 4 && e.rect.y + e.rect.height <= clip.y + clip.height - 4);
         const shot = async () => (await page.send('Page.captureScreenshot', { format: 'png', optimizeForSpeed: true, captureBeyondViewport: false })).data;
-        if (!entries.length) return { entries: [], findings: [], capture: clip, measured: 0, unmeasured: [], ...(evidence ? { screenshot: await shot() } : {}) };
+        if (!entries.length) return { entries: [], findings: cut, capture: clip, measured: 0, unmeasured: [], ...(evidence ? { screenshot: await shot() } : {}) };
         const baseline = await shot();
         const before = png(baseline), scale = before.width / clip.width;
         const relative = (r) => ({ ...r, x: r.x - clip.x, y: r.y - clip.y });
@@ -319,7 +348,7 @@ async function capturePage(page, { root = 'body', limit = 1, evidence = false, v
                 }
             }
         }
-        return { entries, findings: findings(entries, limit), capture: clip, measured: entries.filter((e) => e.ink && !e.clipped && !e.occluded).length, unmeasured: entries.filter((e) => !e.ink || e.clipped || e.occluded).map((e) => ({ selector: e.selector, reason: e.masked ? 'paint mask needs open state' : e.clipped ? 'clipped' : e.occluded ? 'occluded' : 'no painted ink' })), ...(evidence ? { screenshot: baseline } : {}) };
+        return { entries, findings: [...findings(entries, limit), ...cut], capture: clip, measured: entries.filter((e) => e.ink && !e.clipped && !e.occluded).length, unmeasured: entries.filter((e) => !e.ink || e.clipped || e.occluded).map((e) => ({ selector: e.selector, reason: e.masked ? 'paint mask needs open state' : e.clipped ? 'clipped' : e.occluded ? 'occluded' : 'no painted ink' })), ...(evidence ? { screenshot: baseline } : {}) };
     } finally {
         await page.evaluate('window.__ovIconInk && window.__ovIconInk.finish()');
     }
