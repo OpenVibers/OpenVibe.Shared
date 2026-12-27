@@ -30,7 +30,7 @@ const V4_BLOCKED = [
     ['198.51.100.0', 24], ['203.0.113.0', 24], ['224.0.0.0', 4], ['240.0.0.0', 4],
 ];
 const V6_BLOCKED = [
-    ['::', 128], ['::1', 128], ['::', 96], ['100::', 64], ['2001::', 23], ['2001:db8::', 32], ['3fff::', 20],
+    ['::', 128], ['::1', 128], ['::', 96], ['::ffff:0:0:0', 96], ['64:ff9b:1::', 48], ['100::', 64], ['2001::', 23], ['2001:db8::', 32], ['3fff::', 20],
     ['5f00::', 16], ['fc00::', 7], ['fe80::', 10], ['fec0::', 10], ['ff00::', 8],
 ];
 const blocked = new net.BlockList();
@@ -63,7 +63,7 @@ function embeddedV4(ip) {
     const v4 = (hi, lo) => `${hi >> 8}.${hi & 255}.${lo >> 8}.${lo & 255}`;
     const zeros = (a, b) => w.slice(a, b).every((x) => x === 0);
     if (zeros(0, 5) && (w[5] === 0xffff || w[5] === 0) && (w[6] || w[7])) return v4(w[6], w[7]);   // ::ffff:a.b.c.d, ::a.b.c.d
-    if (w[0] === 0x64 && w[1] === 0xff9b) return v4(w[6], w[7]);                                      // 64:ff9b::/96 and 64:ff9b:1::/48
+    if (w[0] === 0x64 && w[1] === 0xff9b && zeros(2, 6)) return v4(w[6], w[7]);                      // 64:ff9b::/96 well-known NAT64
     if (w[0] === 0x2002) return v4(w[1], w[2]);                                                       // 6to4
     if (w[0] === 0x2001 && w[1] === 0) return v4(w[6] ^ 0xffff, w[7] ^ 0xffff);                       // Teredo client
     return null;
