@@ -17,6 +17,13 @@ assert.strictEqual(made.version, version, `the hashes were made for ${made.versi
 if (process.env.OV_RELEASE || /^release-/.test(process.env.GITHUB_HEAD_REF || '')) assert.deepStrictEqual(stale(), [], 'a release carries current hashes: run node scripts/sibling-revs.js');
 // every table is still there for the release to fill, and no file it names is missing
 assert.ok(/^ {4}const SIBLING_REV = \{[^\n]*\};$/m.test(src), 'navbar.js keeps its SIBLING_REV line');
+// 2026-12-24 (#1097, merged six times for one line): git calls a change touching the line beside a release's rewrite a
+// conflict. So code sits at least one comment away from SIBLING_REV, and a release merges beside any pull request.
+{
+    const lines = src.split('\n');
+    const at = lines.findIndex((l) => /^ {4}const SIBLING_REV = \{/.test(l));
+    for (const n of [at - 1, at + 1]) assert.ok(/^\s*(\/\/|\/?\*|$)/.test(lines[n]), `the line beside SIBLING_REV is a comment, not code (line ${n + 1}: ${lines[n].trim().slice(0, 80)})`);
+}
 // 4.369.0: for a crawler a script costs no request; for everyone else the address and its hash as before
 assert.ok(/const siblingV = \(name\) => \(CRAWLER && [^?]+ \? 'data:text\/javascript,' : `\$\{sibling\(name\)\}\$\{SIBLING_REV\[name\] \? `\?v=\$\{SIBLING_REV\[name\]\}` : ''\}`\);/.test(src), 'siblingV adds the hash');
 assert.ok(src.includes("sc.src = siblingV('ov-mark.js')") && src.includes("sc.src = siblingV('ov-glyphs.js')") && src.includes("siblingV('navbar.css')"), 'the mark, the glyphs and the navbar sheet load by hash');

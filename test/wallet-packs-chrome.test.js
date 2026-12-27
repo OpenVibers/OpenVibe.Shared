@@ -50,7 +50,35 @@ if (!h.findChrome()) { console.log('wallet-packs-chrome: skipped (Chrome unavail
         const p = await open(await par.start(), 390);
         assert.strictEqual(await p.evaluate(`document.querySelectorAll('.ov-wallet-pack').length`), 0, 'no packs at par');
         await par.close();
-        console.log('wallet-packs-chrome: six packs with one price each, a pack fills the box, what is in the price; none at par');
+        // Billing takes no payments for now: its words in place of the form, nothing to pay with, and focus comes back.
+        const words = { title: 'We\u2019re not taking your money yet', message: 'Until we get it right, payments are off.' };
+        const shut = fixture({ v2: true, payments: { open: false, ...words } });
+        const shutBase = await shut.start();
+        const silent = fixture({ v2: true, payments: {} }), silentBase = await silent.start();   // an answer that does not say
+        for (const [at, open3, unsure] of [[390, shutBase, false], [1280, shutBase, false], [390, silentBase, true]]) {
+            const c = await open(open3, at);
+            await eventually(async () => assert.ok(await c.evaluate(`!!document.querySelector('.ov-wallet-checkout .ov-paynote') && [...document.styleSheets].some((s) => (s.href || '').includes('ov-payments-note.css'))`), 'the note with its look'));
+            const said = await c.evaluate(`[...document.querySelectorAll('.ov-paynote-title, .ov-paynote > p, .ov-paynote-off s, .ov-paynote-go a')].map((n) => n.textContent)`);
+            assert.deepStrictEqual(said, unsure ? ['We can\u2019t check payments right now', 'Nothing is for sale until we can. Try again in a few minutes.']
+                : [words.title, words.message, 'Cards', 'PayPal', 'Crypto', 'Read the code', 'Report a bug'], `the words, at ${at}`);
+            assert.strictEqual(await c.evaluate(`document.querySelectorAll('.ov-wallet-checkout :is(input, select, [type=submit])').length`), 0, 'nothing to fill in or send');
+            assert.ok(await c.evaluate(`document.documentElement.scrollWidth - innerWidth`) <= 0, 'nothing sideways');
+            // Laid out: the sheet has arrived, the note sits in the middle, its button under it, and chips and links have a ground.
+            await eventually(async () => assert.deepStrictEqual(await c.evaluate(`(() => {
+                const r = (q) => document.querySelector(q).getBoundingClientRect(), box = r('.ov-wallet-checkout'), note = r('.ov-paynote'), ok = r('.ov-wallet-checkout > .ov-wallet-button');
+                const ground = [...document.querySelectorAll('.ov-paynote-off li, .ov-paynote-go a')].every((n) => getComputedStyle(n).backgroundColor !== 'rgba(0, 0, 0, 0)');
+                return { seen: note.top >= Math.max(0, document.querySelector('.ov-wallet-checkout').closest('.ov-wallet-body').getBoundingClientRect().top) && ok.bottom <= innerHeight, middle: Math.abs(note.left + note.right - box.left - box.right) < 4, under: ok.top >= note.bottom, wide: ok.width > ok.height * 2, ground };
+            })()`), { seen: true, middle: true, under: true, wide: true, ground: true }, `laid out at ${at}`), { timeout: 8000 });
+            if (process.env.WALLET_SCREENSHOT_DIR) {
+                const shot = await c.send('Page.captureScreenshot', { format: 'png' });
+                fs.writeFileSync(path.join(process.env.WALLET_SCREENSHOT_DIR, `wallet-closed-${at}${unsure ? '-unsure' : ''}.png`), Buffer.from(shot.data, 'base64'));
+            }
+            await c.evaluate(`[...document.querySelectorAll('.ov-wallet-checkout button')].at(-1).click()`);
+            assert.deepStrictEqual(await c.evaluate(`[document.querySelectorAll('.ov-wallet-checkout').length, document.activeElement.textContent]`), [0, 'Add Vibes'], 'it closes back to the button');
+        }
+        await silent.close();
+        await shut.close();
+        console.log('wallet-packs-chrome: six packs with one price each, a pack fills the box, what is in the price; none at par; Billing\'s words when it takes no payments');
     } finally {
         await browser.close();
         fs.rmSync(tmpDir, { recursive: true, force: true });

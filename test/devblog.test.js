@@ -92,4 +92,12 @@ assert.ok(/html\[data-ov-motion=off\] \.ovdb \*\{animation:none!important;transi
 // Every site's "What's new" card (shipped.js) draws its lead with this kit, fetched beside it, the plain card until then.
 const shipped = fs.readFileSync(path.join(__dirname, '..', 'shipped.js'), 'utf8');
 assert.ok(shipped.includes("sibling('devblog.js')") && shipped.includes("sibling('devblog.css')") && shipped.includes('box.innerHTML = D.grid([{'), 'the What\'s new lead is the kit\'s card');
+// The stamp's ink reads on its paper (the owner's phone, 2026-12-23: the grain let a quarter of the ink through, a title was pink dust).
+{
+    const svg = D.titleArt({ title: 'Not So Supreme, My G', style: 'stamp', hue: 8, kicker: 'Receipts attached' });
+    const [slope, offset] = /0 0 0 (-?[\d.]+) (-?[\d.]+)" result="m"/.exec(svg).slice(1).map(Number);
+    assert.ok(slope * 0.5 + offset >= 0.9, 'at the middle of the noise the ink is whole');
+    assert.ok(slope * 0.8 + offset <= 0.1, 'and its peaks still take specks out');
+}
+
 console.log(`devblog: ${D.STYLES.length} title treatments, escaped text, safe addresses, parts cut at their h2s`);

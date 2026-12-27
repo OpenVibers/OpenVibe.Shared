@@ -378,3 +378,18 @@ html[data-ov-motion=off] .ovr-row, html[data-ov-motion=off] .ovr-step, html[data
 .ovr-substep-body { margin: 2px 8px 6px 34px; font-size: 12.5px; line-height: 1.45; color: var(--text-secondary, #a8b3c4); overflow-wrap: anywhere; }
 .ovr-substep-body b { color: var(--text-primary, #e6edf7); }
 .ovr-substep-more { margin: 2px 8px; font-size: 12px; color: var(--text-muted, #93a0b4); }
+
+/* Plan 126, agents.step@1 1.4.0: a child run's state under its row (status, what it does or waits for, answer, spend). */
+.ovr-step.is-row.is-child.is-link { align-self: stretch; min-height: 44px; border-radius: 10px; }
+.ovr-step.is-row.is-child.is-link:focus-visible { outline: 2px solid var(--accent, #60a5fa); outline-offset: 2px; }
+.ovr-child-st { margin-left: auto; flex: none; padding: 1px 8px; border-radius: 999px; font-style: normal; font-size: 12px; color: var(--text-secondary, #a8b3c4); background: color-mix(in srgb, var(--text-primary, #e6edf7) 8%, transparent); }
+.ovr-child-st.is-run { color: var(--accent-light, #93c5fd); }
+.ovr-child-st.is-wait { color: var(--warning-text, #fbbf24); }
+.ovr-child-st.is-ok { color: var(--success-text, #34d399); }
+.ovr-child-st.is-bad { color: var(--danger-text, #f87171); }
+.ovr-child { display: grid; gap: 2px; margin: 0 8px 6px 32px; font-size: 13px; line-height: 1.45; color: var(--text-secondary, #a8b3c4); overflow-wrap: anywhere; }
+.ovr-child p { margin: 0; }
+.ovr-child-wait { color: var(--warning-text, #fbbf24); }
+.ovr-child-answer { color: var(--text-primary, #e6edf7); }
+.ovr-child-meta { color: var(--text-muted, #93a0b4); font-size: 12px; }
+.ovr-step.is-child .ovr-row-step > span { min-width: 0; overflow-wrap: anywhere; }

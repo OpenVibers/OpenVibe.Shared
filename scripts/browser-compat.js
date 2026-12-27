@@ -57,14 +57,25 @@ function browserFiles(repo) {
     try {
         for (const app of fs.readdirSync(path.join(repo, 'apps'))) walk(path.join(repo, 'apps', app, 'public'));
     } catch { /* not a monorepo */ }
-    // A browser library's root scripts (openvibe-shared): a root *.js that loads no Node built-in.
+    // A browser library's root scripts (openvibe-shared): prefer files.js BROWSER when present,
+    // falling back to a heuristic over root *.js files that load no Node built-in.
     try {
-        for (const name of fs.readdirSync(repo)) {
-            if (!/\.js$/.test(name)) continue;
-            const src = fs.readFileSync(path.join(repo, name), 'utf8');
-            if (/typeof window !== 'undefined' \? window/.test(src) && !/require\(['"](fs|path|http|https|crypto|child_process|os)['"]\)/.test(src)) out.push(path.join(repo, name));
+        const filesMod = require(path.join(repo, 'files.js'));
+        if (filesMod && Array.isArray(filesMod.BROWSER)) {
+            for (const name of filesMod.BROWSER) {
+                const full = path.join(repo, name);
+                if (fs.existsSync(full)) out.push(full);
+            }
         }
-    } catch { /* */ }
+    } catch {
+        try {
+            for (const name of fs.readdirSync(repo)) {
+                if (!/\.js$/.test(name)) continue;
+                const src = fs.readFileSync(path.join(repo, name), 'utf8');
+                if (/typeof window !== 'undefined' \? window/.test(src) && !/require\(['"](fs|path|http|https|crypto|child_process|os)['"]\)/.test(src)) out.push(path.join(repo, name));
+            }
+        } catch { /* */ }
+    }
     return [...new Set(out)];
 }
 

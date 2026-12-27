@@ -3,7 +3,7 @@ const serveCss = require('./helpers/serve-css');
 // The composer's Tools go through the Frame by default (4.284.0; 11-16: "Failed to fetch" on openvibe.live, whose CSP
 // does not allow openvibe.tools but, like every site's, allows openvibe.network): search, popular, a tool, its schema and
 // a run are asked at https://openvibe.network/api/frame/tools…; a page that names Tools (data-ovc-tools or OV_TOOLS_URL)
-// asks it direct at <its url>/api/v1/tools…. In a real page: the default's requests, recorded.
+// asks it direct at <its url>/api/v1/tools…. In a real local page: the named test Network's Frame requests, recorded. Production parity is covered by network-origin.test.js.
 const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
@@ -14,9 +14,9 @@ const h = require('../browser-harness');
 if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('composer-tools-frame: skipped (no Chrome; set CHROME_BIN)'); process.exit(0); }
 
 const ROOT = path.join(__dirname, '..');
-const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Tools</title><link rel="icon" href="data:,">
-<script>window.__asked = []; const real = window.fetch; window.fetch = async (u, init) => { const url = String(u); window.__asked.push(url);
-  if (url.startsWith('https://openvibe.network/api/frame/tools')) return new Response(JSON.stringify({ tools: [{ id: 'count', name: 'Word Counter', description: 'Words.' }] }), { status: 200, headers: { 'content-type': 'application/json' } });
+const PAGE = `<!doctype html><html lang="en" data-ov-network="/"><head><meta charset="utf-8"><title>Tools</title><link rel="icon" href="data:,">
+<script>window.OV_LOCAL_QUIET = true; window.__asked = []; const real = window.fetch; window.fetch = async (u, init) => { const url = String(u); window.__asked.push(url);
+  if (url.startsWith(location.origin + '/api/frame/tools')) return new Response(JSON.stringify({ tools: [{ id: 'count', name: 'Word Counter', description: 'Words.' }] }), { status: 200, headers: { 'content-type': 'application/json' } });
   return new Response('{}', { status: 200, headers: { 'content-type': 'application/json' } }); };</script>
 <script src="/ov-composer.js"></script></head><body><div id="host"></div>
 <script>window.c = OpenVibeComposer.mount(document.getElementById('host'), { preset: 'chat', id: 'c1' });</script></body></html>`;
@@ -48,7 +48,7 @@ const server = http.createServer((req, res) => {
         const asked = await p.evaluate('window.__asked.filter((u) => u.includes("tools"))');
         assert.ok(asked.length, `the Tools row asked something (${opened})`);
         {
-            assert.ok(asked.every((u) => u.startsWith('https://openvibe.network/api/frame/tools')), `through the Frame (${asked.join(', ')})`);
+            assert.ok(asked.every((u) => u.startsWith(`http://127.0.0.1:${server.address().port}/api/frame/tools`)), `through the Frame (${asked.join(', ')})`);
             assert.ok(!asked.some((u) => u.includes('openvibe.tools')), 'never openvibe.tools direct');
         }
         // The source: the default is the Frame, a named Tools is asked direct.

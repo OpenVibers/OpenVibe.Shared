@@ -22,6 +22,36 @@
  */
 (function (root) {
     'use strict';
+    // BEGIN network origin policy (scripts/build-network-origin.js)
+    function ovNetworkQuiet(scope = globalThis) {
+        return scope.OV_LOCAL_QUIET === true || scope.window?.OV_LOCAL_QUIET === true;
+    }
+    function ovNetworkNamed(scope) {
+        return (scope.document || scope.window?.document)?.documentElement?.getAttribute?.('data-ov-network') || scope.OV_NETWORK_ORIGIN;
+    }
+    function ovNetworkBase(value, scope) {
+        const here = scope.location || scope.window?.location;
+        try {
+            const base = new URL(value, here?.href || here?.origin);
+            return /^https?:$/.test(base.protocol) && !base.username && !base.password && !/(^|\.)openvibe\.network$/i.test(base.hostname) ? base : null;
+        } catch { return null; }
+    }
+    function ovNetworkUrl(input, scope = globalThis) {
+        if (!ovNetworkQuiet(scope)) return input;
+        const raw = typeof input === 'string' ? input : input?.url || input?.href;
+        if (typeof raw !== 'string' || !/^(?:https?:)?\/\/openvibe\.network(?::\d+)?(?:[/?#]|$)/i.test(raw)) return input;
+        const named = ovNetworkNamed(scope);
+        const base = typeof named === 'string' && named.trim() && ovNetworkBase(named.trim(), scope);
+        if (!base) return null;
+        try {
+            const asked = new URL(raw, 'https://openvibe.network');
+            const next = base.origin + base.pathname.replace(/\/+$/, '') + asked.pathname + asked.search + asked.hash;
+            if (typeof input === 'string') return next;
+            if (typeof Request === 'function' && input instanceof Request) return new Request(next, input);
+            return new URL(next);
+        } catch { return null; }
+    }
+    // END network origin policy
     // BEGIN username helpers (scripts/build-usernames.js)
     function ovAccountLabel(p) {
         const u = p?.username, d = p?.display_name;
@@ -142,8 +172,8 @@
         const body = h('div', 'ovcc-b');
         const line = h('div', 'ovcc-l');
         if (c.kind === 'live') {
-            if (c.subject) { const img = h('img'); img.alt = ''; img.loading = 'lazy'; img.decoding = 'async'; img.src = `https://openvibe.network/avatar/u/${c.subject}?s=64`; img.onerror = () => img.remove(); ic.append(img); }
-            else if (c.username && /^[A-Za-z0-9_]{2,32}$/.test(String(c.username))) { const img = h('img'); img.alt = ''; img.loading = 'lazy'; img.decoding = 'async'; img.src = `https://openvibe.network/avatar/${encodeURIComponent(c.username)}?s=64`; img.onerror = () => img.remove(); ic.append(img); }
+            if (c.subject) { const img = h('img'); img.alt = ''; img.loading = 'lazy'; img.decoding = 'async'; const src = ovNetworkUrl(`https://openvibe.network/avatar/u/${c.subject}?s=64`); if (src) img.src = src; img.onerror = () => img.remove(); ic.append(img); }
+            else if (c.username && /^[A-Za-z0-9_]{2,32}$/.test(String(c.username))) { const img = h('img'); img.alt = ''; img.loading = 'lazy'; img.decoding = 'async'; const src = ovNetworkUrl(`https://openvibe.network/avatar/${encodeURIComponent(c.username)}?s=64`); if (src) img.src = src; img.onerror = () => img.remove(); ic.append(img); }
             line.append(h('b', '', c.name), h('span', '', opts.here ? 'went live' : 'is live'));
         } else if (c.kind === 'rundown') {
             ic.innerHTML = SVG.news;
@@ -196,7 +226,7 @@
             const who = prev.querySelector('.ovcc-l b'); if (who) who.textContent = c.name;
             const go = prev.querySelector('.ovcc-go'); if (go) { go.href = c.url; go.setAttribute('aria-label', `Watch ${c.name}`); }
             const face = prev.querySelector('.ovcc-ic img');
-            if (face && (c.subject || c.username)) face.src = c.subject ? `https://openvibe.network/avatar/u/${c.subject}?s=64` : `https://openvibe.network/avatar/${encodeURIComponent(c.username)}?s=64`;
+            if (face && (c.subject || c.username)) { const src = ovNetworkUrl(c.subject ? `https://openvibe.network/avatar/u/${c.subject}?s=64` : `https://openvibe.network/avatar/${encodeURIComponent(c.username)}?s=64`); if (src) face.src = src; else face.removeAttribute('src'); }
             p.name = c.name; p.url = c.url; p.username = c.username; p.subject = c.subject;
             prev.dataset.ovccAt = String(t); return true;
         }

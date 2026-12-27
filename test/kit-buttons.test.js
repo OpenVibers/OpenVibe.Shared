@@ -21,7 +21,9 @@ for (const sel of ['[data-attention]', '[data-badge]', '[data-dot="ok"]', '[data
 const start = css.indexOf('Buttons that show what they do');
 const block = css.slice(start, css.indexOf('@media (hover: none) { .ovk-btn:hover', start));
 const moves = block.match(/(translate[XY]?|rotate|scale)\([^;]*\)/g) || [];
-assert.ok(moves.length >= 10 && moves.every((m) => /--ov-move/.test(m) || /\((0|0px)\)$/.test(m)), 'every move is scaled by --ov-move: ' + moves.filter((m) => !/--ov-move/.test(m) && !/\((0|0px)\)$/.test(m)).join(' | '));
+assert.ok(moves.every((m) => /--ov-move/.test(m) || /\((0|0px)\)$/.test(m)), 'remaining attention motion respects --ov-move: ' + moves.filter((m) => !/--ov-move/.test(m) && !/\((0|0px)\)$/.test(m)).join(' | '));
+
+assert(!/data-nudge[^\n]+transform:/.test(block), 'directional hover feedback preserves icon geometry');
 
 // busy(): a fake document and button.
 global.document = { readyState: 'complete', addEventListener() {}, createElement: () => ({ className: '', innerHTML: '', setAttribute() {}, remove() { this.gone = true; } }) };

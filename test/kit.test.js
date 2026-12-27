@@ -73,11 +73,15 @@ const kit = require('../kit');
     const f = kit.fold({ id: 'oc-ai', title: 'AI members', meta: '2', body: '<p>x</p>' });
     assert.ok(f.startsWith('<details class="ovk-fold" id="oc-ai">') && !f.includes(' open'));
     assert.ok(kit.fold({ title: 'x', open: true, tone: 'danger' }).includes('ovk-fold--danger" open'));
+    // The fold's arrow has its own size, so a page without kit.css never draws it as wide as the page.
+    assert.ok(/<\/span><svg class="ovk-i" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"/.test(f), 'the fold arrow is 20 px without kit.css');
+    assert.ok(kit.fold({ title: 'x', icon: 'gear' }).includes('width="20" height="20"'), 'a chosen fold icon keeps the size');
+    assert.ok(!kit.fold({ title: 'x', icon: 'no-such-icon' }).includes('<svg'), 'an unknown icon still draws nothing');
     const m = kit.more({ label: 'More', items: [{ href: '/a', label: 'Open' }, { action: '/b/delete', label: 'Delete', danger: true, confirm: 'Delete it?' }, null] });
     assert.ok(m.includes('role="menu"') && m.includes('data-ovk-confirm="Delete it?"') && m.includes('ovk-pop-item--danger'));
     assert.ok(kit.section({ title: 'Members', count: 3, note: 'Who', body: '<ul></ul>', id: 'mem' }).includes('aria-labelledby="mem-h"'));
-    const section = kit.section({ title: 'Members & guests', icon: 'members', id: 'members', actions: [kit.button({ href: '/members', label: 'Manage members', icon: 'gear', kind: 'quiet' })], body: kit.empty({ icon: 'members', text: 'Members will appear here.', action: { href: '/invite', label: 'Invite', icon: 'plus' } }) });
-    assert.ok(section.includes('aria-labelledby="members-h"') && section.includes('<h2 id="members-h">Members &amp; guests</h2>'));
+    const section = kit.section({ title: 'Members & anons', icon: 'members', id: 'members', actions: [kit.button({ href: '/members', label: 'Manage members', icon: 'gear', kind: 'quiet' })], body: kit.empty({ icon: 'members', text: 'Members will appear here.', action: { href: '/invite', label: 'Invite', icon: 'plus' } }) });
+    assert.ok(section.includes('aria-labelledby="members-h"') && section.includes('<h2 id="members-h">Members &amp; anons</h2>'));
     assert.ok(section.includes('ovk-section-actions') && section.includes('href="/members"') && section.includes('href="/invite"'));
     assert.ok(section.includes('ovk-heading-icon') && section.includes('ovk-empty'));
     assert.ok(kit.section({ title: 'Legacy' }).includes('><h2>Legacy</h2></section>'), 'existing sections keep their markup');

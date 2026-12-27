@@ -23,10 +23,20 @@
 const crypto = require('crypto');
 const { AnalyticsTrackerCore, sqlTime, dayOf, hourOf } = require('./core');
 const privacy = require('./privacy');
+const { checkDays, DEFAULT_BATCH } = require('./retention');
 
 const MAX_BUFFER = 5000;
 const MAX_BOT_API_KEYS = 1000;   // 1000 rows x 6 values stays one INSERT; beyond it a call keeps its raw row
+const MAX_SALT_DAYS = 4;         // keeps recent UTC days cached so midnight-spanning batches do not thrash
 const DAY = 86400000;
+/**
+ * A page view: a page somebody was shown. A request answered 4xx or 5xx showed none; it is an error (error_count).
+ * 2026-11-18: six hours of a scanner's failed page requests, 237,000 of them, stood in OpenVibe.Live's page views.
+ */
+const SUCCESSFUL_HUMAN_REQUEST = 'is_bot = 0 AND COALESCE(status_code, 200) < 400';
+const PAGE_VIEW = `event_type = 'pageview' AND ${SUCCESSFUL_HUMAN_REQUEST}`;
+// Top paths also include the successful API routes. Failed requests still count in the error diagnostics.
+const TOP_PATH = `event_type IN ('pageview', 'api_call') AND ${SUCCESSFUL_HUMAN_REQUEST}`;
 
 /** The status class of a code, the same grouping getStats's statusCodes uses. */
 function statusClassOf(code) {
@@ -215,7 +225,7 @@ class AnalyticsTrackerPg extends AnalyticsTrackerCore {
         await this.db.query('INSERT INTO analytics_day_salts (service, day, salt) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING',
             [this.service, day, crypto.randomBytes(32).toString('hex')]);
         const salt = await this.db.value('SELECT salt FROM analytics_day_salts WHERE service = $1 AND day = $2', [this.service, day]);
-        this._salts.clear();
+        if (this._salts.size >= MAX_SALT_DAYS) this._salts.delete(this._salts.keys().next().value);
         this._salts.set(day, salt);
         return salt;
     }
@@ -335,7 +345,7 @@ class AnalyticsTrackerPg extends AnalyticsTrackerCore {
         const svc = this.service;
         const range = [svc, hourStart, nextHour];
         const stats = await this.db.maybe(`
-            SELECT COUNT(*) FILTER (WHERE event_type = 'pageview' AND is_bot = 0) AS pageviews, COUNT(*) FILTER (WHERE event_type = 'api_call') AS api_calls,
+            SELECT COUNT(*) FILTER (WHERE ${PAGE_VIEW}) AS pageviews, COUNT(*) FILTER (WHERE event_type = 'api_call') AS api_calls,
                    COUNT(*) FILTER (WHERE is_bot = 1) AS bot_hits, CAST(AVG(response_time_ms) AS integer) AS avg_response_ms,
                    COUNT(*) FILTER (WHERE status_code >= 400) AS error_count
             FROM analytics_events WHERE service = $1 AND created_at >= $2 AND created_at < $3`, range);
@@ -344,10 +354,10 @@ class AnalyticsTrackerPg extends AnalyticsTrackerCore {
                 COALESCE(SUM(hits) FILTER (WHERE status_class IN ('4xx', '5xx')), 0)::bigint AS errors
             FROM analytics_bot_api_hourly WHERE service = $1 AND hour = $2`, [svc, hourStart]);
         const botHits = Number(botApi && botApi.hits || 0);
-        if (!stats || (Number(stats.pageviews) === 0 && Number(stats.api_calls) === 0 && botHits === 0)) return;
+        if (!stats || (Number(stats.pageviews) === 0 && Number(stats.api_calls) === 0 && Number(stats.error_count) === 0 && botHits === 0)) return;
         const v = await this.db.maybe('SELECT COUNT(*) AS visitors, COALESCE(SUM(authenticated), 0)::bigint AS users FROM analytics_visitor_days WHERE service = $1 AND hour = $2', [svc, hourStart]);
         const prev = (await this.db.maybe('SELECT unique_visitors, unique_users FROM analytics_hourly WHERE service = $1 AND hour = $2', [svc, hourStart])) || {};
-        const topPaths = await this.db.many(`SELECT path, COUNT(*) AS cnt FROM analytics_events WHERE service = $1 AND created_at >= $2 AND created_at < $3 AND is_bot = 0
+        const topPaths = await this.db.many(`SELECT path, COUNT(*) AS cnt FROM analytics_events WHERE service = $1 AND created_at >= $2 AND created_at < $3 AND ${TOP_PATH}
             GROUP BY path ORDER BY cnt DESC LIMIT 10`, range);
         const topReferers = await this.db.many(`SELECT referer, COUNT(*) AS cnt FROM analytics_events WHERE service = $1 AND created_at >= $2 AND created_at < $3
             AND referer != '' AND referer IS NOT NULL AND is_bot = 0 GROUP BY referer ORDER BY cnt DESC LIMIT 10`, range);
@@ -366,7 +376,7 @@ class AnalyticsTrackerPg extends AnalyticsTrackerCore {
         const range = [this.service, `${date} 00:00:00`, `${date} 23:59:59`];
         const svc = this.service;
         const stats = await this.db.maybe(`
-            SELECT COUNT(*) FILTER (WHERE event_type = 'pageview' AND is_bot = 0) AS pageviews, COUNT(*) FILTER (WHERE event_type = 'api_call') AS api_calls,
+            SELECT COUNT(*) FILTER (WHERE ${PAGE_VIEW}) AS pageviews, COUNT(*) FILTER (WHERE event_type = 'api_call') AS api_calls,
                    COUNT(*) FILTER (WHERE is_bot = 1) AS bot_hits, CAST(AVG(response_time_ms) AS integer) AS avg_response_ms,
                    COUNT(*) FILTER (WHERE status_code >= 400) AS error_count
             FROM analytics_events WHERE service = $1 AND created_at >= $2 AND created_at <= $3`, range);
@@ -374,13 +384,13 @@ class AnalyticsTrackerPg extends AnalyticsTrackerCore {
                 COALESCE(SUM(hits) FILTER (WHERE status_class IN ('4xx', '5xx')), 0)::bigint AS errors
             FROM analytics_bot_api_daily WHERE service = $1 AND date = $2`, [svc, date]);
         const botHits = Number(botApi && botApi.hits || 0);
-        if (!stats || (Number(stats.pageviews) === 0 && Number(stats.api_calls) === 0 && botHits === 0)) return;
+        if (!stats || (Number(stats.pageviews) === 0 && Number(stats.api_calls) === 0 && Number(stats.error_count) === 0 && botHits === 0)) return;
         const v = await this.db.maybe(`SELECT COUNT(DISTINCT vhash) AS visitors, COUNT(DISTINCT CASE WHEN authenticated = 1 THEN vhash END) AS users
             FROM analytics_visitor_days WHERE service = $1 AND day = $2`, [svc, date]);
         const prev = (await this.db.maybe('SELECT unique_visitors, unique_users, new_users FROM analytics_daily WHERE service = $1 AND date = $2', [svc, date])) || {};
         const top = (col, limit, extra = '') => this.db.many(`SELECT ${col}, COUNT(*) AS cnt FROM analytics_events WHERE service = $1 AND created_at >= $2 AND created_at <= $3
             AND is_bot = 0 ${extra} GROUP BY ${col} ORDER BY cnt DESC${limit ? ` LIMIT ${limit}` : ''}`, range);
-        const [topPaths, topReferers, topCountries, devices, browsers] = [await top('path', 15), await top('referer', 10, "AND referer != '' AND referer IS NOT NULL"),
+        const [topPaths, topReferers, topCountries, devices, browsers] = [await top('path', 15, `AND ${TOP_PATH}`), await top('referer', 10, "AND referer != '' AND referer IS NOT NULL"),
             await top('country', 10, 'AND country IS NOT NULL'), await top('device_type', 0), await top('browser', 0)];
         await this.db.query(`
             INSERT INTO analytics_daily (service, date, pageviews, api_calls, unique_visitors, unique_users, new_users, bot_hits,
@@ -421,7 +431,7 @@ class AnalyticsTrackerPg extends AnalyticsTrackerCore {
         const rangeCutoff = sqlTime(nowMs - rangeMs);
         const isSubDay = hours && hours < 24;
         const bucketMin = hours <= 1 ? 5 : hours <= 12 ? 15 : 30;
-        const bucketExpr = `substr(created_at, 1, 14) || ((substr(created_at, 15, 2)::int / ${bucketMin}) * ${bucketMin})::text`;
+        const bucketExpr = `substr(created_at, 1, 14) || lpad(((substr(created_at, 15, 2)::int / ${bucketMin}) * ${bucketMin})::text, 2, '0')`;
         const all = (sql, p) => this.db.many(sql, p);
         const get = (sql, p) => this.db.maybe(sql, p);
         const safe = async (fn, fallback) => { try { return (await fn()) || fallback; } catch { return fallback; } };
@@ -433,12 +443,12 @@ class AnalyticsTrackerPg extends AnalyticsTrackerCore {
         const hourly = await all('SELECT * FROM analytics_hourly WHERE service = $1 AND hour >= $2 ORDER BY hour ASC', [svc, hourlyCutoff]);
         const timeBuckets = isSubDay ? await all(`
             SELECT ${bucketExpr} AS bucket,
-                COUNT(*) FILTER (WHERE event_type = 'pageview' AND is_bot = 0) AS pageviews, COUNT(*) FILTER (WHERE event_type = 'api_call' AND is_bot = 0) AS api_calls,
+                COUNT(*) FILTER (WHERE ${PAGE_VIEW}) AS pageviews, COUNT(*) FILTER (WHERE event_type = 'api_call' AND is_bot = 0) AS api_calls,
                 COUNT(DISTINCT session_id) FILTER (WHERE is_bot = 0) AS unique_visitors, COUNT(*) FILTER (WHERE is_bot = 1) AS bot_hits,
                 COUNT(*) FILTER (WHERE status_code >= 400) AS errors, CAST(AVG(response_time_ms) AS integer) AS avg_response_ms
             FROM analytics_events WHERE service = $1 AND created_at >= $2 GROUP BY bucket ORDER BY bucket ASC`, human) : [];
         const summary = hours && hours < 48 ? await get(`
-            SELECT COUNT(*) FILTER (WHERE event_type = 'pageview' AND is_bot = 0) AS total_pageviews, COUNT(*) FILTER (WHERE event_type = 'api_call' AND is_bot = 0) AS total_api_calls,
+            SELECT COUNT(*) FILTER (WHERE ${PAGE_VIEW}) AS total_pageviews, COUNT(*) FILTER (WHERE event_type = 'api_call' AND is_bot = 0) AS total_api_calls,
                 COUNT(DISTINCT session_id) FILTER (WHERE is_bot = 0) AS total_unique_visitors, COUNT(DISTINCT session_id) FILTER (WHERE is_bot = 0 AND authenticated = 1) AS total_unique_users,
                 COUNT(*) FILTER (WHERE is_bot = 1) AS total_bot_hits, COUNT(*) FILTER (WHERE status_code >= 400) AS total_errors, CAST(AVG(response_time_ms) AS integer) AS avg_response_ms
             FROM analytics_events WHERE service = $1 AND created_at >= $2`, human)
@@ -460,7 +470,7 @@ class AnalyticsTrackerPg extends AnalyticsTrackerCore {
             return [...m].map(([k, v]) => ({ [col]: k, [out]: v })).sort(desc(out));
         };
         const topPages = await all(`SELECT path, SUM(c)::bigint AS hits, COUNT(session_id) AS visitors FROM (
-                SELECT path, session_id, COUNT(*) AS c FROM analytics_events WHERE service = $1 AND created_at >= $2 AND is_bot = 0
+                SELECT path, session_id, COUNT(*) AS c FROM analytics_events WHERE service = $1 AND created_at >= $2 AND ${TOP_PATH}
                 GROUP BY path, session_id) s
             GROUP BY path ORDER BY hits DESC LIMIT 20`, human);
         const topReferers = await all(`SELECT referer, COUNT(*) AS hits FROM analytics_events WHERE service = $1 AND created_at >= $2
@@ -555,17 +565,21 @@ class AnalyticsTrackerPg extends AnalyticsTrackerCore {
         return { period_days: days, totals: totals || {}, services, dailyTrend, realtime };
     }
 
-    async getBotAnalysis(days = 30) {
+    async getBotAnalysis(days = 30, options = {}) {
         const windowDays = Math.min(Math.max(1, days), 365);
+        const svc = options && options.service ? options.service : null;
         const since = sqlTime(this._now() - windowDays * DAY);
+        const svcClause = svc ? ' AND service = $2' : '';
+        const params = svc ? [since, svc] : [since];
         const topBotIPs = await this.db.many(`SELECT NULL AS ip, user_agent AS ua_class, bot_type, COUNT(*) AS hits, COUNT(DISTINCT session_id) AS sessions,
                 MIN(created_at) AS first_seen, MAX(created_at) AS last_seen
-            FROM analytics_events WHERE is_bot = 1 AND created_at >= $1 GROUP BY user_agent, bot_type ORDER BY hits DESC LIMIT 25`, [since]);
+            FROM analytics_events WHERE is_bot = 1 AND created_at >= $1${svcClause} GROUP BY user_agent, bot_type ORDER BY hits DESC LIMIT 25`, params);
+        const trendParams = svc ? [since.slice(0, 10), svc] : [since.slice(0, 10)];
         const botTrend = await this.db.many(`SELECT date, (SUM(pageviews) + SUM(api_calls))::bigint AS human_hits, SUM(bot_hits)::bigint AS bot_hits
-            FROM analytics_daily WHERE date >= $1 GROUP BY date ORDER BY date ASC`, [since.slice(0, 10)]);
-        const botApi = await this._botApiRange({ days: windowDays });
+            FROM analytics_daily WHERE date >= $1${svcClause} GROUP BY date ORDER BY date ASC`, trendParams);
+        const botApi = await this._botApiRange(svc ? { days: windowDays, service: svc } : { days: windowDays });
         const botTypes = await this.db.many(`SELECT bot_type, COUNT(*) AS hits, NULL AS unique_ips, COUNT(DISTINCT session_id) AS unique_sessions
-            FROM analytics_events WHERE is_bot = 1 AND created_at >= $1 GROUP BY bot_type ORDER BY hits DESC`, [since]);
+            FROM analytics_events WHERE is_bot = 1 AND created_at >= $1${svcClause} GROUP BY bot_type ORDER BY hits DESC`, params);
         // Counted bot API calls have no raw row: add their families to the breakdown (and keep families whose raw
         // rows were pruned while their counters stayed).
         const byFamily = new Map();
@@ -578,10 +592,12 @@ class AnalyticsTrackerPg extends AnalyticsTrackerCore {
         }
         for (const [bot_type, hits] of byFamily) botTypes.push({ bot_type, hits, unique_ips: null, unique_sessions: null });
         botTypes.sort((x, y) => Number(y.hits) - Number(x.hits));
+        const suspSince = sqlTime(this._now() - 7 * DAY);
+        const suspParams = svc ? [suspSince, svc] : [suspSince];
         const suspiciousIPs = await this.db.many(`SELECT NULL AS ip, session_id, COUNT(*) AS total_hits, COUNT(*) FILTER (WHERE status_code >= 400) AS error_hits,
                 COUNT(DISTINCT path) AS unique_paths, MIN(created_at) AS first_seen, MAX(created_at) AS last_seen
-            FROM analytics_events WHERE created_at >= $1 AND is_bot = 0 AND session_id IS NOT NULL
-            GROUP BY session_id HAVING COUNT(*) > 500 ORDER BY total_hits DESC LIMIT 20`, [sqlTime(this._now() - 7 * DAY)]);
+            FROM analytics_events WHERE created_at >= $1${svcClause} AND is_bot = 0 AND session_id IS NOT NULL
+            GROUP BY session_id HAVING COUNT(*) > 500 ORDER BY total_hits DESC LIMIT 20`, suspParams);
         return { topBotIPs, botTrend, botTypes, suspiciousIPs, botApi };
     }
 
@@ -595,27 +611,42 @@ class AnalyticsTrackerPg extends AnalyticsTrackerCore {
 }
 
 /** ADR-021's raw-event retention on PostgreSQL: rows older than `days` go, in batches; the rollups stay. */
-async function pruneRawEventsPg(db, { days = 30, botDays = days, now = Date.now, batch = 5000 } = {}) {
-    const cutoff = sqlTime(now() - days * DAY);
+async function pruneRawEventsPg(db, { days = 30, botDays = days, service = null, now = Date.now, batch = DEFAULT_BATCH } = {}) {
+    const validDays = checkDays(days);
+    const validBotDays = checkDays(botDays);
+    if (!Number.isInteger(batch) || batch < 1) {
+        throw new RangeError('batch must be a positive integer');
+    }
+    const cutoff = sqlTime(now() - validDays * DAY);
+    const svcClause = service ? ' AND service = $2' : '';
+    const limitParam = service ? '$3' : '$2';
+    const baseParams = service ? [cutoff, service, batch] : [cutoff, batch];
     let removed = 0;
     for (;;) {
-        const n = await db.exec(`DELETE FROM analytics_events WHERE id IN (SELECT id FROM analytics_events WHERE created_at < $1 LIMIT ${batch})`, [cutoff]);
+        const n = await db.exec(`DELETE FROM analytics_events WHERE id IN (SELECT id FROM analytics_events WHERE created_at < $1${svcClause} LIMIT ${limitParam})`, baseParams);
         removed += n;
         if (n < batch) break;
     }
     // Bot rows can go sooner (botDays): they are in the hourly and daily rollups once their day closes, and are half or
     // more of the raw table (Live 1.49M of 2.47M rows on 2026-10-22, Network 1.22M of 2.46M on 10-23).
-    if (botDays < days) {
-        const botCutoff = sqlTime(now() - botDays * DAY);
+    if (validBotDays < validDays) {
+        const botCutoff = sqlTime(now() - validBotDays * DAY);
+        const botParams = service ? [botCutoff, service, batch] : [botCutoff, batch];
         for (;;) {
-            const n = await db.exec(`DELETE FROM analytics_events WHERE id IN (SELECT id FROM analytics_events WHERE is_bot = 1 AND created_at < $1 LIMIT ${batch})`, [botCutoff]);
+            const n = await db.exec(`DELETE FROM analytics_events WHERE id IN (SELECT id FROM analytics_events WHERE is_bot = 1 AND created_at < $1${svcClause} LIMIT ${limitParam})`, botParams);
             removed += n;
             if (n < batch) break;
         }
     }
     const today = dayOf(now());
-    await db.exec('DELETE FROM analytics_visitor_days WHERE day < $1', [dayOf(now() - DAY)]);
-    await db.exec('DELETE FROM analytics_day_salts WHERE day < $1', [today]);
+    const vdayCutoff = dayOf(now() - DAY);
+    if (service) {
+        await db.exec('DELETE FROM analytics_visitor_days WHERE day < $1 AND service = $2', [vdayCutoff, service]);
+        await db.exec('DELETE FROM analytics_day_salts WHERE day < $1 AND service = $2', [today, service]);
+    } else {
+        await db.exec('DELETE FROM analytics_visitor_days WHERE day < $1', [vdayCutoff]);
+        await db.exec('DELETE FROM analytics_day_salts WHERE day < $1', [today]);
+    }
     return { removed, cutoff };
 }
 

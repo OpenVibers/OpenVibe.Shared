@@ -95,7 +95,9 @@ function harness({ enable = true, direct = true, storage = fakeStorage(), ownerI
                 sends++;
                 return await response;
             }
-            return readResponse || reply(200, { agent: view });
+            // A held poll answers only its own read; any other read (End checks the view before it sends) is answered now.
+            if (readResponse) { const held = readResponse; readResponse = null; return held; }
+            return reply(200, { agent: view });
         },
     };
     vm.runInNewContext(enable ? source.replace(HELD, 'const WIPE_ENABLED = true;') : source, context);
@@ -122,7 +124,6 @@ function harness({ enable = true, direct = true, storage = fakeStorage(), ownerI
             return async (snapshot) => {
                 release(reply(200, { agent: snapshot }));
                 await polled;
-                readResponse = null;
             };
         },
         async advance(ms) {
@@ -152,7 +153,8 @@ async function controlOrdering() {
             await a.press(action);
             if (!readStartedFirst) poll = await a.pollLater();
             const base = direct ? '/api/v1/me/agent-view' : '/api/frame/agent-view';
-            assert.deepEqual(a.paths.slice(1).sort(), [base, base + '/' + action]);
+            // End reads the view again before it is sent (Codes ends whichever stream is current), so it reads once more.
+            assert.deepEqual(a.paths.slice(1).sort(), [...(action === 'end' ? [base] : []), base, base + '/' + action]);
             if (readFinishedFirst) await poll(active());
             acknowledge({ agent: { ...active(), ...change } });
             await tick();

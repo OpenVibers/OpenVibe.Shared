@@ -344,7 +344,8 @@ const ROUTES = [{ path: '^/player', features: ['player'] }, { path: '^/ops', fea
     // 7.0 KB (12-16): its loading look is web-runtime.css beside it (linked by CSS_REV), so no <style> element is made;
     // measured 6.89 KB. Before: 6.8 since the page's own scripts count as run only once DOMContentLoaded began (12-11,
     // measured 6.79 KB, 4.406.0); 6.7 since the feature `ready` check (12-11, measured 6.62 KB in CI); 6.5 before.
-    assert.ok(kb <= 7.0, `web-runtime.js is ${kb.toFixed(2)} KB brotli, budget 7.0 KB (Live's own loader was 4.25 KB)`);
+    const budget = require('../scripts/size-budgets').BUDGETS['web-runtime.js'] / 1024;
+    assert.ok(kb <= budget, `web-runtime.js is ${kb.toFixed(2)} KB brotli, budget ${budget.toFixed(1)} KB (Live's own loader was 4.25 KB)`);
 
     console.log('web runtime: all checks passed');
 })().catch((err) => { console.error(err); process.exit(1); });

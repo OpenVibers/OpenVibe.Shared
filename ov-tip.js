@@ -34,7 +34,11 @@
     if (typeof document === 'undefined' || root.OVTip) return;
     let tip = null, on = null, timer = 0, warmUntil = 0;
 
-    function style() { cssLink('ov-tip-style', 'ov-tip.css', CSS_REV['ov-tip.css']); }
+    function style() {
+        const l = cssLink('ov-tip-style', 'ov-tip.css', CSS_REV['ov-tip.css']);
+        // The first one of a page is measured before it is dressed (a box as wide as the page): it takes its place again once its look is here.
+        if (l && !l.sheet && !l.__ovTip && l.addEventListener) { l.__ovTip = 1; l.addEventListener('load', () => { if (on && tip && on.isConnected) place(on); }, { once: true }); }
+    }
 
     function place(el) {
         const r = el.getBoundingClientRect(), vw = root.innerWidth, vh = root.innerHeight;

@@ -1,9 +1,12 @@
 /* openvibe-shared/appbar.css — the look appbar.js uses, loaded beside it so a strict style-src shows it. */
+:root { --ovb-page-clearance: 0px; --ovnav-appbar-h: var(--ovb-page-clearance); }
 .ovnav-appbar { display: none; }
             @media (max-width: 760px) {
-                html.ov-has-appbar { --ovnav-appbar-h: calc(58px + env(safe-area-inset-bottom, 0px)); }
-                html.ov-has-appbar body { padding-bottom: var(--ovnav-appbar-h); }
-                .ovnav-appbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: var(--ovb-z-bar, 9990); translate: 0 calc(-1 * var(--ovb-lift, 0px)); display: flex; align-items: stretch; height: var(--ovnav-appbar-h); box-sizing: border-box; padding: 0 4px env(safe-area-inset-bottom, 0px);
+                html.ov-has-appbar { --ovb-page-clearance: var(--ovb-page-measured, calc(58px + env(safe-area-inset-bottom, 0px))); }
+                /* First paint fallback until bottom.js knows which scrollport holds the page. */
+                html.ov-has-appbar:not(.ovb-page-ready) body { padding-bottom: var(--ovb-page-clearance); }
+                html.ov-has-appbar:not(.ovb-page-ready) { scroll-padding-bottom: var(--ovb-page-clearance); }
+                .ovnav-appbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: var(--ovb-z-bar, 9990); translate: 0 calc(-1 * var(--ovb-lift, 0px)); display: flex; align-items: stretch; height: calc(58px + env(safe-area-inset-bottom, 0px)); box-sizing: border-box; padding: 0 4px env(safe-area-inset-bottom, 0px);
                     background: color-mix(in srgb, var(--bg-secondary, #121826) 90%, transparent); -webkit-backdrop-filter: saturate(1.5) blur(16px); backdrop-filter: saturate(1.5) blur(16px);
                     border-top: 1px solid var(--border, rgba(255,255,255,.1)); font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; transition: transform .2s ease, visibility 0s; }
                 /* 4.249.0: the bar's colour runs on below its edge, so a phone's toolbar sliding away never shows the page under it. */
@@ -27,12 +30,18 @@
                 .ovnav-appbar .ovnav-ab.is-here .ovnav-ab-l { font-weight: 700; }
                 @keyframes ovAbPop { 0% { transform: scale(.7); } 60% { transform: scale(1.12); } 100% { transform: scale(1); } }
                 .ovnav-appbar .ovnav-ab-ic svg { width: 1em; height: 1em; }
+                /* Plan 148 (12-23): a tab whose icon ov-glyphs.js draws (the bar has no drawing of its own for it yet) wears
+                   its solid twin too when it is the open one. ov-glyphs.css fills only an icon whose own parent is .is-here,
+                   and here it sits in .ovnav-ab-ic, so it stayed a line drawing until the bar happened to draw itself again. */
+                .ovnav-appbar .ovnav-ab.is-here .ovnav-ab-ic > .ovg:not(.ovg-line) > svg.has-s { stroke-width: 0; }
+                .ovnav-appbar .ovnav-ab.is-here .ovnav-ab-ic > .ovg:not(.ovg-line) > svg > .ovg-s { clip-path: none; }
                 .ovnav-appbar .ovnav-ab-l { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
                 .ovnav-appbar .ovnav-ab-dot { position: absolute; top: 2px; right: 12px; width: 8px; height: 8px; border-radius: 50%; background: var(--danger, #ef4444); box-shadow: 0 0 0 2px var(--bg-secondary, #121826); }
                 /* While a field has the focus (the keyboard is up), html.ov-typing (4.347.0: was :has(:focus) on html, which re-read
                    the whole page each time html was restyled: ~65 ms a channel load on Live, unthrottled). */
-                html.ov-has-appbar.ov-typing { --ovnav-appbar-h: 0px; }
+                html.ov-has-appbar.ov-typing, html.ov-has-appbar.ovb-page-away, html.ov-has-appbar.ovb-fullscreen { --ovb-page-clearance: 0px; }
+                html.ovb-fullscreen .ovnav-appbar { display: none; }
                 html.ov-has-appbar.ov-typing .ovnav-appbar,
                 body.ov-panel-open .ovnav-appbar { translate: none; transform: translateY(calc(100% + 24px)); visibility: hidden; pointer-events: none; transition: transform .2s ease, visibility 0s linear .2s; }
             }
-            @media print { .ovnav-appbar { display: none !important; } }
+            @media print { html.ov-has-appbar { --ovb-page-clearance: 0px; } .ovnav-appbar { display: none !important; } }

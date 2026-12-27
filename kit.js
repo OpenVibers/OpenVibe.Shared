@@ -28,7 +28,7 @@
  *   kit.stats([[1234, 'messages this week'], …])                 a strip of numbers (scrolls sideways on phones)
  *   kit.empty({ title, text, action: { href, label } }) · kit.notice({ kind, text }) · kit.more({ label, items })
  *   kit.gone({ title, text, actions: [{ href, label }] })   a missing thing's page body (the site answers 404)
- *   kit.button({ href | type, label, icon, kind }) · kit.share({ title, url, kind, id }) · kit.askAgent({ text }) · kit.iconButton(…) · kit.chips(…) · kit.seg(…) · kit.segmented(…) · kit.icon(name)
+ *   kit.button({ href | type, label, icon, kind }) · kit.share({ title, url, kind, id, isOwner }) · kit.askAgent({ text }) · kit.iconButton(…) · kit.chips(…) · kit.seg(…) · kit.segmented(…) · kit.icon(name)
  *   kit.mark({ name, src, hue, square }) · kit.when(ts) → { iso, text } · kit.esc(text) · kit.ICONS (names)
  *   kit.mediaW(url, width)                                      a Media object at a resize width (64/96/160/320/480/640)
  *   kit.sidebar({ id, label, action, find, nav, sections, foot }) · kit.sidebarButton({ id }) · kit.withSidebar({ sidebar,
@@ -323,7 +323,7 @@
         'align-left': '<path d="M4 5.9h16.6M4 10h10.4M4 14.3h16.6M4 18.5h10.4"/>',
         slash: '<path d="M3.6 3.6l16.7 16.7"/>',
         'book-open': '<path d="M12 6.3C10 4.8 7 4.3 3.5 4.9v13.2c3.5-0.6 6.5-0.1 8.5 1.4c2-1.5 5-2 8.5-1.4V4.9C17 4.3 14 4.8 12 6.3Z"/><path d="M12 6.3v13.2"/>',
-        busy: '<path d="M4.7 12h0M12.1 12h0M19.4 12h0" stroke-width="4.2"/>',
+        busy: '<path d="M4.6 12h0" stroke-width="4.2"/><path d="M12 12h0" stroke-width="4.2"/><path d="M19.4 12h0" stroke-width="4.2"/>',
     });
     // </generated:kit-glyphs>
     const ALL = Object.freeze({ ...P, ...MORE });
@@ -385,7 +385,7 @@
     // ── Controls ──
     /** A button or a link that looks like one. kind: 'primary' (default), 'quiet', 'danger', 'ghost'; small: a pill. */
     // 4.204.0, buttons that show what they do and what is happening (docs/kit.md#buttons): kind 'hero' | 'soft' | 'live'
-    // beside primary/quiet/ghost/danger; nudge (forward, back, add, open, down, refresh) moves the icon by meaning;
+    // beside primary/quiet/ghost/danger; nudge (forward, back, add, open, down, refresh) highlights the icon on hover;
     // iconEnd puts it after the words; attention marks the one next step; badge a count; dot ok|warn|bad|live; hold
     // (ms) makes a destructive button hold-to-confirm; pressed makes it a toggle.
     function button({ href = null, type = 'submit', label = '', icon: ic = '', iconEnd = '', kind = 'primary', small = false, name = null, value = null, attrs: extra = null,
@@ -406,12 +406,12 @@
     /**
      * The one Share button (4.114.0, docs/share.md): it opens the network's Share sheet (ov-share.js, which the navbar
      * loads on the first press). url is what is shared (else the page's address); kind and id add "Who can open it" for
-     * the owner, where the service mounts openvibe-sdk/share's router.
+     * the owner, where the service mounts openvibe-sdk/share's router. Pass isOwner: false for a link-only button.
      */
-    function share({ title = '', url: link = null, text = '', image = null, embed = null, kind = null, id = null, label = 'Share', small = false, quiet = true } = {}) {
+    function share({ title = '', url: link = null, text = '', image = null, embed = null, kind = null, id = null, isOwner = true, label = 'Share', small = false, quiet = true } = {}) {
         return button({ type: 'button', label, icon: 'upload', kind: quiet ? 'quiet' : 'primary', small,
             attrs: { 'data-ov-share-sheet': true, 'data-title': title || null, 'data-url': link ? url(link) : null, 'data-text': text || null,
-                'data-image': image ? url(image) : null, 'data-embed': embed ? url(embed) : null, 'data-kind': kind || null, 'data-id': id || null } });
+                'data-image': image ? url(image) : null, 'data-embed': embed ? url(embed) : null, 'data-kind': isOwner === true ? kind || null : null, 'data-id': isOwner === true ? id || null : null } });
     }
     /**
      * "Ask your agent" (4.135.0, plan Z3): one chip any page can carry. A tap opens the person's Vibe in the Dock with the
@@ -420,9 +420,9 @@
      */
     /**
      * An icon in its tile (4.285.0; the owner, 11-16: "the background border … needs to be customized so it fits the icon
-     * better"): the glyph is 60 % of the tile, the corners scale with it (30 %), and the tile is a soft gradient of the
+     * better"): the glyph is 68 % of the tile, the corners scale with it (30 %), and the tile is a soft gradient of the
      * icon's own colour with an inner highlight, never an outer border. tone: accent | ok | warn | bad | muted, or hue (a
-     * number, an app's own colour). A glyph that reads off its centre (play, send, an arrow) is nudged by kit.css.
+     * number, an app's own colour). Optical corrections are shared with every renderer through glyphs.js.
      *   kit.tile('server', { size: 44 })   kit.tile('chip', { size: 48, tone: 'ok' })   kit.tile('chat', { hue: 210 })
      */
     function tile(name, { size = 40, tone = 'accent', hue = null, cls = '', label = '' } = {}) {
@@ -567,9 +567,12 @@
             + (ic || actions.length ? `<header class="ovk-section-head">${ic ? `<span class="ovk-heading-icon">${icon(ic)}</span>` : ''}${heading}${actions.length ? `<div class="ovk-section-actions">${actions.join('')}</div>` : ''}</header>` : heading)
             + (note ? `<p class="ovk-note">${esc(note)}</p>` : '') + body + '</section>';
     }
-    /** A card that opens and closes (setup, extras, the danger zone): closed unless open; meta: a muted word after the title. */
+    /**
+     * A card that opens and closes (setup, extras, the danger zone): closed unless open; meta: a muted word after the title.
+     * The arrow carries its own 20 px size, so a page without kit.css (or before it loads) never draws it page-wide.
+     */
     function fold({ id = null, title = '', meta = '', open = false, body = '', icon: ic = 'chevron', tone = '' } = {}) {
-        return `<details class="ovk-fold${tone ? ` ovk-fold--${esc(tone)}` : ''}"${id ? ` id="${esc(id)}"` : ''}${open ? ' open' : ''}><summary><span>${esc(title)}${meta ? ` <span class="ovk-muted">· ${esc(meta)}</span>` : ''}</span>${icon(ic)}</summary><div class="ovk-fold-body">${body}</div></details>`;
+        return `<details class="ovk-fold${tone ? ` ovk-fold--${esc(tone)}` : ''}"${id ? ` id="${esc(id)}"` : ''}${open ? ' open' : ''}><summary><span>${esc(title)}${meta ? ` <span class="ovk-muted">· ${esc(meta)}</span>` : ''}</span>${icon(ic, { size: 20 })}</summary><div class="ovk-fold-body">${body}</div></details>`;
     }
     /** A "more" menu: an icon that opens a small panel of links and one-button forms. items: [{ href | action, label, icon, danger, hidden }]. */
     function more({ label = 'More', items = [], icon: ic = 'more' } = {}) {
@@ -629,14 +632,15 @@
     // ── Search, add, compose ──
     /**
      * A one-line form in a pill: an icon, the input, optional extra controls (a select), and a round icon button. For
-     * search (method get) and for "add by name" (post). hidden: { name: value } fields.
+     * search (method get) and for "add by name" (post). hidden: { name: value } fields. Never a blank box (12-23): without a
+     * placeholder it shows its label, and a search without either says "Search".
      */
     function find({ action: to = '', method = 'get', name = 'q', placeholder = '', value = '', label = '', icon: ic = 'search', type = 'search', required = false, pattern = null, maxlength = null, extra = '', hidden = {}, button: btn = null, inset = false, id = null } = {}) {
         const fid = id || `ovk-find-${esc(name)}`;
         const b = btn || { icon: method === 'get' ? 'forward' : 'plus', label: method === 'get' ? 'Search' : 'Add' };
         return `<form class="ovk-find${inset ? ' ovk-find--inset' : ''}" method="${method === 'post' ? 'post' : 'get'}" action="${esc(url(to || '?'))}"${method === 'get' ? ' role="search"' : ''}>`
             + Object.keys(hidden || {}).map((k) => `<input type="hidden" name="${esc(k)}" value="${esc(hidden[k])}">`).join('')
-            + `${ic ? icon(ic) : ''}<label for="${fid}" class="ovk-sr">${esc(label || placeholder)}</label><input id="${fid}" name="${esc(name)}" type="${type === 'text' ? 'text' : 'search'}" value="${esc(value)}" placeholder="${esc(placeholder)}" autocomplete="off"${required ? ' required' : ''}${pattern ? ` pattern="${esc(pattern)}"` : ''}${maxlength ? ` maxlength="${Number(maxlength)}"` : ''}>`
+            + `${ic ? icon(ic) : ''}<label for="${fid}" class="ovk-sr">${esc(label || placeholder)}</label><input id="${fid}" name="${esc(name)}" type="${type === 'text' ? 'text' : 'search'}" value="${esc(value)}" placeholder="${esc(placeholder || label || (method === 'get' ? 'Search' : ''))}" autocomplete="off"${required ? ' required' : ''}${pattern ? ` pattern="${esc(pattern)}"` : ''}${maxlength ? ` maxlength="${Number(maxlength)}"` : ''}>`
             + `${extra || ''}<button type="submit" class="ovk-go" aria-label="${esc(b.label)}" title="${esc(b.label)}">${icon(b.icon)}</button></form>`;
     }
     /**
@@ -830,7 +834,7 @@
         const list = (items || []).filter(Boolean);
         if (!list.length) return '';
         const hid = id ? `${String(id).replace(/[^a-z0-9_-]/gi, '')}-h` : '';
-        const head = title || m ? `<div class="ovk-rail-head">${title ? `<h2${ic ? ' class="ovk-titled"' : ''}${hid ? ` id="${hid}"` : ''}>${ic ? icon(ic, { cls: 'ovk-heading-icon' }) : ''}${esc(title)}</h2>` : ''}${m && m.href ? (ic ? button({ href: m.href, label: m.label || 'See all', icon: m.icon || 'forward', kind: 'quiet' }) : `<a class="ovk-rail-more" href="${esc(url(m.href))}">${esc(m.label || 'See all')}${icon('chevron')}</a>`) : ''}</div>` : '';
+        const head = title || m ? `<div class="ovk-rail-head">${title ? `<h2${ic ? ' class="ovk-titled"' : ''}${hid ? ` id="${hid}"` : ''}>${ic ? icon(ic, { cls: 'ovk-heading-icon' }) : ''}${esc(title)}</h2>` : ''}${m && m.href ? (ic ? button({ href: m.href, label: m.label || 'See all', icon: m.icon || 'forward', kind: 'quiet' }) : `<a class="ovk-rail-more" href="${esc(url(m.href))}"><span>${esc(m.label || 'See all')}</span>${icon('chevron')}</a>`) : ''}</div>` : '';
         const named = hid && title ? ` aria-labelledby="${hid}"` : ` aria-label="${esc(label || title || 'More')}"`;
         return `<section class="ovk-rail ovk-rail--${size === 's' || size === 'l' ? size : 'm'}${wrap ? ' ovk-rail--wrap' : ''}"${id ? ` id="${esc(id)}"` : ''}${named}>${head}`
             + `<div class="ovk-rail-wrap"><ul class="ovk-rail-track" role="list">${list.map((x) => `<li>${x}</li>`).join('')}</ul>`

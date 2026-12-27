@@ -121,6 +121,16 @@ const sc = require('../showcase');
     assert.ok(!html.includes('zero'), 'a 0 is left out');
     assert.ok(html.includes('<em class="sc-room-live">live</em>') && html.includes('<em>Oct 28</em>'), 'every number is live or dated');
     assert.ok(html.includes('data-ov-typed="a|b"'), 'the box types its hints');
+    // 12-23 (the owner: a search box is never blank without a word): the first hint stands in the HTML, the site's own
+    // words name the box; without hints its placeholder, and without that "Search".
+    assert.ok(/<input id="sc-room-q"[^>]* placeholder="a"/.test(html) && html.includes('<label class="sc-sr" for="sc-room-q">Find</label>'), 'the first hint is the placeholder');
+    const one = (search) => /<input id="sc-room-q"[^>]* placeholder="([^"]*)"/.exec(sc.room({ room: 'surf', hero: { title: 'x', search } }))[1];
+    assert.strictEqual(one({ action: '/s', placeholder: 'Find', hints: [' ', 'b'] }), 'b', 'an empty hint is skipped');
+    assert.strictEqual(one({ action: '/s', placeholder: 'Find' }), 'Find');
+    assert.strictEqual(one({ action: '/s' }), 'Search');
+    assert.ok(kit.find({ action: '/s', label: 'Search pastes' }).includes('placeholder="Search pastes"'), 'kit.find without a placeholder shows its label');
+    assert.ok(kit.find({ action: '/s' }).includes('placeholder="Search"'), 'and a search without either says Search');
+    assert.ok(kit.find({ action: '/s', placeholder: 'Find a paste', label: 'L' }).includes('placeholder="Find a paste"'), 'its own placeholder wins');
     assert.ok(html.includes('data-ov-reveal'), 'scenes reveal');
     assert.ok(/<p class="sc-room-devlinks">.*OpenAPI.*<\/p><\/section>/.test(html), 'the developer links sit in their section');
     assert.ok(!sc.room({ room: 'nope', hero: { title: 'x' } }).includes('style='), 'an unknown room keeps the theme\'s accent');

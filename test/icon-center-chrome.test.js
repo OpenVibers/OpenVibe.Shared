@@ -1,6 +1,6 @@
 'use strict';
 const serveCss = require('./helpers/serve-css');
-// Icons are centred in their boxes, everywhere the shared chrome draws one (4.284.0; the owner, 11-16: "still offset icons
+// Icons are centred in their boxes, everywhere the OpenVibe Frame draws one (4.284.0; the owner, 11-16: "still offset icons
 // in some places. You really need to fix this forever and across all sites"). scripts/icon-center.js finds a framed box
 // whose only content is one icon and measures the icon's centre (and where its glyph is drawn) against the box's. Here:
 //   it catches a planted offset (padding on one side) and passes a centred one;

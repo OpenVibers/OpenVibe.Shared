@@ -17,7 +17,7 @@
    OVDrop.close()                     close the one that is open */
 (function (root) {
     'use strict';
-    const CSS_REV = { 'ov-drop.css': 'f04a30e2bcdf' };
+    const CSS_REV = { 'ov-drop.css': '1f206021eb9e' };
     // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function cssLink(id, file, rev, d) {

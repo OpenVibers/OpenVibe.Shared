@@ -2,8 +2,60 @@
 
 (function (root) {
     'use strict';
+    // BEGIN network origin policy (scripts/build-network-origin.js)
+    function ovNetworkQuiet(scope = globalThis) {
+        return scope.OV_LOCAL_QUIET === true || scope.window?.OV_LOCAL_QUIET === true;
+    }
+    function ovNetworkNamed(scope) {
+        return (scope.document || scope.window?.document)?.documentElement?.getAttribute?.('data-ov-network') || scope.OV_NETWORK_ORIGIN;
+    }
+    function ovNetworkBase(value, scope) {
+        const here = scope.location || scope.window?.location;
+        try {
+            const base = new URL(value, here?.href || here?.origin);
+            return /^https?:$/.test(base.protocol) && !base.username && !base.password && !/(^|\.)openvibe\.network$/i.test(base.hostname) ? base : null;
+        } catch { return null; }
+    }
+    function ovNetworkUrl(input, scope = globalThis) {
+        if (!ovNetworkQuiet(scope)) return input;
+        const raw = typeof input === 'string' ? input : input?.url || input?.href;
+        if (typeof raw !== 'string' || !/^(?:https?:)?\/\/openvibe\.network(?::\d+)?(?:[/?#]|$)/i.test(raw)) return input;
+        const named = ovNetworkNamed(scope);
+        const base = typeof named === 'string' && named.trim() && ovNetworkBase(named.trim(), scope);
+        if (!base) return null;
+        try {
+            const asked = new URL(raw, 'https://openvibe.network');
+            const next = base.origin + base.pathname.replace(/\/+$/, '') + asked.pathname + asked.search + asked.hash;
+            if (typeof input === 'string') return next;
+            if (typeof Request === 'function' && input instanceof Request) return new Request(next, input);
+            return new URL(next);
+        } catch { return null; }
+    }
+    function ovConfigureNetwork(value, scope = globalThis) {
+        if (!ovNetworkQuiet(scope) || ovNetworkNamed(scope) || typeof value !== 'string' || !value.trim()) return false;
+        const base = ovNetworkBase(value.trim(), scope);
+        if (!base) return false;
+        scope.OV_NETWORK_ORIGIN = base.origin + base.pathname.replace(/\/+$/, '');
+        return true;
+    }
+    function ovNetworkFetch(fetcher, input, ...args) {
+        const url = ovNetworkUrl(input);
+        return url === null ? Promise.reject(new TypeError('Network unavailable on this quiet page')) : fetcher(url, ...args);
+    }
+    function ovNetworkAsset(input) {
+        return ovNetworkQuiet() && typeof input === 'string' && input.startsWith('https://openvibe.network/shared/')
+            ? input.slice('https://openvibe.network'.length) : input;
+    }
+    function ovFetch(...args) { return ovNetworkFetch((...xs) => fetch(...xs), ...args); }
+    // END network origin policy
     // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
+    // The display look, and beside it the shared actions' one readable pair (Save, Share, Follow, view counts): a Share
+    // button stands on a page before ov-share.css is fetched. Two links in parallel, not an @import chain, before paint.
+    function displayCss() {
+        cssLink('ov-display-css', 'theme-loader.css', TRY_REV['theme-loader.css']);
+        cssLink('ov-small-actions-css', 'ov-small-actions.css', TRY_REV['ov-small-actions.css']);
+    }
     function cssLink(id, file, rev, d) {
         d = d || (typeof document !== 'undefined' ? document : null);
         if (!d) return null;
@@ -242,7 +294,7 @@
     function fadeNext() {
         if (typeof document === 'undefined' || !document.head || motionOf() === 'off') return;
         const el = document.documentElement;
-        cssLink('ov-display-css', 'theme-loader.css', TRY_REV['theme-loader.css']);
+        displayCss();
         el.classList.add('ov-theme-fade');
         clearTimeout(_fadeTimer); _fadeTimer = setTimeout(function () { el.classList.remove('ov-theme-fade'); }, 600);
     }
@@ -365,7 +417,7 @@
         const token = authToken();
         const headers = { 'Content-Type': 'application/json' };
         if (token) headers['Authorization'] = 'Bearer ' + token;
-        fetch(_config.apiBase + '/api/themes/me', {
+        ovFetch(_config.apiBase + '/api/themes/me', {
             method: 'PUT', headers: headers, credentials: 'include', keepalive: true,
             body: JSON.stringify({ theme_id: themeId, custom_variables: custom, at: themeAt() }),
         }).catch(function () { /* offline / signed out — local cache still holds */ });
@@ -392,7 +444,7 @@
 
     // ── Display settings, one record for every OpenVibe site: display.get() → DISPLAY_OPTS' values; display.set(patch)
     // applies here and in other tabs and saves to the account. <html data-ov-*> and --ov-text-scale before first paint.
-    const DISPLAY_KEY = 'ov_display', DISPLAY_OPTS = { motion: ['auto', 'full', 'reduced', 'off'], text: ['100', '112', '125'], seasonal: ['on', 'off'], scheme: ['manual', 'auto'], contrast: ['normal', 'more'], font: ['default', 'readable'], colors: ['default', 'cb-safe'], oled: ['off', 'on'], icons: ['auto', 'line', 'solid'], window: ['glass', 'solid', 'outline'], clock: ['auto', '12', '24'], tz: ['auto'] };
+    const DISPLAY_KEY = 'ov_display', DISPLAY_OPTS = { motion: ['auto', 'full', 'reduced', 'off'], text: ['100', '112', '125'], seasonal: ['on', 'off'], scheme: ['manual', 'auto'], contrast: ['normal', 'more'], font: ['default', 'readable'], colors: ['default', 'cb-safe'], oled: ['off', 'on'], icons: ['auto', 'line', 'solid'], window: ['glass', 'solid', 'outline'], clock: ['auto', '12', '24'], tz: ['auto'], data: ['auto', 'full', 'saver'] };
     // Time (4.248.0; the owner, 11-14: "show the time based on the user's computer by default or configurable setting if
     // logged in and changed"): clock auto|12|24 and tz auto or an IANA zone (any zone this browser knows, not only 'auto').
     function zoneOk(z) { if (!/^[A-Za-z][A-Za-z0-9_+\-]*(\/[A-Za-z0-9_+\-]+){0,2}$/.test(String(z || '')) || String(z).length > 40) return false; try { new Intl.DateTimeFormat('en-US', { timeZone: String(z) }); return true; } catch (e) { return false; } }
@@ -404,7 +456,9 @@
     // at no specificity, so any rule a site wrote still wins and no layout moves. Its shape is the kit's job.
     // --text, --muted and --surface (4.432.0): read on 19 sites, set by no theme (12-13: 1.18:1 in Bright).
     // Comfort (4.45.0): one <html> attribute each, !important over the inline theme (Okabe-Ito colours, OLED black).
-    const COMFORT_ATTRS = { contrast: ['data-ov-contrast', 'normal'], font: ['data-ov-font', 'default'], colors: ['data-ov-colors', 'default'], oled: ['data-ov-oled', 'off'], icons: ['data-ov-icons', 'auto'], window: ['data-ov-window', 'glass'] };
+    // Data (plan 215): Saver shows still art where a preview would play and loads no video before a tap, as if the
+    // browser's Save-Data were on; Full plays previews even when it is on; auto (no attribute) follows the browser.
+    const COMFORT_ATTRS = { contrast: ['data-ov-contrast', 'normal'], font: ['data-ov-font', 'default'], colors: ['data-ov-colors', 'default'], oled: ['data-ov-oled', 'off'], icons: ['data-ov-icons', 'auto'], window: ['data-ov-window', 'glass'], data: ['data-ov-data', 'auto'] };
     // ── Motion (4.183.0; the owner, 2026-11-10: "still have full motion but actually just reduce it instead of getting
     // rid of it"). auto follows the device, full plays everything, reduced is Calm (every effect, smaller and slower),
     // off alone stops motion. <html data-ov-motion=full|reduced|off> is the one signal; --ov-move is what a moving
@@ -462,7 +516,7 @@
         setTimeout(scan, 1500);
     })();
     function readDisplay() {
-        const out = { motion: 'auto', text: '100', seasonal: 'on', scheme: 'manual', contrast: 'normal', font: 'default', colors: 'default', oled: 'off', icons: 'auto', window: 'glass', clock: 'auto', tz: 'auto' };
+        const out = { motion: 'auto', text: '100', seasonal: 'on', scheme: 'manual', contrast: 'normal', font: 'default', colors: 'default', oled: 'off', icons: 'auto', window: 'glass', clock: 'auto', tz: 'auto', data: 'auto' };
         try { const d = JSON.parse(localStorage.getItem(DISPLAY_KEY) || 'null') || {}; for (const k in DISPLAY_OPTS) if (okDisplay(k, d[k])) out[k] = String(d[k]); } catch (e) { /* */ }
         return out;
     }
@@ -473,7 +527,7 @@
         if (attr) el.setAttribute('data-ov-motion', attr); else el.removeAttribute('data-ov-motion');
         if (d.text === '100') { el.style.removeProperty('--ov-text-scale'); el.removeAttribute('data-ov-text'); } else { el.style.setProperty('--ov-text-scale', String(parseInt(d.text, 10) / 100)); el.setAttribute('data-ov-text', d.text); }
         for (const k in COMFORT_ATTRS) { const [attr, off] = COMFORT_ATTRS[k]; if (d[k] && d[k] !== off) el.setAttribute(attr, d[k]); else el.removeAttribute(attr); }
-        if (document.head) cssLink('ov-display-css', 'theme-loader.css', TRY_REV['theme-loader.css']);
+        if (document.head) displayCss();
         paceLoops();
         try { window.dispatchEvent(new CustomEvent('ov:display', { detail: d })); } catch (e) { /* */ }
     }
@@ -492,7 +546,7 @@
         if (d.seasonal + '|' + d.scheme !== was && !(opts && opts.noRepaint)) show(_shown.id, _shown.vars || THEMES[_shown.id] || THEMES[DEFAULT_ID], _shown.custom);
         if (!(opts && opts.local) && typeof fetch !== 'undefined') {
             const token = authToken(); const headers = { 'Content-Type': 'application/json' }; if (token) headers.Authorization = 'Bearer ' + token;
-            if (token || /(?:^|; )ov_sso_hint=account/.test(document.cookie)) fetch(_config.apiBase + '/api/themes/me/display', { method: 'PUT', headers: headers, credentials: 'include', keepalive: true, body: JSON.stringify(Object.assign({}, d, { at: at })) }).catch(function () {});
+            if (token || /(?:^|; )ov_sso_hint=account/.test(document.cookie)) ovFetch(_config.apiBase + '/api/themes/me/display', { method: 'PUT', headers: headers, credentials: 'include', keepalive: true, body: JSON.stringify(Object.assign({}, d, { at: at })) }).catch(function () {});
         }
         return d;
     }
@@ -502,7 +556,7 @@
     const TRY_KEY = 'ov_try';
     const TRY_ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
     // The try bar's file beside this loader, by content hash (scripts/sibling-revs.js): loaded only while trying.
-    const TRY_REV = { 'theme-try.js': '42a444357de0', 'theme-loader.css': '9daa18e8fbd2' };
+    const TRY_REV = { 'theme-try.js': '42a444357de0', 'theme-loader.css': 'e0baaa036ce2', 'ov-small-actions.css': 'fff62c73e80c' };
     const tryName = function (id) { return String(id).split('-').map(function (w) { return w ? w[0].toUpperCase() + w.slice(1) : w; }).join(' '); };
     function paintTry() {
         applyVars(_trying.vars);
@@ -539,7 +593,7 @@
         if (typeof fetch === 'undefined') return;
         // A gallery theme comes from the catalog, once the page has run init({ apiBase }) (the script tag after this one).
         whenReady(function () {
-            fetch(_config.apiBase + '/api/themes/' + encodeURIComponent(id))
+            ovFetch(_config.apiBase + '/api/themes/' + encodeURIComponent(id))
                 .then(function (r) { return r.ok ? r.json() : null; })
                 .then(function (d) { begin(d && d.theme && d.theme.variables, d && d.theme && d.theme.name); })
                 .catch(function () { stopTry(false); });
@@ -573,7 +627,7 @@
         _tryLoading = true;
         try {
             const m = /^(https?:\/\/[^?#]*\/)theme-loader\.js(?:[?#]|$)/.exec(_selfSrc);
-            const base = m ? m[1] : 'https://openvibe.network/shared/';
+            const base = m ? m[1] : ovNetworkAsset('https://openvibe.network/shared/');
             const sc = document.createElement('script');
             sc.id = 'ov-theme-try-loader';
             sc.src = base + 'theme-try.js' + (TRY_REV['theme-try.js'] ? '?v=' + TRY_REV['theme-try.js'] : '');
@@ -588,7 +642,7 @@
     // page, only colours pass; the next site keeps it when newer and drops it from the address before first paint.
     const OV_HOST = /(^|\.)(openvibe\.[a-z]{2,12}|openre\.stream)$/i;
     const PAINT_KEY = 'ov_paint';
-    const PAINT_ATTRS = ['data-theme', 'data-theme-mode', 'data-ov-season', 'data-ov-season-mark', 'data-ov-motion', 'data-ov-text', 'data-ov-contrast', 'data-ov-font', 'data-ov-colors', 'data-ov-oled', 'data-ov-icons', 'data-ov-window'];
+    const PAINT_ATTRS = ['data-theme', 'data-theme-mode', 'data-ov-season', 'data-ov-season-mark', 'data-ov-motion', 'data-ov-text', 'data-ov-contrast', 'data-ov-font', 'data-ov-colors', 'data-ov-oled', 'data-ov-icons', 'data-ov-window', 'data-ov-data'];
     const SAFE_VALUE = /^(#[0-9a-f]{3,8}|rgba?\([0-9.,\s%]+\)|[0-9.,\s]+|light|dark|(-?[0-9.]+(px)?\s+){2,4}rgba?\([0-9.,\s%]+\))$/i;
     const SAFE_ATTR = /^[a-z0-9-]{1,40}$/;
     function seasonUntil(s) {
@@ -684,7 +738,7 @@
 
     // A theme not in the built-in map (community, custom) comes from the catalog, never falls back to the default.
     function fetchThemeVars(themeId) {
-        return fetch(_config.apiBase + '/api/themes/' + encodeURIComponent(themeId))
+        return ovFetch(_config.apiBase + '/api/themes/' + encodeURIComponent(themeId))
             .then(function (r) { return r.ok ? r.json() : null; })
             .then(function (d) { return (d && d.theme && d.theme.variables) || null; })
             .catch(function () { return null; });
@@ -708,7 +762,7 @@
         // 12-23: what this browser held when it asked. A pick made while the answer was on its way (here, in another tab)
         // is newer than anything the answer can say, whatever the dates (another device's clock may run ahead): it stays.
         const askedDisplay = displayAt(), askedTheme = themeAt();
-        fetch(_config.apiBase + '/api/themes/me/active' + (site ? '?service=' + encodeURIComponent(site) : ''), { headers: headers, credentials: 'include' })
+        ovFetch(_config.apiBase + '/api/themes/me/active' + (site ? '?service=' + encodeURIComponent(site) : ''), { headers: headers, credentials: 'include' })
             .then(function (r) { return r.ok ? r.json() : null; })
             .then(function (data) {
                 if (data && data.display && displayAt() === askedDisplay) {
@@ -851,7 +905,9 @@
         resolveAndApply: resolveAndApply,
         init: function (opts) {
             if (opts && typeof opts.apiBase === 'string' && opts.apiBase.trim()) {
+                const newlyNamed = ovConfigureNetwork(opts.apiBase);
                 _config.apiBase = opts.apiBase.trim();
+                if (newlyNamed) syncFromServer();
             }
             return OpenVibeThemeLoader;
         },

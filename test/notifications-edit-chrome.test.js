@@ -3,7 +3,8 @@ const serveCss = require('./helpers/serve-css');
 // Alerts' Edit (4.284.0; the owner, 11-16: "people want to completely delete their notifications … the edit mode … all
 // three … multi-select … easy and seamless"): with Edit on, a tap picks a notice (it never opens), the bar counts them;
 // Mark read sends one read-batch; Delete dismisses each picked notice on the account and they fold away; Select all, then a
-// second press arms "Delete all", and a third deletes every notice (DELETE /api/notifications). Real headless Chrome.
+// second press arms "Delete all", and a third deletes every notice (DELETE /api/notifications), in the plain All view
+// (Unread, a tab or a search: test/notifications-delete-scope-chrome.test.js). Real headless Chrome.
 const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
@@ -37,7 +38,7 @@ const server = http.createServer((req, res) => {
         res.end(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><body style="margin:0;background:#0b1220;color:#e6edf7;font-family:sans-serif">
 <div id="host" style="padding:8px"></div>
 <script src="/notification-ui.js"></script>
-<script>OpenVibeNotifications.init({ token: 'tok_1', apiBase: location.origin }); window.v = OpenVibeNotifications.renderMenuNotifications(document.getElementById('host'), () => {}); v.showAll();</script>`);
+<script>localStorage.setItem('ovn-unread', '0'); OpenVibeNotifications.init({ token: 'tok_1', apiBase: location.origin }); window.v = OpenVibeNotifications.renderMenuNotifications(document.getElementById('host'), () => {}); v.showAll();</script>`);
     });
 });
 

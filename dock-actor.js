@@ -23,6 +23,41 @@
 // ═══════════════════════════════════════════════════════════════
 (function (root) {
     'use strict';
+    // BEGIN network origin policy (scripts/build-network-origin.js)
+    function ovNetworkQuiet(scope = globalThis) {
+        return scope.OV_LOCAL_QUIET === true || scope.window?.OV_LOCAL_QUIET === true;
+    }
+    function ovNetworkNamed(scope) {
+        return (scope.document || scope.window?.document)?.documentElement?.getAttribute?.('data-ov-network') || scope.OV_NETWORK_ORIGIN;
+    }
+    function ovNetworkBase(value, scope) {
+        const here = scope.location || scope.window?.location;
+        try {
+            const base = new URL(value, here?.href || here?.origin);
+            return /^https?:$/.test(base.protocol) && !base.username && !base.password && !/(^|\.)openvibe\.network$/i.test(base.hostname) ? base : null;
+        } catch { return null; }
+    }
+    function ovNetworkUrl(input, scope = globalThis) {
+        if (!ovNetworkQuiet(scope)) return input;
+        const raw = typeof input === 'string' ? input : input?.url || input?.href;
+        if (typeof raw !== 'string' || !/^(?:https?:)?\/\/openvibe\.network(?::\d+)?(?:[/?#]|$)/i.test(raw)) return input;
+        const named = ovNetworkNamed(scope);
+        const base = typeof named === 'string' && named.trim() && ovNetworkBase(named.trim(), scope);
+        if (!base) return null;
+        try {
+            const asked = new URL(raw, 'https://openvibe.network');
+            const next = base.origin + base.pathname.replace(/\/+$/, '') + asked.pathname + asked.search + asked.hash;
+            if (typeof input === 'string') return next;
+            if (typeof Request === 'function' && input instanceof Request) return new Request(next, input);
+            return new URL(next);
+        } catch { return null; }
+    }
+    function ovNetworkFetch(fetcher, input, ...args) {
+        const url = ovNetworkUrl(input);
+        return url === null ? Promise.reject(new TypeError('Network unavailable on this quiet page')) : fetcher(url, ...args);
+    }
+    function ovFetch(...args) { return ovNetworkFetch((...xs) => fetch(...xs), ...args); }
+    // END network origin policy
     // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function cssLink(id, file, rev, d) {
@@ -40,7 +75,7 @@
     if (typeof document === 'undefined' || root.OpenVibeDockActor) return;
 
     const POLL_MS = 15000;
-    const ACTOR_REV = { 'ov-window.js': '9818342d1117', 'agent-sheet.js': '379c884d9e60', 'dock-actor.css': '0850016249f9' };
+    const ACTOR_REV = { 'ov-window.js': '2bdef0b671fe', 'agent-sheet.js': 'eb32b6c32232', 'dock-actor.css': '0850016249f9' };
     const SCRIPT_BASE = document.currentScript && document.currentScript.src ? new URL('.', document.currentScript.src).href : '/shared/';
     const STATE = { working: 'Working', resting: 'Resting', paused: 'Paused', waiting: 'Waiting for you' };
     // The lines Actor sends as "the current step" when there is none: the state already says them.
@@ -89,7 +124,7 @@
             const t = typeof o.token === 'function' ? await o.token() : o.token;
             if (!t) throw Object.assign(new Error('Sign in to use your Actor'), { status: 401 });
             const headers = { accept: 'application/json', ...(init.json ? { 'content-type': 'application/json' } : {}), authorization: `Bearer ${t}` };
-            const r = await fetch(endpoint(path), { method: init.method || 'GET', headers, credentials: 'omit', body: init.json ? JSON.stringify(init.body || {}) : undefined });
+            const r = await ovFetch(endpoint(path), { method: init.method || 'GET', headers, credentials: 'omit', body: init.json ? JSON.stringify(init.body || {}) : undefined });
             const b = await r.json().catch(() => ({}));
             if (!r.ok) throw Object.assign(new Error(b.detail || `HTTP ${r.status}`), { status: r.status });
             return b;
@@ -171,17 +206,24 @@
                 const t = typeof o.token === 'function' ? await o.token() : o.token;
                 if (!t) throw new Error('Sign in to read history.');
                 const url = String(o.networkBase || 'https://openvibe.network').replace(/\/+$/, '') + '/api/v1/history/agents/recent?limit=10';
-                const response = await fetch(url, { headers: { accept: 'application/json', authorization: `Bearer ${t}` }, credentials: 'omit' });
-                const result = await response.json().catch(() => ({}));
-                if (response.status === 403) one('Your agent history setting is off. Turn it on in My settings to allow this read.');
-                else if (!response.ok) one('Recent history is unavailable.');
+                const response = await ovFetch(url, { headers: { accept: 'application/json', authorization: `Bearer ${t}` }, credentials: 'omit' });
+                const result = await response.json().catch(() => null);
+                if (gone) return;
+                // Network refuses with 403 { error: 'paused' } while the person's history is paused and
+                // { error: 'not_allowed' } while the agent setting is off; a pause is not a setting to turn on. The same
+                // lines as the Companion's copy (OpenVibe.Extensions browser/shared/dock-actor.js).
+                if (response.status === 403 && result && result.error === 'paused') one('Your history is paused. Turn it back on in My settings to allow this read.');
+                else if (response.status === 403) one('Your agent history setting is off. Turn it on in My settings to allow this read.');
+                else if (!response.ok || !result || !Array.isArray(result.items)) one('Recent history is unavailable.');
                 else {
-                    const items = (result.items || []).slice(0, 10);
+                    // A 200 that is not a list is a failure, never "No recent history".
+                    const items = result.items.slice(0, 10);
                     if (!items.length) one('No recent history.');
                     else hist.replaceChildren(...items.map((x) => { const li = h('li'); li.append(h('b', '', String(x.type || '')), d.createTextNode(String(x.title || ''))); return li; }));
                 }
-            } catch { one('Recent history is unavailable.'); }
+            } catch { if (gone) return; one('Recent history is unavailable.'); }
             finally { past.disabled = false; past.classList.remove('is-busy'); }
+            if (gone) return;
             hist.hidden = false; past.setAttribute('aria-expanded', 'true');
         });
 

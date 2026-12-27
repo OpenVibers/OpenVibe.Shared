@@ -159,3 +159,6 @@ html[data-ov-motion=off] .ov-wallet-facts[open] ul,html[data-ov-motion=off] .ov-
 @media (max-width:420px){.ov-wallet-packs{grid-template-columns:repeat(2,minmax(0,1fr))}}
 /* 12-21: why the wallet opened (OpenVibeWallet.open({ note }); Live's Donate with no Vibes) */
 .ov-wallet-reason{margin:0 0 16px;padding:12px 14px;border:1px solid var(--wallet-line);border-left:3px solid currentColor;border-radius:10px;background:var(--wallet-card);color:var(--wallet-text);font-size:14px;line-height:1.45}
+/* 4.489.0: payments closed: the note (ov-payments-note.js) in the middle, its one button under it. */
+.ov-wallet-checkout.is-closed{scroll-margin-top:24px;flex-direction:column;flex-wrap:nowrap;align-items:center;gap:16px;padding:24px 18px 20px;border-color:var(--wallet-line)}
+.ov-wallet-checkout.is-closed .ov-paynote{width:100%}.ov-wallet-checkout.is-closed>.ov-wallet-button{width:100%;max-width:400px;min-height:46px}

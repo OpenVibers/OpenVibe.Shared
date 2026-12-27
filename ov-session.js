@@ -26,7 +26,7 @@
  *                                                    // product in the list, approved or declined there
  *     top: (slot) => ({ destroy }),                  // 4.266.0: something of the host's above the sessions
  *   });
- *   s.open(ref); s.blank(); s.start(words); s.prefill(words); s.drawer(true|false); s.list(); s.refresh(); s.destroy();
+ *   s.open(ref); s.blank(); s.start(words); s.prefill(words, { agent, model, context }?); s.drawer(true|false); s.list(); s.refresh(); s.destroy();
  *   OpenVibeSession.card(type, (data, step, ctx) => Node)   a rich card for a step's ui.type
  *
  * The layout, phone first:
@@ -76,7 +76,42 @@
     // coding agent; Auto lets the route choose.
     const MODES = [['auto', 'Auto', 'spark'], ['chat', 'Chat', 'chat'], ['agent', 'Agent', 'robot'], ['code', 'Code', 'code']];
     'use strict';
-    const CSS_REV = { 'ov-session.css': 'c13dde61d005' };
+    // BEGIN network origin policy (scripts/build-network-origin.js)
+    function ovNetworkQuiet(scope = globalThis) {
+        return scope.OV_LOCAL_QUIET === true || scope.window?.OV_LOCAL_QUIET === true;
+    }
+    function ovNetworkNamed(scope) {
+        return (scope.document || scope.window?.document)?.documentElement?.getAttribute?.('data-ov-network') || scope.OV_NETWORK_ORIGIN;
+    }
+    function ovNetworkBase(value, scope) {
+        const here = scope.location || scope.window?.location;
+        try {
+            const base = new URL(value, here?.href || here?.origin);
+            return /^https?:$/.test(base.protocol) && !base.username && !base.password && !/(^|\.)openvibe\.network$/i.test(base.hostname) ? base : null;
+        } catch { return null; }
+    }
+    function ovNetworkUrl(input, scope = globalThis) {
+        if (!ovNetworkQuiet(scope)) return input;
+        const raw = typeof input === 'string' ? input : input?.url || input?.href;
+        if (typeof raw !== 'string' || !/^(?:https?:)?\/\/openvibe\.network(?::\d+)?(?:[/?#]|$)/i.test(raw)) return input;
+        const named = ovNetworkNamed(scope);
+        const base = typeof named === 'string' && named.trim() && ovNetworkBase(named.trim(), scope);
+        if (!base) return null;
+        try {
+            const asked = new URL(raw, 'https://openvibe.network');
+            const next = base.origin + base.pathname.replace(/\/+$/, '') + asked.pathname + asked.search + asked.hash;
+            if (typeof input === 'string') return next;
+            if (typeof Request === 'function' && input instanceof Request) return new Request(next, input);
+            return new URL(next);
+        } catch { return null; }
+    }
+    function ovNetworkFetch(fetcher, input, ...args) {
+        const url = ovNetworkUrl(input);
+        return url === null ? Promise.reject(new TypeError('Network unavailable on this quiet page')) : fetcher(url, ...args);
+    }
+    function ovFetch(...args) { return ovNetworkFetch((...xs) => fetch(...xs), ...args); }
+    // END network origin policy
+    const CSS_REV = { 'ov-session.css': 'c47f36b3b101' };
     // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function cssLink(id, file, rev, d) {
@@ -270,7 +305,28 @@
     const WAITING = { approval: 'It asks before it goes on', takeover: 'It needs you to take over a step', payment: 'It needs a payment to go on', message: '' };
     const isLive = (r) => !!r && ['planning', 'running'].includes(r.status);
     const isEnd = (r) => !!r && ['done', 'failed', 'stopped'].includes(r.status);
-    const needsYou = (r) => !!r && r.status === 'waiting' && !!r.waiting && r.waiting.for && r.waiting.for !== 'message';
+    // agents.step@1 1.4.0 (plan 126, Q9): a child step's CHILD in words; ov-run.js reads it the same way. Null when the
+    // step has none, or a status agents.run@1 does not have.
+    const CHILD = { planning: ['Starting', 'run'], running: ['Working', 'run'], waiting: ['Waiting for you', 'wait'], done: ['Done', 'ok'], failed: ['Did not finish', 'bad'], stopped: ['Stopped', 'off'] };
+    const CHILD_WAIT = { approval: 'Needs your approval', message: 'Waits for your answer', takeover: 'Needs you to take over a step', payment: 'Needs a payment to go on' };
+    const oneLine = (v, max) => (typeof v === 'string' && v.trim() ? v.split(/\s+/).join(' ').trim().slice(0, max) : '');
+    function childOf(s) {
+        const c = s && s.kind === 'child' && s.child && typeof s.child === 'object' ? s.child : null;
+        if (!c || !Object.prototype.hasOwnProperty.call(CHILD, c.status) || !oneLine(c.run_id, 160)) return null;
+        const ended = ['done', 'failed', 'stopped'].includes(c.status);
+        const w = c.status === 'waiting' && c.waiting && typeof c.waiting === 'object' ? c.waiting : null;
+        const wait = w ? [CHILD_WAIT[w.for] || 'Waits for you', oneLine(w.what, 200)].filter(Boolean).join(': ') + (w.for === 'approval' ? '. Open it to answer.' : '') : '';
+        const k = c.cost && typeof c.cost === 'object' ? c.cost : {};
+        const usd = Number(k.usd), steps = Number(k.steps), tokens = Number(k.tokens);
+        const money = Number.isFinite(usd) && usd > 0 ? (usd < 0.01 ? 'under 1¢' : `$${usd < 10 ? usd.toFixed(2) : usd.toFixed(0)}`) : '';
+        const meta = [c.agent && oneLine(c.agent.name, 60), Number.isInteger(steps) && steps > 0 ? `${steps} step${steps === 1 ? '' : 's'}` : '',
+            money || (Number.isInteger(tokens) && tokens > 0 ? `${tokens} tokens` : '')].filter(Boolean).join(' · ');
+        return { run_id: oneLine(c.run_id, 160), ref: oneLine(c.ref, 200), title: oneLine(c.title, 200), status: c.status, word: CHILD[c.status][0], tone: CHILD[c.status][1],
+            live: c.status === 'planning' || c.status === 'running', ended, doing: ended ? '' : oneLine(c.doing && c.doing.text, 200), wait, answer: oneLine(c.result_summary, 2000), meta };
+    }
+    // An ended child is final: a copy of the same step that does not end it the same way came late, and is dropped.
+    const lateChild = (held, next) => { const h = childOf(held); if (!h || !h.ended) return false; const c = childOf(next); return !c || (c.run_id === h.run_id && c.status !== h.status); };
+    const needsYou =(r) => !!r && r.status === 'waiting' && !!r.waiting && r.waiting.for && r.waiting.for !== 'message';
     // 4.295.0: an agent's task waiting for your answer (Actor's question). A chat is always your turn; that is not waiting.
     // 4.311.0 (the owner, 11-18: a group "stuck waiting for you even though it's not waiting"): a run whose turn is over
     // and waits for the next message is not asking anything; it is the person's turn, nothing more.
@@ -551,7 +607,7 @@
         let last = String(after || 0);
         let stopped = false;
         const once = async () => {
-            const r = await fetch(url, { headers: { ...headers(), Accept: 'text/event-stream', 'Last-Event-ID': last }, signal, credentials: 'omit' });
+            const r = await ovFetch(url, { headers: { ...headers(), Accept: 'text/event-stream', 'Last-Event-ID': last }, signal, credentials: 'omit' });
             if (!r.ok || !r.body) throw new Error(`stream ${r.status}`);
             const reader = r.body.getReader(); const dec = new TextDecoder(); let buf = '';
             for (;;) {
@@ -660,7 +716,7 @@
         const tokenOf = () => (typeof o.token === 'function' ? o.token() : o.token) || '';
         const headers = () => { const t = tokenOf(); return t ? { Authorization: `Bearer ${t}` } : {}; };
         const api = async (path, init = {}) => {
-            const r = await fetch(`${base}${path}`, { ...init, credentials: 'omit', headers: { Accept: 'application/json', ...(init.body && typeof init.body === 'string' ? { 'Content-Type': 'application/json' } : {}), ...headers(), ...(init.headers || {}) } });
+            const r = await ovFetch(`${base}${path}`, { ...init, credentials: 'omit', headers: { Accept: 'application/json', ...(init.body && typeof init.body === 'string' ? { 'Content-Type': 'application/json' } : {}), ...headers(), ...(init.headers || {}) } });
             const j = await r.json().catch(() => ({}));
             // 4.311.0: a problem+json answer says it in `detail` (Actor's day_spent, through any Frame that passes it on).
             if (!r.ok) { const e = new Error((typeof j.error === 'string' && j.error) || j.detail || j.message || `It did not answer (${r.status})`); e.status = r.status; e.code = j.code; throw e; }
@@ -682,7 +738,21 @@
             try { const kept = JSON.parse(localStorage.getItem('ov:composer:run') || '{}'); localStorage.setItem('ov:composer:run', JSON.stringify({ ...kept, agent: pick.agent, model: pick.model, way: pick.way })); } catch { /* private mode */ }
             emit('linked', { model: pick.model && pick.model.id, agent: pick.agent, way: pick.way });
         }
-        const savePick = () => { try { const kept = JSON.parse(localStorage.getItem('ov:composer:run') || '{}'); localStorage.setItem('ov:composer:run', JSON.stringify({ ...kept, agent: pick.agent, where: pick.where, model: pick.model, works: pick.works, way: pick.way, effort: pick.effort, permission: pick.permission })); } catch { /* private mode */ } paintCtx(); };
+        // A button's question waits in the box (prefill with a choice): who it named and the page it was asked on go
+        // with the next send of a new session. A pick of the person's own takes over who answers and the model.
+        const holdOf = (c) => {
+            if (!c || typeof c !== 'object') return null;
+            const h = {};
+            if (typeof c.agent === 'string' && c.agent.trim() && c.agent.trim() !== 'auto') h.agent = c.agent.trim().slice(0, 160);
+            if (typeof c.model === 'string' && c.model.trim()) h.model = c.model.trim().slice(0, 160);
+            if (c.context && typeof c.context === 'object') h.context = c.context;
+            return Object.keys(h).length ? Object.assign(h, { was: { agent: pick.agent, model: pick.model } }) : null;
+        };
+        const savePick = () => {
+            const h = state.held;
+            if (h) { if (pick.agent !== h.was.agent) delete h.agent; if (pick.model !== h.was.model) delete h.model; }
+            try { const kept = JSON.parse(localStorage.getItem('ov:composer:run') || '{}'); localStorage.setItem('ov:composer:run', JSON.stringify({ ...kept, agent: pick.agent, where: pick.where, model: pick.model, works: pick.works, way: pick.way, effort: pick.effort, permission: pick.permission })); } catch { /* private mode */ } paintCtx();
+        };
         // The way the chosen model is used (Actor's engines), as the body Actor reads: null for Auto, or { kind, model? }.
         const wayBody = () => (pick.way && pick.way !== 'auto' ? { kind: pick.way, ...(pick.model && ['agent', 'model', 'decisions'].includes(pick.way) ? { model: pick.model.id } : {}),
             ...(pick.way === 'harness' && pick.harness ? { harness: pick.harness } : {}) } : null);
@@ -694,7 +764,7 @@
             if (!tokenOf()) return Promise.resolve(null);
             if (!fresh && resourcesAt && Date.now() - resourcesAt < 60000) return Promise.resolve(resources);
             if (resourcesWait) return resourcesWait;
-            resourcesWait = fetch(`${base}/resources`, { credentials: 'omit', headers: { Accept: 'application/json', ...headers() } })
+            resourcesWait = ovFetch(`${base}/resources`, { credentials: 'omit', headers: { Accept: 'application/json', ...headers() } })
                 .then((r) => (r.ok ? r.json() : r.status === 404 ? 'old' : null)).catch(() => null)
                 .then((x) => { resources = x; resourcesAt = Date.now(); resourcesWait = null; if (typeof paintRoad === 'function') paintRoad(); return x; });
             return resourcesWait;
@@ -785,7 +855,13 @@
         // collapse"): your agents fold into one row of three, face and name, each doing what its card does; the chevron
         // opens the full cards (settings, pause, today's spend) and the choice is kept on this device.
         const agents = el('div', 'ovse-agents');
-        const foldB = btn('ovse-ib ovse-agents-fold', 'Show your agents in full', 'fold');
+        const allSlot = el('div', 'ovse-actor ovse-all');
+        const allWho = el('button', 'ovse-actor-who'); allWho.type = 'button'; allWho.setAttribute('aria-label', 'All sessions'); allWho.title = 'All sessions';
+        const allFace = el('span', 'ovse-ai-face'); allFace.append(svg('sidebar'));
+        const allText = el('span', 'ovse-actor-t'), allTop = el('span', 'ovse-actor-top');
+        allTop.append(el('b', '', 'All')); allText.append(allTop, el('small', '', 'All your sessions')); allWho.append(allFace, allText); allSlot.append(allWho);
+        allWho.addEventListener('click', () => { findIn.value = ''; findIn.dispatchEvent(new Event('input', { bubbles: true })); if (!find.hidden) findIn.focus({ preventScroll: true }); });
+        const foldB = btn('ovse-ib ovse-agents-fold', 'Show your agents in full', 'fold', 'Details');
         let agentsOpen = false;
         try { agentsOpen = localStorage.getItem('ovse-agents-open') === '1'; } catch { /* private mode: folded */ }
         const paintAgents = () => {
@@ -793,6 +869,10 @@
             foldB.setAttribute('aria-expanded', String(agentsOpen));
             const label = agentsOpen ? 'Fold your agents into one row' : 'Show your agents in full';
             foldB.setAttribute('aria-label', label); foldB.title = label;
+            foldB.querySelector('span').textContent = agentsOpen ? 'Show faces' : 'Details';
+            const count = agents.querySelectorAll(':scope > .ovse-actor:not([hidden])').length;
+            agents.classList.toggle('is-list', count > 4);
+            agents.style.setProperty('--ovse-face-count', String(Math.max(1, Math.min(4, count))));
         };
         foldB.addEventListener('click', () => {
             agentsOpen = !agentsOpen;
@@ -800,7 +880,7 @@
             agents.classList.add('is-turning'); setTimeout(() => agents.classList.remove('is-turning'), 320);
             paintAgents();
         });
-        agents.append(actorSlot, codesSlot, aiSlot, foldB);
+        agents.append(actorSlot, codesSlot, aiSlot, allSlot, foldB);
         paintAgents();
         drawer.append(dHead, agents, topSlot, find, runsBox);
 
@@ -825,17 +905,19 @@
         const groupBar = el('div', 'ovse-gbar'); groupBar.hidden = true;
         body.append(groupBar, thread);
         const foot = el('div', 'ovse-foot');
+        const startHead = el('div', 'ovse-start-head'), startRows = el('div', 'ovse-starters');
         const planBox = el('details', 'ovse-plan'); planBox.hidden = true;
         const slash = el('div', 'ovse-slash'); slash.hidden = true; slash.setAttribute('role', 'listbox');
         const mentionRow = el('div', 'ovse-mention'); mentionRow.hidden = true; mentionRow.setAttribute('role', 'listbox'); mentionRow.setAttribute('aria-label', 'Who to ask');
         const ctxRow = el('div', 'ovse-ctxrow');
         const ctxB = btn('ovse-ctx', 'How it runs: change it', 'spark', ''); ctxB.setAttribute('aria-haspopup', 'dialog');
         const ctxInfo = el('span', 'ovse-ctxinfo');
+        const ctxRoute = el('small', 'ovse-ctx-route'); ctxRoute.hidden = true;
         // The price before it runs (plan §AD.6): a chosen model's typical message, from its own price.
         const ctxCost = el('span', 'ovse-cost'); ctxCost.hidden = true;
-        const modes = el('div', 'ovse-modes'); modes.setAttribute('role', 'radiogroup'); modes.setAttribute('aria-label', 'Mode');
+        const modes = el('div', 'ovse-modes ovk-seg ovk-seg--fill'); modes.setAttribute('role', 'radiogroup'); modes.setAttribute('aria-label', 'Mode');
         MODES.forEach(([id, label, glyph]) => {
-            const m = btn('ovse-mode', null, glyph, label); m.dataset.mode = id; m.setAttribute('role', 'radio');
+            const m = btn('ovse-mode ovk-seg-item', null, glyph, label); m.dataset.mode = id; m.setAttribute('role', 'radio');
             // Its name when only its glyph shows (the others always, the chosen one on a narrow phone).
             m.setAttribute('aria-label', label); m.title = label;
             m.addEventListener('click', () => setMode(id));
@@ -864,7 +946,7 @@
         levelB.addEventListener('click', () => levelSheet());
         ctxRow.append(modes, ctxB, levelB, road, ctxCost, ctxInfo);
         const composeSlot = el('div', 'ovse-compose');
-        foot.append(planBox, slash, mentionRow, ctxRow, composeSlot);
+        foot.append(startHead, planBox, slash, mentionRow, ctxRow, composeSlot, startRows);
         composeSlot.addEventListener('input', () => { if (groupId()) paintMentions(); else if (!mentionRow.hidden) mentionRow.hidden = true; });
         main.append(head, body, foot);
         wrap.append(drawer, scrim, main);
@@ -899,13 +981,19 @@
         const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(fit) : null;
         if (ro) ro.observe(wrap); else root.addEventListener('resize', fit);
         fit();
+        let drawerFocusGen = 0;
         function setDrawer(open) {
+            const mine = ++drawerFocusGen;
             if (wide) { collapsed = !open; try { localStorage.setItem('ov:session:drawer', collapsed ? 'closed' : 'open'); } catch { /* */ } }
             else state.drawer = !!open;
             // 12-11: the host hears it (the menu's Back: the sessions shown is where a session's Back leads).
             emit('session.drawer', { open: !!open, wide });
             fit();
-            if (open) { loadRuns(); if (!wide) setTimeout(() => { try { findIn.focus({ preventScroll: true }); } catch { /* */ } }, 180); }
+            if (open) { loadRuns(); if (!wide) setTimeout(() => {
+                // A rapid close/New, resize or another opener must not focus the hidden old drawer later.
+                if (mine !== drawerFocusGen || wide || !state.drawer || document.querySelector('.ovp.is-in')) return;
+                try { (find.hidden ? dNew : findIn).focus({ preventScroll: true }); } catch { /* */ }
+            }, 180); }
             else if (!wide) { try { (lead && document.getElementById('ovnav-lead') || menuB).focus({ preventScroll: true }); } catch { /* */ } }
         }
         const toggleDrawer = () => setDrawer(wide ? collapsed : !state.drawer);
@@ -1016,7 +1104,7 @@
             const actionsBase = String(o.actions.base || '').replace(/\/+$/, '');
             if (!actionsBase) return [];
             try {
-                const r = await fetch(`${actionsBase}/api/v1/me/actions`, { headers: { Accept: 'application/json', ...headers() }, credentials: 'omit' });
+                const r = await ovFetch(`${actionsBase}/api/v1/me/actions`, { headers: { Accept: 'application/json', ...headers() }, credentials: 'omit' });
                 if (!r.ok) return [];
                 const doc = await r.json();
                 const shown = new Set(runs.map((x) => x.ref));
@@ -1051,7 +1139,7 @@
                     [...box.querySelectorAll('button')].forEach((x) => { x.disabled = true; });
                     try {
                         if (it) {
-                            const res = await fetch(`${String(o.actions.base).replace(/\/+$/, '')}/api/v1/me/actions/${encodeURIComponent(it.service)}/${encodeURIComponent(it.id)}/${id}`, { method: 'POST', credentials: 'omit', headers: { Accept: 'application/json', 'Content-Type': 'application/json', ...headers() }, body: '{}' });
+                            const res = await ovFetch(`${String(o.actions.base).replace(/\/+$/, '')}/api/v1/me/actions/${encodeURIComponent(it.service)}/${encodeURIComponent(it.id)}/${id}`, { method: 'POST', credentials: 'omit', headers: { Accept: 'application/json', 'Content-Type': 'application/json', ...headers() }, body: '{}' });
                             if (!res.ok) { const j = await res.json().catch(() => ({})); throw new Error(j.detail || j.error || j.title || `That did not go through (${res.status})`); }
                         } else await api(`/runs/${encodeURIComponent(r.ref || r.id)}/approvals/${encodeURIComponent(w.approval)}`, { method: 'POST', body: JSON.stringify({ answer: id }) });
                         say(id === 'approve' ? 'Approved' : 'Declined');
@@ -1093,7 +1181,7 @@
         async function loadActor() {
             if (!o.actor || !tokenOf()) return null;
             if (actorAt && Date.now() - actorAt < 20000) return actor;
-            try { const r = await fetch(`${base}/actor`, { credentials: 'omit', headers: { Accept: 'application/json', ...headers() } }); actor = r.ok ? await r.json() : null; } catch { actor = null; }
+            try { const r = await ovFetch(`${base}/actor`, { credentials: 'omit', headers: { Accept: 'application/json', ...headers() } }); actor = r.ok ? await r.json() : null; } catch { actor = null; }
             actorAt = Date.now();
             if (actor) actorFaces.splice(0).forEach(([f, spec]) => { if (f.isConnected) faceInto(o, f, spec); });
             return actor;
@@ -1109,7 +1197,7 @@
         // it says vibe … switching to actor doesn't work"): the agent a new session goes to is the one the panel shows,
         // its face, its name and its hello, and its row in the sessions is marked.
         function chosen() {
-            const a = pick.agent || 'auto';
+            const a = (state.held && state.held.agent) || pick.agent || 'auto';
             if (a === 'actor') return { id: 'actor', kind: 'actor', name: actorName(), line: 'your agent' };
             if (a === 'codes') return { id: 'codes', kind: 'code', name: 'Codes', line: 'your coding agent' };
             // Auto: your Actor answers, and code goes to Codes, so with an Actor its face greets you.
@@ -1126,7 +1214,7 @@
             return faceInto(o, f, (F) => (c.kind === 'actor' ? F.forActor(null, c.name) : F.codes()));
         }
         function markChosen() {
-            const a = pick.agent || 'auto';
+            const a = (state.held && state.held.agent) || pick.agent || 'auto';
             const harness = a !== 'actor' && a !== 'auto' && a !== 'codes' && chosen().kind === 'code';
             [[actorSlot, a === 'actor'], [codesSlot, a === 'codes' || harness]].forEach(([slot, on]) => {
                 slot.classList.toggle('is-on', on);
@@ -1147,7 +1235,7 @@
             sheet(`${actorName()}, your agent`, (b, { end, title }) => {
                 const json = () => ({ Accept: 'application/json', 'Content-Type': 'application/json', ...headers() });
                 const call = async (path, method, body) => {
-                    const r = await fetch(`${base}${path}`, { method, credentials: 'omit', headers: json(), ...(body ? { body: JSON.stringify(body) } : {}) });
+                    const r = await ovFetch(`${base}${path}`, { method, credentials: 'omit', headers: json(), ...(body ? { body: JSON.stringify(body) } : {}) });
                     const j = await r.json().catch(() => ({}));
                     if (!r.ok) throw new Error(j.detail || j.error || j.title || `That did not go through (${r.status})`);
                     return j;
@@ -1234,7 +1322,7 @@
                     } catch (err) { note.textContent = err.message; if (mark && mark.fail) mark.fail(); }
                     finally { drawGo.disabled = false; }
                 });
-                fetch(`${base}/actor/pictures`, { credentials: 'omit', headers: { Accept: 'application/json', ...headers() } })
+                ovFetch(`${base}/actor/pictures`, { credentials: 'omit', headers: { Accept: 'application/json', ...headers() } })
                     .then((r) => (r.ok ? r.json() : null)).then((j) => {
                         if (!j || !pics.isConnected) return;
                         list = Array.isArray(j.faces) ? j.faces.filter((x) => x && httpsUrl(x.url)) : [];
@@ -1402,7 +1490,7 @@
             if (!tokenOf()) return Promise.resolve('out');
             if (usageDoc && Date.now() - usageAt < 30000) return Promise.resolve(usageDoc);
             if (!usageAsk) {
-                usageAsk = fetch(`${base}/usage?days=30`, { credentials: 'omit', headers: { Accept: 'application/json', ...headers() } })
+                usageAsk = ovFetch(`${base}/usage?days=30`, { credentials: 'omit', headers: { Accept: 'application/json', ...headers() } })
                     .then((x) => (x.ok ? x.json() : x.status === 404 ? 'old' : x.status === 401 || x.status === 403 ? 'out' : null)).catch(() => null)
                     .then((x) => { if (x && typeof x === 'object') { usageDoc = x; usageAt = Date.now(); } usageAsk = null; return x; });
             }
@@ -1662,7 +1750,7 @@
                 loadResources(true).then((res) => {
                         if (!free.isConnected) return;
                         if (res === 'old') {
-                            fetch(`${base}/wallet/api/v1/me/wallet`, { credentials: 'omit', headers: { Accept: 'application/json', ...headers() } })
+                            ovFetch(`${base}/wallet/api/v1/me/wallet`, { credentials: 'omit', headers: { Accept: 'application/json', ...headers() } })
                                 .then((r) => (r.ok ? r.json() : null)).then((w) => showBalance(w && w.balances && w.balances.balance, w && w.money_writes_frozen)).catch(() => showBalance(null));
                             return;
                         }
@@ -1782,8 +1870,8 @@
         const ACTOR_WORD = { working: 'Working', asks: 'Asks you something', resting: 'Ready', paused: 'Paused' };
         function paintActor() {
             actorSlot.textContent = '';
-            if (!o.actor || !actor) { actorSlot.hidden = true; return; }
-            actorSlot.hidden = false;
+            if (!o.actor || !actor) { actorSlot.hidden = true; paintAgents(); return; }
+            actorSlot.hidden = false; paintAgents();
             const st = actorState();
             const now = actor.now || {};
             const cap = actor.caps && Number(actor.caps.usd) > 0 ? ` of $${Number(actor.caps.usd).toFixed(2)}` : '';
@@ -1805,7 +1893,7 @@
                 const go = btn(`ovse-ib ovse-actor-go${paused ? ' is-main' : ''}`, paused ? `Resume ${actorName()}` : `Pause ${actorName()}`, paused ? 'play' : 'pause');
                 go.addEventListener('click', async () => {
                     go.disabled = true;
-                    try { const r = await fetch(`${base}/actor/${paused ? 'resume' : 'pause'}`, { method: 'POST', credentials: 'omit', headers: { Accept: 'application/json', 'Content-Type': 'application/json', ...headers() }, body: '{}' }); if (r.ok) { actorAt = 0; await loadActor(); } } catch { /* it stays as it was */ }
+                    try { const r = await ovFetch(`${base}/actor/${paused ? 'resume' : 'pause'}`, { method: 'POST', credentials: 'omit', headers: { Accept: 'application/json', 'Content-Type': 'application/json', ...headers() }, body: '{}' }); if (r.ok) { actorAt = 0; await loadActor(); } } catch { /* it stays as it was */ }
                     paintActor();
                 });
                 actorSlot.append(go);
@@ -2315,10 +2403,18 @@
             }
             if (s.kind === 'approval') return approvalNode(s);
             if (s.kind === 'child') {
-                const b = el('button', `ovse-child${s.status === 'running' ? ' is-running' : ''}`); b.type = 'button';
-                const t = el('span'); t.append(el('b', '', s.title || 'A helper took part of the work'), el('small', '', s.text ? String(s.text).slice(0, 140) : (s.status === 'running' ? 'Working' : 'Open it to see what it did')));
+                // 1.4.0 CHILD: its state, what it does or waits for, its answer, who ran it, its steps and spend.
+                const c = childOf(s);
+                const b = el('button', `ovse-child${(c ? c.live : s.status === 'running') ? ' is-running' : ''}${c ? ` is-child-${c.status}` : ''}`); b.type = 'button';
+                const t = el('span');
+                if (c) {
+                    const head = el('span', 'ovse-child-h'); head.append(el('b', '', s.title || c.title || 'A helper took part of the work'), el('i', `ovse-child-st is-${c.tone}`, c.word));
+                    t.append(head);
+                    for (const [cls, v] of [['doing', c.doing], ['wait', c.wait], ['answer', c.answer], ['meta', c.meta]]) if (v) t.append(el('small', `ovse-child-${cls}`, v));
+                } else t.append(el('b', '', s.title || 'A helper took part of the work'), el('small', '', s.text ? String(s.text).slice(0, 140) : (s.status === 'running' ? 'Working' : 'Open it to see what it did')));
                 b.append(svg('child'), t, svg('open'));
-                if (s.child_run) b.addEventListener('click', () => { if (state.ref) state.stack.push(state.ref); open(s.child_run); });
+                const to = (c && c.ref) || s.child_run;
+                if (to) b.addEventListener('click', () => { if (state.ref) state.stack.push(state.ref); open(to); });
                 else b.disabled = true;
                 return b;
             }
@@ -2679,7 +2775,7 @@
             const r = roadNow();
             const wasHidden = road.hidden;
             road.hidden = !r;
-            if (!r) return;
+            if (!r) { paintStartSummary(); return; }
             road.className = `ovse-road is-${r.road}`;
             const g = road.querySelector('.ovse-road-ring svg'); if (g) g.innerHTML = G[r.glyph] || G.spark;
             road.querySelector('span').textContent = r.text;
@@ -2690,6 +2786,7 @@
             else road.style.setProperty('--ovse-road-p', pct);
             road.setAttribute('aria-label', `${r.say}. Your AI`);
             road.title = r.say;
+            paintStartSummary();
         }
         const groupId = () => (state.run && state.run.kind === 'group' ? String(state.run.id || String(state.ref || '').replace(/^group:/, '')) : null);
         const roleWords = (m) => (m.personal ? (m.owner_name ? ` · ${m.owner_name}'s own agent` : ' · someone\'s own agent')
@@ -3023,12 +3120,26 @@
                     flash(`Your next message: ${engineWords().text}`);
                 } });
         }
+        function paintStartSummary() {
+            const start = wrap.classList.contains('is-blank') && !state.run;
+            const route = !road.hidden ? (road.querySelector('span') || {}).textContent : '';
+            const cost = !ctxCost.hidden ? ctxCost.textContent : '';
+            const warn = ctxB.classList.contains('is-warn') ? (ctxB.dataset.warning || 'Set it up') : '';
+            const details = [route, cost && !(cost === 'Free' && /free/i.test(route)) ? cost : '', warn].filter(Boolean);
+            ctxRoute.textContent = details.length ? ' · ' + details.join(' · ') : '';
+            ctxRoute.hidden = !start || !details.length;
+            if (start && ctxB.dataset.summaryBase) {
+                const suffix = [!road.hidden ? road.title : '', !ctxCost.hidden ? ctxCost.title : '', warn].filter(Boolean).join('. ');
+                ctxB.setAttribute('aria-label', ctxB.dataset.summaryBase + (suffix ? '. ' + suffix : '') + '. Change it');
+            }
+        }
         function paintCtx() {
             paintModes();
             paintGroup();
             if (tokenOf()) loadResources(); paintRoad();
             const r = state.run;
             paintLevel();
+            ctxB.classList.remove('is-warn'); ctxRoute.hidden = true;
             if (r && paintEngine()) return;
             if (r) {
                 // An open session says how it runs; the chip's choice is for the next new one.
@@ -3049,9 +3160,14 @@
                 pieces.forEach(([k, w], i) => { if (i) span.append(el('i', 'ovse-ctx-sep', ' · ')); span.append(el('em', `ovse-ctx-${k}${k === 'agent' && pieces.length > 1 ? ' ovse-ctx-agent' : ''}`, w)); }); }
             // The chip wears the chosen agent's glyph (Codes' code, Actor's robot, Auto's spark), like its hello.
             { const k = chosen().kind, g = ctxB.querySelector('svg'); if (g) g.innerHTML = G[k === 'code' ? 'code' : k === 'actor' && pick.agent !== 'auto' ? 'robot' : 'spark'] || G.spark; }
+            ctxB.dataset.summaryBase = `How it runs: ${said.join(', ')}`;
             ctxB.setAttribute('aria-label', `How it runs: ${said.join(', ')}. Change it`);
+            const chosenAgent = ((options || fallbackOptions).agents || []).find((x) => x.id === pick.agent);
+            if (chosenAgent && chosenAgent.kind === 'harness' && chosenAgent.available === false) {
+                ctxB.classList.add('is-warn'); ctxB.dataset.warning = chosenAgent.badge === 'Sign in' ? 'Sign in' : 'Set it up';
+            } else delete ctxB.dataset.warning;
             ctxB.classList.toggle('is-on', pick.agent !== 'auto' || !!pick.model || pick.where !== 'auto' || !!pick.works || (pick.way && pick.way !== 'auto') || (pick.effort && pick.effort !== 'auto') || !!pick.permission);
-            paintCost();
+            paintCost(); paintStartSummary();
         }
         /**
          * What a message costs on the chosen model, before it is sent: Exchange's estimate of a typical turn (2,000 tokens
@@ -3068,7 +3184,7 @@
             ctxCost.title = m.free || cost === 0 ? `${m.name || m.id} is free to use.`
                 : `${m.name || m.id}: $${m.price.in} per million tokens in, $${m.price.out} out. A typical message is about 2,000 tokens in and 800 out; long work takes more, and your free allowance comes first.`;
         }
-        ctxB.append(el('span'));
+        ctxB.append(el('span'), ctxRoute);
         async function openCtx(section) {
             const P = await need(o, 'ov-picker.js', 'OpenVibePicker');
             if (!P) { flash('The choices did not load. Try again in a moment.'); return; }
@@ -3092,9 +3208,12 @@
                 // 4.311.0 (the owner, 11-18: "explain this better … more organized"): the same rows in four groups, and one
                 // sentence on what they are.
                 const GROUPS = [['Who works on it', ['agent']], ['How it thinks', ['way', 'model', 'effort']], ['Where it runs', ['where', 'permission', 'works']], ['Your own AI', ['setup']]];
-                const sections = GROUPS.map(([title, ids]) => ({ title, rows: rows.filter((x) => ids.includes(x.id)).map((x) => ({ id: x.id, name: x.name, line: x.line, svg: svgMarkup(x.glyph) })) })).filter((x) => x.rows.length);
+                const unavailable = (opts.agents || []).find((x) => x.id === pick.agent && x.kind === 'harness' && x.available === false);
+                const sections = GROUPS.map(([title, ids]) => ({ title, rows: rows.filter((x) => ids.includes(x.id)).map((x) => ({
+                    id: x.id, name: x.name, line: x.id === 'agent' && unavailable ? unavailable.name + ' is not set up yet. ' + (unavailable.badge || 'Set it up') : x.line, svg: svgMarkup(x.glyph)
+                })) })).filter((x) => x.rows.length);
                 const who = p.agent === 'Auto' ? 'whichever agent fits what you ask' : p.agent;
-                P.open({ anchor: ctxB, title: 'How it runs', intro: `Your next message goes to ${who}. Change any part: it applies from your next message.`, sections, search: false, onPick: (row) => then(() => openCtx(row.id)) });
+                P.open({ anchor: ctxB, title: 'How it runs', intro: `Your next message goes to ${who}. Change any part: it applies from your next message.`, sections, search: false, onPick: (row) => then(() => row.id === 'agent' && unavailable ? harnessSetup(unavailable) : row.id === 'setup' ? yourAI() : openCtx(row.id)) });
                 return;
             }
             if (section === 'way') { engineSheet(); return; }
@@ -3173,18 +3292,11 @@
         loadOptions().then(paintCtx);
 
         // ── the box ──
-        function composer(placeholder, { ideas = null } = {}) {
+        function composer(placeholder) {
             composeSlot.textContent = '';
-            const withIdeas = () => {
-                if (!Array.isArray(ideas) || ideas.length < 2) return;
-                const ta = composeSlot.querySelector('textarea');
-                if (!ta) return;
-                ta.setAttribute('data-ov-trending', 'own');
-                need(o, 'ov-trending.js', 'OVTrending').then((T) => { if (T && ta.isConnected) T.attach(ta, { items: () => ideas, chips: true, prefix: '' }); }).catch(() => {});
-            };
             const send = (v) => onSend(v);
             const plain = () => {
-                const f = el('form', 'ovse-plainbox'); const ta = el('textarea'); ta.rows = 1; ta.placeholder = placeholder; ta.setAttribute('aria-label', placeholder);
+                const f = el('form', 'ovse-plainbox'); const ta = el('textarea'); ta.rows = 1; ta.placeholder = placeholder; ta.setAttribute('aria-label', placeholder); ta.setAttribute('data-ov-trending', 'off');
                 const go = btn('ovse-send', 'Send', 'send'); go.type = 'submit';
                 f.append(ta, go);
                 f.addEventListener('submit', async (e) => {
@@ -3196,8 +3308,9 @@
             };
             const real = (C) => {
                 try {
-                    C.mount(composeSlot, { preset: 'agent', run: false, frameBase: base, placeholder, label: placeholder, examples: Array.isArray(ideas) && ideas.length > 1 ? [placeholder, ...ideas] : o.examples, user: o.me, noDraft: true, ...(o.composer && typeof o.composer === 'object' ? o.composer : {}), onSubmit: (v) => send({ text: v.text, files: v.files }) });
-                    withIdeas();
+                    C.mount(composeSlot, { preset: 'agent', run: false, frameBase: base, placeholder, label: placeholder, user: o.me, noDraft: true, ...(o.composer && typeof o.composer === 'object' ? o.composer : {}), examples: [], onSubmit: (v) => send({ text: v.text, files: v.files }) });
+                    const input = composeSlot.querySelector('textarea');
+                    if (input) { input.setAttribute('data-ov-trending', 'off'); if (root.OVTrending && root.OVTrending.detach) root.OVTrending.detach(input); }
                 } catch { composeSlot.textContent = ''; plain(); }
             };
             if (root.OpenVibeComposer && root.OpenVibeComposer.mount) real(root.OpenVibeComposer);
@@ -3274,7 +3387,12 @@
         async function onSend(v) {
             const text = String(v.text || '').trim();
             if (/^\/[a-z]+$/i.test(text) && command(text)) return true;
-            if (!state.run) return start(text, v.files);
+            if (!state.run) {
+                const held = state.held; state.held = null;
+                // An @mention in the words names who answers, over the button's.
+                if (held && held.agent && mention(text).agent) delete held.agent;
+                return start(text, v.files, held || undefined);
+            }
             return say(text, v.files);
         }
 
@@ -3283,7 +3401,7 @@
             const out = [];
             for (const f of [...(files || [])].slice(0, 10)) {
                 if (f.size > 10 * 1024 * 1024) throw new Error(`${f.name} is over 10 MB`);
-                const r = await fetch(`${base}/runs/files`, { method: 'POST', credentials: 'omit', headers: { ...headers(), 'Content-Type': f.type || 'application/octet-stream', 'X-Filename': encodeURIComponent(f.name || 'file') }, body: f });
+                const r = await ovFetch(`${base}/runs/files`, { method: 'POST', credentials: 'omit', headers: { ...headers(), 'Content-Type': f.type || 'application/octet-stream', 'X-Filename': encodeURIComponent(f.name || 'file') }, body: f });
                 const j = await r.json().catch(() => ({}));
                 if (!r.ok || !j.file) throw new Error(j.error || `${f.name} did not upload`);
                 out.push(j.file);
@@ -3307,6 +3425,7 @@
             const known = who && !['auto', 'actor', 'codes'].includes(who) ? await loadOptions() : (options || fallbackOptions);
             const notReady = who && (known.agents || []).find((x) => x.id === who && x.kind === 'harness' && x.available === false);
             if (notReady) {
+                state.held = holdOf(choice);
                 harnessSetup(notReady, async () => {
                     const r = await start(raw, files, choice);
                     // Sent once it was ready: the words leave the box as a send does.
@@ -3341,6 +3460,7 @@
             const gen = ++state.gen; clearStream();
             state.ref = null; state.run = null; state.steps = new Map(); state.queue = []; state.pending = true; state.open = new Set();
             wrap.classList.remove('is-blank');
+            if (composeSlot.parentNode === ctxRow) ctxRow.after(composeSlot);
             const echoed = (files || []).map((f) => ({ name: f.name, kind: /^image\//.test(f.type) || IMAGE_EXT.test(f.name || '') ? 'image' : 'file' }));
             state.steps.set(0, { seq: 0, kind: 'message', from: 'person', text, attachments: echoed });
             // 4.311.0: a picture you sent shows as the picture (a small preview made here) until the service's copy is in.
@@ -3353,7 +3473,7 @@
             } catch (err) {
                 if (gen !== state.gen) return false;
                 state.pending = false;
-                blank();
+                blank(holdOf(choice));
                 const ta = boxText(); if (ta) { ta.value = raw; ta.dispatchEvent(new Event('input', { bubbles: true })); }
                 flash(err.status === 401 ? 'Sign in to start a session.' : (err && err.message) || 'That did not start. Try again.');
                 return false;
@@ -3460,6 +3580,7 @@
         function clearStream() { if (state.stop) state.stop(); state.stop = null; if (state.abort) state.abort.abort(); state.abort = null; clearInterval(state.tick); state.tick = null; }
         async function open(ref, known, how = {}) {
             clearStream();
+            state.held = null;
             const gen = ++state.gen;
             state.ref = ref; state.run = known || null; state.steps = new Map(); state.queue = []; state.open = new Set(); state.pending = false; state.replay = null; state.readFrom = null; state.live = '';
             // The model this session last asked for: a message carries the chip's model only when it changed (plan §AD.8.3).
@@ -3467,6 +3588,7 @@
             // The way the chip shows when a session opens is taken as the one it runs: a later change on the chip is a swap.
             state.waySent = `${pick.way || 'auto'}|${(wayBody() && wayBody().model) || ''}`;
             wrap.classList.remove('is-blank');
+            if (composeSlot.parentNode === ctxRow) ctxRow.after(composeSlot);
             if (how.said) { state.steps.set(-1, { seq: -1, kind: 'message', from: 'person', text: how.said, ...(how.saidFiles && how.saidFiles.length ? { attachments: how.saidFiles } : {}) }); state.pending = true; }
             paint(); paintCtx();
             [...runsBox.querySelectorAll('.ovse-row')].forEach((b) => b.classList.remove('is-on'));
@@ -3504,6 +3626,7 @@
                     if (gen !== state.gen) return 'end';
                     if (event === 'step' && d && d.step && Number.isInteger(d.step.seq)) {
                         const s = d.step;
+                        if (lateChild(state.steps.get(s.seq), s)) return null;
                         if (s.kind === 'message' && s.from === 'person') state.steps.delete(-1);
                         if (s.kind === 'message' && s.from !== 'person') state.live = '';
                         state.steps.set(s.seq, s); emit('session.step', { ref, step: s }); schedule();
@@ -3543,59 +3666,6 @@
             const i = state.runs.findIndex((x) => (x.ref || x.id) === (r.ref || r.id));
             if (i >= 0) { state.runs[i] = { ...state.runs[i], ...r }; paintRuns(); }
         }
-        /** How a new session runs, in plain sight (4.294.0; the owner: "you can't even edit these properly, or like edit
-         *  and configure them easily"): who, the model, where, and your own setup, each one tap from its picker. */
-        function howCard() {
-            // 4.311.0 (the owner, 11-18: "explain this better … I'm so confused"): one card, a row per choice, each with what
-            // it means in a line; a tap changes it.
-            // 4.334.0 (11-21: "not wordy … bigger fonts"): four tiles, the value large; the explanation moves to the tile's
-            // title and its accessible name, and to the picker it opens.
-            const box = el('div', 'ovse-how is-tiles'); box.setAttribute('role', 'group'); box.setAttribute('aria-label', 'How your next message runs');
-            const opts = options || fallbackOptions;
-            const p = ctxParts();
-            const code = coding(opts);
-            const agent = (opts.agents || []).find((x) => x.id === pick.agent);
-            const place = (opts.places || []).find((x) => placeKey(x) === pick.where);
-            const way = WAYS.find((x) => x.id === pick.way) || WAYS[0];
-            const m = pick.model;
-            const price = m && m.price && Number.isFinite(Number(m.price.in)) ? (2000 * Number(m.price.in) + 800 * Number(m.price.out)) / 1e6 : null;
-            const whoLine = pick.agent === 'auto' ? 'Actor answers and does things; coding work goes to Codes'
-                : code ? ((agent && agent.line) || 'A coding agent: it works in a repository and shows what it changed')
-                    : (chosen().kind === 'actor' ? way.line : (agent && agent.line) || '');
-            const rows = [
-                ['agent', code ? 'Coding agent' : 'Who answers', p.agent === 'Auto' ? 'Auto' : p.agent, whoLine, code ? 'code' : chosen().kind === 'actor' ? 'robot' : 'spark'],
-                ['model', 'Thinks with', p.model, !m ? 'The best model for what you ask, inside your free AI' : m.free || price === 0 ? 'Free to use' : price != null ? `About ${costWords(price)} a message` : 'Your choice of model', 'model'],
-                ['where', 'Runs on', p.where === 'Auto' ? 'Auto' : p.where, pick.where === 'auto' || !place ? (code ? 'A shared node, or your own computer when it is on' : 'Wherever it fits: OpenVibe, a shared node or your computer') : (place.line || ''), 'computer'],
-                ...(code ? [['effort', 'Effort', p.effort ? p.effort.replace(/ effort$/, '') : 'Auto', (EFFORTS.find((x) => x.id === (pick.effort || 'auto')) || EFFORTS[0]).line || '', 'think']] : []),
-            ];
-            const row = ([id, label, value, line, glyph], i, own) => {
-                const b = btn(`ovse-how-c${own ? ' is-own' : ''}`, `${label}: ${value || 'Auto'}.${line ? ` ${line}.` : ''} Change it`);
-                b.style.setProperty('--i', String(i));
-                if (line) b.title = line;
-                const tile = el('span', 'ovse-how-i'); tile.append(svg(glyph));
-                const t = el('span', 'ovse-how-t'); t.append(el('small', '', label), el('b', '', value || 'Auto'));
-                b.append(tile, t);
-                return b;
-            };
-            rows.forEach((x, i) => {
-                const b = row(x, i);
-                // 4.337.0: the coding agent picked is not set up for you: the tile says so, and a tap opens its setup.
-                const unready = x[0] === 'agent' && agent && agent.kind === 'harness' && agent.available === false;
-                if (unready) {
-                    b.classList.add('is-warn');
-                    b.setAttribute('aria-label', `${agent.name} is not set up for you yet. Set it up`);
-                    b.querySelector('.ovse-how-t').append(el('em', 'ovse-how-warn', agent.badge === 'Sign in' ? 'Sign in' : 'Set it up'));
-                }
-                b.addEventListener('click', () => (unready ? harnessSetup(agent) : openCtx(x[0])));
-                box.append(b);
-            });
-            const own = row(['own', 'Your AI', 'Set it up', 'Use your own keys, Vibes or computer instead of the free AI', 'tune'], rows.length, true);
-            own.addEventListener('click', () => yourAI());
-            box.append(own);
-            // Drawn at once from what is known; once, when the Frame's choices first arrive, again with their names.
-            if (!options) loadOptions().then(() => { if (box.isConnected && options) box.replaceWith(howCard()); }).catch(() => {});
-            return box;
-        }
         /** The free AI is spent (the owner's phone, 11-17: "should guide the user to set up their different coding agents or
          *  the harnesses … or set it up on the shared node or their own computer … rather than just being a lame ass
          *  message"): what happened in one line, and each way to keep going now, the raw words folded below. */
@@ -3633,10 +3703,12 @@
         function empty(title, line) { const e = el('div', 'ovse-empty'); e.append(svg('spark'), el('b', '', title), el('p', '', line || '')); return e; }
 
         // ── a new session ──
-        function blank() {
+        function blank(held) {
             clearStream();
+            state.held = held || null;
             state.gen++; state.ref = null; state.run = null; state.steps = new Map(); state.live = ''; state.queue = []; state.stack = []; state.pending = false;
             wrap.classList.add('is-blank');
+            if (composeSlot.parentNode !== ctxRow) ctxRow.insertBefore(composeSlot, ctxB);
             thread.textContent = '';
             const hi = el('div', 'ovse-hello');
             const c = chosen();
@@ -3648,7 +3720,7 @@
             const helloL = c.kind === 'code' ? 'Build, fix or explain code, on a shared node or your computer.'
                 : c.kind === 'actor' && c.id === 'actor' ? 'Ask, search or get something done.' : null;
             hi.append(big, el('b', 'ovse-hello-t', helloT), el('p', 'ovse-hello-l', helloL || o.line || 'Ask, search, make or code.'));
-            thread.append(hi, howCard());
+            startHead.replaceChildren(hi); startRows.replaceChildren();
             // Admins and the owner start groups (4.302.0, plan §AD.19): people and agents in one thread.
             groupsAllowed().then((ok) => {
                 if (!ok || !hi.isConnected) return;
@@ -3656,24 +3728,41 @@
                 g.title = 'People and agents in one thread: Actor, Codes and any harness, with a shared space';
                 g.append(el('b', '', 'Start a group'));
                 g.addEventListener('click', () => startGroup(g));
-                hi.after(g);
+                startRows.append(g);
             });
-            // 4.310.0 (the owner's phone, 11-18: Code mode offered "Remind me to stretch"): a coding session offers coding.
-            const CODE_STARTERS = [['code', 'Fix the failing test in my repository'], ['search', 'Explain how this codebase is laid out'], ['check', 'Add tests for the newest change'],
-                ['spark', 'Make a small web page that shows the weather'], ['file', 'Review my last commit and say what to improve']];
-            const starters = c.kind === 'code' ? CODE_STARTERS : o.starters;
-            // 4.334.0 (the owner, 11-21: "do we even need that? … use the placeholder text type thing that we use for other
-            // places, like search"): the ideas turn in the box itself and come up as chips when it is focused.
-            const ideas = [...new Set([...(Array.isArray(starters) ? starters : []).map((x) => (Array.isArray(x) ? x[1] : String(x))),
-                ...(c.kind === 'code' ? [] : Array.isArray(o.examples) ? o.examples : [])].map((x) => String(x || '').trim()).filter(Boolean))].slice(0, 12);
+            // Visible suggestions only prefill the existing box; they never start anything.
+            const CODE_STARTERS = [['code', 'Fix the failing test in my repository'], ['search', 'Explain how this codebase is laid out'], ['check', 'Add tests for the newest change'], ['file', 'Review my last commit and say what to improve']];
+            const DEFAULT_STARTERS = [['clock', 'Plan my week'], ['search', 'Find a dinner idea'], ['file', 'Write a short note'], ['spark', 'Explain a topic']];
+            const items = c.kind === 'code' ? CODE_STARTERS : [...(Array.isArray(o.starters) ? o.starters : []), ...(Array.isArray(o.examples) ? o.examples : []), ...DEFAULT_STARTERS];
+            const seen = new Set();
+            for (const item of items) {
+                const word = String(Array.isArray(item) ? item[1] || '' : item || '').trim();
+                if (!word || seen.has(word)) continue;
+                seen.add(word);
+                const b = btn('ovse-starter', word, Array.isArray(item) ? item[0] : 'spark', word);
+                b.addEventListener('click', () => { const t = boxText(); if (t) { t.value = word; t.dispatchEvent(new Event('input', { bubbles: true })); t.focus({ preventScroll: true }); } });
+                startRows.append(b);
+                if (seen.size === 4) break;
+            }
             planBox.hidden = true;
             [...runsBox.querySelectorAll('.ovse-row')].forEach((b) => b.classList.remove('is-on'));
             paintHead(); paintCtx(); markChosen();
-            composer(o.placeholder || 'Ask anything, or describe what to build', { ideas });
+            composer(o.placeholder || 'Ask anything, or describe what to build');
+            foot.scrollTop = 0;
             emit('session.blank', {});
         }
-        function prefill(text) {
+        let prefillGen = 0;
+        function prefill(text, choice) {
+            // A choice (who answers, the model, the page it was asked on) is for a new session: one that is open would
+            // take the words as its next message and drop it.
+            const held = holdOf(choice);
+            if (held) blank(held);
+            // A later ask that names nobody (the Dock's, the menu's) replaces a button's held one: its words go to the
+            // person's own pick, not to the agent and page the earlier button named.
+            else if (state.held) { if (!state.run && !state.pending) blank(); else state.held = null; }
+            const g = ++prefillGen;
             const put = (n = 0) => {
+                if (g !== prefillGen) return;
                 const ta = boxText();
                 if (!ta) { if (n < 40) setTimeout(() => put(n + 1), 50); return; }
                 ta.value = String(text || '').slice(0, 16000);
@@ -3692,7 +3781,7 @@
         { const idle = window.requestIdleCallback || ((f) => setTimeout(f, 1500));
             idle(() => { need(o, 'ov-picker.js', 'OpenVibePicker').catch(() => {}); if (tokenOf()) loadModels().catch(() => {}); }, { timeout: 5000 }); }
         return {
-            open: (ref) => { state.stack = []; return open(ref); }, blank, prefill, refresh: () => { loadRuns(); if (o.actor) { actorAt = 0; loadActor().then(paintActor); } },
+            open: (ref) => { state.stack = []; return open(ref); }, blank: () => blank(), prefill: (text, choice) => prefill(text, choice), refresh: () => { loadRuns(); if (o.actor) { actorAt = 0; loadActor().then(paintActor); } },
             start: (text, files, choice) => start(String(text || ''), Array.isArray(files) ? files : undefined, choice), list: () => setDrawer(true),
             /** 4.284.0: the page's own box searches the sessions (the menu's box on Vibe). */
             search(q) { const v = String(q || '').slice(0, 120); if (findIn.value !== v) findIn.value = v; clearTimeout(findT); findT = setTimeout(() => { state.q = v.trim(); loadRuns(); }, 250); if (!wide && v) setDrawer(true); },

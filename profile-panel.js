@@ -20,6 +20,41 @@
  */
 (function (root) {
     'use strict';
+    // BEGIN network origin policy (scripts/build-network-origin.js)
+    function ovNetworkQuiet(scope = globalThis) {
+        return scope.OV_LOCAL_QUIET === true || scope.window?.OV_LOCAL_QUIET === true;
+    }
+    function ovNetworkNamed(scope) {
+        return (scope.document || scope.window?.document)?.documentElement?.getAttribute?.('data-ov-network') || scope.OV_NETWORK_ORIGIN;
+    }
+    function ovNetworkBase(value, scope) {
+        const here = scope.location || scope.window?.location;
+        try {
+            const base = new URL(value, here?.href || here?.origin);
+            return /^https?:$/.test(base.protocol) && !base.username && !base.password && !/(^|\.)openvibe\.network$/i.test(base.hostname) ? base : null;
+        } catch { return null; }
+    }
+    function ovNetworkUrl(input, scope = globalThis) {
+        if (!ovNetworkQuiet(scope)) return input;
+        const raw = typeof input === 'string' ? input : input?.url || input?.href;
+        if (typeof raw !== 'string' || !/^(?:https?:)?\/\/openvibe\.network(?::\d+)?(?:[/?#]|$)/i.test(raw)) return input;
+        const named = ovNetworkNamed(scope);
+        const base = typeof named === 'string' && named.trim() && ovNetworkBase(named.trim(), scope);
+        if (!base) return null;
+        try {
+            const asked = new URL(raw, 'https://openvibe.network');
+            const next = base.origin + base.pathname.replace(/\/+$/, '') + asked.pathname + asked.search + asked.hash;
+            if (typeof input === 'string') return next;
+            if (typeof Request === 'function' && input instanceof Request) return new Request(next, input);
+            return new URL(next);
+        } catch { return null; }
+    }
+    function ovNetworkFetch(fetcher, input, ...args) {
+        const url = ovNetworkUrl(input);
+        return url === null ? Promise.reject(new TypeError('Network unavailable on this quiet page')) : fetcher(url, ...args);
+    }
+    function ovFetch(...args) { return ovNetworkFetch((...xs) => fetch(...xs), ...args); }
+    // END network origin policy
     // BEGIN username helpers (scripts/build-usernames.js)
     function ovAccountLabel(p) {
         const u = p?.username, d = p?.display_name;
@@ -69,7 +104,7 @@
         if (seen.has(key)) return seen.get(key);
         const generation = loginGeneration;
         const signal = typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined;
-        const request = fetch(`${api()}/api/v1/profiles/${encodeURIComponent(username.toLowerCase())}`, { credentials: 'omit', cache: 'no-store', headers: { Accept: 'application/json' }, signal })
+        const request = ovFetch(`${api()}/api/v1/profiles/${encodeURIComponent(username.toLowerCase())}`, { credentials: 'omit', cache: 'no-store', headers: { Accept: 'application/json' }, signal })
             .then(r => (r.ok ? r.json() : null)).then(b => b?.profile || null).catch(() => null)
             .then((p) => generation === loginGeneration ? p : null)
             .finally(() => { if (seen.get(key) === request) seen.delete(key); });
@@ -137,7 +172,9 @@
         const head = link(profile, 'ovpp-head');
         const pic = el('img', 'ovpp-pic');
         const subject = subjectOf(p);
-        pic.src = subject ? `${api()}/avatar/u/${subject}?s=96` : `${api()}/avatar/${encodeURIComponent(p.username)}?s=96`;
+        const avatar = ovNetworkUrl(subject ? `${api()}/avatar/u/${subject}?s=96` : `${api()}/avatar/${encodeURIComponent(p.username)}?s=96`);
+        // Like the navbar, keep a local picture when a quiet page has no named Network.
+        pic.src = avatar || 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><rect width="48" height="48" rx="24" fill="#64748b"/><circle cx="24" cy="17" r="8" fill="#fff"/><path d="M10 40a14 14 0 0 1 28 0" fill="#fff"/></svg>');
         pic.alt = ''; pic.width = 48; pic.height = 48;
         head.appendChild(pic);
         const who = el('span', 'ovpp-who');
@@ -213,7 +250,7 @@
     function me() {
         if (mePromise && meGeneration === loginGeneration) return mePromise;
         const generation = loginGeneration;
-        const request = fetch('/auth/me', { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } })
+        const request = ovFetch('/auth/me', { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } })
             .then(r => r.ok ? r.json() : null).then(b => b?.user || null).catch(() => null)
             .then((u) => generation === loginGeneration ? u : null)
             .finally(() => { if (mePromise === request) { mePromise = null; meGeneration = -1; } });

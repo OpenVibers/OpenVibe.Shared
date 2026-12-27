@@ -19,12 +19,21 @@
  */
 (function (root) {
     'use strict';
+    // BEGIN network origin policy (scripts/build-network-origin.js)
+    function ovNetworkQuiet(scope = globalThis) {
+        return scope.OV_LOCAL_QUIET === true || scope.window?.OV_LOCAL_QUIET === true;
+    }
+    function ovNetworkAsset(input) {
+        return ovNetworkQuiet() && typeof input === 'string' && input.startsWith('https://openvibe.network/shared/')
+            ? input.slice('https://openvibe.network'.length) : input;
+    }
+    // END network origin policy
     if (root.OVThread) return;
     var fine = root.matchMedia && root.matchMedia('(hover: hover) and (pointer: fine)').matches;
     // Motion off (html[data-ov-motion=off], theme-loader.js) is the only setting that skips an effect; Calm plays it.
     var reduce = document.documentElement.getAttribute('data-ov-motion') === 'off';
     var canCopy = !!(root.navigator && navigator.clipboard && navigator.clipboard.writeText);
-    const THREAD_REV = { 'ov-composer.js': 'ac2e3e1f9b41', 'ov-combo.js': '00abd1cf7e54', 'player.js': '13c0d141a981', 'player.css': '6706796701c5' };
+    const THREAD_REV = { 'ov-composer.js': 'ff8b93c6366b', 'ov-combo.js': 'c983a76246a7', 'player.js': 'a63dd31b3bff', 'player.css': '6706796701c5' };
     var selfSrc = (document.currentScript && document.currentScript.src) || '';
     // 4.202.0: the one dropdown for a field (ov-combo.js: a repository, a person), wherever a page asks for it.
     function loadCombo() {
@@ -34,7 +43,7 @@
         var m = /^(https?:\/\/[^?#]*\/)ov-thread(?:\.[0-9a-f]{6,})?\.js(?:[?#]|$)/.exec(selfSrc);
         var s = document.createElement('script');
         s.async = true;
-        s.src = (m ? m[1] : 'https://openvibe.network/shared/') + 'ov-combo.js' + (THREAD_REV['ov-combo.js'] ? '?v=' + THREAD_REV['ov-combo.js'] : '');
+        s.src = (m ? m[1] : ovNetworkAsset('https://openvibe.network/shared/')) + 'ov-combo.js' + (THREAD_REV['ov-combo.js'] ? '?v=' + THREAD_REV['ov-combo.js'] : '');
         document.head.appendChild(s);
     }
     // 4.247.0 (§Z.9): a video in a comment plays in the network's one player (player.js on video[data-ov-player]).
@@ -43,8 +52,8 @@
         if (loadPlayer.on || !document.querySelector('[data-ovc-thread] video[data-ov-player]')) return;
         loadPlayer.on = true;
         var m = /^(https?:\/\/[^?#]*\/)ov-thread(?:\.[0-9a-f]{6,})?\.js(?:[?#]|$)/.exec(selfSrc);
-        var base = m ? m[1] : 'https://openvibe.network/shared/';
-        if (!document.querySelector('link[href*="player.css"]')) {
+        var base = m ? m[1] : ovNetworkAsset('https://openvibe.network/shared/');
+        if (!document.querySelector('link[rel="stylesheet"][href*="player.css"]')) {
             var l = document.createElement('link');
             l.rel = 'stylesheet';
             l.href = base + 'player.css' + (THREAD_REV['player.css'] ? '?v=' + THREAD_REV['player.css'] : '');
@@ -63,7 +72,7 @@
         var m = /^(https?:\/\/[^?#]*\/)ov-thread(?:\.[0-9a-f]{6,})?\.js(?:[?#]|$)/.exec(selfSrc);
         var s = document.createElement('script');
         s.async = true;
-        s.src = (m ? m[1] : 'https://openvibe.network/shared/') + 'ov-composer.js' + (THREAD_REV['ov-composer.js'] ? '?v=' + THREAD_REV['ov-composer.js'] : '');
+        s.src = (m ? m[1] : ovNetworkAsset('https://openvibe.network/shared/')) + 'ov-composer.js' + (THREAD_REV['ov-composer.js'] ? '?v=' + THREAD_REV['ov-composer.js'] : '');
         s.addEventListener('load', function () { var list = loadComposer.waiting; loadComposer.waiting = []; list.forEach(function (fn) { try { fn(); } catch (e) { /* one box's failure never holds the page */ } }); }, { once: true });
         document.head.appendChild(s);
     }

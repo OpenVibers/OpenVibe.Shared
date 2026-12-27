@@ -56,12 +56,25 @@ function jsonLdTag(obj) {
     return `<script type="application/ld+json">${JSON.stringify(obj).replace(/</g, '\\u003c')}</script>`;
 }
 
+// The no-training signals (the owner, 12-23): a person who turned off "Use my public posts for AI training" has every
+// page of theirs say so. A page that says nothing keeps the site's default (yes, as robots.txt says); a page that passes
+// `train` and anything but true (false, or null/undefined from a lookup that failed) says no.
+const NO_AI = ['noai', 'noimageai'];
+const mayTrain = (o) => !o || !Object.prototype.hasOwnProperty.call(o, 'train') || o.train === true;
+/** A robots directive list with noai and noimageai added once: noAi('index, follow') → 'index, follow, noai, noimageai'. */
+function noAi(directives) {
+    const parts = String(directives == null ? '' : directives).split(',').map((v) => v.trim()).filter(Boolean);
+    for (const d of NO_AI) if (!parts.some((v) => v.toLowerCase() === d)) parts.push(d);
+    return parts.join(', ');
+}
+
 /**
  * The whole <head> SEO block as an HTML string.
  * @param {object} o title, description, canonical (absolute), image, imageAlt, type ('website'),
  *   siteName, robots ('index, follow'), locale ('en_US'), keywords (array|string), author,
  *   themeColor, twitterSite, alternates [{ hreflang, href }], prev, next, jsonLd (array|object),
- *   titleSuffix (appended when it fits and the title does not already name the site), noTitle (skip <title> when the page has its own)
+ *   titleSuffix (appended when it fits and the title does not already name the site), noTitle (skip <title> when the page has its own),
+ *   train (false: the person on this page said no to AI training, so robots gets noai, noimageai)
  */
 function headTags(o = {}) {
     let title = String(o.title || o.siteName || 'OpenVibe');
@@ -74,7 +87,8 @@ function headTags(o = {}) {
     const canonical = absolute(o.canonical);
     const image = o.image ? absolute(o.image, canonical) : '';
     const keywords = Array.isArray(o.keywords) ? o.keywords.join(', ') : (o.keywords || '');
-    const robots = o.robots || 'index, follow, max-image-preview:large, max-snippet:-1';
+    const robots = mayTrain(o) ? o.robots || 'index, follow, max-image-preview:large, max-snippet:-1'
+        : noAi(o.robots || 'index, follow, max-image-preview:large, max-snippet:-1');
     const out = [];
     if (!o.noTitle) out.push(`<title>${esc(title)}</title>`);
     if (description) out.push(`<meta name="description" content="${esc(description)}">`);
@@ -422,6 +436,8 @@ function llmsPage(page, base) {
  * `pages: [{ title, url, text | html }]` renders `## title` then every page in input order, never
  * clipped; `maxBytes` stops before the first page that would pass it and ends with a
  * `(truncated: N more pages at <base>/llms.txt)` line. A section with `url`/`body` renders as in 2.4.0.
+ * A page or section that passes `train` and anything but true (its person said no to AI training, or the lookup
+ * failed) is left out: this file is the one an AI trainer takes whole, and the page itself stays public.
  */
 function llmsFull({ site, summary, base, sections = [], maxChars, maxTotal, maxBytes } = {}) {
     const name = site && typeof site === 'object' ? site.name || site.title : site;
@@ -429,11 +445,11 @@ function llmsFull({ site, summary, base, sections = [], maxChars, maxTotal, maxB
     let out = llmsTxt({ name, summary, agents: false });
     let left = 0;
     for (const section of sections) {
-        if (!section) continue;
+        if (!section || !mayTrain(section)) continue;
         if (Array.isArray(section.pages)) {
             let heading = `\n## ${section.title || ''}\n`;
             for (const page of section.pages) {
-                if (!page) continue;
+                if (!page || !mayTrain(page)) continue;
                 const chunk = heading + llmsPage(page, base);
                 if (left || (maxBytes != null && Buffer.byteLength(out + chunk) > maxBytes)) { left++; continue; }
                 out += chunk;
@@ -634,7 +650,7 @@ function feedLinkTags({ rss, atom, json, title = 'Feed' } = {}) {
 const CRAWLER_RE = new RegExp(`bot|crawl|spider|slurp|archiver|facebookexternalhit|embedly|preview|headless|${AI_AND_SEARCH_BOTS.map((b) => b.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')}|cohere-ai|diffbot|omgili|timpibot|imagesift|petalbot|yandex|baiduspider|sogou|seznam|qwant|mojeek|kagi|brave|ahrefs|semrush|mj12|dotbot`, 'i');
 function isCrawler(ua) { return CRAWLER_RE.test(String(ua || '')); }
 
-module.exports = { headTags, jsonLd, jsonLdTag, sitemapXml, sitemapIndexXml, robotsTxt, llmsTxt, llmsFull, pageSummary, feedXml, feedJson, feedLinkTags, clip, esc, absolute, FEED_EPOCH, AI_AND_SEARCH_BOTS, isCrawler, NEVER_PAGES };
+module.exports = { headTags, noAi, mayTrain, jsonLd, jsonLdTag, sitemapXml, sitemapIndexXml, robotsTxt, llmsTxt, llmsFull, pageSummary, feedXml, feedJson, feedLinkTags, clip, esc, absolute, FEED_EPOCH, AI_AND_SEARCH_BOTS, isCrawler, NEVER_PAGES };
 
 // Lazy server-only agent helpers; ordinary SEO rendering need not load the HTML parser.
 for (const name of ['agentManifest', 'markdownTwin', 'linkHeaderTags']) {

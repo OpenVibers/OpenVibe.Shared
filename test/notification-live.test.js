@@ -286,6 +286,19 @@ const created = (subject, over = {}) => ({
         p.es.send(23, created(BOB));
         assert.deepStrictEqual(p.timeouts().filter((ms) => ms === 300), []);
 
+        // The menu's Feed count: the same stream asks for the person's network.feed.seen and passes each on as
+        // openvibe-feed-seen { seen_at }; another person's, or one without a time, never reaches the menu, and no
+        // re-read of the bell's count follows.
+        assert.strictEqual(new URL(p.es.url).searchParams.get('topics'), 'network.notification.*,network.feed.seen', 'one stream, the Feed look on it');
+        const looks = []; p.document.addEventListener('openvibe-feed-seen', (e) => looks.push(e.detail));
+        const look = (subject, payload) => ({ ...created(subject), event_type: 'network.feed.seen', actor: { type: 'user', id: subject }, payload });
+        p.es.send(25, look(ALICE, { seen_at: '2026-09-26T18:00:05.000Z' }));
+        p.es.send(26, look(BOB, { seen_at: '2026-09-26T18:00:06.000Z' }));
+        p.es.send(27, look(ALICE, {}));
+        p.es.send(28, { ...look(ALICE, { seen_at: '2026-09-26T18:00:07.000Z' }), event_type: 'network.feed.cleared' });
+        assert.deepStrictEqual(looks.map((d) => d.seen_at), ['2026-09-26T18:00:05.000Z'], "only the person's own look, with its time");
+        assert.deepStrictEqual(p.timeouts().filter((ms) => ms === 300), [], 'a Feed look is not a notice');
+
         // A poll already in flight when the event arrives may predate it: the re-read waits for it, then runs.
         let release; p.state.slow = new Promise((r) => { release = r; });
         p.tick(120000);                                   // the 2-min safety poll starts (and hangs)
@@ -493,10 +506,12 @@ const created = (subject, over = {}) => ({
     // ── Size: loaded on demand, after sign-in ──────────────────────────────────────────────
     const { brotli } = require('../scripts/size-report');
     const size = (f) => brotli(fs.readFileSync(path.join(ROOT, f)));
-    assert.ok(size('notification-live.js') <= 3 * 1024, `notification-live.js is ${(size('notification-live.js') / 1024).toFixed(2)} KB brotli, budget 3 KB`);
+    const { BUDGETS } = require('../scripts/size-budgets');
+    const within = (f) => assert.ok(size(f) <= BUDGETS[f], `${f} is ${(size(f) / 1024).toFixed(2)} KB brotli, budget ${(BUDGETS[f] / 1024).toFixed(2)} KB`);
+    within('notification-live.js'); // 3 KB
     // The Action Center loads on the ✦'s first click only.
     // 8.2 KB (4.238.0, 2026-11-13): its foot link's arrow became a drawn glyph (no text arrows).
-    assert.ok(size('action-center.js') <= 8.2 * 1024, `action-center.js is ${(size('action-center.js') / 1024).toFixed(2)} KB brotli, budget 8.2 KB`);
+    within('action-center.js'); // 8.2 KB
     // 13 → 20 KB on 2026-10-28 (4.27.0, Notifications 2.0: line glyphs, System cards, grouping, layering, priority, the
     // bell's rich list). It loads only after sign-in, when the bell mounts, never on first paint; measured 19.16 KB.
     // 20 → 24 KB on 2026-10-28 (4.30.0, the bell center: tabs with counts, the Unread filter, thumbnails, swipe to read or
@@ -535,7 +550,7 @@ const created = (subject, over = {}) => ({
     // 38.5 KB (4.419.0, 2026-12-12, measured 38.44): "Read all" on a phone, so the Alerts bar fits 390 px.
     // 38.4 KB (4.419.0, 2026-12-12, later): the network's sound set and a made chime where it cannot load (Codex's
     // capture: GET /assets/sounds/notification.mp3 404 on Actor and Chat); measured 38.32; budgets grow for a fix.
-    assert.ok(size('notification-ui.js') <= 38.5 * 1024, `notification-ui.js is ${(size('notification-ui.js') / 1024).toFixed(2)} KB brotli, budget 38.5 KB`);
+    within('notification-ui.js'); // 38.5 KB
 
     console.log('notification live: all checks passed');
 })().catch((err) => { console.error(err); process.exit(1); });

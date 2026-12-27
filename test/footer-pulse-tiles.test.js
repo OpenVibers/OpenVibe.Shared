@@ -1,33 +1,21 @@
 'use strict';
-// 4.390.0 (the owner, 12-10, a screenshot of Live's footer: the open "online" box's tiles "look fucked up … not using
-// full space", and the today line should "align nicely when there is space for it").
-//   - open, the tiles fill the row (auto-fit: no empty columns kept) and each is a small card: its mark on the left, the
-//     number large, what it counts and its detail on their own lines (two at most, never a word broken across three);
-//   - on a phone two per row, and an odd last tile takes the whole row;
-//   - the last half hour and today share one row, one at each end, and stack when there is no room.
-const assert = require('assert');
-const fs = require('fs');
-const path = require('path');
-
-const src = fs.readFileSync(path.join(__dirname, '..', 'footer.js'), 'utf8');
-const open = '.ovf-now>.ovf-who[open]~.ovf-tiles';
-const rule = (sel) => { const i = src.indexOf(`${sel}{`); assert.ok(i >= 0, `${sel} has a rule`); return src.slice(i + sel.length + 1, src.indexOf('}', i)); };
-
-assert.match(rule(open), /grid-template-columns:repeat\(auto-fit,minmax\(min\(100%,168px\),1fr\)\)/, 'auto-fit, not auto-fill: the row is filled');
-assert.ok(!src.includes(`${open}{display:grid;grid-template-columns:repeat(auto-fill`), 'no empty columns kept');
-const tile = rule(`${open}>.ovf-tile`);
-assert.match(tile, /display:grid;grid-template-columns:auto minmax\(0,1fr\)/, 'a card: the mark, then the words');
-assert.match(tile, /min-height:64px/);
-assert.match(rule(`${open}>.ovf-tile>:is(.ovf-ic,.ovf-dot)`), /grid-row:1\/span 3/, 'the mark beside all three lines');
-assert.match(rule(`${open}>.ovf-tile>b`), /font-size:1\.3rem/, 'the number large');
-assert.match(rule(`${open}>.ovf-tile>:is(span,small)`), /-webkit-line-clamp:2/, 'two lines at most, never three broken words');
-assert.match(src, /@media \(max-width:480px\)\{\.ovf-now>\.ovf-who\[open\]~\.ovf-tiles\{grid-template-columns:repeat\(2,minmax\(0,1fr\)\)\}\.ovf-now>\.ovf-who\[open\]~\.ovf-tiles>\.ovf-tile:last-child:nth-child\(odd\)\{grid-column:1\/-1\}/, 'a phone: two per row, an odd last tile the whole row');
-
-assert.match(src, /<summary>\$\{head\}<\/summary><div class="ovf-who-facts">\$\{when\}\$\{today\}<\/div>/, 'the two facts in one row');
-assert.match(rule('.ovf-who-facts'), /display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between/, 'one at each end, stacking when narrow');
-// 4.419.0 (UI note #643, Codex at 390 px on Community, 12-12): the closed strip's row cut "Share a paste" off at the edge with
-// nothing saying it scrolls. Its right edge fades while more is out of sight (none once open, or at the end).
-assert.match(src, /\.ovf-tiles\.ovf-more\{-webkit-mask-image:linear-gradient\(90deg,#000 calc\(100% - 44px\),transparent\)/, 'the edge fades');
-assert.match(src, /\.ovf-now>\.ovf-who\[open\]~\.ovf-tiles\.ovf-more\{-webkit-mask-image:none/, 'not once open');
-assert.match(src, /function moreRight\(row\)[\s\S]{0,200}row\.scrollLeft \+ row\.clientWidth < row\.scrollWidth - 4/, 'only while more is out of sight');
-console.log('footer-pulse-tiles: the open box fills its row with cards; today sits beside the last half hour when there is room: passed');
+// The calmer footer keeps the old information, not the old nested tiles. Four known stats use one stable row.
+const assert=require('node:assert/strict'), fs=require('node:fs'), path=require('node:path');
+const footer=require('../footer-server'); const css=footer.CSS, file=fs.readFileSync(path.join(__dirname,'..','footer.css'),'utf8');
+for(const src of [css,file]){
+ assert.match(src,/\.ovf-numbers\{[^}]*grid-template-columns:repeat\(4,minmax\(0,1fr\)\)/,'four plain stat links');
+ assert.match(src,/\.ovf-numbers\{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax\(0,1fr\)/,'one row of counts on phones');
+ assert.match(src,/\.ovf-numbers \.ovf-stat\{grid-template-columns:minmax\(0,max-content\) minmax\(16px,1fr\)\}/,'a phone number cannot take its graph\'s room');
+ assert.match(src,/\.ovf-network-pulse \.ovf-who\[open\]\{[^}]*border:0/,'expanded details have no nested border');
+ assert.match(src,/\.ovf-who-facts\{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between/,'today and presence facts align and wrap');
+}
+const o=footer.cleanOnline({total:0,members:0,guests:0,today:{people:0,peak:0},views_7d:0,counts:[{id:'joined',label:'Joined this week',value:0,url:'https://openvibe.network/stats'},{id:'posts',label:'Posts today',value:9,url:'https://openvibe.community/'},{id:'money',label:'Money',value:100,url:'https://openvibe.report/'}]});
+const html=footer.onlineHTML(o,true);
+assert.equal((html.match(/data-ovf-stat=/g)||[]).length,4,'zero is known, money is excluded');
+assert.ok(!html.includes('Money')&&html.includes('0</b> here now'),'no invented revenue; known zero here');
+assert.equal(footer.onlineHTML(footer.cleanOnline({}),true),'','unknown remains blank');
+// 12-27: 100,000,000 read "100000k", wider than a quarter of a 320px phone, and pushed its label into the next count.
+const big=footer.onlineHTML(footer.cleanOnline({total:999500,members:4,guests:21,today:{people:100000000,peak:3},views_7d:12345678,counts:[{id:'joined',label:'Joined this week',value:999999,url:'https://openvibe.network/stats'},{id:'posts',label:'Posts today',value:1234567890,url:'https://openvibe.community/'}]}),true);
+assert.deepEqual([...big.matchAll(/data-ovf-stat="([a-z]+)"><b>([^<]*)<\/b>/g)].map(m=>m[1]+' '+m[2]),['people 100m','joined 1m','views 12m','posts 1.2b'],'large counts in at most four characters');
+assert.ok(big.includes('<b>1m</b> here now')&&!/\d{4}k/.test(big),'no count rounds up to 1000k');
+console.log('footer-pulse-tiles: four truthful unboxed links, reserved rows and presence facts');

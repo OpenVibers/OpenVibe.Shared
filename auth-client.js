@@ -11,6 +11,7 @@ const jwt = require('jsonwebtoken');
 const { BRAND } = require('./brand');
 
 const AUTH_BASE = BRAND.urls.login;
+const DEFAULT_TIMEOUT_MS = 10000;
 
 class OpenVibeAuthClient {
     /**
@@ -21,6 +22,8 @@ class OpenVibeAuthClient {
      * @param {string} opts.publicKey      - RS256 public key for JWT verification (PEM)
      * @param {string} [opts.authBase]     - Override auth server URL (default: openvibe.network)
      * @param {string} [opts.internalBase] - Internal auth API (default: http://127.0.0.1:4000)
+     * @param {string|string[]} [opts.audience] - Expected JWT audience when verifying tokens
+     * @param {number} [opts.timeoutMs]    - Fetch timeout in ms for token requests (default: 10000)
      */
     constructor(opts) {
         this.clientId = opts.clientId;
@@ -29,6 +32,8 @@ class OpenVibeAuthClient {
         this.publicKey = opts.publicKey;
         this.authBase = opts.authBase || AUTH_BASE;
         this.internalBase = opts.internalBase || 'http://127.0.0.1:4000';
+        this.audience = opts.audience;
+        this.timeoutMs = Number.isFinite(opts.timeoutMs) && opts.timeoutMs > 0 ? opts.timeoutMs : DEFAULT_TIMEOUT_MS;
     }
 
     /**
@@ -60,6 +65,7 @@ class OpenVibeAuthClient {
         const res = await fetch(`${this.authBase}/oauth/token`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
+            signal: AbortSignal.timeout(this.timeoutMs),
             body: JSON.stringify({
                 grant_type: 'authorization_code',
                 client_id: this.clientId,
@@ -84,6 +90,7 @@ class OpenVibeAuthClient {
         const res = await fetch(`${this.authBase}/oauth/token`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
+            signal: AbortSignal.timeout(this.timeoutMs),
             body: JSON.stringify({
                 grant_type: 'refresh_token',
                 client_id: this.clientId,
@@ -107,11 +114,12 @@ class OpenVibeAuthClient {
     verifyToken(token) {
         try {
             // issuer is the tools/SSO public URL — derive from authBase to support white-label
-            const issuer = this.authBase || this.issuer;
-            return jwt.verify(token, this.publicKey, {
+            const verifyOpts = {
                 algorithms: ['RS256'],
-                issuer,
-            });
+                issuer: this.authBase,
+            };
+            if (this.audience !== undefined) verifyOpts.audience = this.audience;
+            return jwt.verify(token, this.publicKey, verifyOpts);
         } catch {
             return null;
         }

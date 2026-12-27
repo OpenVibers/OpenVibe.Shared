@@ -52,7 +52,7 @@
 
     // ── The look: ov-forms.css beside this file, once (the navbar adds it with its own ?v=; a page may have it already).
     function stylesheet() {
-        const have = doc.querySelector('link[href*="ov-forms.css"]');
+        const have = doc.querySelector('link[rel="stylesheet"][href*="ov-forms.css"]');
         if (have) return have;
         const me = doc.currentScript || doc.querySelector('script[src*="ov-forms.js"]');
         const src = me && me.src ? me.src : '/shared/ov-forms.js';

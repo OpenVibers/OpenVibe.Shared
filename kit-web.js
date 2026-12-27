@@ -42,7 +42,7 @@
     // The scroll asset's own revision (review #918 (1), r3): kit-injected copies carry ov-scroll.js's
     // content hash (KITWEB_REV, kept current by scripts/sibling-revs.js), never kit-web's — stamping
     // this file's revision on it lied to caches. A site's pinned /shared/ copy ignores the query.
-    const KITWEB_REV = { 'ov-scroll.js': '95eb84505eb9' };
+    const KITWEB_REV = { 'ov-scroll.js': 'f94386b64679' };
     const SCROLL_SRC = (SHARE_SRC ? SHARE_SRC.replace(/ov-share\.js(\?.*)?$/, 'ov-scroll.js') : '/shared/ov-scroll.js') + '?v=' + KITWEB_REV['ov-scroll.js'];
     let scrollLoadTried = false;
     let scrollWatch = null;
@@ -531,7 +531,7 @@
                 if (root.OVShare) { sheet(); return; }
                 if (SHARE_SRC && !a.dataset.ovkShareTried) {
                     a.dataset.ovkShareTried = '1';
-                    if (!document.querySelector('link[href*="ov-share.css"]')) { const ln = document.createElement('link'); ln.rel = 'stylesheet'; ln.href = SHARE_SRC.replace('ov-share.js', 'ov-share.css'); document.head.appendChild(ln); }
+                    if (!document.querySelector('link[rel="stylesheet"][href*="ov-share.css"]')) { const ln = document.createElement('link'); ln.rel = 'stylesheet'; ln.href = SHARE_SRC.replace('ov-share.js', 'ov-share.css'); document.head.appendChild(ln); }
                     const sc = document.createElement('script'); sc.src = SHARE_SRC; sc.async = true;
                     sc.onload = () => { if (root.OVShare) sheet(); else a.click(); };
                     sc.onerror = () => a.click();

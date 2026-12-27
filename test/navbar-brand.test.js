@@ -261,6 +261,28 @@ function load(hostname, opts = {}) {
     coin.navbar.init({ service: 'live', wallet: false, user: { id: 1, username: 'x' }, chips: [{ id: 'coins', icon: 'fa-coins', value: '5' }] });
     assert.ok(/id="openvibe-chips-all"/.test(coin.created.find(e => e.tag === 'nav').innerHTML));
 }
+// ── a chip's value is text, never markup: when drawn, and when setChip changes it (PR #1253's review, follow-up 3) ──
+{
+    const { navbar, created } = load('openvibe.live');
+    const evil = '<img src=x onerror=alert(1)>';
+    navbar.init({ service: 'live', wallet: false, user: { id: 1, username: 'x' }, chips: [
+        { id: 'coins', icon: 'fa-coins', value: evil }, { id: 'vibes', icon: 'fa-wallet', value: '4.00' }, { id: 'viewers', icon: 'fa-eye', value: '5' },
+    ] });
+    const nav = created.find(e => e.tag === 'nav');
+    // (An attribute keeps it whole with escapeAttr: the screen reader's "Your balances: …" label.)
+    const text = nav.innerHTML.replace(/"[^"]*"/g, '""');
+    assert.ok(!text.includes('<img src=x'), 'a drawn chip value is never parsed as HTML');
+    assert.ok(/<span class="ovnav-chip-v"[^>]*>&lt;img src=x onerror=alert\(1\)&gt;<\/span>/.test(nav.innerHTML), 'the chip shows it as the text it is');
+    assert.ok(/<span class="ovnav-chip-mv">&lt;img src=x onerror=alert\(1\)&gt;<\/span>/.test(nav.innerHTML), 'and so does the folded chip');
+    const value = stubElement(), mini = stubElement(), chip = stubElement();
+    chip.querySelector = (q) => (q === '.ovnav-chip-v' ? value : null);
+    global.document.querySelectorAll = (q) => (q === '[data-chip-id="viewers"]' ? [chip] : q === '[data-chip-mini="viewers"] .ovnav-chip-mv' ? [mini] : []);
+    navbar.setChip('viewers', evil);
+    assert.strictEqual(value.innerHTML, '&lt;img src=x onerror=alert(1)&gt;', 'setChip writes the chip value as text');
+    assert.strictEqual(mini.innerHTML, '&lt;img src=x onerror=alert(1)&gt;', 'and the folded chip value as text');
+    navbar.setChip('viewers', '…');
+    assert.ok(/^<span class="ovnav-chip-loading" role="status" aria-label="Loading balance"><svg /.test(value.innerHTML), 'the loading value is still the registry drawing');
+}
 // ── "Across OpenVibe" in the drawer, and the icon slots that have their size before ov-icons.js arrives ──
 {
     const src = require('fs').readFileSync(NAVBAR_PATH, 'utf8');

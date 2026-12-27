@@ -106,4 +106,19 @@ assert.ok(otherSite.actions[0].api.includes('/channel/{username}/follow'), 'only
 // Reading ease: plain sentences score high, dense ones low.
 assert.ok(readingEase('Make a QR code for any link. It is free.') > 70);
 assert.ok(readingEase('Comprehensive multidimensional infrastructure leverages heterogeneous methodologies.') < 30);
+// Question pages carry their words: natural {question, answer} items (and pairs) render into the FAQPage,
+// and a qa item without both halves is a problem, never a silent empty Question.
+const qaPage = describe({ ...base, type: 'question', qa: [
+    { question: 'How do I go live?', answer: 'Open the studio and press live.' },
+    ['Is it free?', 'Yes, streaming is free.'],
+    { q: 'Do I need OBS?', a: 'No, the browser studio works.' },
+] });
+assert.deepEqual(qaPage.problems, []);
+assert.deepEqual(qaPage.jsonLd[0].mainEntity.map((e) => [e.name, e.acceptedAnswer.text]), [
+    ['How do I go live?', 'Open the studio and press live.'],
+    ['Is it free?', 'Yes, streaming is free.'],
+    ['Do I need OBS?', 'No, the browser studio works.'],
+]);
+assert.ok(describe({ ...base, type: 'question', qa: [{ question: 'How do I go live?' }] }).problems.length > 0, 'a question without an answer is a problem');
+assert.ok(describe({ ...base, type: 'question', qa: [] }).problems.length > 0, 'an empty qa list is a problem');
 console.log('seo-types: ok');

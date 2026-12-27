@@ -1,3 +1,4 @@
+@import url("./ov-small-actions.css?v=fff62c73e80c");
 /* openvibe-shared/user-card.css — the look user-card.js uses, loaded beside it so a strict style-src shows it. */
 @keyframes openvibe-card-in { from { transform: scale(.95); opacity: 0; } to { transform: scale(1); opacity: 1; } }
             .openvibe-usercard-overlay { position: fixed; inset: 0; z-index: 99998; }

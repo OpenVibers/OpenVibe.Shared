@@ -2,6 +2,57 @@
 
 (function (root) {
     'use strict';
+    // BEGIN network origin policy (scripts/build-network-origin.js)
+    function ovNetworkQuiet(scope = globalThis) {
+        return scope.OV_LOCAL_QUIET === true || scope.window?.OV_LOCAL_QUIET === true;
+    }
+    function ovNetworkNamed(scope) {
+        return (scope.document || scope.window?.document)?.documentElement?.getAttribute?.('data-ov-network') || scope.OV_NETWORK_ORIGIN;
+    }
+    function ovNetworkBase(value, scope) {
+        const here = scope.location || scope.window?.location;
+        try {
+            const base = new URL(value, here?.href || here?.origin);
+            return /^https?:$/.test(base.protocol) && !base.username && !base.password && !/(^|\.)openvibe\.network$/i.test(base.hostname) ? base : null;
+        } catch { return null; }
+    }
+    function ovNetworkUrl(input, scope = globalThis) {
+        if (!ovNetworkQuiet(scope)) return input;
+        const raw = typeof input === 'string' ? input : input?.url || input?.href;
+        if (typeof raw !== 'string' || !/^(?:https?:)?\/\/openvibe\.network(?::\d+)?(?:[/?#]|$)/i.test(raw)) return input;
+        const named = ovNetworkNamed(scope);
+        const base = typeof named === 'string' && named.trim() && ovNetworkBase(named.trim(), scope);
+        if (!base) return null;
+        try {
+            const asked = new URL(raw, 'https://openvibe.network');
+            const next = base.origin + base.pathname.replace(/\/+$/, '') + asked.pathname + asked.search + asked.hash;
+            if (typeof input === 'string') return next;
+            if (typeof Request === 'function' && input instanceof Request) return new Request(next, input);
+            return new URL(next);
+        } catch { return null; }
+    }
+    function ovConfigureNetwork(value, scope = globalThis) {
+        if (!ovNetworkQuiet(scope) || ovNetworkNamed(scope) || typeof value !== 'string' || !value.trim()) return false;
+        const base = ovNetworkBase(value.trim(), scope);
+        if (!base) return false;
+        scope.OV_NETWORK_ORIGIN = base.origin + base.pathname.replace(/\/+$/, '');
+        return true;
+    }
+    function ovNetworkFetch(fetcher, input, ...args) {
+        const url = ovNetworkUrl(input);
+        return url === null ? Promise.reject(new TypeError('Network unavailable on this quiet page')) : fetcher(url, ...args);
+    }
+    function ovNetworkBeacon(input, ...args) {
+        const url = ovNetworkUrl(input);
+        return url !== null && typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function'
+            ? navigator.sendBeacon(url, ...args) : false;
+    }
+    function ovNetworkAsset(input) {
+        return ovNetworkQuiet() && typeof input === 'string' && input.startsWith('https://openvibe.network/shared/')
+            ? input.slice('https://openvibe.network'.length) : input;
+    }
+    function ovFetch(...args) { return ovNetworkFetch((...xs) => fetch(...xs), ...args); }
+    // END network origin policy
     // BEGIN username helpers (scripts/build-usernames.js)
     function ovAccountLabel(p) {
         const u = p?.username, d = p?.display_name;
@@ -103,17 +154,52 @@
     };
 
     // 12-16 (the Stage editor's strict style-src): the bar's look is navbar.css beside this script, never an injected <style>.
+    // Nor is the bar seen without it (2026-12-26; the owner's openvibe.my: a heap of links and grey buttons over the page, where
+    // that file had not come and was never asked for again). Until it is here the bar keeps its line's height, unseen (a bar the
+    // server printed stays as it is); a request that fails or hangs is made again, past the worker's cache and then to
+    // openvibe.network; and if none of them answers, the name and the links stand in one plain line.
+    const NAV_LOOK = 'openvibe-navbar-styles', NAV_LOOK_WAIT = 3000;
     function injectStyles() {
-        if (document.getElementById('openvibe-navbar-styles')) return;
-        const l = document.createElement('link'); l.id = 'openvibe-navbar-styles'; l.rel = 'stylesheet'; l.href = siblingV('navbar.css');
-        l.addEventListener('load', () => { if (serverNavbar()) render(); }, { once: true });
-        document.head.appendChild(l);
+        if (document.getElementById(NAV_LOOK)) return;
+        const BARS = '.openvibe-navbar:not([data-ov-server-nav])';
+        const UNSEEN = `${BARS}{height:var(--ovnav-real-h,52px)!important;overflow:hidden!important;opacity:0!important;pointer-events:none!important}.ovnav-skip:not(:focus){position:absolute;opacity:0}`;
+        const PLAIN = `${BARS}{display:flex;align-items:center;gap:16px;height:var(--ovnav-real-h,52px);padding:0 16px;overflow:hidden;box-sizing:border-box}${BARS} :is(button:not(.ovnav-brand),svg,img,[role=menu],[role=dialog]){display:none!important}${BARS} a{color:inherit}.ovnav-skip:not(:focus){position:absolute;opacity:0}`;
+        let veil = null, here = false, turn = 0;
+        const say = (css) => {
+            try {
+                if (!veil) { if (!css) return; veil = new CSSStyleSheet(); document.adoptedStyleSheets = [...document.adoptedStyleSheets, veil]; }
+                veil.replaceSync(css);
+            } catch { /* an old browser: as before */ }
+        };
+        const first = siblingV('navbar.css'), ways = [first, `${first}${first.includes('?') ? '&' : '?'}again=1`, `${first.split('?')[0]}?again=2`, 'https://openvibe.network/shared/navbar.css'];
+        const ask = () => {
+            if (here) return;
+            const mine = turn++, href = ways[mine];
+            if (mine === 2 && !CRAWLER) say(PLAIN);   // twice without an answer: the plain line stands while it is asked for elsewhere
+            if (!href) return;
+            const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = href;
+            if (!mine) l.id = NAV_LOOK;
+            const next = () => { if (turn === mine + 1) ask(); };
+            const slow = setTimeout(next, NAV_LOOK_WAIT);
+            l.addEventListener('load', () => {
+                clearTimeout(slow);
+                if (here) { l.remove(); return; }
+                here = true; say('');
+                if (l.id !== NAV_LOOK) { document.getElementById(NAV_LOOK)?.remove(); l.id = NAV_LOOK; }
+                if (serverNavbar()) render();
+            }, { once: true });
+            l.addEventListener('error', () => { clearTimeout(slow); setTimeout(next, 250 * mine); }, { once: true });
+            document.head.appendChild(l);
+        };
+        if (!CRAWLER) say(UNSEEN);
+        ask();
     }
 
     // Keep the fallback until the replacement can be styled, including pages without a preload.
     function serverNavWhileLoading() {
         const serverNav = serverNavbar();
         if (!serverNav) return null;
+        if (serverNav.hasAttribute('data-ov-hydrate')) return null;
         const styles = document.getElementById('openvibe-navbar-styles');
         return !styles?.sheet || styles.disabled || styles.sheet.disabled
             || (styles.media && !root.matchMedia(styles.media).matches) ? serverNav : null;
@@ -127,12 +213,12 @@
         'fa-book': [0, '<path d="M5 5.5a2 2 0 0 1 2-2h12v15H7a2 2 0 0 0-2 2Z"/><path d="M5 18.5V5.5"/>', '<path d="M4.5 5A2.5 2.5 0 0 1 7 2.5h12v14.5H7a2.5 2.5 0 0 0-2.5 2.5Z"/><path class="ln" d="M7 20h11"/>'],
         'fa-clock-rotate-left': [0, '<path d="M4 12a8.5 8.5 0 1 0 2.5-6L4 8.5M4 4v4h4"/><path d="M12 8v4.5l3 2"/>', '<path d="M6 6A9 9 0 1 1 3 12h3a6 6 0 1 0 2-4.5ZM2.5 2.5v7h7ZM11 8h2v3.5l2.5 1.5l-1 2l-4-2.5Z"/>'],
         'fa-coins': [0, '<circle cx="12" cy="12" r="8.5"/><path d="M14.5 9c-0.5-1-1.5-1-2.5-1-1.5 0-2.5 1-2.5 2s1 1.5 2.5 2 2.5 1 2.5 2-1 2-2.5 2c-1 0-2-0.5-2.5-1M12 6.5v11"/>', '<path fill-rule="evenodd" d="M13 2.5a9.5 9.5 0 1 0 0 18.5a9.5 9.5 0 0 0 0-18.5ZM12 6h2v1c1 0 2 1 2.5 1.5l-1.5 1c-0.5-0.5-1-1-2-1c-1 0-1.5 0.5-1.5 1s0.5 1 2 1c2 0.5 3.5 1 3.5 3c0 1.5-1 2.5-3 3V18h-2v-1.5c-1 0-2.5-1-3-2l1.5-1c0.5 0.5 1 1 2 1c1 0 1.5-0.5 1.5-1s-0.5-1-2-1c-1.5-0.5-3.5-1-3.5-3c0-1.5 1-2.5 2.5-2.5Z"/>'],
-        'fa-comments': [0, '<path d="M4 4.5h17v11.5H8l-4 4Z"/>', '<path d="M2.5 4.5A2 2 0 0 1 4.5 3h15a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H8.5L2.5 22Z"/>'],
+        'fa-comments': [0, '<path d="M4 4.5h17v11.5H8l-4 4Z"/>', '<path d="M2.5 4.5A2 2 0 0 1 4.5 2.5h15a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H8.5L2.5 21.5Z"/>'],
         'fa-house': [0, '<path d="M3.5 10.5L12 3.5l8.5 7.5v8.5a1 1 0 0 1-1 1h-4v-6.5h-6.5v6.5H4.5a1 1 0 0 1-1-1Z"/>', '<path d="M2.5 10.5L12 2.5l9.5 8v9.5a1 1 0 0 1-1 1h-5.5v-7h-5.5v7H4a1 1 0 0 1-1-1Z"/>'],
         'fa-id-card': [0, '<rect x="3.7" y="5.5" width="16.7" height="13" rx="1.9"/><circle cx="9.2" cy="11" r="1.9"/><path d="M6.5 15.5c0.5-1.5 1.5-2 3-2s2.5 1 3 2M15 10h3M15 13.5h3"/>', '<path fill-rule="evenodd" d="M5 4.5h14.5a2.5 2.5 0 0 1 2.5 2.5v10.5a2.5 2.5 0 0 1-2.5 2.5H5A2.5 2.5 0 0 1 2.5 17V7A2.5 2.5 0 0 1 5 4.5Zm4 4a2 2 0 1 0 0 4.5a2 2 0 0 0 0-4.5Zm-3 7.5h6.5c-0.5-1.5-2-2.5-3-2.5s-2.5 1-3 2.5Zm9-7v1.5h4V9.5Zm0 3.5v1.5h4v-1.5Z"/>'],
         'fa-list-check': [0, '<path d="M9.5 5.5h11M9.5 12h11M9.5 18h11"/><path d="M3.5 5.5l1.5 1.5L7.5 5M3.5 12l1.5 1.5L7.5 11M3.5 18l1.5 1.5L7.5 17"/>', '<path fill-rule="evenodd" d="M3 4h5v5H3Zm1 2.5l1-1l1 1l1.5-1.5l1 1l-2.5 2.5ZM3 9.5h5v5H3Zm1 2.5l1-1l1 1l1.5-1.5l1 1l-2.5 2.5ZM3 15h5v5H3Zm1 2.5l1-1l1 1l1.5-1.5l1 1l-2.5 2.5Z"/><path class="ln" d="M10.5 6.5H20.5M10.5 12H20.5M10.5 17.5H20.5"/>'],
         'fa-palette': [0, '<path d="M12 4a8.5 8.5 0 1 0 0 17c1 0 1.5-1 1.5-1.5c0-1-1-1.5-1-2.5s1-1.5 2-1.5H17a3.5 3.5 0 0 0 3.5-3.5C20.5 7 17 4 12 4Z"/><circle cx="8" cy="11.4" r="1.1"/><circle cx="10.3" cy="7.9" r="1.1"/><circle cx="14.5" cy="7.9" r="1.1"/>', '<path fill-rule="evenodd" d="M12 2.5a9.5 9.5 0 1 0 0 19c1.5 0 2-1 2-2c0-1-1-1.5-1-2.5s1-1.5 2-1.5H17.5a4.5 4.5 0 0 0 4.5-4.5C21.5 6.5 17.5 2.5 12 2.5ZM8 9.5a1.5 1.5 0 1 1 0 3a1.5 1.5 0 0 1 0-3Zm2.5-3.5a1.5 1.5 0 1 1 0 3a1.5 1.5 0 0 1 0-3Zm4.5 0a1.5 1.5 0 1 1 0 3a1.5 1.5 0 0 1 0-3Z"/>'],
-        'fa-people-group': [0, '<circle cx="9.2" cy="7.9" r="3"/><path d="M3.5 19c0-3 2.5-5 5.5-5s5.5 2 5.5 5M15.5 5a3 3 0 0 1 0 6M17.5 14.5c2 0.5 3 2.5 3 5"/>', '<circle cx="9.1" cy="7.1" r="3.5"/><path d="M2.5 19.5c0-3.5 3-6.5 6.5-6.5s6.5 2.5 6.5 6.5Z"/><circle cx="16.5" cy="6.6" r="2.8"/><path d="M16.5 12.5c3 0.5 4.5 2.5 4.5 6V19.5h-4.5c0-3-1-5-2.5-6.5Z"/>'],
+        'fa-people-group': [0, '<circle cx="9.2" cy="7.9" r="3"/><path d="M3.5 19c0-3 2.5-5 5.5-5s5.5 2 5.5 5M15.5 5a3 3 0 0 1 0 6M17.5 14.5c2 0.5 3 2.5 3 5"/>', '<circle cx="9.1" cy="7.5" r="3.5"/><path d="M2.5 20c0-3.5 3-6.5 6.5-6.5s6.5 2.5 6.5 6.5Z"/><circle cx="16.5" cy="7" r="2.8"/><path d="M16.5 13c3 0.5 4.5 2.5 4.5 6V20h-4.5c0-3-1-5-2.5-6.5Z"/>'],
         'fa-plus': [0, '<path d="M12 3.5v17M3.5 12h17"/>', ''],
         'fa-right-from-bracket': [0, '<path d="M12.5 3.5h4a2 2 0 0 1 2 2v12.5a2 2 0 0 1-2 2h-4M8.5 16l-4-4l4-4M4 12h10.5"/>', ''],
         'fa-shield-halved': [0, '<path d="M12 3.5L5.5 6.5v5.5c0 4 3 7 6.5 8.5c3.5-1.5 6.5-4 6.5-8.5V6.5Z"/>', '<path d="M12 2.5 4.5 6V12c0 4.5 3 8 7.5 9.5 4.5-1.5 7.5-5 7.5-9.5V6Z"/>'],
@@ -154,7 +240,7 @@
         'fa-code': [0, '<path d="M8 8l-4 4l4 4M16 8l4 4l-4 4M14 4.5l-4 15"/>', ''],
         'fa-robot': [0, '<rect x="5.4" y="8.3" width="13.2" height="10.4" rx="2.8"/><path d="M12 4.5v4M9 13h0M15 13h0M9.5 16.5h4.5M3.5 13v2M20.5 13v2"/>', '<path fill-rule="evenodd" d="M8.5 8.5h7a3 3 0 0 1 3 3v4.5A3 3 0 0 1 15.5 19.5H8.5A3 3 0 0 1 5.5 16v-4.5A3 3 0 0 1 8.5 8.5Zm1 4a1 1 0 1 0 0 2.5a1 1 0 0 0 0-2.5Zm5 0a1 1 0 1 0 0 2.5a1 1 0 0 0 0-2.5ZM9.5 16v1.5h4.5v-1.5Z"/><path class="ln" d="M12 5.5v3.5M4 13v3M20 13v3"/>'],
         'fa-photo-film': [0, '<rect x="3.5" y="4.4" width="17" height="15.1" rx="1.9"/><path d="M7.5 4.5v15M16.5 4.5v15M3.5 9h4.5M3.5 15h4.5M16.5 9H20.5M16.5 15H20.5"/>', '<path fill-rule="evenodd" d="M5 3.5h14.5a2.5 2.5 0 0 1 2.5 2.5v12.5a2.5 2.5 0 0 1-2.5 2.5H5A2.5 2.5 0 0 1 2.5 18V6A2.5 2.5 0 0 1 5 3.5Zm4 2v13h7V5.5ZM4.5 6v2h2V6Zm0 5v2h2v-2Zm0 5v2h2v-2Zm13-10v2h2V6Zm0 5v2h2v-2Zm0 5v2h2v-2Z"/>'],
-        'fa-comment-dots': [0, '<path d="M4 4.5h17v11.5H8l-4 4Z"/>', '<path d="M2.5 4.5A2 2 0 0 1 4.5 3h15a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H8.5L2.5 22Z"/>'],
+        'fa-comment-dots': [0, '<path d="M4 4.5h17v11.5H8l-4 4Z"/>', '<path d="M2.5 4.5A2 2 0 0 1 4.5 2.5h15a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H8.5L2.5 21.5Z"/>'],
         'fa-newspaper': [0, '<path d="M3.5 3.5h14v15a2 2 0 0 0 2 2H5.5a2 2 0 0 1-2-2Z"/><path d="M17.5 7.5h3v10.5a2 2 0 0 1-2 2M7 7.5h6.5M7 11.5h6.5M7 15h3.5"/>', '<path fill-rule="evenodd" d="M3 2.5h14v15a2 2 0 0 0 2 2H5A2 2 0 0 1 3 19ZM6.5 6.5h7v1.5H6.5Zm0 3.5h7v1.5H6.5Zm0 3.5h4v1.5H6.5Z"/><path class="ln" d="M17 7.5H20V18a2 2 0 0 1-2 2"/>'],
         'fa-tag': [0, '<path d="M4 11V4h7.5l9.5 9.5l-7.5 7.5Z"/><circle cx="8" cy="8" r="1.2"/>', '<path fill-rule="evenodd" d="M3 3.5A1.5 1.5 0 0 1 4.5 3h7l10 10l-8.5 8.5L3 10.5Zm5 2.5a2 2 0 1 0 0 3.5a2 2 0 0 0 0-3.5Z"/>'],
         'fa-bolt': [0, '<path d="M13.5 3.5L6 13h5.5l-1 7.5l7.5-9.5h-5.5Z"/>', '<path d="M14 2.5L5 13.5h6l-1 8l8.5-11h-6Z"/>'],
@@ -166,7 +252,7 @@
         'fa-hashtag': [0, '<path d="M5 9h15M4 15h15M10 3.5 8 20.5M16 3.5l-2 17"/>', ''],
         'fa-inbox': [0, '<path d="M3.5 12.5L6 5h12l2.5 8V18a1 1 0 0 1-1 1H4.5a1 1 0 0 1-1-1ZM3.5 12.5h4.5l1.5 2.5h4.5l1.5-2.5h4.5"/>', '<path fill-rule="evenodd" d="M2.5 12.5L5 3.5h13.5l2.5 9V18a1.5 1.5 0 0 1-1.5 1.5H4A1.5 1.5 0 0 1 2.5 18ZM6.5 5.5L4.5 11.5h4l1.5 2.5h4.5l1.5-2.5h4L17.5 5.5Z"/>'],
         'fa-folder': [0, '<path d="M4 7.5a2 2 0 0 1 2-2h3.5l2 2h7.5a2 2 0 0 1 2 2v7.5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2Z"/>', '<path d="M2.5 6.5a2 2 0 0 1 2-2h4.5l2 2h8a2 2 0 0 1 2 2v8.5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/>'],
-        'chat': [0, '<path d="M4 4.5h17v11.5H8l-4 4Z"/>', '<path d="M2.5 4.5A2 2 0 0 1 4.5 3h15a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H8.5L2.5 22Z"/>'],
+        'chat': [0, '<path d="M4 4.5h17v11.5H8l-4 4Z"/>', '<path d="M2.5 4.5A2 2 0 0 1 4.5 2.5h15a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H8.5L2.5 21.5Z"/>'],
         'clipboard': [0, '<rect x="5.7" y="5" width="12.6" height="15.5" rx="1.9"/><path d="M9 5V3.5h6V5M9 11h6M9 14.5h4"/>', '<path fill-rule="evenodd" d="M7.5 4h9a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H7.5a2 2 0 0 1-2-2V6.5a2 2 0 0 1 2-2ZM9 10v1.5h6v-1.5Zm0 4v1.5h4v-1.5Z"/><rect x="8.7" y="2.5" width="6.6" height="3.7" rx="1.2"/>'],
         'zap': [0, '<path d="M13.5 3.5L6 13h5.5l-1 7.5l7.5-9.5h-5.5Z"/>', '<path d="M14 2.5L5 13.5h6l-1 8l8.5-11h-6Z"/>'],
         'plus': [0, '<path d="M12 3.5v17M3.5 12h17"/>', ''],
@@ -175,7 +261,7 @@
     const NAV_ICONS_LAZY = {
         0: 'fa-camera fa-gamepad fa-gauge-high fa-hand-fist fa-link fa-network-wired fa-paste fa-people-arrows fa-scissors fa-screwdriver-wrench fa-shirt fa-text-height fa-user fa-video fa-arrow-up-right-from-square fa-chevron-right fa-bars fa-xmark fa-magnifying-glass fa-file-pdf fa-arrow-down fa-arrow-right fa-envelope fa-triangle-exclamation fa-check fa-tower-cell fa-diagram-project fa-toolbox fa-money-bill-wave fa-crown fa-server fa-ticket fa-chart-line fa-pen-nib fa-key fa-plug fa-satellite-dish fa-circle-nodes fa-download fa-upload fa-image fa-music fa-file-lines fa-font fa-lock fa-wave-square fa-map fa-user-shield fa-gauge fa-pen fa-puzzle-piece fa-shield fa-display fa-microphone fa-infinity fa-list fa-flag-checkered fa-tv fa-compass',
     };
-    const NAV_ICONS_REV = '15a1def3a425';   // sha256(nav-icons.js), first 12 hex: its ?v= (cacheable forever)
+    const NAV_ICONS_REV = '7994ee20cb8e';   // sha256(nav-icons.js), first 12 hex: its ?v= (cacheable forever)
     // END generated
     // The files loaded from beside this one, by content (scripts/sibling-revs.js): a release changes their URLs.
     // Other icons load from nav-icons.js after first paint; a name the bar's set lacks is drawn by ov-glyphs.js.
@@ -190,7 +276,7 @@
     let _adoptedSet = null, _iconCacheText = '', _iconCacheDirty = false;
     function storeIconCache() {
         try {
-            const body = JSON.stringify({ v: 1, icons: _adoptedSet, glyphs: _barGlyphs });
+            const body = JSON.stringify({ v: 1, icons: _adoptedSet, glyphs: _barGlyphs, g: GLYPHS_REV });
             if (body !== _iconCacheText) { localStorage.setItem(ICON_CACHE_KEY, body); _iconCacheText = body; }
             _iconCacheDirty = false;
         } catch { /* storage off: the next page loads the set again */ }
@@ -205,10 +291,11 @@
                 for (const k in o.icons) if (Array.isArray(o.icons[k]) && typeof o.icons[k][1] === 'string') NAV_ICONS[k] = o.icons[k];
                 _adoptedSet = o.icons; _iconCacheText = raw; _iconState = 2;
             }
-            if (o.glyphs && typeof o.glyphs === 'object') for (const k in o.glyphs) { const g = o.glyphs[k]; if (Array.isArray(g) && typeof g[0] === 'string') _barGlyphs[k] = g; }
+            // The glyphs came from one ov-glyphs.js: a release that redraws one (a new solid twin) is a new hash, so they are
+            // taken again from the new file rather than kept without it. A cache from before this hash was kept is dropped once.
+            if (o.g === GLYPHS_REV && o.glyphs && typeof o.glyphs === 'object') for (const k in o.glyphs) { const g = o.glyphs[k]; if (Array.isArray(g) && typeof g[0] === 'string') _barGlyphs[k] = g; }
         } catch { /* a bad or unavailable cache is ignored and the scripts load as before */ }
     }
-    loadIconCache();
     // "Ask Vibe": the selected text (≤1000) and the page's address (≤400) into a new chat with Vibe.
     function selectedText() { try { const s = root.getSelection(); return s && !s.isCollapsed ? String(s).replace(/\s+/g, ' ').trim().slice(0, 1000) : ''; } catch { return ''; } }
     function askVibeHref(t) {
@@ -231,13 +318,86 @@
      * serves its own pinned copy at /shared/ gets its own), else the network's copy.
      */
     // The files loaded from beside this one, by content (scripts/sibling-revs.js): a release changes their URLs.
-    const SIBLING_REV = { 'ov-upload.js': 'ccb1823c8ea1', 'link-names.js': '3116b08c8f48', 'ov-related.js': '548a344ab1d8', 'ov-mark.js': 'edc0bdd156ac', 'ov-glyphs.js': '808f3557a60b', 'ov-brand.woff2': '3b4e6a8a5878', 'ov-look.js': '8ade1fc8e948', 'ov-fx.js': '9a3d701e6a5c', 'ov-labels.js': '138529c1fc7e', 'ov-emotes.js': 'c011b8e419c0', 'ov-views.js': '580395a54a0f', 'kit-web.js': '9e08c1fccf0b', 'ov-forms.js': 'f967f31bc2db', 'ov-color-picker.js': '81adb0e358f1', 'ov-color-picker.css': 'd4a5a8b64060', 'ov-forms.css': 'e45384fcf761', 'ov-share.js': '61ffa4061faf', 'ov-share.css': 'd609a71f611a', 'search.js': '9668b7cee5d8', 'dock.js': '3c0cb61fd01e', 'presence.js': '125ccf557b31', 'panels.js': '7ef633ac20b2', 'surfaces.js': 'dc20e59b181f', 'notification-ui.js': 'e3eb004c1bba', 'history.js': 'f9fb9e096c65', 'bottom.js': '6d22bd5d8290', 'appbar.js': 'd044d425a8dd', 'release-watch.js': '25f02a3f0684', 'ov-icons.js': '7a931651b660', 'sso-client.js': 'f574ac3331a5', 'overlay.js': '5e1639882435', 'ov-home.js': '8ec8451f2ab0', 'nav-slots.js': '007df880306d', 'ov-scroll.js': '95eb84505eb9', 'ov-wallet.js': '61987e3c0bda', 'ov-wallet.css': '6fde16ab0478', 'purse.js': '767668ee41a8', 'ov-harness.js': '21441805b224', 'ov-trending.js': 'c68248ceb45f', 'ov-compat.js': 'cf1d654db278', 'ov-agent.js': '7b9a33ea6108', 'ov-drop.js': '975e08e959d4', 'ov-tip.js': '380d44a3b2c2', 'ov-arrange.js': 'd6f8b359491c', 'soft.js': 'c312b72b35ff', 'ov-run.js': '13602b7304a4', 'ov-composer.js': 'ac2e3e1f9b41', 'ov-timeline.js': '03dd6961db75', 'items.js': 'e4f0d3b7d257', 'items.css': '9924f167fa20', 'ov-gate.js': 'c91f0a0f99c8', 'ov-session.js': '163278a7aeca', 'ov-guest-ask.js': '6c7a4927d8c3', 'ov-face.js': '8d590c3ff076', 'ov-embeds.js': '862becad2653', 'navbar.css': 'dafd2a6628ed', 'guide.js': 'b562f77f64c6', 'ov-picker.js': 'fa931f814b4c', 'ov-speak.js': '79426de4e1ea', 'ov-tv.js': 'a74c8770822d' };
+    const SIBLING_REV = { 'ov-upload.js': 'a339233dbd15', 'link-names.js': 'f727eb46453c', 'ov-related.js': '90dead657d76', 'ov-termcard.js': 'e261d2e977f9', 'ov-mark.js': '6fb5e5e3f294', 'ov-glyphs.js': '095a430abd49', 'ov-brand.woff2': '3b4e6a8a5878', 'ov-look.js': 'a028179b24b5', 'ov-fx.js': '9a3d701e6a5c', 'ov-labels.js': 'c1916bf4a95b', 'ov-emotes.js': 'c011b8e419c0', 'ov-views.js': 'ab87877cc5f0', 'kit-web.js': '4ef57fb3112e', 'ov-forms.js': '1e869f80b66d', 'ov-color-picker.js': '81adb0e358f1', 'ov-color-picker.css': 'bc07f08a95e8', 'ov-forms.css': 'ff4846daaecb', 'ov-share.js': 'f71c2a3067a9', 'ov-share.css': '54da35ab8300', 'search.js': '559d8513f447', 'dock.js': '8731f743917b', 'presence.js': 'a074ed6cb1d2', 'panels.js': '7ef633ac20b2', 'surfaces.js': 'd5d813ba99e9', 'notification-ui.js': 'df6f452a9f2f', 'history.js': 'b4cc5412b1f0', 'bottom.js': 'ba7c820f6b45', 'appbar.js': '4520312249f2', 'release-watch.js': '3dbb42e838b2', 'ov-icons.js': 'c40856d99b56', 'sso-client.js': 'c28ec8813888', 'overlay.js': '7f35ad03ce4d', 'ov-home.js': 'bf54618eda96', 'nav-slots.js': '007df880306d', 'ov-scroll.js': 'f94386b64679', 'ov-wallet.js': '37db72ceabbc', 'ov-wallet.css': '93fe84546c05', 'purse.js': '2c8cf656b6ca', 'ov-harness.js': 'cea60082c14a', 'ov-trending.js': 'c33f59c0309d', 'ov-compat.js': 'cf1d654db278', 'ov-agent.js': '7b9a33ea6108', 'ov-drop.js': '9cc6ada69b13', 'ov-tip.js': 'f432137a4717', 'ov-arrange.js': '6bfa3c9d95dd', 'soft.js': 'e3e3ded3b7d9', 'ov-run.js': 'eabc70c7beb0', 'ov-composer.js': 'ff8b93c6366b', 'ov-timeline.js': '03dd6961db75', 'items.js': '44746824bc9e', 'items.css': '9924f167fa20', 'ov-gate.js': 'e0622e255e76', 'ov-session.js': 'c30e052c0c5c', 'ov-guest-ask.js': 'ecf6df89c839', 'ov-face.js': '8d590c3ff076', 'ov-embeds.js': '862becad2653', 'navbar.css': '253cc82a98da', 'guide.js': 'b562f77f64c6', 'ov-picker.js': 'd43f464ac6c0', 'ov-speak.js': 'fcfbe7b50909', 'ov-tv.js': '24aae1cebbb5', 'ov-upload.css': '681d3c0ed7c8', 'ov-related.css': '73fb5bcf2d12', 'ov-termcard.css': '323c4e04d0b8', 'ov-mark.css': '15b6b1d313c4', 'ov-glyphs.css': 'a183c98b2164', 'ov-look.css': '559dfd945071', 'ov-fx.css': 'e4073303a83a', 'ov-labels.css': '441426ce081d', 'ov-emotes.css': '94d25f95d57a', 'ov-views.css': '6e279f668660', 'search.css': '789ba24294cd', 'dock.css': '9b624d9d2030', 'presence.css': 'a15d6e66718a', 'surfaces.css': '11583057e3f0', 'notification-ui.css': '6f840ac37f2a', 'bottom.css': '3f34bff93cec', 'appbar.css': '33c84a15bcd4', 'ov-icons.css': 'b3add59d92f8', 'overlay.css': '7da98e497bdb', 'ov-home.css': '04b1a33e34af', 'nav-slots.css': '66e1ecccffc3', 'ov-scroll.css': '762b47cb4956', 'purse.css': '44c76662b4e4', 'ov-harness.css': 'f6990b8930ba', 'ov-trending.css': '44deb24e3b41', 'ov-agent.css': 'c9df6c4b5b45', 'ov-drop.css': '1f206021eb9e', 'ov-tip.css': 'aa55cc4c4a07', 'ov-arrange.css': 'e63a4e59e3af', 'soft.css': '26cacd0ba39e', 'ov-run.css': '4027c0d26fd0', 'ov-composer.css': '4f7d2c7d77a4', 'ov-timeline.css': 'edf82756355a', 'ov-gate.css': 'bf45ff864e85', 'ov-session.css': 'c47f36b3b101', 'ov-face.css': 'd80731ee4e1a', 'ov-embeds.css': 'bac5d34e276b', 'ov-picker.css': '49a556619e84', 'ov-tv.css': 'eafdf5956e74' };
     // A crawler that renders the page reads it whole without the bar's extras: of Googlebot's 29,772 visits in ten days 25 % read a page and
     // 52 % went to these scripts and their live data (2026-12-06, real Googlebot by its published addresses). The page's own content never
     // comes from here. CUBOT is a phone, not a bot.
     const CRAWLER = (() => { try { const ua = String(navigator.userAgent || ''); return /bot\b|crawler|spider|slurp|google-inspectiontool|googleother|facebookexternalhit|meta-external|duckduckgo-favicons|bingpreview|yandex(?:images|mobile)/i.test(ua) && !/cubot/i.test(ua); } catch { return false; } })();
     if (CRAWLER) root.__ovCrawler = true;
     const siblingV = (name) => (CRAWLER && /\.js$/.test(name) ? 'data:text/javascript,' : `${sibling(name)}${SIBLING_REV[name] ? `?v=${SIBLING_REV[name]}` : ''}`);
+    // Here, not right under SIBLING_REV: a release rewrites that line, and two lines beside it conflicted with every one.
+    const GLYPHS_REV = SIBLING_REV['ov-glyphs.js'] || 'dev';
+
+    // ── Nothing is seen before its look (12-25) ──────────────
+    // Each piece links its own stylesheet when its script starts and draws itself in the same breath. With the script already
+    // here (the menu's Vibe is fetched ahead) and the stylesheet still on its way, a phone showed raw buttons and glyphs as
+    // wide as the screen for a moment on every tab. So while such a stylesheet loads, what it dresses is laid out but not
+    // seen, for four seconds at most; and its request starts with its script's, not after it.
+    // file: the classes of its outer boxes (a * takes every class that begins so). test/late-looks.test.js holds the list to the files.
+    const LATE_LOOKS = 'account-switcher:openvibe-switcher-*;action-center:ovac*;agent-sheet:ovas-who ovas-tabs ovas-card ovas-wait;appbar:ovnav-appbar;dock:ovdk ovdk-*;dock-actor:ovdac*;dock-agent:ovda ovda-*;'
+        + 'dock-card:ovdk-card*;dock-code:ovdc*;dock-mount:ovdk-inline*;dock-runs:ovdk-overview ovdk-run*;dock-share:ovdk-share*;dock-timeline:ovdt*;dock-timer:ovdk-timer* ovdk-tmenu;'
+        + 'dock-vibe:ovdk-vibe*;footer:ovf-*;island:ov-island;machines:ovmc*;mini:ovmini*;notification-ui:openvibe-notif-* openvibe-toast*;ov-agent:ovag-*;ov-arrange:ov-arrange-bar ov-arrange-sheet;'
+        + 'ov-audio:ov-audio*;ov-canvas:ovc-table ovc-chart ovc-check;ov-chat-cards:ovcc*;ov-chat-embed:ov-chat-embed-*;ov-color-picker:ovcp ovcp-*;ov-combo:ovcombo*;ov-composer:ovc ovc-pop;'
+        + 'ov-connectors:ovcx-*;ov-drop:ovdrop*;ov-embeds:ove-*;ov-emotes:ovem*;ov-face:ovface*;ov-forms:ov-sel ov-sel-*;ov-harness:ovhr*;ov-home:ovh ovfd ovfd-*;ov-icon-picker:ovip*;'
+        + 'ov-linkcard:ovlc*;ov-look:ovlk*;ov-metrics:ovm-tiles ovm-table ovm-bars;ov-picker:ovp ovp-veil;ov-related:ovrl*;ov-run:ovr ovr-*;ov-save:ov-save*;ov-searchbox:ovsb*;ov-session:ovse*;'
+        + 'ov-share:ov-share*;ov-stage:ovst*;ov-tabs:ovtb*;ov-timeline:ovtl*;ov-tip:ovtip*;ov-trending:ovt-dive ovt-line ovt-chips;ov-user:ovu ovu-*;ov-view-switch:ov-view-switch ov-vs-*;'
+        + 'ov-views:ov-view-count ov-view-sheet;ov-wallet:ov-wallet*;ov-window:ovw ovw-*;overlay:ovo-*;presence:ovp-wrap ovp-pop;search:ovs;shipped:ov-shipped ov-shipped-*;tooltip:ovtip*;ui:ovui-*;'
+        + 'user-card:openvibe-usercard*;vibes-pay:ov-vibes-*;agent-session:ovas-head ovas-bar ovas-feed ovas-files ovas-actions;ov-feed:ovfeed-item ovfeed-empty;ov-find:ovfn ovfn-*;ov-locker:ovl-sheet ovl-card ovl-meter;'
+        + 'ov-payments-note:ov-paynote;ov-upload:ov-upload ov-progress;player:ov-player';
+    const LOOK_WAIT_MS = 4000;
+    function coverLateLooks() {
+        if (CRAWLER || root.__ovLateLooks || typeof MutationObserver !== 'function' || !document.head) return;
+        let sheet;
+        try { sheet = new CSSStyleSheet(); document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet]; } catch { return; }   // an old browser: as before
+        root.__ovLateLooks = true;
+        const looks = Object.fromEntries(LATE_LOOKS.split(';').map((e) => { const [n, c] = e.split(':'); return [n, c.split(' ').map((k) => (k.endsWith('*') ? `[class^="${k.slice(0, -1)}"],[class*=" ${k.slice(0, -1)}"]` : `.${k}`)).join(',')]; }));
+        // What the server drew is dressed by the page's own first styles and is on screen already: it never goes away again.
+        const born = new WeakSet(), OURS = '[class*="ov"],[class*="openvibe-"]', note = () => { for (const el of document.querySelectorAll(OURS)) born.add(el); };
+        note(); if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', note, { once: true });
+        const home = new URL(sibling(''), document.baseURI).href, OURS_AT = new RegExp(`^(?:${String(location.origin).replace(/[.\\]/g, '\\$&')}|https://openvibe\\.[a-z]+)/shared/`);   // not the addresses people run under one of ours
+        const nameOf = (u) => { const m = /\/([\w-]+)\.(css|js)(?:[?#]|$)/.exec(u || ''); return m && (u.startsWith(home) || OURS_AT.test(u)) ? m[1] : ''; };   // a site's own search.css is not ours, nor is another host's
+        const held = new Map();
+        const unseen = () => `:is(${[...held.values()].join(',')}):not(html,body,[data-ov-born],[data-ov-born] *)`;
+        const draw = () => { try { sheet.replaceSync(held.size ? `${unseen()}{opacity:0!important;pointer-events:none!important}` : ''); } catch { /* seen a moment early */ } };
+        // Nor pressed before it is seen: a menu puts the focus on its first item at once, and Enter there would press it (Stop, on a live run).
+        root.addEventListener('click', (e) => {
+            if (!held.size || !e.isTrusted || !e.target || !e.target.closest || !e.target.closest(unseen())) return;
+            e.preventDefault(); e.stopImmediatePropagation();
+        }, true);
+        const cover = (l) => {
+            const name = nameOf(l.href), what = looks[name];
+            if (!what || l.sheet || held.has(l) || l.media === 'print') return;
+            // The same look is here from the page's own tag: there is nothing to wait for.
+            for (const x of document.querySelectorAll('link[rel="stylesheet"]')) if (x !== l && x.sheet && x.media !== 'print' && nameOf(x.href) === name) return;
+            // A class on the page itself (ov-window locks <html> while it is open) says nothing about a box: the page is never held, and never marked.
+            for (const el of document.querySelectorAll(what)) if (born.has(el) && el !== document.documentElement && el !== document.body) el.setAttribute('data-ov-born', '');
+            const done = () => { if (held.delete(l)) draw(); };
+            l.addEventListener('load', done, { once: true }); setTimeout(done, LOOK_WAIT_MS);
+            l.addEventListener('error', () => {
+                // Once more, by an address no cache has an answer for; the new link is held like any other.
+                if (!/[?&]again=1\b/.test(l.href)) { const x = l.cloneNode(false); x.removeAttribute('id'); x.href = `${l.href}${l.href.includes('?') ? '&' : '?'}again=1`; l.after(x); cover(x); }
+                done();
+            }, { once: true });
+            held.set(l, what); draw();
+        };
+        // A script of ours begins to load (or is fetched ahead): so does its look, by the address the script will link.
+        const along = (el, ahead) => {
+            const css = `${nameOf(el.src || el.href)}.css`;
+            if (/^ov-(share|forms|upload|locker)\./.test(css)) return;   // these link theirs by the script's own address: fetched here, it would come twice
+            if (!SIBLING_REV[css] || !looks[css.slice(0, -4)] || !(el.src || el.href).startsWith(home)) return;
+            const href = siblingV(css), abs = new URL(href, document.baseURI).href;
+            for (const x of document.querySelectorAll('link[href]')) if (x.href === abs) return;
+            const l = document.createElement('link'); l.rel = ahead ? 'prefetch' : 'preload'; l.as = 'style'; l.href = href; document.head.appendChild(l);
+        };
+        const met = (el) => {
+            if (el.nodeName === 'LINK') { if (el.rel === 'stylesheet') cover(el); else if (el.rel === 'prefetch' && el.as === 'script') along(el, true); }
+            else if (el.nodeName === 'SCRIPT' && el.src) along(el, false);
+        };
+        new MutationObserver((list) => { for (const m of list) for (const el of m.addedNodes) { try { met(el); } catch { /* the piece itself still works */ } } }).observe(document.head, { childList: true });
+        document.querySelectorAll('head link[rel="stylesheet"]').forEach(cover);
+    }
+    coverLateLooks();
+    loadIconCache();
 
     // ov-tip.js loads at the first hover over a tooltip's owner.
     function tipWait() {
@@ -342,15 +502,18 @@
     //   ov-gate.js     one-time confirmations (4.418.0)       [data-ov-gate]
     //   ov-emotes.js   OpenVibe's emotes in people's words    [data-ov-emotes]   (plan 2.4, 12-09)
     //   ov-views.js    view impressions and counts            [data-ov-view]     (12-16, the owner's two view counts)
+    //   ov-termcard.js the term card on the linker's links    a.ov-term          (plan-link-graph-1218 piece 1)
     //   kit-web.js     the kit's strips, menus and sheets     KIT_MARKUP          (4.382.0, UI notes #266 #267)
     const ON_MARKUP = [
         { id: 'ov-labels-loader', file: 'ov-labels.js', sel: '[data-ov-labels]', has: () => root.OVLabels },
         { id: 'ov-gate-loader', file: 'ov-gate.js', sel: '[data-ov-gate]', has: () => root.OVGate },
         { id: 'ov-emotes-loader', file: 'ov-emotes.js', sel: '[data-ov-emotes]', has: () => root.OVEmotes },
-        { id: 'ov-views-loader', file: 'ov-views.js', sel: '[data-ov-view]', has: () => root.OpenVibeViews },
+        { id: 'ov-views-loader', file: 'ov-views.js', sel: '[data-ov-view],[data-ov-view-count],[data-ov-view-open]', has: () => root.OpenVibeViews },
         { id: 'ov-kitweb-loader', file: 'kit-web.js', sel: KIT_MARKUP, has: () => root.OpenVibeKitWeb || document.querySelector('script[src*="kit-web.js"]') },
         // 4.419.0 (12-12, plan 10r c): an item's relatives on the other sites, where a page marks the place.
         { id: 'ov-related-loader', file: 'ov-related.js', sel: '[data-ov-related]', has: () => root.OVRelated },
+        // plan-link-graph-1218 piece 1: a link the shared term linker drew gets its hover/focus card.
+        { id: 'ov-termcard-loader', file: 'ov-termcard.js', sel: 'a.ov-term', has: () => root.OVTermcard },
         // 12-18 (the owner: "capitalize and nicely format them based on how the branding of their website does it, eg
         // GitHub instead of github … openvibe.video -> OpenVibe.Video … everywhere globally"): a link that shows an
         // address shows the site's name, on every site (link-names.js); 12-23 (Ask 47): and so does an address a page prints
@@ -375,7 +538,7 @@
             if (soon) return;
             soon = setTimeout(() => { soon = 0; if (loadAllOnMarkup()) markupWatch.disconnect(); }, 250);
         });
-        markupWatch.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-ov-labels', 'data-ov-gate', 'data-ov-emotes', 'data-ov-view'] });
+        markupWatch.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-ov-labels', 'data-ov-gate', 'data-ov-emotes', 'data-ov-view', 'data-ov-view-count', 'data-ov-view-open'] });
     }
     // ov-forms.js and ov-forms.css (4.109.0, the owner 2026-11-03: "a custom system for those select inputs … shared
     // across the network and all websites rather than using default stuff"): OpenVibe's own select and form controls,
@@ -407,7 +570,7 @@
     // 4.230.0: the look of every field and button is in ov-forms.css, so a page with any text field, text area or button
     // gets the stylesheet once it settles; the select kit's script still waits for a select, a box or a file input.
     function formsCss() {
-        if (document.documentElement.getAttribute('data-ov-forms') === 'off' || document.querySelector('link[href*="ov-forms.css"]')) return;
+        if (document.documentElement.getAttribute('data-ov-forms') === 'off' || document.querySelector('link[rel="stylesheet"][href*="ov-forms.css"]')) return;
         if (!document.querySelector(FORM_CONTROLS + ',input,textarea,button')) return;
         try { const ln = document.createElement('link'); ln.rel = 'stylesheet'; ln.href = siblingV('ov-forms.css'); document.head.appendChild(ln); } catch { /* */ }
     }
@@ -421,7 +584,7 @@
         const one = Array.prototype.find.call(document.querySelectorAll('input[type="color"]'), (i) => !i.closest('[data-ov-native]'));
         if (!one) return false;
         try {
-            if (!document.querySelector('link[href*="ov-color-picker.css"]')) {
+            if (!document.querySelector('link[rel="stylesheet"][href*="ov-color-picker.css"]')) {
                 const ln = document.createElement('link'); ln.rel = 'stylesheet'; ln.href = siblingV('ov-color-picker.css'); document.head.appendChild(ln);
             }
             const sc = document.createElement('script'); sc.id = 'ov-color-loader'; sc.src = siblingV('ov-color-picker.js'); sc.async = true; document.head.appendChild(sc);
@@ -435,7 +598,7 @@
         formsCss();
         if (!drawn && !formsWanted()) return false;
         try {
-            if (!document.querySelector('link[href*="ov-forms.css"]')) {
+            if (!document.querySelector('link[rel="stylesheet"][href*="ov-forms.css"]')) {
                 const ln = document.createElement('link'); ln.rel = 'stylesheet'; ln.href = siblingV('ov-forms.css'); document.head.appendChild(ln);
             }
             const sc = document.createElement('script'); sc.id = 'ov-forms-loader'; sc.src = siblingV('ov-forms.js'); sc.async = true; document.head.appendChild(sc);
@@ -540,7 +703,7 @@
         e.preventDefault();
         if (document.getElementById('ov-share-loader')) return;
         try {
-            if (!document.querySelector('link[href*="ov-share.css"]')) {
+            if (!document.querySelector('link[rel="stylesheet"][href*="ov-share.css"]')) {
                 const ln = document.createElement('link'); ln.rel = 'stylesheet'; ln.href = siblingV('ov-share.css'); document.head.appendChild(ln);
             }
             const sc = document.createElement('script'); sc.id = 'ov-share-loader'; sc.src = siblingV('ov-share.js'); sc.async = true;
@@ -825,7 +988,7 @@
     }
     function sibling(name) {
         const m = /^(https?:\/\/[^?#]*\/)navbar\.js(?:[?#]|$)/.exec(_selfSrc);
-        return `${m ? m[1] : 'https://openvibe.network/shared/'}${name}`;
+        return `${m ? m[1] : ovNetworkAsset('https://openvibe.network/shared/')}${name}`;
     }
     /** nav-icons.js next to this navbar.js (same origin, same release), else the network's copy. */
     function iconsUrl() {
@@ -915,7 +1078,11 @@
             if (wanted()) return go();
             // Not yet: an SPA draws its routes later. Watch for the first one, then stop watching.
             if (typeof MutationObserver !== 'function') return;
-            const mo = new MutationObserver(() => { if (wanted()) { mo.disconnect(); go(); } });
+            // Only what was added is looked at (2026-12-26): asking the whole page after every change anywhere in it was the
+            // largest single cost of opening the menu.
+            const SCROLLER = '[data-ov-scroll]:not([data-ov-scroll="off"])';
+            const has = (n) => n.nodeType === 1 && (n.matches(SCROLLER) || (n.firstElementChild && n.querySelector(SCROLLER)));
+            const mo = new MutationObserver((records) => { if (records.some((r) => Array.prototype.some.call(r.addedNodes, has))) { mo.disconnect(); go(); } });
             mo.observe(document.documentElement, { childList: true, subtree: true });
         } catch { /* the native scrollbars stay */ }
     }
@@ -1188,24 +1355,19 @@
         try { const sc = document.createElement('script'); sc.id = 'ov-slots-loader'; sc.src = siblingV('nav-slots.js'); sc.async = true; sc.onload = () => paintSlots(); document.head.appendChild(sc); } catch { /* */ }
     }
 
-    // The OpenVibe menu's button, 4.240.0 (the owner, 11-13: "regenerate based on what the menu actually looks like and
-    // what the menu has to offer"): the menu itself, small. On top, the ask bar you lead: your face at its left, Vibe's
-    // spark at its right. Under it, the place tabs, the one you are on lit. Now and then the light walks across the tabs
-    // (the menu's places); under the pointer the tabs lift in turn, the spark turns and the whole mark glows. Open, the
-    // bar is one stroke of the close mark and the tabs line up as the other, so the button that opens the menu is, in
-    // the same place, the one that closes it (rule opens-it-closes-it). One drawing for the bar, the menu's sheet and
-    // the Dock's (root.OpenVibeOrb); its styles are above (.ovmb). Class names kept from M57 (.ovmb-bar, .ovmb-dot for
-    // the face, .ovmb-app .ovmb-a0..2 for the tabs) so every caller and test still finds its parts.
-    // 4.248.0 (the owner, 11-14): the bar is the little input again, its dot on the left and a typed line in it (the
-    // spark that sat beside the dot read as two dots, and its pink is gone: every colour is the theme's); three tabs
-    // under it, the first lit.
-    // 4.249.0 (the owner, 11-14: "too round compared to how it is in the actual menu"): the bar's corner is the menu field's
-    // ratio (16 px on a 52 px field, about .31), the same as the three tiles under it.
-    const ORB_PARTS = '<rect class="ovmb-bar" x="3.2" y="4.3" width="17.6" height="7.2" rx="2.2"/>'
-        + '<circle class="ovmb-dot" cx="6.9" cy="7.9" r="1.5"/><path class="ovmb-words" d="M10 7.9h7.2"/>'
-        + '<path class="ovmb-spark" d="M17.2 7.9h0"/>'
-        + '<rect class="ovmb-app ovmb-a0" x="3" y="14.7" width="5.2" height="5" rx="1.6"/><rect class="ovmb-app ovmb-a1" x="9.4" y="14.7" width="5.2" height="5" rx="1.6"/><rect class="ovmb-app ovmb-a2" x="15.8" y="14.7" width="5.2" height="5" rx="1.6"/>'
-        + '<rect class="ovmb-lit" x="3" y="14.7" width="5.2" height="5" rx="1.6"/>';
+    // The OpenVibe menu's button (2026-12-26, the owner: "it is time to completely remake / redesign the icon … that menu is
+    // completely different now … make a better one now with improved animations and effects considering our powerful cross
+    // site multipurpose shared menu"): the menu's four doors, one shape each. A tile (the apps), a face (you), a bubble
+    // (chat) and a spark (Vibe, lit). Under the pointer they trade places round the middle, each staying upright; open, they
+    // run together in the middle and the close mark turns out of them, so the button that opens the menu is, in the same
+    // place, the one that closes it (rule opens-it-closes-it). One drawing for the bar, the menu's sheet and the Dock's
+    // (root.OpenVibeOrb); its styles are in navbar.css (.ovmb).
+    const ORB_PARTS = '<g class="ovmb-g">'
+        + '<g class="ovmb-p ovmb-p0"><rect x="3" y="3" width="8" height="8" rx="2.6"/></g>'
+        + '<g class="ovmb-p ovmb-p1"><circle cx="17" cy="7" r="4"/></g>'
+        + '<g class="ovmb-p ovmb-p2"><path d="M5.6 13h2.8A2.6 2.6 0 0 1 11 15.6v2a2.6 2.6 0 0 1-2.6 2.6H7l-2.3 1.5c-.5.3-1.1 0-1.1-.6v-1.7A2.6 2.6 0 0 1 3 17.6v-2A2.6 2.6 0 0 1 5.6 13Z"/></g>'
+        + '<g class="ovmb-p ovmb-p3"><path d="M17 12.1c.55 3.05 1.85 4.35 4.9 4.9-3.05.55-4.35 1.85-4.9 4.9-.55-3.05-1.85-4.35-4.9-4.9 3.05-.55 4.35-1.85 4.9-4.9Z"/></g>'
+        + '</g><g class="ovmb-x"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></g>';
     function orbSVG(size = 22, open = false) {
         return `<svg class="ovmb${open ? ' is-x' : ''}" viewBox="0 0 24 24" width="${size}" height="${size}" aria-hidden="true">${ORB_PARTS}</svg>`;
     }
@@ -1239,7 +1401,7 @@
         function refresh() {
             if (inflight || typeof fetch === 'undefined') return inflight || Promise.resolve(null);
             // asked for crawlers too: it draws the links between our sites, some twenty on every page
-            inflight = fetch('https://openvibe.network/api/frame?host=' + encodeURIComponent(host()), { credentials: 'omit' })
+            inflight = ovFetch('https://openvibe.network/api/frame?host=' + encodeURIComponent(host()), { credentials: 'omit' })
                 .then(r => (r.ok ? r.json() : null)).then(clean)
                 .then(d => { if (d) { try { localStorage.setItem(KEY, JSON.stringify({ at: Date.now(), host: host(), data: d })); } catch { /* */ } } return d; })
                 .catch(() => null);
@@ -1267,7 +1429,7 @@
             if (navigator.globalPrivacyControl || navigator.doNotTrack === '1' || !/^https:$/.test(location.protocol)) return;
             const hit = 'https://openvibe.network/api/frame/hit';
             let sent = false;
-            const send = () => { if (sent) return; sent = true; try { if (navigator.sendBeacon) navigator.sendBeacon(_config.user && !_config.user.is_anon ? `${hit}?in=1` : hit); } catch { /* */ } };
+            const send = () => { if (sent) return; sent = true; try { if (navigator.sendBeacon) ovNetworkBeacon(_config.user && !_config.user.is_anon ? `${hit}?in=1` : hit); } catch { /* */ } };
             // A page that knows its person, and a browser with no token at all (a guest), count now; only a browser
             // that may be signed in waits for the shared sign-in state, never longer than 2.5 s.
             if (_config.user || _config.auth === 'external' || !resolveToken()) return send();
@@ -1278,7 +1440,7 @@
 
     /** Status chips beside the bell (balances, counters): [{ id, icon, value, valueId, title, tone, onClick, hidden }]. */
     function chipsHTML(chips, cls) {
-        return (Array.isArray(chips) ? chips : []).filter(Boolean).map(c => `<button type="button" class="${cls || 'ovnav-chip'}" data-chip-id="${escapeAttr(c.id)}"${c.tone ? ` data-tone="${escapeAttr(c.tone)}"` : ''}${c.title ? ` title="${escapeAttr(c.title)}"` : ''}${c.hidden ? ' hidden' : ''}>${c.icon ? navIcon(c.icon) : ''}<span class="ovnav-chip-v"${c.valueId ? ` id="${escapeAttr((cls ? 'menu-' : '') + c.valueId)}"` : ''}>${escapeAttr(c.value == null ? '' : c.value)}</span></button>`).join('');
+        return (Array.isArray(chips) ? chips : []).filter(Boolean).map(c => `<button type="button" class="${cls || 'ovnav-chip'}" data-chip-id="${escapeAttr(c.id)}"${c.tone ? ` data-tone="${escapeAttr(c.tone)}"` : ''}${c.title ? ` title="${escapeAttr(c.title)}"` : ''}${c.hidden ? ' hidden' : ''}>${c.icon ? navIcon(c.icon) : ''}<span class="ovnav-chip-v"${c.valueId ? ` id="${escapeAttr((cls ? 'menu-' : '') + c.valueId)}"` : ''}>${chipValueHTML(c.value)}</span></button>`).join('');
     }
     /** "160,774" → "161k", for the folded chip; under a thousand, or not a number, it stays as it is. */
     function shortValue(v) {
@@ -1292,6 +1454,13 @@
         // (12-10: the money read as a count once Vibes became dollars).
         return s;
     }
+    // BEGIN REGISTRY CHIP BUSY — generated by scripts/build-control-glyphs.js
+    const CHIP_BUSY = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.6 12h0" stroke-width="4.2"/><path d="M12 12h0" stroke-width="4.2"/><path d="M19.4 12h0" stroke-width="4.2"/></svg>';
+    // END REGISTRY CHIP BUSY
+    function chipValueHTML(value, compact = false) {
+        const text = compact ? shortValue(value) : (value == null ? '' : String(value));
+        return text === '…' ? `<span class="ovnav-chip-loading" role="status" aria-label="Loading balance">${CHIP_BUSY}</span>` : escapeHtml(text);
+    }
     const chipLabel = (c) => c.label || String(c.title || c.id).split(':')[0];
     // New messages are counted on the bell (4.187.0; the owner, 2026-11-10: "instead of having messaging and
     // notifications, just have the notifications … it'll show you new messages as well"): there is no Messages button.
@@ -1303,14 +1472,14 @@
         const m = _config.messages, u = _config.user;
         if (!m || !m.__default || !u || u.is_anon || !_config.token || typeof fetch !== 'function' || Date.now() - _unreadAt < 60000) return;
         _unreadAt = Date.now();
-        fetch(`${String(_config.dockChatBase || 'https://openvibe.chat').replace(/\/+$/, '')}/api/dm/unread`, { headers: { Authorization: `Bearer ${_config.token}` }, credentials: 'omit' })
+        ovFetch(`${String(_config.dockChatBase || 'https://openvibe.chat').replace(/\/+$/, '')}/api/dm/unread`, { headers: { Authorization: `Bearer ${_config.token}` }, credentials: 'omit' })
             .then((r) => (r.ok ? r.json() : null)).then((b) => { if (b && _config.messages.__default) OpenVibeNavbar.setMessages(Number(b.unread) || 0); }).catch(() => {});
     }
 
     function chipsAllHTML(chips) {
         const list = (Array.isArray(chips) ? chips : []).filter((c) => c && !c.hidden);
         if (list.length < 2 && !(list[0] && ['coins', 'vibes', 'balance'].includes(list[0].id))) return '';
-        return `<button type="button" class="ovnav-chip ovnav-chip--all" id="openvibe-chips-all" aria-haspopup="true" aria-expanded="false" aria-label="Your balances: ${escapeAttr(list.map((c) => `${chipLabel(c)} ${c.value == null ? '' : c.value}`).join(', '))}">${list.map((c, i) => `<span class="ovnav-chip-mini${i ? '' : ' is-on'}" data-chip-mini="${escapeAttr(c.id)}" data-v="${escapeAttr(c.value == null ? '' : c.value)}"${c.tone ? ` data-tone="${escapeAttr(c.tone)}"` : ''}>${c.icon ? navIcon(c.icon) : ''}<span class="ovnav-chip-mv">${escapeAttr(shortValue(c.value))}</span></span>`).join('')}</button>`;
+        return `<button type="button" class="ovnav-chip ovnav-chip--all" id="openvibe-chips-all" aria-haspopup="true" aria-expanded="false" aria-label="Your balances: ${escapeAttr(list.map((c) => `${chipLabel(c)} ${c.value == null ? '' : c.value}`).join(', '))}">${list.map((c, i) => `<span class="ovnav-chip-mini${i ? '' : ' is-on'}" data-chip-mini="${escapeAttr(c.id)}" data-v="${escapeAttr(c.value == null ? '' : c.value)}"${c.tone ? ` data-tone="${escapeAttr(c.tone)}"` : ''}>${c.icon ? navIcon(c.icon) : ''}<span class="ovnav-chip-mv">${chipValueHTML(c.value, true)}</span></span>`).join('')}</button>`;
     }
     function bindChipsAll(nav) {
         const btn = nav.querySelector('#openvibe-chips-all'); if (!btn || typeof btn.addEventListener !== 'function') return;
@@ -1449,7 +1618,7 @@
             // site that turns the menu off (search: false) or asks for it (drawer: 'legacy').
             burger.addEventListener('click', (e) => {
                 e.stopPropagation();
-                if (_config.search !== false && _config.drawer !== 'legacy') { if (menuOpen() && root.OpenVibeSearch) root.OpenVibeSearch.close(); else if (_menuStatus && _menuStatus.tone === 'waiting') { root.__ovNeedsYou = Date.now(); openMenuOn('agent'); } else openSearch('', 'here', burger); return; }
+                if (siteMenuOn()) { toggleSiteMenu(burger); return; }
                 const open = drawer.classList.toggle('open'); burger.setAttribute('aria-expanded', String(open)); if (open) loadOvIcons(drawer);
             });
             drawer.addEventListener('click', (e) => {
@@ -1526,7 +1695,7 @@
         const showVibes = (v, scale = 0) => { if (isFinite(v)) chip('#openvibe-vibes', `<a href="https://openvibe.live/#vibes" title="Your Vibes">${navIcon('fa-wallet')} ${(v / Math.pow(10, scale)).toLocaleString(undefined, { minimumFractionDigits: scale, maximumFractionDigits: scale })} <small>Vibes</small></a>`); };
         // Both balances from the Network in one request (it asks Billing): every site's connect-src allows
         // openvibe.network and none allowed billing.openvibe.network, so Vibes never showed (2026-10-28).
-        const both = await fetch(`${_config.apiBase}/api/coins/me?with=vibes`, { headers: auth, credentials: 'include' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+        const both = await ovFetch(`${_config.apiBase}/api/coins/me?with=vibes`, { headers: auth, credentials: 'include' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
         if (both) {
             const bal = Number(both.balance ?? (both.wallet && both.wallet.balance));
             if (isFinite(bal)) chip('#openvibe-wallet', `<a href="https://openvibe.network/my#coins" title="OpenCoins">${navIcon('fa-coins')} ${bal.toLocaleString()} <small>OpenCoins</small></a>`);
@@ -1638,10 +1807,20 @@
         try { history.replaceState(history.state, '', root.location.pathname + root.location.search + (rest === '#' ? '' : rest)); } catch { /* the address keeps it */ }
         openMenuAt(m[1]);
     }
-    function openMenuOn(id) {
-        if (menuOpen() && root.OpenVibeSearch && root.OpenVibeSearch.door && root.OpenVibeSearch.door(id)) return;
+    /** The menu button's press, wherever it comes from (the burger; a page's own button beside its title, ask 34, 12-20:
+     *  "the SAME shared site menu as the navbar's, not a second one of its own"): closes an open menu, opens the agent's
+     *  door when it waits for you, else the menu on this site's pages. done(ok), when given, hears whether it happened:
+     *  false when the menu's script could not load (the first press loads it), so a page's own button can offer its own. */
+    const siteMenuOn = () => _config.search !== false && _config.drawer !== 'legacy';
+    function toggleSiteMenu(fromEl, done) {
+        if (menuOpen() && root.OpenVibeSearch) { root.OpenVibeSearch.close(); if (done) done(true); }
+        else if (_menuStatus && _menuStatus.tone === 'waiting') { root.__ovNeedsYou = Date.now(); openMenuOn('agent', done); }
+        else openSearch('', 'here', fromEl || null, null, null, null, done);
+    }
+    function openMenuOn(id, done) {
+        if (menuOpen() && root.OpenVibeSearch && root.OpenVibeSearch.door && root.OpenVibeSearch.door(id)) { if (done) done(true); return; }
         const orbs = _navEl && _navEl.querySelectorAll ? [..._navEl.querySelectorAll('#openvibe-burger.ovnav-orb, #openvibe-search-btn')] : [];
-        openSearch('', 'here', orbs.find((x) => x.getBoundingClientRect && x.getBoundingClientRect().width > 0) || null, null, id);
+        openSearch('', 'here', orbs.find((x) => x.getBoundingClientRect && x.getBoundingClientRect().width > 0) || null, null, id, null, done);
     }
     function loadDock(then) {
         if (root.OpenVibeDock) return then();
@@ -1665,12 +1844,21 @@
         if (document.getElementById('ov-presence-loader')) return;
         const sc = document.createElement('script'); sc.id = 'ov-presence-loader'; sc.src = siblingV('presence.js'); sc.async = true; sc.onload = go; document.head.appendChild(sc);
     }
-    // Load portable cards on arrival or on request.
-    function loadOverlay(then) {
+    // Load portable cards on arrival or on request. A script that fails (or loads without OVOverlay) settles every waiter
+    // with `failed` and leaves no tag behind, so the next press loads it again instead of waiting on a dead tag.
+    function loadOverlay(then, failed) {
         if (root.OVOverlay) { if (then) then(root.OVOverlay); return; }
         let sc = document.getElementById('ov-overlay-loader');
-        if (!sc) { sc = document.createElement('script'); sc.id = 'ov-overlay-loader'; sc.src = siblingV('overlay.js'); sc.async = true; document.head.appendChild(sc); }
-        if (then) sc.addEventListener('load', () => { if (root.OVOverlay) then(root.OVOverlay); }, { once: true });
+        if (!sc) {
+            sc = document.createElement('script'); sc.id = 'ov-overlay-loader'; sc.src = siblingV('overlay.js'); sc.async = true;
+            const drop = () => { if (!root.OVOverlay) sc.remove(); };
+            sc.addEventListener('load', drop, { once: true }); sc.addEventListener('error', drop, { once: true });
+            document.head.appendChild(sc);
+        }
+        if (!then) return;
+        const no = () => { if (failed) failed(new Error('The floating card could not load')); };
+        sc.addEventListener('load', () => { if (root.OVOverlay) then(root.OVOverlay); else no(); }, { once: true });
+        sc.addEventListener('error', no, { once: true });
     }
     function watchOverlays() {
         let waiting = false;
@@ -1732,7 +1920,7 @@
     function openDock(tab, opts) { loadDock(() => { root.OpenVibeDock.mount(dockOpts()); root.OpenVibeDock.open(Object.assign({ tab }, opts || {})); }); }
     // Ask your agent (4.135.0): Vibe opens with the question in its box; signed out, sign in first.
     function askAgent(text) {
-        if (!_config.token || _config.dock === false) { const u = resolveLoginHref(currentHost(), location.href); if (u) location.href = u; return; }
+        if (!_config.token || _config.dock === false) { const u = resolveLoginHref(currentHost(), pageHref()); if (u) location.href = u; return; }
         loadDock(() => { root.OpenVibeDock.mount(dockOpts()); root.OpenVibeDock.ask({ text }); });
     }
     if (typeof document !== 'undefined' && document.addEventListener) document.addEventListener('click', (e) => { const b = e.target && e.target.closest && e.target.closest('[data-ov-ask]'); if (!b) return; e.preventDefault(); askAgent(b.getAttribute('data-ov-ask') || ''); });
@@ -1809,7 +1997,7 @@
 
     function currentLinks() {
         const list = _runtimeLinks || _config.links || linksFor(_config.service);
-        const path = (typeof location !== 'undefined' && location.pathname) || '/';
+        const path = (typeof location !== 'undefined' && location.pathname) || _config.serverPath || '/';
         const activePage = _activePage;
         return list.map((l) => Object.assign({}, l, { active: l.active !== undefined ? l.active : (activePage ? l.page === activePage : (l.href === path && path !== '/')) }));
     }
@@ -1924,9 +2112,9 @@
         } catch { /* storage unavailable */ }
     }
     function signInBack() {
-        if (onNetworkDomain()) return window.location.href;
-        try { return new URL(resolveLoginHref(currentHost(), window.location.href), window.location.href).toString(); }
-        catch { return window.location.href; }
+        if (onNetworkDomain()) return pageHref();
+        try { return new URL(resolveLoginHref(currentHost(), pageHref()), window.location.href).toString(); }
+        catch { return pageHref(); }
     }
     function switchHref(account) {
         const q = new URLSearchParams({ switch_to: String(account.id), return: signInBack() });
@@ -1945,7 +2133,7 @@
     const TOKEN_KEY = 'ov_token';
 
     function currentHost() {
-        return (typeof location !== 'undefined' && location.hostname) || '';
+        return (typeof location !== 'undefined' && location.hostname) || _config.serverHost || '';
     }
 
     function onToolsDomain(host) {
@@ -2019,6 +2207,8 @@
         _config.token = null;
         try { root.OpenVibeSSO && root.OpenVibeSSO.preventSilent(); } catch { /* */ }
         try { localStorage.setItem('ov_sso_hint', 'guest'); } catch { /* */ }
+        // A video that came along (mini.js, here or from another site) does not outlast the session.
+        try { if (root.OpenVibeMini) root.OpenVibeMini.close(); else sessionStorage.removeItem('ov-mini'); } catch { /* */ }
     }
 
     let networkLogoutPending = false;
@@ -2055,7 +2245,7 @@
         const controller = new AbortController();
         const deadline = setTimeout(() => controller.abort(), 8000);
         try {
-            const res = await fetch('/api/auth/logout', {
+            const res = await ovFetch('/api/auth/logout', {
                 method: 'POST', mode: 'same-origin', credentials: 'same-origin', cache: 'no-store',
                 redirect: 'error', signal: controller.signal,
             });
@@ -2086,7 +2276,7 @@
     /** GET {apiBase}/api/auth/me with the Bearer token. */
     async function fetchMe(token) {
         try {
-            const res = await fetch(`${_config.apiBase}/api/auth/me`, {
+            const res = await ovFetch(`${_config.apiBase}/api/auth/me`, {
                 headers: { Authorization: `Bearer ${token}` },
             });
             if (res.ok) {
@@ -2106,7 +2296,7 @@
 
     /** loginUrl/logoutUrl templates: {url} = the full return URL, {path} = its path + query (for sites that only accept local next=). */
     function fillUrl(template, returnUrl) {
-        const full = returnUrl || (typeof location !== 'undefined' ? location.href : '/');
+        const full = returnUrl || (typeof location !== 'undefined' ? pageHref() : '/');
         let path = '/';
         try { const u = new URL(full, typeof location !== 'undefined' ? location.href : 'https://openvibe.network/'); path = u.pathname + u.search; } catch { /* */ }
         return String(template).replace('{url}', encodeURIComponent(full)).replace('{path}', encodeURIComponent(path));
@@ -2115,7 +2305,7 @@
     /** Same-origin session refresh — mounted by the tools gateway (POST /auth/refresh). */
     async function gatewayRefresh() {
         try {
-            const res = await fetch('/auth/refresh', { method: 'POST', credentials: 'same-origin' });
+            const res = await ovFetch('/auth/refresh', { method: 'POST', credentials: 'same-origin' });
             if (!res.ok) return null;
             const data = await res.json();
             return data && data.token ? data : null;
@@ -2125,7 +2315,7 @@
     /** Network-side refresh — accepts tokens expired up to 7 days ago (grace). */
     async function networkRefresh(token) {
         try {
-            const res = await fetch(`${_config.apiBase}/api/auth/refresh`, {
+            const res = await ovFetch(`${_config.apiBase}/api/auth/refresh`, {
                 method: 'POST',
                 headers: { Authorization: `Bearer ${token}` },
             });
@@ -2193,7 +2383,7 @@
         // browser's stored token is stale or was never shared with the page).
         if (_config.sessionUrl) {
             try {
-                const res = await fetch(_config.sessionUrl, { credentials: 'include' });
+                const res = await ovFetch(_config.sessionUrl, { credentials: 'include' });
                 if (res.ok) {
                     const data = await res.json();
                     const user = (data && (data.user || data)) || null;
@@ -2203,7 +2393,7 @@
                         // same-origin, no-store endpoint for the Dock and the notification bell.
                         if (!token && _config.tokenUrl) {
                             try {
-                                const tokenRes = await fetch(_config.tokenUrl, { credentials: 'same-origin', cache: 'no-store' });
+                                const tokenRes = await ovFetch(_config.tokenUrl, { credentials: 'same-origin', cache: 'no-store' });
                                 if (tokenRes.ok) token = (await tokenRes.json()).token || null;
                             } catch { /* the account menu still works without the Dock */ }
                         }
@@ -2261,8 +2451,16 @@
         loadSsoClient().then((sso) => { try { sso && sso.handoffLinks({ signedIn: !!_config.user && !_config.user.is_anon }); } catch { /* */ } });
     }
 
+    // This page's address for a server: a video handed over from another site (mini.js, #ov-mini=…) stays in the browser,
+    // also when the bar runs before mini.js has taken it off (a deferred navbar.js, mini.js later in the page, or a page
+    // of the named site without mini.js). Every return address the bar hands out goes through here: the sign-in link it
+    // draws, Ask your agent signed out, signInBack, loginUrl/logoutUrl ({url}, {path}), the tools sign-out, the history.
+    function pageHref() {
+        try { const u = new URL(location.href); if (/^#ov-mini=/.test(u.hash)) u.hash = ''; return u.href; } catch { return location.href; }
+    }
+
     function silentLoginNow() {
-        const url = String(_config.silentLogin).replace('{url}', encodeURIComponent(location.href));
+        const url = String(_config.silentLogin).replace('{url}', encodeURIComponent(pageHref()));
         location.replace(url);
         return true;
     }
@@ -2275,7 +2473,7 @@
      * The SDK returns guests with sso=none instead of showing an interactive login page.
      */
     function maybeSilentLogin() {
-        if (!_config.silentLogin || typeof location === 'undefined') return false;
+        if (!_config.silentLogin || typeof location === 'undefined' || (ovNetworkQuiet() && ovNetworkUrl(_config.apiBase) !== _config.apiBase)) return false;
         // A sign-out here (the 'guest' cookie) is final. A round trip that once found no session (the 'guest' kept in
         // storage: a visit before signing in) is not: arriving from another OpenVibe site, where the person may well be
         // signed in now, earns one quiet round trip (11-14, the owner: openvibe.tours showed Sign in though every other
@@ -2316,6 +2514,7 @@
 
     /** Ask the network (hidden iframe + postMessage) whether this browser is signed in there. */
     function checkNetworkSession(timeoutMs = 4000) {
+        if (ovNetworkQuiet() && ovNetworkUrl(_config.apiBase) !== _config.apiBase) return Promise.resolve(null);
         return new Promise((resolve) => {
             let done = false, frame = null, timer = null;
             const finish = (v) => { if (done) return; done = true; clearTimeout(timer); window.removeEventListener('message', onMsg); try { frame?.remove(); } catch { /* */ } resolve(v); };
@@ -2338,7 +2537,7 @@
     function recordHistory() {
         const h = _config.history;
         if (!h || !_config.user || _config.user.is_anon) return;
-        const rec = Object.assign({ url: location.href, title: document.title, service: resolveBrand().tld }, h);
+        const rec = Object.assign({ url: pageHref(), title: document.title, service: resolveBrand().tld }, h);
         const H = root.OpenVibeHistory;
         if (H && typeof H.record === 'function') { H.record(rec, { token: _config.token, apiBase: _config.apiBase }); return; }
         if (!document.getElementById('ov-history-loader')) {
@@ -2361,7 +2560,7 @@
             if (!root.OpenVibeQuestGuide) return;
             void root.OpenVibeQuestGuide.startFromLocation({ load: async (id) => {
                 try {
-                    const response = await fetch(`https://openvibe.quest/api/v1/quests/today/steps/${encodeURIComponent(id)}`, {
+                    const response = await ovFetch(`https://openvibe.quest/api/v1/quests/today/steps/${encodeURIComponent(id)}`, {
                         headers: { Authorization: `Bearer ${_config.token}` }, credentials: 'omit',
                     });
                     return response.ok ? response.json() : null;
@@ -2487,9 +2686,9 @@
         if (!user || user.is_anon || user.id === 'anon') return null;
         const network = /(^|\.)openvibe\.network$/.test(currentHost()) ? '' : 'https://openvibe.network';
         const subject = subjectOf(user);
-        if (subject) return `${network}/avatar/u/${subject}?s=${size}`;
+        if (subject) return ovNetworkUrl(`${network}/avatar/u/${subject}?s=${size}`);
         if (!user.username) return null;
-        return `${network}/avatar/${encodeURIComponent(user.username)}?s=${size}`;
+        return ovNetworkUrl(`${network}/avatar/${encodeURIComponent(user.username)}?s=${size}`);
     }
 
     function avatarSrc(user, size = 64) {
@@ -2589,7 +2788,7 @@
         }
         const same = () => _config.user === u && (_config.token || null) === token;
         const failed = () => { if (!same() || _walletData) return; _walletData = false; if (_navEl) render(); };
-        fetch(`${(_config.frameBase || 'https://openvibe.network/api/frame').replace(/\/+$/, '')}/wallet/api/v1/me/wallet`,
+        ovFetch(`${(_config.frameBase || 'https://openvibe.network/api/frame').replace(/\/+$/, '')}/wallet/api/v1/me/wallet`,
             token ? { headers: { Authorization: `Bearer ${token}` }, credentials: 'omit' } : { credentials: 'include' })
             .then(async (r) => { if (!r.ok) return failed(); const data = await r.json(); if (!same()) return;
                 _walletData = data; if (_navEl) render();
@@ -2646,49 +2845,8 @@
         try { root.dispatchEvent(new CustomEvent('openvibe-viewer', { detail: v })); } catch { /* */ }
     }
 
-    let _navSig = '';
-    function render() {
-        const waiting = serverNavWhileLoading();
-        if (waiting) return waiting;
-        syncViewer();
-        syncWalletChips();
-        // A site may put state classes on the bar (Live's transparent hero mode). A re-render must not lose them.
-        let carried = []; try { carried = Array.from((_navEl && _navEl.classList) || []).filter(c => c !== 'openvibe-navbar'); } catch { carried = []; }
-        // 4.250.0 (plan §AB.30; the owner: "loads multiple times and then jumps around … the logo will glitch"): the old
-        // bar stays until the new one is known to differ; the same bar is never drawn twice, and a new one keeps the mark.
-        const oldNav = _navEl;
-
-        const nav = document.createElement('nav');
-        nav.className = 'openvibe-navbar';
-        carried.forEach(c => { try { nav.classList.add(c); } catch { /* */ } });
-        const svc = _config.service;
-
-        const brand = resolveBrand();
-        if (typeof nav.setAttribute === 'function') { nav.setAttribute('data-compact', _config.compact || 'auto'); nav.setAttribute('data-service', svc); }
-        const links = currentLinks();
-
-        // With the hint saying account, the bar starts in the signed-in shape (a neutral avatar, the
-        // account's name only when the hint carries it). refreshAuthState replaces or clears it.
-        const hinted = !_config.user && !_hintSettled && _config.auth !== 'external' ? hintUser() : null;
-        if (hinted) _hintPainted = true;
-        const u = _config.user || hinted;
-        rememberAccount(u);
-        const accounts = getAccounts();
-        const isAnon = u && u.is_anon;
-        const loginHref = resolveLoginHref(currentHost(), window.location.href);
-        const switcher = !!root.OpenVibeAccountSwitcher;   // in place on openvibe.network
-
-        // The OV brand mark is a drop-in (mounts every .ov-mark); never a second copy of a page's own tag.
-        if (!window.__ovMark && !document.getElementById('ov-mark-loader') && !(document.querySelector && document.querySelector('script[src*="/ov-mark.js"]'))) {
-            try { const sc = document.createElement('script'); sc.id = 'ov-mark-loader'; sc.src = siblingV('ov-mark.js'); sc.async = true; document.head.appendChild(sc); } catch { /* */ }
-        }
-        // The network's own icons in place of Font Awesome's (ov-glyphs.js, L32) on a page that uses Font Awesome: now,
-        // or the first time the page's own script adds one (L54 K4: a page with no icon at first pays nothing).
-        loadCompat();
-        if (_config.glyphs !== false) watchGlyphs(); watchMarkup(); avatarRescue(); watchScrollers(); if (_config.forms !== false) { watchForms(); watchTrending(); watchRings(); } if (_config.agents !== false) watchAgents();
-        if (!root.__ovShareClick) { root.__ovShareClick = true; document.addEventListener('click', shareClick); }
-        watchOverlays(); warmLinks();
-        nav.innerHTML = `
+    function navbarMarkup(brand, links, u, loginHref) {
+        return `
             ${brandHTML(brand)}
             <div class="openvibe-navbar-links">
                 ${links.filter(l => !l.more).map(l => linkHTML(l, false)).join('')}${links.filter(l => l.more && !l.hidden).map(l => `<span class="ovnav-mi">${linkHTML(l, false)}</span>`).join('')}${links.some(l => l.more && !l.hidden) ? linkHTML({ id: 'ovnav-more', label: 'More', href: '#', children: links.filter(l => l.more) }, false) : ''}
@@ -2705,22 +2863,88 @@
             </div>
             ${links.length ? `<div class="ovnav-drawer" id="openvibe-drawer" role="menu">${drawerOrder(links).map(l => linkHTML(l, true)).join('')}<div class="ovnav-drawer-net">${networkLinksHTML(links, true)}</div>${u ? '' : '<div class="ovnav-display" hidden></div>'}</div>` : ''}
         `;
+    }
+
+    // What a bar shows, without its drawings (an icon is a placeholder on the server and an SVG from a warm cache).
+    function barKey(markup, brand, links) {
+        const s = JSON.stringify([String(markup).replace(/<svg\b[\s\S]*?<\/svg>|<i\b[^>]*><\/i>/g, ''), brand, links,
+            (_config.chips || []).map(c => c && [c.id, c.icon, c.label, c.value, c.tone, c.title, !!c.hidden])]);
+        let h = 2166136261;
+        for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+        return (h >>> 0).toString(36) + '-' + s.length.toString(36);
+    }
+
+    let _navSig = '';
+    let _navContentSig = '';
+    function render() {
+        const waiting = serverNavWhileLoading();
+        if (waiting) return waiting;
+        syncViewer();
+        syncWalletChips();
+        // A site may put state classes on the bar (Live's transparent hero mode). A re-render must not lose them.
+        let carried = []; try { carried = Array.from((_navEl && _navEl.classList) || []).filter(c => c !== 'openvibe-navbar'); } catch { carried = []; }
+        // 4.250.0 (plan §AB.30; the owner: "loads multiple times and then jumps around … the logo will glitch"): the old
+        // bar stays until the new one is known to differ; the same bar is never drawn twice, and a new one keeps the mark.
+        const oldNav = _navEl;
+        const svc = _config.service;
+        const brand = resolveBrand();
+        const links = currentLinks();
+
+        // With the hint saying account, the bar starts in the signed-in shape (a neutral avatar, the
+        // account's name only when the hint carries it). refreshAuthState replaces or clears it.
+        const hinted = !_config.user && !_hintSettled && _config.auth !== 'external' ? hintUser() : null;
+        if (hinted) _hintPainted = true;
+        const u = _config.user || hinted;
+        rememberAccount(u);
+        const accounts = getAccounts();
+        const isAnon = u && u.is_anon;
+        const loginHref = resolveLoginHref(currentHost(), pageHref());
+        const switcher = !!root.OpenVibeAccountSwitcher;   // in place on openvibe.network
+        // A printed bar is taken over only when it shows what this render would draw (who is signed in, the chips, the
+        // links); another one is replaced like any old bar, so its controls and listeners always match.
+        const markup = navbarMarkup(brand, links, u, loginHref), key = barKey(markup, brand, links);
+        const printed = oldNav ? null : serverNavbar();
+        const printedNav = printed?.getAttribute?.('data-ov-hydrate') === key ? printed : null;
+        const nav = printedNav || document.createElement('nav');
+        nav.className = 'openvibe-navbar';
+        carried.forEach(c => { try { nav.classList.add(c); } catch { /* */ } });
+        if (typeof nav.setAttribute === 'function') { nav.setAttribute('data-compact', _config.compact || 'auto'); nav.setAttribute('data-service', svc); }
+        // A bar that follows a printed one keeps its first-paint look (and the same geometry) until navbar.css is here.
+        if (!printedNav && (printed || oldNav)?.hasAttribute?.('data-ov-hydrate')) nav.setAttribute('data-ov-hydrate', key);
+
+        // The OV brand mark is a drop-in (mounts every .ov-mark); never a second copy of a page's own tag.
+        if (!window.__ovMark && !document.getElementById('ov-mark-loader') && !(document.querySelector && document.querySelector('script[src*="/ov-mark.js"]'))) {
+            try { const sc = document.createElement('script'); sc.id = 'ov-mark-loader'; sc.src = siblingV('ov-mark.js'); sc.async = true; document.head.appendChild(sc); } catch { /* */ }
+        }
+        // The network's own icons in place of Font Awesome's (ov-glyphs.js, L32) on a page that uses Font Awesome: now,
+        // or the first time the page's own script adds one (L54 K4: a page with no icon at first pays nothing).
+        loadCompat();
+        if (_config.glyphs !== false) watchGlyphs(); watchMarkup(); avatarRescue(); watchScrollers(); if (_config.forms !== false) { watchForms(); watchTrending(); watchRings(); } if (_config.agents !== false) watchAgents();
+        if (!root.__ovShareClick) { root.__ovShareClick = true; document.addEventListener('click', shareClick); }
+        watchOverlays(); warmLinks();
+        if (!printedNav) nav.innerHTML = markup;
         if (_config.glyphs !== false && /data-ov-icon|fa-solid/.test(nav.innerHTML)) loadGlyphs(true);
         if (_iconCacheDirty) storeIconCache();
         if (_config.className) String(_config.className).split(/\s+/).filter(Boolean).forEach(c => nav.classList.add(c));
         // The account panel is built after this check. A capitalization edit does not change
         // the canonical handle or account ID, but its visible label still needs to repaint.
         const accountKey = (a) => [a.id, subjectOf(a), a.username, ovAccountLabel(a), a.avatar_url, Boolean(a.is_anon), a.anon_number];
-        const sig = JSON.stringify([nav.innerHTML, u && [accountKey(u), u.role], accounts.map(accountKey), _config.className || '']);
+        const sig = JSON.stringify([markup, u && [accountKey(u), u.role], accounts.map(accountKey), _config.className || '']);
+        // The icon cache can change its SVG paths after preload. That changes markup without changing
+        // the bar's content; keep the server node and its original glyphs in place while the rest is the same.
+        const contentSig = JSON.stringify([key, u && [accountKey(u), u.role], accounts.map(accountKey), _config.className || '']);
+        if (oldNav && oldNav.isConnected && oldNav.hasAttribute('data-ov-hydrate') && contentSig === _navContentSig) return oldNav;
         if (oldNav && oldNav.isConnected && sig === _navSig) return oldNav;   // the same bar: nothing to redraw, nothing jumps
         _navSig = sig;
-        if (oldNav) {
+        _navContentSig = contentSig;
+        const replaced = oldNav || (printed !== nav ? printed : null);
+        if (replaced) {
             // The mark ov-mark.js already drew (and whose entrance already played) moves into the new bar unchanged.
             try {
-                const was = oldNav.querySelector('.openvibe-navbar-brand .ov-mark[data-ov]'), now = nav.querySelector('.openvibe-navbar-brand .ov-mark');
+                const was = replaced.querySelector('.openvibe-navbar-brand .ov-mark[data-ov]'), now = nav.querySelector('.openvibe-navbar-brand .ov-mark');
                 if (was && now && typeof now.replaceWith === 'function' && was.getAttribute('data-variant') === now.getAttribute('data-variant') && was.getAttribute('data-size') === now.getAttribute('data-size')) now.replaceWith(was);
             } catch { /* a fresh mark then */ }
-            if (typeof oldNav.remove === 'function') oldNav.remove();
+            if (oldNav && typeof oldNav.remove === 'function') oldNav.remove();
         }
         if (_renderAbort) { _renderAbort.abort(); _panelQueue.length = 0; }
         _renderAbort = typeof AbortController === 'function' ? new AbortController() : null;
@@ -2849,11 +3073,11 @@
                     finishSignOut();
                     if (_config.logoutUrl) {
                         // The site ends its own server-side session too, then sends us back.
-                        window.location.href = fillUrl(_config.logoutUrl, window.location.href);
+                        window.location.href = fillUrl(_config.logoutUrl, pageHref());
                     } else if (onToolsDomain()) {
                         // The gateway also clears the Domain=.openvibe.tools cookie
                         // and the httpOnly refresh cookie, then sends us back here.
-                        window.location.href = `https://${TOOLS_APEX}/auth/logout?next=${encodeURIComponent(window.location.href)}`;
+                        window.location.href = `https://${TOOLS_APEX}/auth/logout?next=${encodeURIComponent(pageHref())}`;
                     } else {
                         window.location.reload();
                     }
@@ -2875,7 +3099,8 @@
         const focusedLink = previousFocus && serverNav?.contains(previousFocus) ? previousFocus.href : null;
         if (mount) {
             // Replace the crawlable server nav atomically; never leave duplicate landmarks.
-            if (mount.replaceChildren) mount.replaceChildren(nav);
+            if (mount.firstElementChild === nav) { /* server markup is already in place */ }
+            else if (mount.replaceChildren) mount.replaceChildren(nav);
             else { while (mount.firstChild) mount.removeChild(mount.firstChild); mount.appendChild(nav); }
         } else {
             // Behind the skip link, never in front of it (4.434.0; UI note #963: a re-render prepended the bar again, and
@@ -2913,6 +3138,10 @@
 
     // Search (search.js, loaded on first use). _config.search: false, or { owner, label, page }.
     let _searchLoading = false;
+    // Who waits for the load under way (OpenVibeNavbar.toggleMenu's callers): each hears once, true when the menu opened,
+    // false when search.js failed to load or to open, so a press during the load is answered by that load.
+    let _searchAfter = [];
+    const searchSettled = (ok) => { const w = _searchAfter; _searchAfter = []; for (const f of w) { try { f(ok); } catch { /* theirs */ } } };
     // Warm the menu (4.137.0): search.js by its hashed URL is cached for good, so fetching it early costs one download per
     // release. At idle after the page settles (not on Save-Data or 2G), and at once when a finger or pointer reaches the
     // burger or the orb; the first open then has nothing to wait for.
@@ -2933,7 +3162,8 @@
         if (typeof root.requestIdleCallback === 'function') root.requestIdleCallback(go, { timeout: 8000 }); else setTimeout(go, 6000);
     }
     /** The OpenVibe menu (search.js, loaded on first use): search, every site and every tool. tab: 'you' | 'sites' | 'tools'. */
-    function openSearch(q, tab, fromEl, section, door, extra) {
+    function openSearch(q, tab, fromEl, section, door, extra, done) {
+        if (typeof done === 'function') _searchAfter.push(done);
         // The orb that waves while the menu loads: the one pressed (the phone's menu button is an orb too, 4.148.0).
         // The visible one: on a desktop #openvibe-search-btn has no box (the burger is the menu's button there), and
         // anchoring to it put the menu at x=0 (4.464.0).
@@ -2953,7 +3183,11 @@
         };
         const go = () => {
             if (orb) orb.classList.remove('is-busy');
-            if (!root.OpenVibeSearch) return;
+            if (!root.OpenVibeSearch) return searchSettled(false);
+            let ok = false;
+            try { opened(); ok = true; } finally { searchSettled(ok); }
+        };
+        const opened = () => {
             if (_navEl) { _navEl.classList.remove('ovnav-hide'); navHidden(false); }
             root.OpenVibeSearch.open({ ...(extra || {}), service: _config.service, scope: Object.assign({ owner: _config.service }, _config.search || {}), links: flatLinks(rawLinks()), q, tab, from: fromEl || null, section, door,
                 frame: OVFrame.get(), token: _config.token, apiBase: _config.apiBase, runsBase: dockBase(), user: _config.user, icons: (scope) => loadOvIcons(scope), anchor: anchor(), navIcon, sibling: siblingV,
@@ -2973,7 +3207,7 @@
         if (_searchLoading) return;
         _searchLoading = true;
         if (orb) orb.classList.add('is-busy');
-        try { const sc = document.createElement('script'); sc.src = siblingV('search.js'); sc.async = true; sc.onload = go; sc.onerror = () => { _searchLoading = false; if (orb) orb.classList.remove('is-busy'); }; document.head.appendChild(sc); } catch { _searchLoading = false; }
+        try { const sc = document.createElement('script'); sc.src = siblingV('search.js'); sc.async = true; sc.onload = go; sc.onerror = () => { _searchLoading = false; if (orb) orb.classList.remove('is-busy'); searchSettled(false); }; document.head.appendChild(sc); } catch { _searchLoading = false; if (orb) orb.classList.remove('is-busy'); searchSettled(false); }
     }
     const menuOpen = () => !!(typeof document !== 'undefined' && document.querySelector && document.querySelector('.ovs.is-open'));
 
@@ -2993,7 +3227,7 @@
         _visitSent = true;
         const key = 'ov_sw_visit_' + _config.service;
         try { if (Date.now() - Number(localStorage.getItem(key) || 0) < 30 * 60000) return; localStorage.setItem(key, String(Date.now())); } catch { /* storage off: still record */ }
-        fetch('https://openvibe.network/api/themes/me/sites/visit', { method: 'POST', headers: { Authorization: `Bearer ${_config.token}`, 'Content-Type': 'application/json' }, credentials: 'include', keepalive: true, body: JSON.stringify({ site: _config.service }) }).catch(() => {});
+        ovFetch('https://openvibe.network/api/themes/me/sites/visit', { method: 'POST', headers: { Authorization: `Bearer ${_config.token}`, 'Content-Type': 'application/json' }, credentials: 'include', keepalive: true, body: JSON.stringify({ site: _config.service }) }).catch(() => {});
     }
     // The site's name opens its pages (ov-drop.js); with a modifier key it is a link.
     function hookPages(nav) {
@@ -3272,6 +3506,20 @@
     }
 
     const OpenVibeNavbar = {
+        /** The same markup used by the browser, ready to print before its script runs. */
+        serverHTML(opts = {}) {
+            const previous = _config;
+            _config = { ...previous, ...opts };
+            try {
+                const brand = resolveBrand();
+                const links = currentLinks();
+                const user = _config.user || null;
+                const url = opts.serverUrl || `https://${currentHost() || 'openvibe.network'}${_config.serverPath || '/'}`;
+                const loginHref = resolveLoginHref(currentHost(), url);
+                const markup = navbarMarkup(brand, links, user, loginHref);
+                return `<nav class="openvibe-navbar${_config.className ? ' ' + String(_config.className).split(/\s+/).filter(c => /^[a-zA-Z0-9_-]+$/.test(c)).join(' ') : ''}" aria-label="Site" data-ov-server-nav="true" data-ov-hydrate="${barKey(markup, brand, links)}" data-compact="${escapeAttr(_config.compact || 'auto')}" data-service="${escapeAttr(_config.service)}">${markup}</nav>`;
+            } finally { _config = previous; }
+        },
         /** 4.466.0: load the colour picker now (ov-forms.js calls it for a colour input that arrives later). */
         loadColourPicker() { return loadColour(); },
         /** 4.243.0 (§Z.2): who is looking, for the menu, a site's own nav, mods and apps; also OV.viewer(). */
@@ -3288,9 +3536,9 @@
         /** The mark works while something loads (an SPA's route, a long action): busy(true), then busy(false). */
         busy(on) { busy(!!on); },
         /** A floating card (overlay.js): OpenVibeNavbar.overlay({ id, src, title, href, live, side }) → Promise<handle|null>. */
-        overlay(desc) { return new Promise((ok) => loadOverlay((O) => ok(O.open(desc)))); },
-        /** The overlay host itself, loaded (for declare / close / list): Promise<OVOverlay>. */
-        overlays() { return new Promise((ok) => loadOverlay(ok)); },
+        overlay(desc) { return new Promise((ok, no) => loadOverlay((O) => { try { ok(O.open(desc)); } catch (e) { no(e); } }, no)); },
+        /** The overlay host itself, loaded (for declare / close / list): Promise<OVOverlay>; rejects when it cannot load. */
+        overlays() { return new Promise((ok, no) => loadOverlay(ok, no)); },
         /** 4.453.0: a link to another OpenVibe site drawn as that site (its mark, its two-toned name): an <a>, or null. */
         siteChip(url, opts) { return siteChip(url, opts || {}); },
         // 4.456.0: the same brand as a span (inside a card's link), long and short names.
@@ -3302,6 +3550,7 @@
 
         init(opts = {}) {
             if (opts.user) { _userEpoch++; opts = { ...opts, user: sessionPerson(opts.user) }; }
+            ovConfigureNetwork(opts.apiBase);
             Object.assign(_config, opts);
             // Balances and Messages on every site unless it says false or brings its own (4.130.0).
             if (opts.wallet === undefined) _config.wallet = true;
@@ -3394,8 +3643,8 @@
         setChip(id, value, patch) {
             const lists = [_config.chips || [], (_config.menu && _config.menu.headerChips) || []];
             lists.forEach(l => l.forEach(c => { if (c && c.id === id) { c.value = value; if (patch) Object.assign(c, patch); } }));
-            document.querySelectorAll(`[data-chip-id="${id}"]`).forEach(el => { const v = el.querySelector('.ovnav-chip-v'); if (v) v.textContent = value == null ? '' : String(value); if (patch && 'hidden' in patch) el.hidden = !!patch.hidden; });
-            document.querySelectorAll(`[data-chip-mini="${id}"] .ovnav-chip-mv`).forEach(el => { el.textContent = shortValue(value); });
+            document.querySelectorAll(`[data-chip-id="${id}"]`).forEach(el => { const v = el.querySelector('.ovnav-chip-v'); if (v) v.innerHTML = chipValueHTML(value); if (patch && 'hidden' in patch) el.hidden = !!patch.hidden; });
+            document.querySelectorAll(`[data-chip-mini="${id}"] .ovnav-chip-mv`).forEach(el => { el.innerHTML = chipValueHTML(value, true); });
             if (root.OpenVibePurse) root.OpenVibePurse.set(id, value);
             document.querySelectorAll(`[data-chip-row="${id}"] b`).forEach(el => { el.textContent = value == null ? '' : String(value); });
             const all = document.getElementById('openvibe-chips-all');
@@ -3452,6 +3701,15 @@
         /** The menu at an address: a place, or place/part ('you/notifications', 'you/apps', 'vibe'; 4.223.0, parts 4.229.0).
          *  The same address works as data-ov-menu="…" on any element and as #ov-menu=… at the end of a page's address. */
         openMenu(p, fromEl) { openMenuAt(p || 'you', fromEl); },
+        /** Press the menu button: the same menu, rows and place as the bar's (a sheet on a phone, a panel from the button
+         *  on a computer); it closes the menu when open. A promise of true once it opened or closed, false when this site
+         *  has no shared menu (search: false) or the menu could not load (the first press loads it). */
+        toggleMenu() {
+            if (!_navEl || !siteMenuOn()) return Promise.resolve(false);
+            return new Promise((done) => { try { toggleSiteMenu(null, (ok) => done(ok === true)); } catch { done(false); } });
+        },
+        /** Has this page the shared menu toggleMenu() opens (a drawn bar, search not off)? */
+        hasMenu() { return !!_navEl && siteMenuOn(); },
         /** What an address opens: { door } or { tab, part } (for a site's own button that wants to show where it goes). */
         menuAddress,
         pop: popFrom,
@@ -3481,6 +3739,7 @@
             resolveToken,
             resolveSessionUser,
             clearAuthState,
+            finishSignOut,
             persistToken,
             fillUrl,
         },

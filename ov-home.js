@@ -14,11 +14,52 @@
 // built in… the feed more like a Facebook wall… who went live recently… how many people today".
 //
 // The arrangement is kept on this device (localStorage ovs-home) and, signed in, on Network
-// (GET/PUT /api/v1/me/home-screen, network.home-screen@1); Network's copy wins when it answers. Everything a person or
+// (GET/PUT /api/v1/me/home-screen, network.home-screen@1); the newest whole arrangement wins (Network's copy, unless one
+// made here has not reached it yet), and ids this menu cannot show now are kept, not dropped. Everything a person or
 // a site wrote is set as text; links are https or same-site only. No spinners: grey bars hold the place of what loads.
 // ═══════════════════════════════════════════════════════════════
 (function (root) {
     'use strict';
+    // BEGIN network origin policy (scripts/build-network-origin.js)
+    function ovNetworkQuiet(scope = globalThis) {
+        return scope.OV_LOCAL_QUIET === true || scope.window?.OV_LOCAL_QUIET === true;
+    }
+    function ovNetworkNamed(scope) {
+        return (scope.document || scope.window?.document)?.documentElement?.getAttribute?.('data-ov-network') || scope.OV_NETWORK_ORIGIN;
+    }
+    function ovNetworkBase(value, scope) {
+        const here = scope.location || scope.window?.location;
+        try {
+            const base = new URL(value, here?.href || here?.origin);
+            return /^https?:$/.test(base.protocol) && !base.username && !base.password && !/(^|\.)openvibe\.network$/i.test(base.hostname) ? base : null;
+        } catch { return null; }
+    }
+    function ovNetworkUrl(input, scope = globalThis) {
+        if (!ovNetworkQuiet(scope)) return input;
+        const raw = typeof input === 'string' ? input : input?.url || input?.href;
+        if (typeof raw !== 'string' || !/^(?:https?:)?\/\/openvibe\.network(?::\d+)?(?:[/?#]|$)/i.test(raw)) return input;
+        const named = ovNetworkNamed(scope);
+        const base = typeof named === 'string' && named.trim() && ovNetworkBase(named.trim(), scope);
+        if (!base) return null;
+        try {
+            const asked = new URL(raw, 'https://openvibe.network');
+            const next = base.origin + base.pathname.replace(/\/+$/, '') + asked.pathname + asked.search + asked.hash;
+            if (typeof input === 'string') return next;
+            if (typeof Request === 'function' && input instanceof Request) return new Request(next, input);
+            return new URL(next);
+        } catch { return null; }
+    }
+    function ovNetworkFetch(fetcher, input, ...args) {
+        const url = ovNetworkUrl(input);
+        return url === null ? Promise.reject(new TypeError('Network unavailable on this quiet page')) : fetcher(url, ...args);
+    }
+    function ovNetworkBeacon(input, ...args) {
+        const url = ovNetworkUrl(input);
+        return url !== null && typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function'
+            ? navigator.sendBeacon(url, ...args) : false;
+    }
+    function ovFetch(...args) { return ovNetworkFetch((...xs) => fetch(...xs), ...args); }
+    // END network origin policy
     // BEGIN username helpers (scripts/build-usernames.js)
     function ovAccountLabel(p) {
         const u = p?.username, d = p?.display_name;
@@ -54,7 +95,7 @@
         return true;
     };
 
-    const CSS_REV = { 'ov-home.css': '33f8c95ec757' };
+    const CSS_REV = { 'ov-home.css': '04b1a33e34af' };
     // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function cssLink(id, file, rev, d) {
@@ -118,25 +159,94 @@
     // A person the bar knows, with or without a token for the network's reads (a site with its own session, Run's):
     // You's tabs are theirs either way (4.236.0; the owner, 11-13: "what happened to all the tabs … bring all that back").
     const known = (o) => !!(o.user && !o.user.is_anon);
-    let putTimer = 0;
+    // 12-22 (review of plan 214): the arrangement is one revision, home and folders together, and nothing here loses one.
+    // A PUT waits for the one before it (two in flight could land in the wrong order and leave the older on Network); a
+    // copy saved here is marked as not yet on Network (for this person only) until a PUT of it answers, and a GET that
+    // answers after a change made here, or while such a copy waits, does not replace it.
+    let putTimer = 0, putBusy = false, putNext = null, putRev = 0, edits = 0;
+    const who = (o) => (signedIn(o) ? String(o.user.id || o.user.username || '') : '');
+    // Network checks every PUT against network.home-screen@1 (plain ids, folder:… and tools:…; 40 of each; every folder on
+    // Home listed) and refuses the whole of one that does not fit: the menu's own places (you:files) and tools (tool:pdf),
+    // and the Quick tools folder's whole catalogue, had every arrangement refused (400). On the way the places travel as
+    // you-…, the tools as tools:…, and they come back as they were; Network's groups go by name only (their apps are the
+    // catalogue's, drawn here); an id the contract cannot hold stays on this device.
+    const WIRE = /^(?:[a-z0-9-]{1,40}|folder:[a-z0-9-]{1,40}|tools:[a-z0-9-]{1,40})$/;
+    const toWire = (id) => (id.startsWith('you:') ? `you-${id.slice(4)}` : id.startsWith('tool:') ? `tools:${id.slice(5)}` : id);
+    const fromWire = (id) => (id.startsWith('you-') ? `you:${id.slice(4)}` : id.startsWith('tools:') ? `tool:${id.slice(6)}` : id);
+    function wireOf(l) {
+        const ids = (list) => (Array.isArray(list) ? list : []).filter((x) => typeof x === 'string').map(toWire).filter((x, i, a) => WIRE.test(x) && a.indexOf(x) === i).slice(0, HOME_MAX);
+        // Past the contract's 40 folders, the ones on Home go first, then yours: a group on Home is never the one cut.
+        const shown = new Set(ids(l.home).filter((x) => x.startsWith('folder:')).map((x) => x.slice(7)));
+        const rank = (f) => (shown.has(f.id) ? 0 : MINE.test(f.id) ? 1 : 2);
+        const folders = (Array.isArray(l.folders) ? l.folders : []).filter((f, i, a) => f && /^[a-z0-9-]{1,40}$/.test(String(f.id)) && a.findIndex((x) => x && x.id === f.id) === i)
+            .map((f, i) => [f, i]).sort((x, y) => rank(x[0]) - rank(y[0]) || x[1] - y[1]).map(([f]) => f).slice(0, 40)
+            .map((f) => ({ id: f.id, name: String(f.name || '').trim().slice(0, 60) || 'Group', apps: MINE.test(f.id) ? ids(f.apps) : [] }));
+        const listed = new Set(folders.map((f) => f.id));
+        return { home: ids(l.home).filter((x) => !x.startsWith('folder:') || listed.has(x.slice(7))), folders };
+    }
     function pushRemote(o, l) {
         if (!signedIn(o) || typeof fetch !== 'function') return;
+        putNext = { o, rev: ++putRev, body: JSON.stringify(wireOf(l)) };
         clearTimeout(putTimer);
-        putTimer = setTimeout(() => {
-            fetch(homeUrl(o), { method: 'PUT', credentials: 'omit', headers: { Authorization: `Bearer ${o.token}`, 'Content-Type': 'application/json' },
-                body: JSON.stringify({ home: l.home.slice(0, HOME_MAX), folders: l.folders }) }).catch(() => {});
-        }, 600);
+        putTimer = setTimeout(flushPut, 600);
+    }
+    function flushPut() {
+        if (putBusy || !putNext) return;
+        const { o, rev, body } = putNext;
+        putNext = null; putBusy = true;
+        const done = (r, j) => {
+            putBusy = false;
+            // Network has this revision (its updated_at is the one a later change here is made on); if nothing newer was
+            // saved since, the copy here is no longer ahead of it.
+            if (r && r.ok) {
+                const l = readLocal();
+                if (l && l.dirty === who(o)) {
+                    if (j && typeof j.updated_at === 'string') l.base = `${who(o)} ${j.updated_at}`;
+                    if (rev === putRev) { delete l.dirty; delete l.at; }
+                    writeLocal(l);
+                }
+            }
+            flushPut();
+        };
+        let req;
+        try { req = ovFetch(homeUrl(o), { method: 'PUT', credentials: 'omit', headers: { Authorization: `Bearer ${o.token}`, 'Content-Type': 'application/json' }, body }); } catch { req = null; }
+        Promise.resolve(req).then((r) => Promise.resolve(r && r.ok && typeof r.json === 'function' ? r.json() : null).then((j) => done(r, j), () => done(r, null)), () => done(null, null));
     }
     let remoteAsked = false;
     async function pullRemote(o) {
         if (remoteAsked || !signedIn(o) || typeof fetch !== 'function') return null;
         remoteAsked = true;
         try {
-            const r = await fetch(homeUrl(o), { credentials: 'omit', headers: { Authorization: `Bearer ${o.token}` } });
+            const r = await ovFetch(homeUrl(o), { credentials: 'omit', headers: { Authorization: `Bearer ${o.token}` } });
             if (!r.ok) return null;
             const j = await r.json();
-            return j && Array.isArray(j.home) ? { home: j.home.filter((x) => typeof x === 'string').slice(0, HOME_MAX), folders: Array.isArray(j.folders) ? j.folders : [] } : null;
+            if (!j || !Array.isArray(j.home)) return null;
+            const ids = (list) => list.filter((x) => typeof x === 'string').map(fromWire).filter((x, i, a) => a.indexOf(x) === i);
+            return { updated_at: typeof j.updated_at === 'string' ? j.updated_at : '', home: ids(j.home).slice(0, HOME_MAX), folders: (Array.isArray(j.folders) ? j.folders : []).map((f) => (f && Array.isArray(f.apps) ? Object.assign({}, f, { apps: ids(f.apps) }) : f)) };
         } catch { return null; }
+    }
+    // The part of an arrangement that is the person's own: Home's order and their groups (Network's groups are drawn
+    // from the catalogue). Two copies that read the same here are the same revision.
+    const ownOf = (l) => JSON.stringify({ home: l && Array.isArray(l.home) ? l.home : [],
+        folders: (l && Array.isArray(l.folders) ? l.folders : []).filter((f) => f && MINE.test(String(f.id))).map((f) => [f.id, f.name, f.apps]) });
+    /** What Network answered, to take in place of the copy here, or null: when it is the same, when a change was made
+     *  here since the GET left (`asked`, the count of changes then), or when the copy here waits to reach Network (then
+     *  it is sent again) and Network has nothing newer. A copy here is made on a revision (`base`: Network's updated_at
+     *  it last had, for this person) at a time (`at`); Network's copy is newer when it is another revision, written after
+     *  that change (another device's, while this one's PUT failed: the older copy must not overwrite it, 12-22). */
+    function remoteNewer(o, r, asked) {
+        if (!r || asked !== edits) return null;
+        const l = readLocal(), me = who(o), base = r.updated_at ? `${me} ${r.updated_at}` : '';
+        const ahead = !!(l && l.dirty && l.dirty === me);
+        // Asked before the empty answer is set aside: Network has no copy at all for a person it never took one from
+        // ({ home: [], updated_at: null }), and the change here that waits for it is sent again (12-23).
+        if (ahead && (!base || base === l.base || !(Date.parse(r.updated_at) > l.at))) { pushRemote(o, l); return null; }
+        if (!r.home.length) return null;
+        const next = { home: r.home, folders: r.folders, base };
+        if (ownOf(next) !== ownOf(l)) return next;
+        // The same arrangement: the copy here now stands on Network's revision.
+        if (l && (ahead || !l.dirty) && l.base !== base) { delete l.dirty; delete l.at; l.base = base; writeLocal(l); }
+        return null;
     }
 
     /** Every app the menu knows, by id: sites, the person's own places (Files, Wallet…), the folders. */
@@ -186,14 +296,108 @@
         const groupFolders = folderDefs(o).filter((f) => f.group).map((f) => `folder:${f.id}`);
         return mineFirst.concat(topSites(o), groupFolders, ['folder:tools']);
     }
-    function layoutOf(o) {
-        const byId = universe(o);
-        const folders = folderDefs(o);
-        const known = (id) => byId.has(id) || (id.startsWith('folder:') && folders.some((f) => `folder:${f.id}` === id));
-        const l = readLocal();
-        const home = (l ? l.home : defaultHome(o)).map(normalizeFolder).filter((id, i, a) => known(id) && a.indexOf(id) === i).slice(0, HOME_MAX);
-        return { home, folders, arranged: !!l, byId };
+    // ── Your own groups (plan 214; the owner, 11-13: "create and name personal launcher groups by deliberate drag/drop
+    // with a visible preview … and an equivalent keyboard route"). In Edit, an app held over another app's middle shows
+    // "New group" and dropped there makes one (named in its own view); held over one of your groups it joins it.
+    // Shift and an arrow does the same from the keys. Ids are my-…, kept with the arrangement (network.home-screen@1).
+    const MINE = /^my-[a-z0-9-]{1,37}$/;
+    const GROUP_MAX = 40;
+    const MERGE_MS = 450;   // the hold over an app's middle before it offers to group (a pass over it only moves)
+    const SHIFT_MS = 150;   // beside an app that can group, the hold before the grid makes room
+    function mineOf(saved, byId) {
+        return (Array.isArray(saved) ? saved : []).filter((f) => f && MINE.test(String(f.id)))
+            .map((f) => ({ id: f.id, name: String(f.name || '').trim().slice(0, 60) || 'Group', mine: true, glyph: 'grid',
+                apps: (Array.isArray(f.apps) ? f.apps : []).filter((x, i, a) => typeof x === 'string' && byId.has(x) && a.indexOf(x) === i).slice(0, GROUP_MAX) }))
+            .filter((f) => f.apps.length);
     }
+    // Ids the menu cannot show now (a place of yours before it knows who you are, a site its catalogue does not list
+    // yet, a group of only such apps) stay in the arrangement where they were: `kept` holds each with its place in the
+    // saved list, and storeOf puts them back, so a save or a sync never drops what it does not draw (12-22).
+    const keptOf = (l) => l.kept || (l.kept = { home: [], apps: new Map(), folders: [] });
+    const KEEPABLE = /^(?:[a-z0-9-]{1,40}|(?:folder|you|tool):[a-z0-9-]{1,40})$/;
+    function weave(shown, kept) {
+        const out = shown.slice();
+        kept.slice().sort((x, y) => x[0] - y[0]).forEach(([i, id]) => { if (!out.includes(id)) out.splice(Math.min(i, out.length), 0, id); });
+        return out;
+    }
+    /** How many places Home holds, the ones shown and the ones kept (network.home-screen@1 allows HOME_MAX). */
+    const homeCount = (l) => l.home.length + keptOf(l).home.length;
+    /** The whole arrangement to keep (here and on Network): what shows, with what is kept back in its place. */
+    function storeOf(l) {
+        const k = keptOf(l);
+        const folders = l.folders.map((f) => ({ id: f.id, name: f.name, apps: (f.mine ? weave(f.apps, k.apps.get(f.id) || []).slice(0, GROUP_MAX) : f.apps.slice(0, 400)) }));
+        k.folders.forEach((f) => { if (!folders.some((x) => x.id === f.id)) folders.push({ id: f.id, name: f.name, apps: f.apps.slice(0, GROUP_MAX) }); });
+        return { home: weave(l.home, k.home).slice(0, HOME_MAX), folders };
+    }
+    /** Puts app `id` with `onto` (an app: a new group of the two in onto's place; one of your groups: id joins it).
+     *  Changes l ({ home, folders }) in place; returns { id, made } of the group, or null when they cannot group. */
+    function groupInto(l, id, onto, now) {
+        if (!id || !onto || id === onto || id.startsWith('folder:') || !l.home.includes(id) || !l.home.includes(onto)) return null;
+        let f, made = false;
+        if (onto.startsWith('folder:')) {
+            f = l.folders.find((x) => `folder:${x.id}` === onto);
+            if (!f || !f.mine || f.apps.length + (keptOf(l).apps.get(f.id) || []).length >= GROUP_MAX) return null;
+            if (!f.apps.includes(id)) f.apps.push(id);
+        } else {
+            const names = new Set(l.folders.concat(keptOf(l).folders).map((x) => x.name));
+            let name = 'New group', n = 1;
+            while (names.has(name)) name = `New group ${++n}`;
+            const base = `my-${Math.max(0, Math.floor(now)).toString(36)}`;
+            let fid = base, k = 1;
+            while (l.folders.concat(keptOf(l).folders).some((x) => x.id === fid)) fid = `${base}-${k++}`;
+            f = { id: fid, name, apps: [onto, id], mine: true, glyph: 'grid' };
+            l.folders.push(f);
+            l.home[l.home.indexOf(onto)] = `folder:${f.id}`;
+            made = true;
+        }
+        l.home.splice(l.home.indexOf(id), 1);
+        return { id: f.id, made };
+    }
+    /** Takes app `id` out of your group `fid`: back on Home after the group; the last one out takes the group's place.
+     *  Returns false, changing nothing, when Home is full (it would push another app off the end). A group whose other
+     *  apps this menu cannot show stays kept for them. */
+    function takeOut(l, fid, id) {
+        const f = l.folders.find((x) => x.id === fid && x.mine);
+        if (!f || !f.apps.includes(id)) return false;
+        const k = keptOf(l), unseen = k.apps.get(fid) || [];
+        const rest = f.apps.filter((x) => x !== id);
+        const at = l.home.indexOf(`folder:${fid}`);
+        const onHome = l.home.includes(id);
+        if (!onHome && !(at >= 0 && !rest.length && !unseen.length) && homeCount(l) >= HOME_MAX) return false;
+        f.apps = rest;
+        if (rest.length) { if (!onHome) l.home.splice(at < 0 ? l.home.length : at + 1, 0, id); return true; }
+        l.folders.splice(l.folders.indexOf(f), 1);
+        if (unseen.length) {
+            // Kept for its other apps, in its place on Home; the app goes just after it.
+            k.folders.push({ id: f.id, name: f.name, apps: weave([], unseen) });
+            k.apps.delete(fid);
+            if (at >= 0) { k.home.push([weave(l.home, k.home).indexOf(`folder:${fid}`), `folder:${fid}`]); l.home.splice(at, 1); }
+            if (!onHome) l.home.splice(at < 0 ? l.home.length : at, 0, id);
+            return true;
+        }
+        if (at >= 0) { if (onHome) l.home.splice(at, 1); else l.home[at] = id; } else if (!onHome) l.home.push(id);
+        return true;
+    }
+    /** The layout to draw from a kept arrangement (`l`, or null for the default) and the menu's options. */
+    function layoutFrom(l, o) {
+        const byId = universe(o);
+        const mine = mineOf(l && l.folders, byId);
+        const folders = folderDefs(o).concat(mine);
+        const known = (id) => byId.has(id) || (id.startsWith('folder:') && folders.some((f) => `folder:${f.id}` === id));
+        const kept = { home: [], apps: new Map(), folders: [] };
+        const all = (l ? l.home : defaultHome(o)).filter((x) => typeof x === 'string').map(normalizeFolder).filter((id, i, a) => a.indexOf(id) === i).slice(0, HOME_MAX);
+        const home = [];
+        all.forEach((id, i) => { if (known(id)) home.push(id); else if (l && KEEPABLE.test(id)) kept.home.push([i, id]); });
+        (l && Array.isArray(l.folders) ? l.folders : []).filter((f) => f && MINE.test(String(f.id))).forEach((f) => {
+            const apps = (Array.isArray(f.apps) ? f.apps : []).filter((x, i, a) => typeof x === 'string' && KEEPABLE.test(x) && a.indexOf(x) === i).slice(0, GROUP_MAX);
+            const shown = mine.find((m) => m.id === f.id);
+            if (!shown) { if (apps.length && !kept.folders.some((x) => x.id === f.id)) kept.folders.push({ id: f.id, name: String(f.name || '').trim().slice(0, 60) || 'Group', apps }); return; }
+            const away = []; apps.forEach((x, i) => { if (!byId.has(x)) away.push([i, x]); });
+            if (away.length && !kept.apps.has(f.id)) kept.apps.set(f.id, away);
+        });
+        return { home, folders, arranged: !!l, byId, kept };
+    }
+    function layoutOf(o) { return layoutFrom(readLocal(), o); }
 
     // Line icons for the buttons beside your name (24-unit boxes, optically centred), built as nodes.
     const ICON = {
@@ -291,6 +495,12 @@
             if (b) {
                 // Beside the site's own face (a card nobody posted) the mark would say it twice: the name alone.
                 if (!mark) { const m = b.querySelector('.ov-mark'); if (m) m.remove(); b.classList.add('is-bare'); }
+                // Ask 44 (the owner, 12-19: "app names without the OpenVibe. prefix"): beside the mark, which already says
+                // OpenVibe, the short name alone at every width (Live, not OpenVibe.Live); the whole name stays its tooltip.
+                else {
+                    const long = b.querySelector('.ovsc-long'), short = b.querySelector('.ovsc-short');
+                    if (long && short && short.textContent) { long.remove(); short.classList.remove('ovsc-short'); b.classList.add('is-short'); }
+                }
                 return b;
             }
         }
@@ -445,7 +655,7 @@
     }
     function askPlans(o) {
         if (!_plansAsk) {
-            _plansAsk = fetch(`${o.apiBase || 'https://openvibe.network'}/api/me/usage`, { credentials: 'omit', headers: { Accept: 'application/json', Authorization: `Bearer ${o.token}` } })
+            _plansAsk = ovFetch(`${o.apiBase || 'https://openvibe.network'}/api/me/usage`, { credentials: 'omit', headers: { Accept: 'application/json', Authorization: `Bearer ${o.token}` } })
                 .then((r) => (r.ok ? r.json() : null)).catch(() => null).then((got) => { _plansGot = got || { agents: [] }; return _plansGot; });
         }
         return _plansAsk;
@@ -491,7 +701,13 @@
         if (o.only !== 'apps' && keptTab && !allowed().includes(keptTab)) keptTab = null;
         const state = { view: 'home', edit: false, folder: null, filter: '', drag: null, suppress: 0, hedit: false, hsel: new Set(), hseen: new Set(), hfilter: '', nedit: false, tab: (o.startTab && allowed().includes(o.startTab) ? o.startTab : null) || (allowed().includes(keptTab) ? keptTab : allowed()[0]) };
         let L = layoutOf(o);
-        const save = () => { const keep = { home: L.home.slice(0, HOME_MAX), folders: L.folders.map((f) => ({ id: f.id, name: f.name, apps: f.apps.slice(0, 400) })) }; writeLocal(keep); pushRemote(o, keep); L.arranged = true; };
+        // A save keeps the whole arrangement (storeOf: with what this menu cannot show now), marked as not yet on Network
+        // for this person until a PUT of it answers.
+        const save = () => {
+            const keep = storeOf(L), was = readLocal(); edits++;
+            writeLocal(who(o) ? Object.assign({}, keep, { dirty: who(o), at: Date.now(), base: (was && was.base) || '' }) : keep);
+            pushRemote(o, keep); L.arranged = true;
+        };
         const icons = () => { if (typeof o.mountIcons === 'function') { try { o.mountIcons(el); } catch { /* optional */ } } };
         let meBox = null, notesBox = null;
         // The Look panel (theme, text size, motion, icons) opens under your name, drawn by the navbar (the account menu's).
@@ -879,16 +1095,61 @@
                 el.append(head);
             }
             if (known(o)) { const own = ownApps(); if (own) el.append(calm(own)); }
-            const grid = h('div', 'ovh-grid'); grid.setAttribute('aria-label', 'Your home');
+            const grid = h('div', 'ovh-grid ovh-home'); grid.setAttribute('aria-label', 'Your home');
             L.home.forEach((id, i) => grid.append(homeTile(id, i)));
             el.append(grid);
             if (signedIn(o) && o.plans !== false && !state.edit) el.append(plansSlot(o));
+            if (state.edit) state.open = null;
+            else if (state.open) tray(grid, state.open, [...grid.children]);
             if (state.edit) {
-                el.append(h('p', 'ovh-hint', 'Hold an app, then drag it (a quick swipe scrolls), or use the arrow keys. − takes it off Home; All puts it back.'));
+                el.append(h('p', 'ovh-hint', 'Hold an app, then drag it (a quick swipe scrolls), or use the arrow keys. Hold it over another app to make a group (Shift and an arrow). − takes it off Home; All puts it back.'));
             }
             // Signed out there are no tabs: what you use most and where you were stay under the apps.
             if (!signedIn(o)) { const u = usage(); if (u) el.append(calm(u)); const b = backRail(); if (b) el.append(calm(b)); }
             icons();
+        }
+
+        /**
+         * A folder opens where it stands (2026-12-26): its apps in a tray under its own row, in tiles like the rest, while the
+         * apps after it move down. A second press, or another folder, closes it. Nobody leaves the view they arranged.
+         */
+        const homeGrid = () => el.querySelector('.ovh-home');
+        function toggleTray(id) {
+            const grid = homeGrid();
+            if (!grid) return;
+            const tiles = [...grid.children].filter((x) => !x.classList.contains('ovh-tray'));
+            const was = new Map(tiles.map((x) => [x, x.offsetTop])), old = grid.querySelector('.ovh-tray');
+            if (old) old.remove();
+            tiles.forEach((x) => { if (x.classList.contains('is-open')) { x.classList.remove('is-open'); x.setAttribute('aria-expanded', 'false'); } });
+            state.open = state.open === id ? null : id;
+            const box = state.open ? tray(grid, state.open, tiles) : null;
+            if (document.documentElement.getAttribute('data-ov-motion') === 'off' || typeof grid.animate !== 'function') return;
+            const how = { duration: 320, easing: 'cubic-bezier(.2, 1, .3, 1)' };
+            tiles.forEach((x) => { const by = was.get(x) - x.offsetTop; if (by) x.animate([{ transform: `translateY(${by}px)` }, { transform: 'none' }], how); });
+            if (box) box.animate([{ opacity: 0, clipPath: 'inset(0 0 100% 0 round 18px)' }, { opacity: 1, clipPath: 'inset(0 0 0 0 round 18px)' }], how);
+        }
+        function tray(grid, id, tiles) {
+            const f = L.folders.find((x) => x.id === id), t = tiles.find((x) => x.getAttribute('data-id') === `folder:${id}`);
+            if (!f || !t) { state.open = null; return null; }
+            t.classList.add('is-open'); t.setAttribute('aria-expanded', 'true');
+            const top = t.offsetTop, last = tiles.filter((x) => x.offsetTop === top).pop() || t;
+            const box = h('div', 'ovh-tray'); box.setAttribute('role', 'group'); box.setAttribute('aria-label', f.name);
+            box.style.setProperty('--at', `${Math.round(t.offsetLeft + t.offsetWidth / 2)}px`);
+            const inner = h('div', 'ovh-grid ovh-tray-grid');
+            const apps = f.apps.map((x) => L.byId.get(x) || (o.tools || []).find((y) => y.id === x)).filter(Boolean);
+            apps.slice(0, 24).forEach((a) => inner.append(appTile(o, a)));
+            box.append(inner);
+            const foot = h('div', 'ovh-tray-foot');
+            if (f.mine) {
+                const edit = h('button', 'ovh-link', 'Rename or change'); edit.type = 'button';
+                edit.addEventListener('click', () => { state.open = null; state.view = 'folder'; state.folder = f.id; paint(); });
+                foot.append(edit);
+            }
+            if (f.more) { const m = h('a', 'ovh-link', f.more.label); m.href = f.more.href; foot.append(m); }
+            if (foot.childNodes.length) box.append(foot);
+            last.after(box);
+            icons();
+            return box;
         }
 
         function homeTile(id, i) {
@@ -896,14 +1157,16 @@
             if (id.startsWith('folder:')) {
                 const f = L.folders.find((x) => `folder:${x.id}` === id);
                 t = folderTile(o, f, L.byId, state.edit ? 'button' : 'a');
-                if (!state.edit) t.addEventListener('click', (e) => { e.preventDefault(); if (Date.now() < state.suppress) return; state.view = 'folder'; state.folder = f.id; paint(); });
+                // In Edit too: a tap opens the group, where your own are named and their apps taken out.
+                t.addEventListener('click', (e) => { e.preventDefault(); if (Date.now() < state.suppress) return; if (state.edit) { state.view = 'folder'; state.folder = f.id; paint(); return; } toggleTray(f.id); });
+                if (!state.edit) t.setAttribute('aria-expanded', 'false');
             } else {
                 const a = L.byId.get(id);
                 t = appTile(o, a, { tag: state.edit ? 'button' : 'a' });
             }
             const name = t.querySelector('.ovh-name').textContent;
             if (state.edit) {
-                t.setAttribute('aria-label', `${name}, ${i + 1} of ${L.home.length}. Arrow keys move it; Delete takes it off Home.`);
+                t.setAttribute('aria-label', `${name}, ${i + 1} of ${L.home.length}. Arrow keys move it; Shift and an arrow groups it with the one beside it; Delete takes it off Home.`);
                 const rm = h('button', 'ovh-badge', '−'); rm.type = 'button'; rm.setAttribute('aria-label', `Take ${name} off Home`);
                 rm.addEventListener('click', (e) => { e.stopPropagation(); L.home.splice(L.home.indexOf(id), 1); save(); paint(); });
                 rm.addEventListener('pointerdown', (e) => e.stopPropagation());
@@ -924,6 +1187,8 @@
             e.preventDefault(); e.stopPropagation();
             j = Math.max(0, Math.min(L.home.length - 1, j));
             if (j === i) return;
+            // Shift and an arrow: the keys' way to drop an app on the one beside it (the drag's "New group").
+            if (e.shiftKey) { grouped(groupInto(L, id, L.home[j], Date.now()), id); return; }
             L.home.splice(i, 1); L.home.splice(j, 0, id); save(); paint();
             const n = el.querySelector(`.ovh-grid:not(.ovh-recent) [data-id="${CSS.escape(id)}"]`); if (n) n.focus();
         }
@@ -997,6 +1262,10 @@
             if (src) { const c = src.cloneNode(true); c.style.animation = 'none'; ghost.append(c); }
             document.body.append(ghost);
             state.drag = { id, ghost };
+            // 12-22 (review of plan 214): only the finger (or button) that took the app moves and drops it; another
+            // finger's moves and lifts are not this drag's. Home as it was before the drag comes back, unsaved, when the
+            // drag is cancelled or the app is let go off the grid.
+            const pid = e.pointerId, L0 = L, was = L.home.slice();
             const at = (m) => { ghost.style.left = `${m.clientX}px`; ghost.style.top = `${m.clientY}px`; };
             at(e);
             const lift = () => { const n = el.querySelector(`.ovh-grid:not(.ovh-recent) [data-id="${CSS.escape(id)}"]`); if (n) n.classList.add('is-lifted'); };
@@ -1004,23 +1273,34 @@
             // Near the top or bottom of the menu's list, the list scrolls under the finger (one page of apps can be longer
             // than the screen); nothing else scrolls while an app is held.
             const scroller = (() => { let n = el.parentElement; while (n && n !== document.body) { const st = getComputedStyle(n); if (/(auto|scroll)/.test(st.overflowY) && n.scrollHeight > n.clientHeight) return n; n = n.parentElement; } return null; })();
-            const move = (m) => {
-                if (m.cancelable) m.preventDefault();
-                if (scroller) { const r = scroller.getBoundingClientRect(); if (m.clientY < r.top + 56) scroller.scrollTop -= 12; else if (m.clientY > r.bottom - 56) scroller.scrollTop += 12; }
-                at(m);
-                // Which place the finger is over, by the grid's slots (offsetLeft/offsetTop: where each place IS, not where
-                // a sliding app is drawn this frame; the old hit test read the slide in progress, so an app passing under
-                // the finger took the drop and it landed one place off), and only well inside it (the middle 70% by 80%),
-                // so the grid never flickers between two places.
+            // Which place a point is over, by the grid's slots (offsetLeft/offsetTop: where each place IS, not where a
+            // sliding app is drawn this frame; the old hit test read the slide in progress, so an app passing under the
+            // finger took the drop and it landed one place off). `band`: well inside it (the middle 70% by 80%), so the grid
+            // never flickers between two places; `core`: its middle, where a held app offers to group.
+            const slotAt = (x, y) => {
                 const grid = el.querySelector('.ovh-grid:not(.ovh-recent)');
-                if (!grid) return;
+                if (!grid) return null;
                 const gr = grid.getBoundingClientRect();
                 const kids = [...grid.children];
-                const to = kids.findIndex((n) => { const x = gr.left + n.offsetLeft, y = gr.top + n.offsetTop; return m.clientX >= x && m.clientX < x + n.offsetWidth && m.clientY >= y && m.clientY < y + n.offsetHeight; });
-                const from = L.home.indexOf(id);
-                if (to < 0 || to >= L.home.length || to === from) return;
-                const sn = kids[to], cx = gr.left + sn.offsetLeft + sn.offsetWidth / 2, cy = gr.top + sn.offsetTop + sn.offsetHeight / 2;
-                if (Math.abs(m.clientX - cx) > sn.offsetWidth * 0.35 || Math.abs(m.clientY - cy) > sn.offsetHeight * 0.4) return;
+                const to = kids.findIndex((n) => { const nx = gr.left + n.offsetLeft, ny = gr.top + n.offsetTop; return x >= nx && x < nx + n.offsetWidth && y >= ny && y < ny + n.offsetHeight; });
+                if (to < 0 || to >= L.home.length) return null;
+                const sn = kids[to], dx = Math.abs(x - (gr.left + sn.offsetLeft + sn.offsetWidth / 2)), dy = Math.abs(y - (gr.top + sn.offsetTop + sn.offsetHeight / 2));
+                return { to, tid: sn.getAttribute('data-id'), grid, band: dx <= sn.offsetWidth * 0.35 && dy <= sn.offsetHeight * 0.4, core: dx <= sn.offsetWidth * 0.28 && dy <= sn.offsetHeight * 0.3 };
+            };
+            const canGroup = (tid) => !!tid && tid !== id && !id.startsWith('folder:') && (!tid.startsWith('folder:') || !!(L.folders.find((f) => `folder:${f.id}` === tid) || {}).mine);
+            // The preview: the app it would group with is ringed and grows, and the held icon says what a drop does.
+            const preview = (tid) => {
+                el.querySelectorAll('.ovh-app.is-merge').forEach((n) => n.classList.remove('is-merge'));
+                state.drag.merge = tid || null;
+                ghost.removeAttribute('data-merge');
+                if (!tid) return;
+                const n = el.querySelector(`.ovh-grid:not(.ovh-recent) [data-id="${CSS.escape(tid)}"]`); if (n) n.classList.add('is-merge');
+                const f = tid.startsWith('folder:') && L.folders.find((x) => `folder:${x.id}` === tid);
+                ghost.setAttribute('data-merge', f ? `Add to ${f.name}` : 'New group');
+            };
+            const shift = (to) => {
+                const from = L.home.indexOf(id), grid = el.querySelector('.ovh-grid:not(.ovh-recent)');
+                if (!grid || to === from) return;
                 const before = new Map([...grid.children].map((n) => [n.getAttribute('data-id'), n.getBoundingClientRect()]));
                 L.home.splice(from, 1); L.home.splice(to, 0, id);
                 grid.textContent = ''; L.home.forEach((x, i) => grid.append(homeTile(x, i)));
@@ -1034,9 +1314,59 @@
                     requestAnimationFrame(() => { n.style.transition = 'transform .26s cubic-bezier(.2, .9, .3, 1)'; n.style.transform = ''; });
                 });
             };
-            const end = () => {
+            let last = e, timer = 0, pending = '';
+            const settle = () => { clearTimeout(timer); timer = 0; pending = ''; };
+            const move = (m) => {
+                if (pid != null && m.pointerId !== pid) return;
+                if (m.cancelable) m.preventDefault();
+                if (scroller) { const r = scroller.getBoundingClientRect(); if (m.clientY < r.top + 56) scroller.scrollTop -= 12; else if (m.clientY > r.bottom - 56) scroller.scrollTop += 12; }
+                at(m); last = m;
+                const sl = slotAt(m.clientX, m.clientY);
+                const tid = sl && sl.tid;
+                // Held over the middle of an app (or one of your groups): after a moment, the preview; nothing moves.
+                if (sl && sl.core && canGroup(tid)) {
+                    if (state.drag.merge === tid || pending === `m:${tid}`) return;
+                    settle(); preview(null); pending = `m:${tid}`;
+                    timer = setTimeout(() => { pending = ''; if (state.drag) preview(tid); }, MERGE_MS);
+                    return;
+                }
+                if (state.drag.merge || pending.startsWith('m:')) { settle(); preview(null); }
+                if (!sl || !sl.band || sl.to === L.home.indexOf(id)) { if (pending) settle(); return; }
+                // Beside an app that can group, the grid waits a moment before it makes room (else the app slides away
+                // from under a finger on its way to its middle); beside anything else it moves at once.
+                if (!canGroup(tid)) { settle(); shift(sl.to); return; }
+                if (pending === `s:${sl.to}`) return;
+                settle(); pending = `s:${sl.to}`;
+                timer = setTimeout(() => {
+                    pending = '';
+                    const now = state.drag && slotAt(last.clientX, last.clientY);
+                    if (now && now.to === sl.to && now.band && !now.core) shift(now.to);
+                }, SHIFT_MS);
+            };
+            const onGrid = (x, y) => { const g = el.querySelector('.ovh-grid:not(.ovh-recent)'); if (!g) return false; const r = g.getBoundingClientRect(); return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom; };
+            const end = (u) => {
+                if (pid != null && u && u.pointerId !== pid) return;
                 window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', end); window.removeEventListener('pointercancel', end);
-                ghost.remove(); state.drag = null; state.suppress = Date.now() + 300; save(); paint();
+                settle();
+                const merge = state.drag.merge;
+                ghost.remove(); state.drag = null; state.suppress = Date.now() + 300;
+                const remote = state.remote; state.remote = null;
+                const drop = u && u.type === 'pointerup' && onGrid(u.clientX, u.clientY);
+                if (!drop) {
+                    // Cancelled, or let go off the grid: nothing changes and nothing is saved (an answer from Network that
+                    // came while it was held is taken now).
+                    if (L === L0) L.home.splice(0, L.home.length, ...was);   // (a new catalogue's layout came from the saved one)
+                    if (remote) return adopt(remote);
+                    return paint();
+                }
+                if (merge) { const sl = slotAt(u.clientX, u.clientY); if (sl && sl.tid === merge && sl.core) return grouped(groupInto(L, id, merge, Date.now()), id); }
+                // A drop lands where it is dropped, even if the grid had not made room yet.
+                const sl = slotAt(u.clientX, u.clientY);
+                if (sl && sl.band) { const from = L.home.indexOf(id); L.home.splice(from, 1); L.home.splice(sl.to, 0, id); }
+                // Dropped where it was: nothing changed here, so Network's copy that answered while it was held comes in
+                // (saving now would send the older copy over it).
+                if (remote && L === L0 && L.home.length === was.length && L.home.every((x, i) => x === was[i])) return adopt(remote);
+                save(); paint();
             };
             window.addEventListener('pointermove', move);
             window.addEventListener('pointerup', end);
@@ -1055,11 +1385,21 @@
             // button in the corner so it's more compact").
             const total = L.byId.size;
             const all = h('button', 'ovh-allbtn'); all.type = 'button';
-            all.append(svgIcon('grid'), h('b', '', String(total)));
+            all.append(svgIcon('grid'), h('span', '', 'All apps'), h('b', '', String(total)));
             all.setAttribute('aria-label', `All apps (${total})`); all.setAttribute('data-ov-tip', `All apps (${total})`);
             all.addEventListener('click', () => { state.view = 'drawer'; paint(); });
             const tools = h('div', 'ovh-headtools'); tools.append(all, edit);
             return tools;
+        }
+        /** After a grouping (a drop or Shift and an arrow): a new group opens with its name ready to type; joining one says so. */
+        function grouped(r, id) {
+            if (!r) { save(); paint(); libToast('Only apps go in your own groups'); return; }
+            save();
+            if (r.made) { state.view = 'folder'; state.folder = r.id; state.naming = true; paint(); return; }
+            const f = L.folders.find((x) => x.id === r.id), a = L.byId.get(id);
+            paint();
+            const n = el.querySelector(`.ovh-grid:not(.ovh-recent) [data-id="${CSS.escape(`folder:${r.id}`)}"]`); if (n) n.focus();
+            libToast(`${a ? a.title : 'It'} is in ${f ? f.name : 'the group'}`);
         }
         function setEdit(on) { state.edit = on; paint(); const b = el.querySelector('.ovh-edit:not(.ovh-set)'); if (b && !on) b.focus(); }
         /** The gear: Settings inside the menu (paintSettings), the same button as Edit beside it. */
@@ -1140,48 +1480,59 @@
             const f = L.folders.find((x) => x.id === state.folder);
             if (!f) { state.view = 'home'; return paintHome(); }
             el.textContent = '';
-            el.append(backHead(f.name));
+            const head = backHead(f.name);
+            el.append(head);
+            // Your own group: its name is yours to type, and each app can be taken out (back onto Home, after the group).
+            if (f.mine) {
+                const inp = h('input', 'ovh-filter ovh-gname'); inp.type = 'text'; inp.value = f.name; inp.maxLength = 60;
+                inp.setAttribute('aria-label', 'Group name'); inp.setAttribute('enterkeyhint', 'done'); inp.autocomplete = 'off';
+                // By id, not this f: the menu may hand over a new catalogue (and a new layout) while the name is typed.
+                const mine = () => L.folders.find((x) => x.id === f.id);
+                const keep = () => { const g = mine(), v = inp.value.trim().slice(0, 60); if (!g || !v || v === g.name) return; g.name = v; head.querySelector('.ovh-head-t b').textContent = v; grid.setAttribute('aria-label', v); save(); };
+                inp.addEventListener('input', keep);
+                inp.addEventListener('change', () => { keep(); const g = mine(); if (g) inp.value = g.name; });
+                inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); inp.blur(); } });
+                el.append(inp);
+            }
             const grid = h('div', 'ovh-grid'); grid.setAttribute('aria-label', f.name);
             const ranked = f.apps.map((id) => L.byId.get(id) || (o.tools || []).find((t) => t.id === id)).filter(Boolean);
             const shown = f.id === 'tools' ? ranked.slice(0, 24) : ranked;
-            shown.forEach((a) => grid.append(appTile(o, a)));
+            shown.forEach((a) => {
+                const t = appTile(o, a);
+                if (f.mine) {
+                    const out = h('button', 'ovh-badge', '−'); out.type = 'button';
+                    out.setAttribute('aria-label', `Take ${a.title} out of the group`);
+                    out.addEventListener('click', (e) => {
+                        e.preventDefault(); e.stopPropagation();
+                        // A full Home takes nothing more: the app stays in the group rather than push another off the end.
+                        if (!takeOut(L, f.id, a.id)) { libToast(`Home is full (${HOME_MAX}): take something off first`); return; }
+                        save();
+                        if (!L.folders.some((x) => x.id === f.id)) { state.view = 'home'; state.folder = null; }
+                        paint(); libToast(`${a.title} is back on Home`);
+                    });
+                    t.append(out);
+                }
+                grid.append(t);
+            });
             el.append(grid);
+            if (state.naming && f.mine) { state.naming = false; const n = el.querySelector('.ovh-gname'); if (n) { n.focus({ preventScroll: true }); n.select(); } }
             if (f.more) { const m = h('a', 'ovh-all', f.more.label); m.append(svgIcon('go')); m.href = f.more.href; el.append(m); }
             icons();
         }
 
         /**
-         * All apps as a phone's app library (4.415.0; the owner 12-12, All apps on a phone with "why the plus" over it: "I
-         * don't think I clicked on edit mode … I still see plus buttons … I miss the old groups … like a phone where you can
-         * group things … an app drawer … weird and inconsistent … not intuitive"). Groups are cards: their first apps one
-         * tap away, the card's corner (or its name) opens the whole group. A–Z is every app in one grid; typing in the pill
-         * finds one. No badge unless you are arranging Home (Edit, where + puts an app on it); otherwise a long press puts
-         * the app on Home and says so.
+         * All apps: every app in one grid from A to Z, drawn like Home (2026-12-26, the owner: "both the grouped and a to z
+         * suck and are confusing … all apps should just be like a-z apps simpler and only accessible from that button").
+         * Typing in the pill finds one. A long press puts an app on Home and says so; while Home is being arranged, + does.
          */
-        function libSets(q) {
-            const groups = (o.groups && o.groups.length ? o.groups : [{ id: '', name: 'OpenVibe' }]).slice();
-            const all = [...L.byId.values()].filter((a) => !q || a.title.toLowerCase().includes(q)).sort((a, b) => a.title.localeCompare(b.title));
-            const sets = [];
-            const yours = all.filter((a) => a.id.startsWith('you:'));
-            if (yours.length) sets.push({ key: 'yours', name: 'Yours', list: yours });
-            groups.forEach((g, gi) => {
-                const list = all.filter((a) => !a.id.startsWith('you:') && (g.id ? a.group === g.id : true));
-                if (list.length) sets.push({ key: `g:${g.id || gi}`, name: g.name, list });
-            });
-            const placed = new Set(sets.flatMap((x) => x.list.map((a) => a.id)));
-            const rest = all.filter((a) => !placed.has(a.id));
-            if (rest.length) sets.push({ key: 'more', name: 'More', list: rest });
-            L.folders.forEach((f) => {
-                const list = f.apps.map((id) => L.byId.get(id)).filter(Boolean).filter((a) => !q || a.title.toLowerCase().includes(q));
-                if (list.length) sets.push({ key: `f:${f.id}`, name: f.name, list, folder: true });
-            });
-            return { sets, all };
+        function everyApp(q) {
+            return [...L.byId.values()].filter((a) => !q || a.title.toLowerCase().includes(q)).sort((a, b) => a.title.localeCompare(b.title));
         }
         /** An app in the library: opens on a tap; a long press puts it on Home; in Edit, + does. */
         function libTile(a, { small = false } = {}) {
             const t = appTile(o, a, { small });
             const onHome = L.home.includes(a.id);
-            if (state.edit && !onHome && L.home.length < HOME_MAX) {
+            if (state.edit && !onHome && homeCount(L) < HOME_MAX) {
                 const add = h('button', 'ovh-badge is-add', '+'); add.type = 'button';
                 add.setAttribute('aria-label', `Put ${a.title} on Home`);
                 add.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); L.home.push(a.id); save(); add.remove(); libToast(`${a.title} is on Home`); });
@@ -1197,7 +1548,7 @@
                         t.__ovhHeld = Date.now() + 700;   // this tile's own: Home's taps are not held
                         if (navigator.vibrate) try { navigator.vibrate(12); } catch { /* not every phone */ }
                         if (L.home.includes(a.id)) { libToast(`${a.title} is already on Home`); return; }
-                        if (L.home.length >= HOME_MAX) { libToast(`Home is full (${HOME_MAX}): take something off first`); return; }
+                        if (homeCount(L) >= HOME_MAX) { libToast(`Home is full (${HOME_MAX}): take something off first`); return; }
                         L.home.push(a.id); save(); t.classList.add('is-added'); libToast(`${a.title} is on Home`);
                     }, LONG_MS);
                 });
@@ -1216,30 +1567,6 @@
             t.classList.remove('is-on'); void t.offsetWidth; t.classList.add('is-on');
             clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('is-on'), 1800);
         }
-        function libCard(set, i) {
-            const card = h('section', 'ovh-lib-card'); card.style.setProperty('--i', String(i));
-            card.setAttribute('aria-label', `${set.name}, ${set.list.length} apps`);
-            const head = h('button', 'ovh-lib-head'); head.type = 'button';
-            const gi = h('i', 'ovh-sec-ic'); gi.append(svgIcon(set.folder ? 'home' : groupGlyph(set.name)));
-            head.append(gi, h('b', '', set.name), h('span', 'ovh-lib-n', String(set.list.length)));
-            head.setAttribute('aria-label', `Open ${set.name}: ${set.list.length} apps`);
-            head.addEventListener('click', () => { state.view = 'group'; state.group = set.key; paint(); });
-            const cells = h('div', 'ovh-lib-cells');
-            const many = set.list.length > 4;
-            (many ? set.list.slice(0, 3) : set.list.slice(0, 4)).forEach((a) => cells.append(libTile(a, { small: true })));
-            if (many) {
-                const more = h('button', 'ovh-app ovh-lib-more'); more.type = 'button';
-                more.setAttribute('aria-label', `All ${set.list.length} apps in ${set.name}`);
-                const mini = h('span', 'ovh-lib-mini');
-                set.list.slice(3, 7).forEach((a) => { const c = h('span'); c.style.setProperty('--ovh-h', String(hueOf(a.site || a.id))); c.append(siteIcon(a.site, 22)); mini.append(c); });
-                more.append(mini, h('span', 'ovh-name', `${set.list.length - 3} more`));
-                more.addEventListener('click', () => { state.view = 'group'; state.group = set.key; paint(); });
-                cells.append(more);
-            }
-            card.append(head, cells);
-            return card;
-        }
-
         function paintDrawer() {
             el.textContent = '';
             // 4.229.0 (the owner, 11-12: "confusing"): one search. The menu's own pill reads "Find among 64 apps" and
@@ -1251,60 +1578,23 @@
                 field = h('input', 'ovh-filter'); field.type = 'search'; field.placeholder = `Find among ${L.byId.size} apps`; field.setAttribute('aria-label', 'Find an app'); field.value = state.filter;
                 head.append(field);
             }
-            const bar = h('div', 'ovh-libbar'); bar.setAttribute('role', 'group'); bar.setAttribute('aria-label', 'Show apps');
-            const seg = (label, az) => {
-                const b = h('button', '', label); b.type = 'button'; b.setAttribute('aria-pressed', String(Boolean(state.az) === az));
-                b.addEventListener('click', () => { state.az = az; bar.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); draw(); });
-                return b;
-            };
-            bar.append(seg('Groups', false), seg('A–Z', true));
-            el.append(bar);
             if (state.edit) el.append(h('p', 'ovh-hint', 'Arranging Home: + puts an app on it. Tap Done on Home when you are finished.'));
             const body = h('div', 'ovh-lib');
             el.append(body);
             const draw = () => {
                 body.textContent = '';
                 const q = state.filter.trim().toLowerCase();
-                const { sets, all } = libSets(q);
-                if (!all.length && !sets.length) { body.append(h('p', 'ovh-note', 'No app has that name.')); return; }
-                if (q || state.az) {
-                    const grid = h('div', 'ovh-grid'); grid.setAttribute('aria-label', q ? `Apps named like ${q}` : 'Every app, A to Z');
-                    all.forEach((a) => grid.append(libTile(a)));
-                    body.append(grid);
-                    if (!state.edit) body.append(h('p', 'ovh-hint', 'Hold an app to put it on Home.'));
-                    icons();
-                    return;
-                }
-                const lib = h('div', 'ovh-lib-grid');
-                sets.forEach((set, i) => lib.append(libCard(set, i)));
-                body.append(lib);
-                if (!state.edit) body.append(h('p', 'ovh-hint', 'Tap a group to see all of it. Hold an app to put it on Home.'));
+                const all = everyApp(q);
+                if (!all.length) { body.append(h('p', 'ovh-note', 'No app has that name.')); return; }
+                const grid = h('div', 'ovh-grid'); grid.setAttribute('aria-label', q ? `Apps named like ${q}` : 'Every app, A to Z');
+                all.forEach((a) => grid.append(libTile(a)));
+                body.append(grid);
+                if (!state.edit) body.append(h('p', 'ovh-hint', 'Hold an app to put it on Home.'));
                 icons();
             };
             if (field) field.addEventListener('input', () => { state.filter = field.value; draw(); });
             drawerDraw = draw;
             draw();
-        }
-        /** One group of the library, whole: its apps in a grid, Back to All apps. */
-        function paintGroup() {
-            const { sets } = libSets('');
-            const set = sets.find((x) => x.key === state.group);
-            if (!set) { state.view = 'drawer'; return paintDrawer(); }
-            el.textContent = '';
-            const head = backHead(set.name, { count: set.list.length });
-            const back = head.querySelector('.ovh-back');
-            if (back) {
-                const fresh = back.cloneNode(true);
-                fresh.setAttribute('aria-label', 'Back to all apps'); fresh.setAttribute('data-ov-tip', 'All apps');
-                fresh.addEventListener('click', () => { state.view = 'drawer'; state.group = null; paint(); });
-                back.replaceWith(fresh);
-            }
-            el.append(head);
-            const grid = h('div', 'ovh-grid'); grid.setAttribute('aria-label', set.name);
-            set.list.forEach((a) => grid.append(libTile(a)));
-            el.append(grid);
-            if (!state.edit) el.append(h('p', 'ovh-hint', 'Hold an app to put it on Home.'));
-            icons();
         }
         let drawerDraw = null;
 
@@ -1332,39 +1622,41 @@
 
         function paint() {
             // The menu hears which view shows, so its pill can search inside it (All apps) or go back to searching OpenVibe.
-            // A group of All apps is still All apps to the pill (its words, its finder).
-            if (typeof o.onView === 'function') { try { o.onView(state.view === 'group' ? 'drawer' : state.view, { apps: L.byId.size, tab: known(o) ? state.tab : 'apps' }); } catch { /* the menu's own */ } }
+            if (typeof o.onView === 'function') { try { o.onView(state.view, { apps: L.byId.size, tab: known(o) ? state.tab : 'apps' }); } catch { /* the menu's own */ } }
             if (state.view === 'folder') return paintFolder(); if (state.view === 'drawer') return paintDrawer();
-            if (state.view === 'group') return paintGroup();
             if (state.view === 'settings') return paintSettings();
             return paintHome();
         }
         paint();
-        // Network's copy wins when it answers and differs.
+        // Network's copy wins when it answers and differs (its home or your groups: a rename keeps the order), unless a
+        // change made here is newer (remoteNewer). It is kept whole, with ids this menu does not show. While an app is
+        // held it waits for the drop: a drop that changes Home is newer still, a cancelled one takes it.
+        const asked = edits;
         pullRemote(o).then((r) => {
-            if (!r) return;
-            const now = JSON.stringify(L.home);
-            const known = r.home.filter((id) => L.byId.has(id) || (id.startsWith('folder:') && L.folders.some((f) => `folder:${f.id}` === id)));
-            if (!known.length || JSON.stringify(known) === now) return;
-            writeLocal({ home: known, folders: r.folders });
-            L = layoutOf(o);
-            if (!state.drag && el.isConnected) paint();
+            const next = remoteNewer(o, r, asked);
+            if (!next) return;
+            if (state.drag) { state.remote = next; return; }
+            adopt(next);
         });
+        function adopt(next) {
+            writeLocal(next);
+            L = layoutOf(o);
+            if (el.isConnected) paint();
+        }
         return {
             repaint: paint,
             /** 4.229.0: which view shows ('home', 'drawer' for All apps, 'folder'), and the pill's words for All apps. */
-            get view() { return state.view === 'group' ? 'drawer' : state.view; },   // 4.415.0: a group of All apps is All apps to the menu
+            get view() { return state.view; },
             apps: () => L.byId.size,
             filter(q) {
                 state.filter = String(q || '');
-                if (state.view === 'group' && state.filter.trim()) { state.view = 'drawer'; state.group = null; paint(); return; }
                 if (state.view === 'drawer' && drawerDraw) drawerDraw();
             },
             /** 4.284.0: the menu's box, on History, filters the places you were. */
             filterRecent(q) { state.hfilter = String(q || '').slice(0, 80); if (histDraw) histDraw(); },
             get tab() { return state.tab; },
             /** Show 'drawer' (All apps) or 'home' from outside: a menu address (you/apps) opens All apps. */
-            show(view) { if (view !== 'drawer' && view !== 'home') return; state.view = view; state.folder = null; state.group = null; state.filter = ''; paint(); },
+            show(view) { if (view !== 'drawer' && view !== 'home') return; state.view = view; state.folder = null; state.open = null; state.filter = ''; paint(); },
             /** The menu learned more (history, the catalogue): redraw with it, unless the person is arranging. */
             update(next) { o = next; L = layoutOf(o); if (!state.drag && !state.edit && state.view === 'home') paint(); },
         };
@@ -1397,7 +1689,7 @@
         const url = o.actorBase ? `${String(o.actorBase).replace(/\/+$/, '')}/api/v1/me/actor` : o.frameBase ? `${String(o.frameBase).replace(/\/+$/, '')}/actor` : `${String(o.apiBase || 'https://openvibe.network').replace(/\/+$/, '')}/api/frame/actor`;
         let a = null;
         try {
-            const r = await fetch(url, { credentials: 'omit', headers: { Accept: 'application/json', Authorization: `Bearer ${o.token}` } });
+            const r = await ovFetch(url, { credentials: 'omit', headers: { Accept: 'application/json', Authorization: `Bearer ${o.token}` } });
             if (r.ok) a = await r.json();
         } catch { a = null; }
         if (!box.isConnected) return;
@@ -1470,7 +1762,7 @@
             if (signedIn(o)) composer(compose, o);
             else if (known(o)) shareRow(compose, o);
         });
-        fetch(`${o.apiBase || 'https://openvibe.network'}/api/v1/frame/today`, { credentials: 'omit', headers: { Accept: 'application/json' } })
+        ovFetch(`${o.apiBase || 'https://openvibe.network'}/api/v1/frame/today`, { credentials: 'omit', headers: { Accept: 'application/json' } })
             .then((r) => (r.ok ? r.json() : null)).then((t) => { if (t && today.isConnected) paintToday(today, t); }).catch(() => {});
     }
     // "Share what's new" where this site cannot post for the person: a row that opens OpenVibe.Community's Feed, whose
@@ -1513,7 +1805,7 @@
         const auth = { Authorization: `Bearer ${o.token}` };
         const upload = async (url, f) => {
             const fd = new FormData(); fd.append('file', f, f.name || 'file');
-            const r = await fetch(url, { method: 'POST', credentials: 'omit', headers: auth, body: fd });
+            const r = await ovFetch(url, { method: 'POST', credentials: 'omit', headers: auth, body: fd });
             const j = await r.json().catch(() => ({}));
             const id = (j.attachment && (j.attachment.media_id || j.attachment.id)) || j.id;
             if (!r.ok || !id) throw new Error(j.detail || `${f.name || 'File'} did not upload.`);
@@ -1555,7 +1847,7 @@
                     const url = v.files.length ? `${o.frameBase || FRAME}/posts` : `${o.frameBase || FRAME}/status`;
                     const body = v.files.length ? { text: v.text, pictures, attachments } : { text: v.text };
                     try {
-                        const r = await fetch(url, { method: 'POST', credentials: 'omit', headers: Object.assign({ 'Content-Type': 'application/json' }, auth), body: JSON.stringify(body) });
+                        const r = await ovFetch(url, { method: 'POST', credentials: 'omit', headers: Object.assign({ 'Content-Type': 'application/json' }, auth), body: JSON.stringify(body) });
                         const j = await r.json().catch(() => ({}));
                         if (!r.ok) throw new Error(j.detail || 'It did not post. Try again in a moment.');
                         // The composer takes the sent pictures away (ovc:file-removed drops their fields); a picture
@@ -1657,24 +1949,30 @@
     function paintToday(box, t) {
         const now = Date.now(), dated = !!todayDay(t.day), today = new Date(now).toISOString().slice(0, 10);
         if (dated && t.day > today) return;
-        const rows = [
-            ['people', 'people', 'People'], ['streams', 'streams', 'Streams'],
-            ['posts', 'posts', 'Posts'], ['videos', 'new_videos', 'New videos'],
-        ].map(([k, field, label]) => {
-            if (dated) return { label, actual: todayNumber(t[field + '_today']), series: todaySeries(t, field, now) };
+        const read = (k, field, label) => {
+            if (dated) return { id: k, label, actual: todayNumber(t[field + '_today']), series: todaySeries(t, field, now) };
             // Older Network versions send nested undated arrays. Keep their past display, never pace them.
             const v = t[k] && typeof t[k] === 'object' ? t[k] : { today: t[k] };
             const series = (Array.isArray(v.series) ? v.series : []).map(todayNumber).filter((n) => n != null).slice(-14).map((value) => ({ value }));
-            return { label, actual: todayNumber(v.today), series };
-        }).filter(({ actual }) => actual != null);
+            return { id: k, label, actual: todayNumber(v.today), series };
+        };
+        // Network's own list (`stats`: id, label, value, its last days, where it leads) as it comes; without it, the day's fields.
+        const rows = (Array.isArray(t.stats) ? t.stats.filter((x) => x && x.label).map((x) => ({ id: String(x.id || ''), label: String(x.label).slice(0, 24), actual: todayNumber(x.value), href: safe(x.href),
+            series: (Array.isArray(x.series) ? x.series : []).map(todayNumber).filter((n) => n != null).slice(-14).map((value) => ({ value })) }))
+            : [['people', 'people', 'People'], ['streams', 'streams', 'Streams'], ['posts', 'posts', 'Posts'], ['videos', 'new_videos', 'New videos']].map((x) => read(...x)))
+            // A zero is no news: "0 People" stood here every evening, when the day begins anew (2026-12-26).
+            .filter(({ actual }) => actual > 0).slice(0, 8);
         if (!rows.length) return;
         const s = h('div', 'ovh-sec');
-        s.append(h('span', '', dated && t.day !== today ? 'OpenVibe on ' + t.day : 'Today on OpenVibe')); box.append(s);
+        s.append(h('span', '', t.title && Array.isArray(t.stats) ? String(t.title).slice(0, 40) : dated && t.day !== today ? 'OpenVibe on ' + t.day : 'Today on OpenVibe')); box.append(s);
         const grid = h('div', 'ovh-today');
-        rows.forEach(({ label, actual, series }) => {
-            const c = h('div', 'ovh-stat');
-            c.append(h('b', '', num(actual)), h('small', '', label));
+        grid.style.setProperty('--n', String(rows.length > 4 ? Math.ceil(rows.length / 2) : rows.length));
+        rows.forEach(({ label, actual, series, href }) => {
+            const c = h(href ? 'a' : 'div', 'ovh-stat');
+            if (href) c.href = href;
+            c.append(h('b', '', num(actual)));
             const sp = spark(series); if (sp) c.append(sp);
+            c.append(h('small', '', label));
             grid.append(c);
         });
         box.append(grid);
@@ -1689,7 +1987,7 @@
         return `${o.frameBase || FRAME}/wall?${p}`;
     }
     function loadPulse(o, cursor) {
-        return fetch(pulseUrl(o, cursor), { credentials: 'omit', headers: Object.assign({ Accept: 'application/json' }, signedIn(o) ? { Authorization: `Bearer ${o.token}` } : {}) })
+        return ovFetch(pulseUrl(o, cursor), { credentials: 'omit', headers: Object.assign({ Accept: 'application/json' }, signedIn(o) ? { Authorization: `Bearer ${o.token}` } : {}) })
             .then((r) => (r.ok ? r.json() : null)).catch(() => null);
     }
     function timeline(el, o) {
@@ -1809,27 +2107,99 @@
         if (!url) return Promise.resolve(null);
         const ac = typeof AbortController === 'function' ? new AbortController() : null;
         const t = ac ? setTimeout(() => ac.abort(), 15000) : 0;   // 12-21: a request that never answers is a failure, with Retry
-        return fetch(url, { credentials: 'omit', signal: ac ? ac.signal : undefined, headers: Object.assign({ Accept: 'application/json' }, signedIn(o) ? { Authorization: `Bearer ${o.token}` } : {}) })
-            .then((r) => (r.ok ? r.json() : null)).then((j) => (j && Array.isArray(j.items) ? j : null)).catch(() => null)
+        return ovFetch(url, { credentials: 'omit', signal: ac ? ac.signal : undefined, headers: Object.assign({ Accept: 'application/json' }, signedIn(o) ? { Authorization: `Bearer ${o.token}` } : {}) })
+            .then((r) => (r.ok ? r.json() : null)).then((j) => (j && Array.isArray(j.items) ? { ...j, items: j.items.map(visibleMediaGroup).filter(Boolean) } : null)).catch(() => null)
             .finally(() => clearTimeout(t));
     }
-    // A preview is a video that starts by itself: Calm and Off both leave it to a tap (as does a data saver).
-    const still = () => { try { const m = document.documentElement.getAttribute('data-ov-motion'); return m === 'off' || m === 'reduced' || (!m && matchMedia('(prefers-reduced-motion: reduce)').matches) || !!(navigator.connection && navigator.connection.saveData); } catch { return false; } };
+    // A preview is a video that starts by itself: Calm and Off both leave it to a tap, as does Data: Saver (plan 215;
+    // html[data-ov-data], theme-loader.js) or the browser's data saver unless the person chose Full. The card keeps its
+    // still art and still opens the full video.
+    const still = () => { try { const m = document.documentElement.getAttribute('data-ov-motion'), dt = document.documentElement.getAttribute('data-ov-data'); return dt === 'saver' || m === 'off' || m === 'reduced' || (!m && matchMedia('(prefers-reduced-motion: reduce)').matches) || (dt !== 'full' && !!(navigator.connection && (navigator.connection.saveData || /^(slow-2g|2g)$/.test(String(navigator.connection.effectiveType || ''))))); } catch { return false; } };
     const count = (n) => { const v = Number(n) || 0; return v >= 1000 ? `${(v / 1000).toFixed(v >= 10000 ? 0 : 1)}k` : String(v); };
     const replayCount = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 });
-    let player = null;   // one IntersectionObserver plays the preview in view and pauses the rest
+    // One active preview across every mounted Feed. Only supplied media is
+    // played: no link inspection or metadata request is used to discover it.
+    let player = null, activePreview = null, audioPlaying = null;
+    const visiblePreviews = new Map(), previewIntent = new WeakSet(), previewReset = new WeakMap();
+    // A hover, focus or touch hold belongs to the moment it happened. A card that leaves the page (a search
+    // detaches it) gets no pointerleave or blur, so its intent and any pending hold are dropped here; a restored
+    // card waits for a fresh one.
+    const forgetIntent = (box) => { previewReset.get(box)?.(); };
+    function richAllowed(c) {
+        const withheld = (x) => x && ((x.visibility && x.visibility !== 'public') || (x.audience && !['public', 'everyone'].includes(x.audience))
+            || ['private', 'unlisted', 'explicit', 'nsfw', 'sensitive'].some(k => x[k] != null && x[k] !== false));
+        return !withheld(c) && !withheld(c?.media);
+    }
+    // A folded row inherits the first item's address, media and identity; its title and counts describe the
+    // unfiltered group. Project once at feed/search intake so the reel, fallback, actions and seen ID all agree.
+    function visibleMediaGroup(c) {
+        const rows = c?.group?.items;
+        if (!Array.isArray(rows) || !(photoKind(c.kind) || c.kind === 'video' || c.kind === 'clip')) return c;
+        const items = rows.filter(x => x && richAllowed(x));
+        if (items.length === rows.length) return c; // preserve the supplied total for an ordinary paged group
+        if (!items.length || !richAllowed({ ...c, media: null })) return null;
+        const first = items[0], n = items.length;
+        const word = { avatar: 'profile pictures', banner: 'banners', pic: 'pictures', meme: 'memes', video: 'videos', clip: 'clips' }[c.kind];
+        return { kind: c.kind, site: c.site, site_name: c.site_name, actor: c.actor, subject: c.subject, at: c.at,
+            id: first.id, url: first.url, media: first.media, title: n === 1 ? first.title : `${n} ${word}`,
+            ...(n === 1 ? {} : { group: { count: n, items } }) };
+    }
+    function stopPreview() {
+        const box = activePreview; activePreview = null;
+        const v = box?.querySelector('.ovfd-video');
+        if (v) { v.pause(); v.removeAttribute('src'); v.load(); v.remove(); }
+    }
+    function choosePreview() {
+        for (const [box] of visiblePreviews) if (!box.isConnected) { visiblePreviews.delete(box); forgetIntent(box); player?.unobserve(box); }
+        let chosen = null, best = 0;
+        if (!still() && !document.hidden && !audioPlaying) {
+            for (const [box, ratio] of visiblePreviews) {
+                if (ratio < .6 || (!box.hasAttribute('data-preview-live') && !previewIntent.has(box))) continue;
+                // A person pointing at a recording takes priority over the live
+                // picture, then the most visible candidate wins.
+                const score = ratio + (previewIntent.has(box) ? 2 : 0);
+                if (score > best) { chosen = box; best = score; }
+            }
+        }
+        if (chosen === activePreview) return;
+        stopPreview();
+        if (!chosen) return;
+        const v = document.createElement('video');
+        v.muted = true; v.loop = true; v.playsInline = true; v.setAttribute('playsinline', ''); v.preload = 'none';
+        v.className = 'ovfd-video'; v.src = chosen.getAttribute('data-preview'); chosen.append(v); activePreview = chosen;
+        v.play().catch(() => { if (activePreview === chosen && v.isConnected) stopPreview(); });
+    }
     function watchPreview(box, c) {
-        const media = c.media || {};
-        const preview = safe(media.preview);
-        if (!preview || still() || typeof IntersectionObserver !== 'function') return;
-        player = player || new IntersectionObserver((es) => es.forEach((x) => {
-            const v = x.target.querySelector('video');
-            if (x.isIntersecting && x.intersectionRatio >= 0.6) {
-                if (!v) { const nv = document.createElement('video'); nv.muted = true; nv.loop = true; nv.playsInline = true; nv.setAttribute('playsinline', ''); nv.preload = 'none'; nv.src = x.target.getAttribute('data-preview'); nv.className = 'ovfd-video'; x.target.append(nv); nv.play().catch(() => {}); }
-                else v.play().catch(() => {});
-            } else if (v) v.pause();
-        }), { threshold: [0, 0.6] });
+        const preview = safe(c.media && c.media.preview);
+        if (!preview || !/^https:/.test(preview) || !richAllowed(c) || typeof IntersectionObserver !== 'function') return;
+        if (!player) {
+            player = new IntersectionObserver((es) => {
+                es.forEach((x) => {
+                    if (x.isIntersecting && x.target.isConnected) visiblePreviews.set(x.target, x.intersectionRatio);
+                    else { visiblePreviews.delete(x.target); if (!x.target.isConnected) forgetIntent(x.target); }
+                });
+                choosePreview();
+            }, { threshold: [0, .6, .8, 1] });
+            document.addEventListener('visibilitychange', choosePreview);
+            root.addEventListener?.('ov:display', choosePreview);
+            navigator.connection?.addEventListener?.('change', choosePreview);
+            if (typeof MutationObserver === 'function') new MutationObserver(() => {
+                if (activePreview && !activePreview.isConnected || audioPlaying && !audioPlaying.isConnected) { if (audioPlaying && !audioPlaying.isConnected) audioPlaying = null; choosePreview(); }
+            }).observe(document.documentElement, { childList: true, subtree: true });
+        }
         box.setAttribute('data-preview', preview);
+        if ((c.kind === 'live' || c.kind === 'stream') && c.live_now === true) box.setAttribute('data-preview-live', '');
+        else {
+            let hold = 0;
+            const on = () => { hold = 0; if (!box.isConnected) return; previewIntent.add(box); choosePreview(); }, off = () => { clearTimeout(hold); hold = 0; previewIntent.delete(box); choosePreview(); };
+            previewReset.set(box, () => { clearTimeout(hold); hold = 0; previewIntent.delete(box); });
+            box.addEventListener('pointerenter', (e) => { if (e.pointerType !== 'touch') on(); });
+            box.addEventListener('pointerleave', off);
+            box.addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch') hold = setTimeout(on, 350); });
+            box.addEventListener('pointerup', off); box.addEventListener('pointercancel', off);
+            const link = box.closest('a') || box.parentElement;
+            if (link) { link.addEventListener('focus', on); link.addEventListener('blur', off); }
+        }
         player.observe(box);
     }
     const glyph = (name) => { const g = svgIcon(name); g.setAttribute('class', 'ovfd-gl'); return g; };
@@ -1997,16 +2367,18 @@
         const body = h('span', 'ovfd-act-txt');
         body.append(h('b', '', String(title || c.title || '').slice(0, 200)));
         const meta = h('small', '');
-        if (mark) meta.append(mark); else if (icon) meta.append(glyph(icon));
-        meta.append(document.createTextNode(' '));
+        const brand = site ? brandOf(siteC || c) : null;
+        // The kind's glyph only where no site chip leads the line (the chip and the row's own tile say it already).
+        if (!brand) { if (mark) meta.append(mark); else if (icon) meta.append(glyph(icon)); meta.append(document.createTextNode(' ')); }
         // The words in one box that wraps, so the views at the end are never the part cut (4.413.0: "👁 2" lost its 2 at 390
-        // when the site's name was long; 4.438.0, the owner: "avoid '...' truncation": it wraps rather than cutting), and the
-        // time apart from them (the owner: "put time separate from the streamed text").
+        // when the site's name was long; 4.438.0, the owner: "avoid '...' truncation": it wraps rather than cutting).
+        // Ask 44 (the owner, 12-19: one order in every card): the site's chip, the time, then what happened, as a card's
+        // head says them; the time was apart at the end of a line and the site after the words.
         const words = h('span', 'ovfd-act-mt');
-        joinMeta(words, [what, site ? brandOf(siteC || c) : '']);
+        // The kind's word only when it adds something ("Chat · 4 PM · Chat" said the site twice), as a site's card does.
+        const sameWord = brand && String(what || '').trim().toLowerCase() === String((siteC || c).site_name || '').trim().toLowerCase();
+        joinMeta(words, [brand, cardTime(c, 'ovfd-act-when'), sameWord ? '' : what]);
         meta.append(words);
-        const time = cardTime(c, 'ovfd-act-when');
-        if (time) meta.append(time);
         // A line's views too (4.259.0: every card in the feed says how many saw it), at the end of its meta line.
         const seenBy = countsRow(c.counts).querySelector('.ovfd-views, [aria-label$="watched"]');
         if (seenBy) { seenBy.classList.add('ovfd-act-views'); meta.append(seenBy); }
@@ -2038,7 +2410,7 @@
                 tile = h('span', 'ovfd-tile ovfd-tile-date');
                 tile.append(h('small', '', d.toLocaleDateString('en-US', { month: 'short' })), h('b', '', String(d.getDate())));
             } else tile = faceOf(c.actor ? c : { site: c.site || 'today' });
-            return actRow(c, { tile, title: m ? m[2] : title, what: m && m[1] === 'Live' ? 'Stream on the calendar' : 'Event', icon: 'calendar', text: at ? startsLine(c, at) : c.text, site: false });
+            return actRow(c, { tile, title: m ? m[2] : title, what: m && m[1] === 'Live' ? 'Stream on the calendar' : 'Event', icon: 'calendar', text: at ? startsLine(c, at) : c.text });
         }
         if (kind === 'quest') {
             const m = /^Finished a quest:\s*(.+)$/.exec(title);
@@ -2047,15 +2419,16 @@
         }
         if (kind === 'wiki') {
             const m = /^Wiki:\s*([^/]{1,40}?)\s*\/\s*(.+)$/.exec(title);
-            return actRow(c, { tile: faceOf(c), title: m ? cap(tidy(m[2])) : title, what: m ? `${who ? `${who} · ` : ''}Wiki page in ${tidy(m[1])}` : `${who ? `${who} · ` : ''}Wiki page`, icon: 'page', text: c.text, site: false });
+            // Its chip says Wiki, so the words say whose page, not "Wiki page" again.
+            return actRow(c, { tile: faceOf(c), title: m ? cap(tidy(m[2])) : title, what: `Page${m ? ` in ${tidy(m[1])}` : ''}${who ? ` by ${who}` : ''}`, icon: 'page', text: c.text });
         }
         if (kind === 'update') return actRow(c, { tile: faceOf({ site: c.site || 'ov' }), what: 'Update', text: c.text });
         if (kind === 'stream') {
             const t = title.replace(/^.{1,60}? went live:?\s*/i, '');
             // 12-12 (the owner: "redundant"): a title that names the person needs no "Alex streamed" under it.
-            // 4.438.0 (the owner: "icon is too tiny … using lil OV logo icon … went OV Live"): the site's own mark and
-            // "went live", the site's name not again beside its mark.
-            return actRow(c, { tile: faceOf(c), title: t || `${who} went live`, what: who && !(t || '').includes(who) ? `${who} went live` : 'Went live', mark: ovMarkEl(16, c.site || 'live'), site: false });
+            // 4.438.0 (the owner: "icon is too tiny … using lil OV logo icon … went OV Live"): the site's own mark, now its
+            // chip (the mark and Live, Ask 44), then the time and "went live", in the order every card says them.
+            return actRow(c, { tile: faceOf(c), title: t || `${who} went live`, what: who && !(t || '').includes(who) ? `${who} went live` : 'Went live' });
         }
         return null;
     }
@@ -2090,21 +2463,22 @@
         const fresh = () => `${Math.random().toString(36).slice(2, 12)}${Date.now().toString(36)}`;
         let session = '';
         try { session = sessionStorage.getItem('ovfd-sess') || ''; if (!/^[A-Za-z0-9_-]{8,64}$/.test(session)) { session = fresh(); sessionStorage.setItem('ovfd-sess', session); } } catch { session = fresh(); }
-        const sent = new Set(), queue = [], timers = new Map();
+        const sent = new Set(), queue = [], timers = new Map(), rows = new WeakMap();   // rows: a card of several items → their ids
         let flushT = 0;
         const flush = () => {
             clearTimeout(flushT); flushT = 0;
             while (queue.length) {
                 const body = JSON.stringify({ ids: queue.splice(0, 20), session });
                 let ok = false;
-                try { ok = !!(navigator.sendBeacon && navigator.sendBeacon(url, new Blob([body], { type: 'text/plain' }))); } catch { ok = false; }
-                if (!ok) { try { fetch(url, { method: 'POST', body, keepalive: true, credentials: 'omit', headers: { 'Content-Type': 'text/plain' } }).catch(() => {}); } catch { /* a view lost, never the page */ } }
+                try { ok = !!(navigator.sendBeacon && ovNetworkBeacon(url, new Blob([body], { type: 'text/plain' }))); } catch { ok = false; }
+                if (!ok) { try { ovFetch(url, { method: 'POST', body, keepalive: true, credentials: 'omit', headers: { 'Content-Type': 'text/plain' } }).catch(() => {}); } catch { /* a view lost, never the page */ } }
             }
         };
         const counted = (card, id) => {
             timers.delete(id);
             if (sent.has(id) || !card.isConnected || document.visibilityState === 'hidden') return;
-            sent.add(id); io.unobserve(card); queue.push(id); bumpViews(card);
+            io.unobserve(card); bumpViews(card);
+            [id, ...(rows.get(card) || [])].forEach((one) => { if (!sent.has(one)) { sent.add(one); queue.push(one); } });
             if (queue.length >= 20) flush(); else if (!flushT) flushT = setTimeout(flush, 4000);
         };
         const io = new IntersectionObserver((es) => {
@@ -2119,7 +2493,13 @@
         document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flush(); });
         return {
             // f: one thing's card; g: a run of them (an hour of deals or jobs), counted under its own id (4.259.0).
-            watch(card, id) { if (!card || !card.dataset || typeof id !== 'string' || !/^[fg]:/.test(id) || sent.has(id)) return; card.dataset.feedId = id; io.observe(card); },
+            // more: the other items one card shows (the day's numbers, a site's updates): whoever saw the card saw them.
+            watch(card, id, more = []) {
+                if (!card || !card.dataset || typeof id !== 'string' || !/^[fg]:/.test(id) || sent.has(id)) return;
+                const ids = more.filter((one) => typeof one === 'string' && /^[fg]:/.test(one) && one !== id);
+                if (ids.length) rows.set(card, ids);
+                card.dataset.feedId = id; io.observe(card);
+            },
             flush,
         };
     }
@@ -2141,13 +2521,24 @@
         });
         return row;
     }
+    /** The largest count among those the feed really knows (a number, 0 included); null when none is known. */
+    function mostKnown(list) {
+        let best = null;
+        for (const v of list) {
+            if (v == null || v === '' || typeof v === 'boolean') continue;
+            const n = Number(v);
+            if (Number.isFinite(n) && n >= 0 && (best == null || n > best)) best = n;
+        }
+        return best;
+    }
     /** The person just saw this card: its views say one more (once a page, like the view the beacon sends). */
     function bumpViews(card) {
-        const s = card && card.querySelector && card.querySelector('.ovfd-views');
+        const s = card && card.querySelector && (card.querySelector(':scope > .ovfd-acts .ovfd-views') || card.querySelector('.ovfd-views'));
         if (!s || s.dataset.bumped) return;
         const v = (Number(s.dataset.n) || 0) + 1;
         s.dataset.n = String(v); s.dataset.bumped = '1';
-        s.setAttribute('aria-label', `${num(v)} views`); s.title = `${num(v)} views`;
+        s.hidden = false;
+        s.setAttribute('aria-label', `${num(v)} ${v === 1 ? 'view' : 'views'}`); s.title = s.getAttribute('aria-label'); s.dataset.label = s.title;
         if (s.lastChild && s.lastChild.nodeType === 3) s.lastChild.nodeValue = count(v);
     }
     /** A length as people read it: 5203 → 1:26:43, 95 → 1:35; a length already written ("12:04") stays. */
@@ -2225,18 +2616,18 @@
         const m = /^f:([a-z][a-z0-9-]{0,39}):([a-z][a-z0-9_-]{0,39}):([A-Za-z0-9._:~-]{1,160})$/.exec(String((c && c.id) || ''));
         return m ? { service: m[1], type: m[2], id: m[3] } : null;
     }
-    function commentSheet(c, url, o, onCount) {
+    function commentSheet(c, url, o, onCount, inline = null) {
         const ref = cardRef(c);
         if (!ref || typeof fetch !== 'function') return false;
         feedStyles();
         const base = `${o.frameBase || FRAME}/comments`;
         const auth = () => (signedIn(o) ? { Authorization: `Bearer ${o.token}` } : {});
-        const old = document.querySelector('.ovfd-sheet-wrap'); if (old) old.remove();
-        const wrap = h('div', 'ovfd-sheet-wrap');
+        const old = inline ? inline.querySelector('.ovfd-inline') : document.querySelector('.ovfd-sheet-wrap'); if (old) { old.remove(); if (inline) return true; }
+        const wrap = h('div', inline ? 'ovfd-inline' : 'ovfd-sheet-wrap');
         const scrim = h('div', 'ovfd-sheet-scrim');
-        const sheet = h('section', 'ovfd-sheet'); sheet.setAttribute('role', 'dialog'); sheet.setAttribute('aria-modal', 'true'); sheet.setAttribute('aria-label', 'Comments');
+        const sheet = h('section', 'ovfd-sheet'); sheet.setAttribute('role', inline ? 'region' : 'dialog'); if (!inline) sheet.setAttribute('aria-modal', 'true'); sheet.setAttribute('aria-label', 'Comments');
         const head = h('div', 'ovfd-sheet-h');
-        const title = h('b', 'ovfd-sheet-t', String(c.title || 'Comments').replace(/\s+/g, ' ').slice(0, 140));
+        const title = h('b', 'ovfd-sheet-t', String(inline ? 'Replies' : c.title || 'Comments').replace(/\s+/g, ' ').slice(0, 140));
         const open = h('a', 'ovfd-sheet-ib'); open.href = url; open.setAttribute('aria-label', 'Open the post'); open.title = 'Open the post'; open.append(glyph('out'));
         const x = h('button', 'ovfd-sheet-ib'); x.type = 'button'; x.setAttribute('aria-label', 'Close'); x.title = 'Close'; x.append(glyph('x'));
         head.append(title, open, x);
@@ -2250,7 +2641,15 @@
         const err = h('p', 'ovfd-sheet-err'); err.hidden = true;
         const field = h('div', 'ovfd-sheet-field'); field.append(box, send);
         form.append(to, field, err);
-        sheet.append(head, list, form); wrap.append(scrim, sheet); document.body.append(wrap);
+        sheet.append(head, list, form); if (!inline) wrap.append(scrim); wrap.append(sheet); (inline || document.body).append(wrap);
+        if (inline) {
+            form.setAttribute('data-ovc-compose', ''); form.setAttribute('data-ovc-no-files', ''); form.setAttribute('action', `#reply-${c.id}`);
+            box.setAttribute('data-ovt-text', ''); send.setAttribute('data-ovt-send', ''); err.setAttribute('data-ovt-note', '');
+            const tools = h('div', 'ovt-c-tools'); tools.setAttribute('data-ovc-tools', ''); form.prepend(tools);
+            const enhance = () => root.OpenVibeComposer && root.OpenVibeComposer.enhance(form);
+            if (root.OpenVibeComposer) enhance();
+            else { let script = document.getElementById('ov-composer-script'); if (!script) { script = h('script'); script.id = 'ov-composer-script'; script.src = new URL('ov-composer.js', CSS_SELF || location.href).href; document.head.append(script); } script.addEventListener('load', enhance, { once: true }); }
+        }
         requestAnimationFrame(() => wrap.classList.add('is-in'));
         // The layer manager (OVSurfaces) dismisses its top layer on Escape, in the capture phase and before any listener added
         // later: the sheet joins it, so Escape (and a swipe down) closes the sheet alone, never the menu under it. Its own
@@ -2259,7 +2658,7 @@
         let shut = false;
         // The wrapper holds the scrim and the sheet: promoting the wrapper keeps the dock/centre flex layout and the
         // outside-click scrim above the page, while the sheet itself stays its own swiping/translating element.
-        const layer = S && typeof S.sheet === 'function' ? S.sheet({ el: sheet, header: head, body: list, close: () => close(true), promoteEl: wrap }) : null;
+        const layer = !inline && S && typeof S.sheet === 'function' ? S.sheet({ el: sheet, header: head, body: list, close: () => close(true), promoteEl: wrap }) : null;
         const esc = (e) => { if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); close(); } };
         const close = (fromLayer) => {
             if (shut) return; shut = true;
@@ -2267,11 +2666,11 @@
             if (layer) { if (fromLayer !== true) layer.close(); layer.destroy(); }
             wrap.classList.remove('is-in'); wrap.classList.add('is-leaving'); setTimeout(() => wrap.remove(), 200);
         };
-        if (layer) layer.open(); else document.addEventListener('keydown', esc, true);
+        if (layer) layer.open(); else if (!inline) document.addEventListener('keydown', esc, true);
         scrim.addEventListener('click', () => close()); x.addEventListener('click', () => close());
         box.addEventListener('input', () => { send.disabled = !box.value.trim(); box.style.height = 'auto'; box.style.height = `${Math.min(box.scrollHeight, 160)}px`; });
         box.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (!send.disabled) form.requestSubmit ? form.requestSubmit() : form.dispatchEvent(new Event('submit', { cancelable: true })); } });
-        let thread = null, parent = null, total = 0;
+        let thread = null, parent = null, total = 0, readRevision = 0, sending = false, readWhileSending = false;
         const replyTo = (m) => { parent = m; to.hidden = false; to.textContent = ''; const name = String(ovAccountLabel(m) || ovAccountLabel(m.author) || 'them').slice(0, 60); to.append(h('span', '', `Replying to ${name}`)); const un = h('button', 'ovfd-sheet-un', 'Cancel'); un.type = 'button'; un.addEventListener('click', () => { parent = null; to.hidden = true; }); to.append(un); box.focus(); };
         function row(m, nested) {
             const li = h('article', `ovfd-cm${nested ? ' is-reply' : ''}`);
@@ -2298,7 +2697,7 @@
                     like.setAttribute('aria-pressed', String(on)); like.classList.toggle('is-on', on);
                     const n = Math.max(0, (Number(String(like.lastChild.textContent).replace(/\D/g, '')) || 0) + (on ? 1 : -1));
                     like.lastChild.textContent = n ? count(n) : 'Like';
-                    try { await fetch(`${base}/${encodeURIComponent(m.id)}/votes`, { method: 'POST', credentials: 'omit', headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...auth() }, body: JSON.stringify({ value: on ? 1 : 0 }) }); } catch { /* stays as shown */ }
+                    try { await ovFetch(`${base}/${encodeURIComponent(m.id)}/votes`, { method: 'POST', credentials: 'omit', headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...auth() }, body: JSON.stringify({ value: on ? 1 : 0 }) }); } catch { /* stays as shown */ }
                 });
                 acts.append(like);
                 if (!nested && signedIn(o)) { const rp = h('button', 'ovfd-cm-a'); rp.type = 'button'; rp.append(glyph('reply'), h('span', '', 'Reply')); rp.addEventListener('click', () => replyTo(m)); acts.append(rp); }
@@ -2309,52 +2708,82 @@
             if (Array.isArray(m.replies) && m.replies.length) { const rs = h('div', 'ovfd-cm-replies'); m.replies.forEach((r) => rs.append(row(r, true))); wrapRow.append(rs); }
             return wrapRow;
         }
-        const fallback = () => { wrap.remove(); document.removeEventListener('keydown', esc, true); try { location.assign(`${url}#comments`); } catch { /* */ } };
-        (async () => {
+        const fallback = () => { if (inline) { list.textContent = ''; list.append(h('p', 'ovh-note', 'Comments could not load. Close and reopen to retry.')); return; } wrap.remove(); document.removeEventListener('keydown', esc, true); try { location.assign(`${url}#comments`); } catch { /* */ } };
+        const loadComments = async (focus = false) => {
+            const revision = ++readRevision, token = o.token;
+            const current = () => revision === readRevision && token === o.token && wrap.isConnected && !shut;
+            // A refresh while a reply is on its way leaves the box as the send left it (closed until the answer).
+            box.disabled = !signedIn(o) || sending; box.placeholder = signedIn(o) ? 'Write a reply' : 'Sign in to reply';
             try {
-                const r = await fetch(`${base}/resolve`, { method: 'POST', credentials: 'omit', headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...auth() }, body: JSON.stringify({ ref }) });
+                const r = await ovFetch(`${base}/resolve`, { method: 'POST', credentials: 'omit', headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...auth() }, body: JSON.stringify({ ref }) });
+                if (!current()) return;
                 if (!r.ok) return fallback();
                 // Network answers { created, thread: { id, … } } (Community's resolve). Read it there: the old read took the
                 // id from the top, found none and left for the item's page on every card (the owner's phone, 12-12: the
                 // comment button "doesn't work"; the tests' fakes answered a shape Network never sends).
                 const got = await r.json();
+                if (!current()) return;
                 thread = got && got.thread && typeof got.thread === 'object' ? got.thread : null;
                 if (!thread || !/^cth_/.test(String(thread.id || ''))) return fallback();
-                const t = await fetch(`${base}/threads/${encodeURIComponent(thread.id)}?sort=old&limit=50`, { credentials: 'omit', headers: { Accept: 'application/json', ...auth() } });
+                const t = await ovFetch(`${base}/threads/${encodeURIComponent(thread.id)}?sort=old&limit=50`, { credentials: 'omit', headers: { Accept: 'application/json', ...auth() } });
+                if (!current()) return;
                 if (!t.ok) return fallback();
                 const d = await t.json();
+                if (!current()) return;
                 const items = Array.isArray(d.comments) ? d.comments : [];
                 total = Number(d.thread && d.thread.comment_count) || items.length;
+                // Community counts the whole thread but lists one page of it: whether this count already holds the reply
+                // on its way cannot be told from the rows, so its answer must not add to it.
+                if (sending) readWhileSending = true;
+                if (typeof onCount === 'function') onCount(total);
                 list.textContent = '';
                 if (!items.length) list.append(h('p', 'ovh-note ovfd-sheet-none', 'No comments yet. Say the first thing.'));
                 items.forEach((m) => list.append(row(m)));
                 const forum = d.thread && typeof d.thread.forum_url === 'string' && /^\/forum\//.test(d.thread.forum_url) ? `https://openvibe.community${d.thread.forum_url}` : '';
                 if (forum) { open.href = forum; open.setAttribute('aria-label', 'Open the forum post'); open.title = 'Open the forum post'; }
-                if (signedIn(o)) box.focus({ preventScroll: true });
-            } catch { fallback(); }
-        })();
+                if (focus && signedIn(o)) box.focus({ preventScroll: true });
+            } catch { if (current()) fallback(); }
+        };
+        loadComments(true);
+        if (inline) inline.addEventListener('ov-achievement-refresh', () => { if (wrap.isConnected) loadComments(); });
         form.addEventListener('submit', async (e) => {
             e.preventDefault();
-            const message = box.value.trim();
-            if (!message || !thread) return;
+            const typed = box.value, message = typed.trim();
+            if (!message || !thread || sending) return;
+            // The reply goes where it was aimed when sent, whatever is picked while it travels.
+            const aim = parent;
+            ++readRevision; sending = true; readWhileSending = false;
             send.disabled = true; box.disabled = true; err.hidden = true;
             try {
-                const r = await fetch(`${base}/threads/${encodeURIComponent(thread.id)}/comments`, { method: 'POST', credentials: 'omit', headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...auth() },
-                    body: JSON.stringify({ message, ...(parent ? { parent_id: parent.id } : {}) }) });
+                const r = await ovFetch(`${base}/threads/${encodeURIComponent(thread.id)}/comments`, { method: 'POST', credentials: 'omit', headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...auth() },
+                    body: JSON.stringify({ message, ...(aim ? { parent_id: aim.id } : {}) }) });
                 const j = await r.json().catch(() => ({}));
                 if (!r.ok) throw new Error(j.detail || j.error || 'That did not send');
-                const none = list.querySelector('.ovfd-sheet-none'); if (none) none.remove();
-                const mine = { username: o.user && o.user.username, display_name: (o.user && (ovAccountLabel(o.user))) || 'You', author: o.user ? { avatar_url: o.user.avatar_url } : null, created_at: new Date().toISOString(), my_vote: 0, upvotes: 0, ...j, message: j.message || message };
-                if (parent) {
-                    const at = [...list.querySelectorAll('.ovfd-cm-wrap')].find((w) => w.__id === parent.id);
-                    let rs = at && at.querySelector(':scope > .ovfd-cm-replies');
-                    if (at && !rs) { rs = h('div', 'ovfd-cm-replies'); at.append(rs); }
-                    (rs || list).append(row(mine, !!rs));
-                } else list.append(row(mine));
-                box.value = ''; box.style.height = ''; parent = null; to.hidden = true;
-                total += 1; if (typeof onCount === 'function') onCount(total);
+                const posted = j.comment && typeof j.comment === 'object' ? j.comment : j;
+                // A read that started while the reply travelled may predate it: it no longer paints. A read that finished
+                // already shows it (and counts it): the answer then adds no second row and no second count.
+                ++readRevision;
+                const shown = posted.id != null && [...list.querySelectorAll('.ovfd-cm-wrap')].some((w) => String(w.__id) === String(posted.id));
+                if (!shown) {
+                    const none = list.querySelector('.ovfd-sheet-none'); if (none) none.remove();
+                    const mine = { username: o.user && o.user.username, display_name: (o.user && (ovAccountLabel(o.user))) || 'You', author: o.user ? { avatar_url: o.user.avatar_url } : null, created_at: new Date().toISOString(), my_vote: 0, upvotes: 0, ...posted, message: posted.message || message };
+                    if (aim) {
+                        const at = [...list.querySelectorAll('.ovfd-cm-wrap')].find((w) => String(w.__id) === String(aim.id));
+                        let rs = at && at.querySelector(':scope > .ovfd-cm-replies');
+                        if (at && !rs) { rs = h('div', 'ovfd-cm-replies'); at.append(rs); }
+                        (rs || list).append(row(mine, !!rs));
+                    } else list.append(row(mine));
+                    // Counted once: only when no read painted during the send. After one that did, the count stays the read's
+                    // (it may already hold this reply, e.g. past the 50 rows it lists) until the refresh below reads it again.
+                    if (!readWhileSending) { total += 1; if (typeof onCount === 'function') onCount(total); }
+                }
+                // Only the text that was sent is cleared: a newer draft typed meanwhile stays.
+                if (box.value === typed) { box.value = ''; box.style.height = ''; }
+                if (parent === aim) { parent = null; to.hidden = true; }
+                if (inline) refreshAchievements(c.id);
                 list.scrollTop = list.scrollHeight;
             } catch (x2) { err.hidden = false; err.textContent = (x2 && x2.message) || 'That did not send. Try again.'; }
+            sending = false;
             box.disabled = !signedIn(o); send.disabled = !box.value.trim();
             box.focus();
         });
@@ -2365,13 +2794,23 @@
         const row = h('div', 'ovfd-acts');
         // 12-12 (the owner's phone: "use full width", "move views x comment share here", circling the icons in the corner):
         // one row under the card, views first, then comments, likes and share, each a cell of the row.
-        // The views cell is the card's .ovfd-views (0 included, as every card says its views; bumpViews adds the person's
-        // own look to its last text), unless the card says who watched it live and nobody viewed it since.
-        const seen = Math.max(0, Number(n.views) || 0);
-        const live = Math.max(0, Number(n.watchers) || 0);
-        if (seen || !live) { const vw = h('span', 'ovfd-act-b is-static ovfd-act-views ovfd-views'); vw.dataset.n = String(seen); vw.append(glyph('eye'), document.createTextNode(count(seen))); vw.setAttribute('aria-label', `${num(seen)} views`); vw.title = `${num(seen)} views`; row.append(vw); }
-        // Who watched it live (a stream, its recording): its own cell and face, never a second eye beside the views.
-        if (live) { const wt = h('span', 'ovfd-act-b is-static ovfd-act-views'); wt.append(glyph('people'), document.createTextNode(count(live))); wt.setAttribute('aria-label', `${num(live)} watched`); wt.title = `${num(live)} watched it live`; row.append(wt); }
+        // Separate cells at the left. A known zero waits for this person's view; an unknown count has no cell.
+        const metric = (icon, value, label, extra = '') => {
+            const b = h('button', `ovfd-act-b ovfd-act-views ovfd-act-metric ${extra}`.trim());
+            b.type = 'button'; b.append(glyph(icon), document.createTextNode(count(value)));
+            b.setAttribute('aria-label', label); b.title = label; b.dataset.label = label;
+            b.addEventListener('click', () => { b.classList.add('is-showing'); setTimeout(() => b.classList.remove('is-showing'), 2400); });
+            return b;
+        };
+        const shown = mostKnown([n.views]);
+        const knownViews = shown != null;
+        const seen = knownViews ? shown : 0;
+        const live = n.watchers != null && Number.isFinite(Number(n.watchers)) ? Math.max(0, Number(n.watchers)) : 0;
+        if (knownViews) {
+            const vw = metric('eye', seen, `${num(seen)} ${seen === 1 ? 'view' : 'views'}`, 'ovfd-views');
+            vw.dataset.n = String(seen); vw.hidden = seen === 0; row.append(vw);
+        }
+        if (live) row.append(metric('people', live, `${num(live)} ${live === 1 ? 'person' : 'people'} watched it live`));
         // 12-12 (the owner's phone on an ended "went live" card: "live chat data + add chat replay"): its chat, from Network's
         // ended-stream analytics, a cell that opens the replay (Network points an ended stream's card at /replay/<id>,
         // where the chat replays beside the recording).
@@ -2391,7 +2830,7 @@
         reply.setAttribute('aria-label', Number(n.comments) > 0 ? `${num(n.comments)} comments` : 'Comment'); reply.title = 'Comment';
         reply.addEventListener('click', (e) => {
             if (e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;   // a new tab, as asked
-            if (commentSheet(c, url, o, (total) => { reply.lastChild.textContent = count(total); reply.setAttribute('aria-label', `${num(total)} comments`); })) e.preventDefault();
+            if (commentSheet(c, url, o, (total) => { reply.lastChild.textContent = count(total); reply.setAttribute('aria-label', `${num(total)} comments`); }, Array.isArray(c.achievements) ? reply.closest('.ovfd-post') : null)) e.preventDefault();
         });
         if (talk) row.append(reply);
         // 4.456.0: a heart on every card that is one thing (likeButton); a card that is not keeps its likes as a number.
@@ -2418,6 +2857,28 @@
     // is the item's own (Network opens it for any public item, Network #1337) and, on the forum, a thread on Around
     // OpenVibe (Community #571). 4.456.0: every card has the row (withTalk); a run or the site's numbers have their views
     // and share, and the comments and heart of the thing they show first (withActs).
+    // Destinations are navigation only. Sharing an object requires its owning service's public reference.
+    function profilePicture(c) {
+        return /^f:network:avatar:/.test(String(c.id || ''))
+            && /^https:\/\/openvibe\.pics\/faces\/med_[0-9A-Za-z]{26}$/.test(String(c.url || ''));
+    }
+    function pictureDestinations(c) {
+        const row = h('nav', 'ovfd-destinations'); row.setAttribute('aria-label', 'Explore this picture');
+        const link = (label, url) => { const a = h('a', '', label); a.href = url; row.append(a); };
+        if (profilePicture(c)) {
+            // No source image is passed without a separate, explicit reuse permission.
+            link('Make one like it', 'https://openvibe.studio/photo');
+            if (/^usr_[0-9A-HJKMNP-TV-Z]{26}$/.test(String(c.subject || ''))) link('More by them', `https://openvibe.pics/new-faces?by=${c.subject}`);
+        } else {
+            const destination = { pic: 'pics', meme: 'meme', video: 'video', clip: 'video', deal: 'deals', paste: 'community', news: 'news' }[c.kind];
+            if (!destination) return null;
+            let host; try { host = new URL(c.url).hostname; } catch { return null; }
+            if (host === `openvibe.${destination}` || (c.kind === 'deal' && host === 'openvibe.coupons')) return null;
+            row.setAttribute('aria-label', 'Explore more');
+            link(`More on OpenVibe.${destination[0].toUpperCase() + destination.slice(1)}`, `https://openvibe.${destination}/`);
+        }
+        return row.children.length ? row : null;
+    }
     function withTalk(el, c, url, o, kind) {
         if (!el) return el;
         // 4.456.0 (the owner: "the community posts need the comment and share and other buttons, like ideally everything in
@@ -2427,8 +2888,9 @@
         // Its views are the row's first cell now (12-12): not said again inside the card.
         if (el.querySelectorAll) el.querySelectorAll('.ovfd-act-views, .ovfd-counts .ovfd-views, .ovfd-counts [aria-label$="watched"]').forEach((v) => { const box = v.parentElement; v.remove(); if (box && box.classList.contains('ovfd-counts') && !box.children.length) box.remove(); });
         const line = el.classList && el.classList.contains('ovfd-act');
-        const post = h('article', `ovfd-post ovfd-k-${kind.replace(/[^a-z]/g, '')}${line ? ' is-line' : ''}`);
+        const post = h('article', `ovfd-post ovfd-k-${kind.replace(/[^a-z]/g, '')}${line ? ' is-line' : ''}${isBlogPost(c) ? ' ovfd-blog' : ''}`);
         post.append(el, actsOf(c, url, o));
+        const destinations = pictureDestinations(c); if (destinations) post.append(destinations);
         return post;
     }
     /**
@@ -2439,15 +2901,22 @@
         if (!el) return el;
         const items = c && c.group && Array.isArray(c.group.items) ? c.group.items : [];
         const focus = items.find((x) => cardRef(x)) || null;
-        const target = focus ? { ...focus, counts: { ...(focus.counts || {}), views: Number(c.counts && c.counts.views) || Number(focus.counts && focus.counts.views) || 0 } } : { ...c, id: '' };
-        const post = h('article', `ovfd-post ovfd-k-${String(c.kind || 'post').replace(/[^a-z]/g, '')} is-run`);
+        // A known zero is a count (it waits for the first look); no known count at all stays none, so the row omits it.
+        const runViews = mostKnown([c.counts && c.counts.views, focus && focus.counts && focus.counts.views]);
+        const target = focus ? { ...focus, counts: { ...(focus.counts || {}), ...(runViews != null ? { views: runViews } : {}) } } : { ...c, id: '' };
+        const post = h('article', `ovfd-post ovfd-k-${String(c.kind || 'post').replace(/[^a-z]/g, '')} is-run${isBlogPost(c) ? ' ovfd-blog' : ''}`);
         if (el.querySelectorAll) el.querySelectorAll(':scope > .ovfd-counts .ovfd-views').forEach((v) => { const box = v.parentElement; v.remove(); if (box && !box.childElementCount) box.remove(); });
         post.append(el, actsOf(target, url, o, { talk: !!focus }));
+        const destinations = pictureDestinations(c); if (destinations) post.append(destinations);
         return post;
     }
-    // The likes a person gave on this page (card id → { on, n }), so a card drawn again (the menu's feed, then the page's)
-    // says the same.
+    // The likes a person gave on this page (card id → { on, n, viewer }), so a card drawn again (the menu's feed, then the
+    // page's) says the same, for the same viewer only. `likeEras` counts each card id's refusals: a like answer that
+    // started before one belongs to the card that was refused and is dropped, never kept for the card made public again.
     const likedHere = new Map();
+    const likeEras = new Map();
+    const likeViewers = new WeakMap();   // each heart → the viewer it was drawn for
+    const keptLike = (key, viewer) => { const kept = likedHere.get(key); return kept && viewer && kept.viewer === viewer ? kept : null; };
     /** A burst of little hearts from a button (4.456.0): Calm moves them less, Off draws none. */
     function burst(btn) {
         if (typeof document === 'undefined') return;
@@ -2471,11 +2940,11 @@
     function likeButton(c, o) {
         const ref = cardRef(c);
         const key = String(c.id || '');
-        const kept = likedHere.get(key);
+        const kept = keptLike(key, o.token);
         let on = kept ? kept.on : (c.liked === true || Number(c.counts && c.counts.liked) > 0);
         let total = kept ? kept.n : Math.max(0, Number(c.counts && c.counts.likes) || 0);
         let busy = false;
-        const b = h('button', 'ovfd-act-b ovfd-like'); b.type = 'button';
+        const b = h('button', 'ovfd-act-b ovfd-like'); b.type = 'button'; likeViewers.set(b, o.token);
         const n = h('span', 'ovfd-act-n');
         b.append(glyph('heart'), n);
         const paint = () => {
@@ -2497,19 +2966,23 @@
             }
             busy = true;
             const was = { on, total };
+            const viewer = o.token, at = likeEras.get(key) || 0;
             on = !on; total = Math.max(0, total + (on ? 1 : -1)); paint();
             if (on) burst(b);
             const base = `${o.frameBase || FRAME}/comments`;
             const headers = { 'Content-Type': 'application/json', Accept: 'application/json', Authorization: `Bearer ${o.token}` };
             try {
-                const r = await fetch(`${base}/resolve`, { method: 'POST', credentials: 'omit', headers, body: JSON.stringify({ ref }) });
+                const r = await ovFetch(`${base}/resolve`, { method: 'POST', credentials: 'omit', headers, body: JSON.stringify({ ref }) });
                 const body = r.ok ? await r.json() : null;
                 const thread = body && (body.thread || body);
                 if (!thread || !/^cth_/.test(String(thread.id || ''))) throw new Error('no thread');
-                const v = await fetch(`${base}/threads/${encodeURIComponent(thread.id)}/section-reactions`, { method: 'POST', credentials: 'omit', headers,
+                const v = await ovFetch(`${base}/threads/${encodeURIComponent(thread.id)}/section-reactions`, { method: 'POST', credentials: 'omit', headers,
                     body: JSON.stringify({ section_id: 'item', value: on ? 1 : 0 }) });
                 if (!v.ok) throw new Error(String(v.status));
-                likedHere.set(key, { on, n: total });
+                // Changed while it waited (another account, or the card refused since): this answer says nothing now.
+                if (o.token !== viewer || (likeEras.get(key) || 0) !== at) return;
+                likedHere.set(key, { on, n: total, viewer });
+                if (Array.isArray(c.achievements)) refreshAchievements(c.id);
             } catch {
                 on = was.on; total = was.total; paint();
                 b.title = 'That did not go through: try again';
@@ -2517,22 +2990,289 @@
         });
         return b;
     }
+    // One rendering for the feed, Quest, Chat and Community. Discussion stays in Community.
+    const achievementCards = new Set();
+    let achievementStream = null;
+    function refreshAchievements(id) {
+        for (const entry of achievementCards) {
+            if (!entry.el.isConnected) { achievementCards.delete(entry); continue; }
+            if (!id || entry.id === id) entry.refresh();
+        }
+    }
+    function watchAchievements() {
+        if (achievementStream || typeof root.EventSource !== 'function' || document.hidden) return;
+        achievementStream = new root.EventSource('https://openvibe.events/realtime/stream?topics=community.achievement.changed,quest.completed');
+        achievementStream.onmessage = (message) => {
+            let event; try { event = JSON.parse(message.data).event; } catch { return; }
+            if (!event || event.visibility !== 'public') return;
+            const p = event.payload || {};
+            if (event.source === 'community' && event.event_type === 'community.achievement.changed' && p.ref) refreshAchievements(`f:${p.ref.service}:${p.ref.type}:${p.ref.id}`);
+            if (event.source === 'quest' && event.event_type === 'quest.completed' && p.group_id) {
+                for (const entry of achievementCards) if (entry.id === `f:quest:achievement:${p.group_id}`) entry.grow(p.achievement);
+            }
+        };
+        achievementStream.addEventListener('gap', () => refreshAchievements());
+        achievementStream.onopen = () => refreshAchievements();
+    }
+    // Hooked when the first achievement card is made, so a page (or a stubbed test) without one adds no listener.
+    let achievementHooks = false;
+    function hookAchievements() {
+        if (achievementHooks) return; achievementHooks = true;
+        document.addEventListener('visibilitychange', () => {
+            if (document.hidden && achievementStream) { achievementStream.close(); achievementStream = null; }
+            else if (!document.hidden && achievementCards.size) { watchAchievements(); refreshAchievements(); }
+        });
+        root.addEventListener('openvibe-auth-changed', () => refreshAchievements());
+    }
+    function achievementCard(c, options = {}) {
+        // Main's rich-card rule (richAllowed): a card or achievement that is not public shows no named list, picture or reward.
+        if (!richAllowed(c) || !Array.isArray(c.achievements) || !c.achievements.some(richAllowed)) return null;
+        feedStyles(); hookAchievements();
+        const o = { ...options };
+        // Pages use the same Network viewer token as the menu. It is never sent to a third party.
+        if (!Object.prototype.hasOwnProperty.call(options, 'token')) {
+            Object.defineProperty(o, 'token', { get: () => root.OpenVibeNavbar?.viewerToken?.() || null });
+            Object.defineProperty(o, 'user', { get: () => o.token ? {} : null });
+        } else if (o.token && !o.user) o.user = {};
+        const url = safe(c.url); if (!url) return null;
+        const body = h('div', 'ovfd-achievement');
+        const heading = h('h3');
+        const meta = h('small', 'ovfd-achievement-meta');
+        joinMeta(meta, [brandOf(c), timeEl(c.at, { relative: true, site: c.site_name || c.site })]);
+        const list = h('div', 'ovfd-achievement-list');
+        body.append(heading, meta, list);
+        // Network's answer for this ref, once it has refused it (no longer public, deleted, or every achievement withheld):
+        // the card keeps its place but no longer names anyone or anything, until a later read finds it public again.
+        let withheld = false;
+        const draw = () => {
+            if (withheld) { heading.textContent = 'This achievement is no longer shared'; list.textContent = ''; return; }
+            const items = c.achievements.filter(richAllowed);
+            const name = c.actor && (c.actor.name || c.actor.display_name || c.actor.username);
+            const expanded = !!list.querySelector('details[open]');
+            heading.textContent = c.kind === 'quest' ? `${name || 'A member'} finished ${items.length === 1 ? 'a quest' : `${items.length} quests`}` : (name ? `${name} · ${c.title}` : c.title);
+            list.textContent = '';
+            const itemRow = (item) => {
+                const row = h('div', 'ovfd-achievement-item');
+                const sign = h('span', 'ovfd-achievement-sign'); sign.append(glyph(item.kind === 'item' ? 'gift' : 'star'));
+                const picture = safe(item.image);
+                if (picture && /^https:/.test(picture)) { const img = mediaImage(picture, 1); img.onerror = () => img.remove(); sign.append(img); }
+                const info = h('div', 'ovfd-achievement-info');
+                // A single level/item already has its title in the heading.
+                if (c.kind === 'quest' || items.length > 1 || item.title !== c.title) info.append(h('b', '', String(item.title || '').slice(0, 200)));
+                const rewards = h('ul', 'ovfd-achievement-rewards');
+                for (const reward of (item.rewards || []).slice(0, 8)) rewards.append(h('li', '', String(reward).slice(0, 160)));
+                info.append(rewards);
+                const target = safe(item.url);
+                if (target) { const a = h('a', 'ovfd-achievement-try', item.kind === 'quest' ? 'Try it' : 'View'); a.href = target; info.append(a); }
+                row.append(sign, info); return row;
+            };
+            items.slice(0, 3).forEach((item) => list.append(itemRow(item)));
+            if (items.length > 3) { const more = h('details'); more.open = expanded; more.append(h('summary', '', `and ${items.length - 3} more`)); items.slice(3).forEach((item) => more.append(itemRow(item))); list.append(more); }
+        };
+        draw();
+        const el = withTalk(body, c, url, o, c.kind || 'quest');
+        el.classList.add('ovfd', 'ovfd-achievement-card');
+        // A refusal clears everything the public card had mounted: its names, its open discussion (rows, forum link, draft
+        // box) and its action row with the counts it read. Any read still on its way belongs to the old card (`era`) and
+        // paints nothing; only a later public read builds the row again, from that read's own counts.
+        let era = 0;
+        const born = o.token;   // c.liked, if the item came with one, is this viewer's
+        const withhold = () => {
+            const key = String(c.id || '');
+            withheld = true; era += 1; c.achievements = []; c.counts = {}; delete c.liked;
+            likedHere.delete(key); likeEras.set(key, (likeEras.get(key) || 0) + 1);
+            el.querySelectorAll('.ovfd-inline, .ovfd-acts').forEach((x) => x.remove());
+            draw();
+        };
+        let busy = false, pending = false;
+        const refresh = async () => {
+            if (busy) { pending = true; return; } busy = true;
+            try {
+                const token = o.token, at = era;
+                const current = () => el.isConnected && o.token === token && era === at && !withheld;
+                // Another account since the heart was drawn: it says nothing of the old viewer's like, even if Community
+                // does not answer now.
+                const heart = el.querySelector('.ovfd-like');
+                if (heart && likeViewers.get(heart) !== token) {
+                    if (token !== born) { delete c.liked; if (c.counts) delete c.counts.liked; }
+                    heart.replaceWith(likeButton(c, o));
+                }
+                const headers = { Accept: 'application/json', 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) };
+                const base = `${o.frameBase || FRAME}/comments`;
+                const ref = cardRef(c);
+                // Every achievement card (a Quest group, a Games level or unlock, an Inventory item) is read again from
+                // Network's public ref: 404 is its answer for anything withdrawn, made private or whose person is gone.
+                // That answer is sent without a token, so it clears the card even after an account switch or once the card
+                // has left the page. A failed read (5xx, no network) is not a refusal: the last confirmed card stays.
+                const canonical = ref ? await ovFetch(`https://openvibe.network/api/v1/feed/items/ref?${new URLSearchParams(ref)}`, { credentials: 'omit', cache: 'no-store' }) : null;
+                const refused = !!canonical && [403, 404, 410].includes(canonical.status);
+                const item = canonical?.ok ? (await canonical.json())?.item : null;
+                if (refused || (item && !richAllowed(item))) { withhold(); return; }
+                if (item && Array.isArray(item.achievements) && item.achievements.length) {
+                    const merged = [...new Map([...(withheld ? [] : c.achievements), ...item.achievements].map((a) => [a.id, a])).values()].slice(0, 100);
+                    if (!merged.some(richAllowed)) { withhold(); return; }
+                    if (el.isConnected && o.token === token && era === at) {
+                        const back = withheld;
+                        withheld = false; c.achievements = merged;
+                        if (item.by) c.actor = { ...c.actor, name: item.by };
+                        draw();
+                        if (back && !el.querySelector(':scope > .ovfd-acts')) body.after(actsOf(c, url, o));
+                    }
+                }
+                if (withheld) return;
+                const res = await ovFetch(`${base}/resolve`, { method: 'POST', credentials: 'omit', headers, body: JSON.stringify({ ref: cardRef(c) }) });
+                if (!res.ok) return;
+                const data = await res.json(); const thread = data.thread;
+                if (!current() || !thread || !/^cth_/.test(thread.id)) return;
+                const reply = el.querySelector('.ovfd-reply'); const n = Number(thread.comment_count) || 0;
+                if (reply) { reply.lastChild.textContent = n ? count(n) : ''; reply.setAttribute('aria-label', n ? `${num(n)} comments` : 'Comment'); }
+                const votes = await ovFetch(`${base}/threads/${encodeURIComponent(thread.id)}/section-reactions`, { credentials: 'omit', headers });
+                if (votes.ok) {
+                    const v = (await votes.json()).sections?.item || {}; const total = Number(v.up) || 0;
+                    if (!current()) return;
+                    c.counts = { ...c.counts, likes: total, comments: n }; likedHere.set(String(c.id), { on: v.mine === 1, n: total, viewer: token });
+                    const old = el.querySelector('.ovfd-like'); if (old) old.replaceWith(likeButton(c, o));
+                }
+                if (current()) el.dispatchEvent(new Event('ov-achievement-refresh'));
+            } catch { /* A failed read leaves the last confirmed counts; a reconnect retries. */ }
+            finally { busy = false; if (pending) { pending = false; refresh(); } }
+        };
+        el.addEventListener('ov-achievement-data', (event) => {
+            const next = event.detail;
+            if (withheld || next?.id !== c.id || !Array.isArray(next.achievements)) return;
+            // The same rule as a new card: data that is not public, or names nothing public, withholds this one.
+            if (!richAllowed(next) || !next.achievements.some(richAllowed)) { withhold(); return; }
+            c.achievements = next.achievements.slice(0, 100); c.actor = next.actor; draw();
+        });
+        // A completion that arrives after Network refused the group does not bring its names back; only a public read does.
+        achievementCards.add({ el, id: c.id, refresh, grow: (item) => { if (!withheld && item && c.achievements.length < 100 && !c.achievements.some((x) => x.id === item.id)) { c.achievements.push(item); draw(); } } });
+        // The caller inserts the returned node synchronously.
+        setTimeout(() => { if (el.isConnected) { refresh(); watchAchievements(); } }, 0);
+        return el;
+    }
+    function enhanceAchievements(scope = document) {
+        if (!scope || typeof scope.querySelectorAll !== 'function') return;
+        scope.querySelectorAll('[data-ov-achievement-card]').forEach((host) => {
+            if (host.dataset.ovAchievementReady) return;
+            let card; try { card = JSON.parse(host.getAttribute('data-ov-achievement-card')); } catch { return; }
+            if (!card || !Array.isArray(card.achievements) || !card.achievements.length) return;
+            const el = achievementCard(card); if (!el) return;
+            host.dataset.ovAchievementReady = '1'; host.replaceChildren(el);
+        });
+    }
+    if (typeof document.addEventListener === 'function') {
+        if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => enhanceAchievements()); else if (document.querySelector?.('[data-ov-achievement-card]')) setTimeout(() => enhanceAchievements(), 0);
+        document.addEventListener('ov:boost:load', () => enhanceAchievements());
+    }
+    const storyCard = (c, kind) => ['wiki', 'news', 'article'].includes(kind) || isBlogPost(c);
+    const cleanFact = (v, max = 80) => typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max) : '';
+    const photoKind = (kind) => kind === 'pic' || kind === 'meme' || kind === 'avatar' || kind === 'banner';
+    function imageRatio(media, kind, rich = true) {
+        const r = Number(media?.ratio), photo = rich && (photoKind(kind) || (kind === 'post' && !media?.length && !media?.preview));
+        return Number.isFinite(r) && r > 0 ? Math.max(photo ? .25 : .8, Math.min(photo ? 4 : 1.91, r)) : (photo || kind === 'pic' || kind === 'meme' ? 1 : 16 / 9);
+    }
+    let imageObserver = null;
+    const attachedImages = new WeakSet();
+    function mediaImage(url, ratio) {
+        const img = h('img'); img.alt = ''; img.loading = 'lazy'; img.decoding = 'async'; img.referrerPolicy = 'no-referrer';
+        img.width = Math.max(1, Math.round(1000 * ratio)); img.height = 1000;
+        // Native lazy-loading can ask for several screens of art on a wide
+        // masonry feed. Keep the known frame, but ask only as it becomes visible.
+        if (typeof IntersectionObserver !== 'function') { img.src = url; return img; }
+        img.dataset.ovfdSrc = url; img.classList.add('ovfd-awaiting-image');
+        imageObserver = imageObserver || new IntersectionObserver((entries) => entries.forEach(({ target, isIntersecting }) => {
+            if (target.isConnected) attachedImages.add(target);
+            else if (attachedImages.has(target)) { imageObserver.unobserve(target); return; }
+            if (!isIntersecting || !target.isConnected || !target.dataset.ovfdSrc) return;
+            const src = target.dataset.ovfdSrc; delete target.dataset.ovfdSrc; imageObserver.unobserve(target);
+            target.src = src; target.classList.remove('ovfd-awaiting-image');
+        }), { rootMargin: '0px', threshold: .01 });
+        imageObserver.observe(img); return img;
+    }
+    function richFacts(c, kind, story) {
+        if (!richAllowed(c)) return null;
+        const line = h('span', 'ovfd-rich-facts');
+        const fact = (text) => { if (text) line.append(h('span', 'ovfd-rich-fact', text)); };
+        const numeric = (x) => typeof x === 'number' && Number.isFinite(x) && x >= 0;
+        const site = String(c.site || '');
+        if (story) {
+            if (numeric(c.read_minutes) && c.read_minutes > 0) fact(`${Math.ceil(c.read_minutes)} min read`);
+            else if (cleanFact(c.text, 500)) fact('<1 min excerpt'); // This is the 280-char excerpt, never a guess at the whole page.
+            const names = Array.isArray(c.source_sites) ? [...new Set(c.source_sites.filter(x => typeof x === 'string' && SITE_ID.test(x)))].slice(0, 4) : [];
+            names.forEach((name) => { const mark = h('span', 'ovfd-rich-source'); mark.append(siteIcon(name, 14), document.createTextNode(cap(name.replace(/-/g, ' ')))); line.append(mark); });
+        } else if (kind === 'game' || site === 'games') { if (numeric(c.score)) fact(`Score ${num(c.score)}`); }
+        else if (kind === 'tool' || site === 'tools') fact('Tool');
+        else if (kind === 'deal') {
+            const p = c.price;
+            if (p && numeric(p.amount) && /^[A-Z]{3}$/.test(String(p.currency || ''))) {
+                try { fact(p.amount === 0 ? 'Free' : new Intl.NumberFormat('en-US', { style: 'currency', currency: p.currency }).format(p.amount)); } catch { /* never invent a currency */ }
+            }
+            fact(cleanFact(c.store, 60));
+        } else if (kind === 'paste') fact(cleanFact(c.language, 40) || 'Paste');
+        else if (kind === 'track' || site === 'music') { fact('Track'); if (numeric(c.media?.length)) fact(lenOf(c.media.length)); }
+        else if (kind === 'place' || site === 'places') fact(cleanFact(c.location_label, 60) || 'Place');
+        else if (kind === 'avatar' || kind === 'banner' || kind === 'profile_picture') fact(kind === 'banner' ? 'Profile banner' : 'Profile picture');
+        else if (kind === 'quest' || kind === 'badge') fact('Badge');
+        // The address is supplied by the Feed; no preview fetch, query, or
+        // metadata is inferred by visiting it. If Embeds is present, reuse its
+        // passive link classification without constructing a second anchor.
+        if (!story && kind !== 'deal') {
+            const u = safe(c.url); const host = u ? new URL(u).hostname : '';
+            if (host && !/(^|\.)openvibe\.|^openre\.stream$|^open\.shoes$/.test(host)) {
+                const info = root.OVEmbeds?.linkInfo?.(u);
+                fact(cleanFact(info?.sub, 60) || host);
+            }
+        }
+        return line.childNodes.length ? line : null;
+    }
+    function richReply(c, kind) {
+        if (!richAllowed(c) || !['post', 'chat', 'thread'].includes(kind)) return null;
+        const reply = c.latest_reply;
+        if (!reply || !richAllowed(reply) || !cleanFact(reply.text, 240)) return null;
+        const box = h('span', 'ovfd-rich-reply');
+        box.append(h('b', '', cleanFact(reply.by, 60) ? `Newest reply · ${cleanFact(reply.by, 60)}` : 'Newest reply'), h('span', '', cleanFact(reply.text, 240)));
+        return box;
+    }
+    // A track gets a native player only when its already-approved media data
+    // actually includes a first-party public audio source. Otherwise its card
+    // opens the track; no guessed asset URL or automatic playback.
+    function trackPlayer(post, c) {
+        if (!post || !richAllowed(c) || !(c.kind === 'track' || c.site === 'music') || c.media?.audio_public !== true) return post;
+        const url = safe(c.media.audio);
+        if (!url || new URL(url).protocol !== 'https:' || new URL(url).hostname !== 'openvibe.media') return post;
+        const audio = h('audio', 'ovfd-track-player'); audio.setAttribute('controls', ''); audio.setAttribute('preload', 'none'); audio.setAttribute('src', url);
+        audio.setAttribute('aria-label', 'Play track');
+        audio.addEventListener('play', () => { if (audioPlaying && audioPlaying !== audio) audioPlaying.pause(); audioPlaying = audio; stopPreview(); });
+        const done = () => { if (audioPlaying === audio) { audioPlaying = null; choosePreview(); } };
+        audio.addEventListener('pause', done); audio.addEventListener('ended', done);
+        const footer = post.querySelector(':scope > .ovfd-acts'); post.insertBefore(audio, footer || null); return post;
+    }
     function feedCard(c, o) {
+        if (Array.isArray(c.achievements) && c.achievements.length) { const card = achievementCard(c, o); if (card) return card; }
         const kind = isRundown(c) ? 'rundown' : String(c.kind || 'post');
         const url = safe(c.url);
         if (!url) return null;
         // 4.456.0 (the owner, on an ended "went live" card: "so it doesnt look empty, add earliest thumbnail available from
         // that stream itself, have it update if empty at first"): a stream is a picture card, its first frame when there is
         // one (Network), the site's art until then, tried again as the frame arrives.
-        if (ACTS.has(kind) && kind !== 'stream' && !(c.media && safe(c.media.thumb))) return withTalk(activity(c), c, url, o, kind);
-        if (kind === 'update' && !(c.media && safe(c.media.thumb))) {
+        // A blog post is a card of its own even without a cover (isBlogPost): never an activity line or an update row.
+        const blogPost = isBlogPost(c);
+        const rich = richAllowed(c), story = rich && storyCard(c, kind);
+        const richChat = rich && kind === 'chat' && !!personOf(c) && !/^#\S+:\s*\d+ messages this hour$/.test(String(c.title || '')) && !!cleanFact(c.text, 500);
+        if (ACTS.has(kind) && kind !== 'stream' && !blogPost && !(c.media && safe(c.media.thumb)) && !(story && cleanFact(c.text, 500)) && !richChat) return withTalk(activity(c), c, url, o, kind);
+        if (kind === 'update' && !blogPost && !(c.media && safe(c.media.thumb))) {
             const a = h('a', 'ovfd-update'); a.href = url;
             const ic = h('span', 'ovh-ic'); ic.append(siteIcon(c.site || 'ov', 20));
             const sm = h('small', ''); joinMeta(sm, [brandOf(c), timeEl(c.at, { relative: true, site: c.site_name || c.site })]);
             const t = h('span', 'ovfd-update-txt'); t.append(h('b', '', String(c.title || '').slice(0, 160)), sm);
             a.append(ic, t); return withTalk(a, c, url, o, kind);
         }
-        const a = h('a', `ovfd-card ovfd-k-${kind.replace(/[^a-z]/g, '')}`); a.href = url;
+        const coupon = kind === 'deal' && c.site === 'coupons';
+        const couponRun = coupon && Array.isArray(c.group?.items) && c.group.items.length >= 2;
+        // The run contains one real link per offer, never links inside a card-wide anchor.
+        const picRun = rich && photoKind(kind) && Array.isArray(c.group?.items) && c.group.items.filter(x => /^https:/.test(safe(x?.media?.thumb) || '')).length >= 2;
+        const a = h(couponRun || picRun ? 'div' : 'a', `ovfd-card ovfd-k-${kind.replace(/[^a-z]/g, '')}${coupon ? ' is-coupon' : ''}${blogPost ? ' ovfd-blog-a' : ''}${story ? ' ovfd-rich-story' : ''}`);
+        if (!couponRun && !picRun) a.href = url;
         if (kind === 'rundown') a.setAttribute('aria-label', `The Rundown: ${String(c.title || '').replace(/^Rundown:\s*/i, '').slice(0, 160)}`);
         const head = h('span', 'ovfd-head');
         const face = h('span', 'ovfd-face');
@@ -2552,12 +3292,13 @@
             const about = (c.subject && typeof c.subject === 'object' && c.subject.name ? String(c.subject.name) : '') || (c.actor && c.actor.name && !/^system$/i.test(String(c.actor.name)) ? String(c.actor.name) : '')
                 || (/^Rundown:\s*([^:]{1,40}?)\s*(?:prep|:)/i.exec(String(c.title || '')) || [])[1] || '';
             who.append(h('b', '', 'The Rundown'));
-            joinMeta(meta, [brandOf({ url: 'https://openvibe.live/rundown', site: 'live' }), about ? `about ${about}` : 'from today’s streams', cardTime(c)]);
+            joinMeta(meta, [brandOf({ url: 'https://openvibe.live/rundown', site: 'live' }), cardTime(c), about ? `about ${about}` : 'from today’s streams']);
             a.classList.add('ovfd-k-rundown');
         } else if (personOf(c)) {
             const p = personOf(c);
             who.append(nameOf(c, p, o));
-            joinMeta(meta, [brandOf(c), cardTime(c)]);
+            const onPics = profilePicture(c);
+            joinMeta(meta, [brandOf(onPics ? { ...c, url: 'https://openvibe.network/', site: 'network' } : c), onPics ? 'On OpenVibe.Pics' : '', cardTime(c)]);
         } else {
             // Nobody behind it (a site's own card, or a picture whose author the feed does not know yet): the site's name,
             // then what it is and when, never "Community · Community".
@@ -2574,11 +3315,13 @@
             // card its title first and the site after it: "make it all consistent throughout each feed item"): every card
             // says what it is first, then the site (its chip), the time and the site's live line, in that order. A site's
             // own card lifts its headline ("34 new deals this hour") into the first line; it is not said twice below.
-            if (siteNamed && String(c.title || '').trim()) { lifted = String(c.title).trim().slice(0, 160); who.replaceChildren(h('b', '', lifted)); }
+            const titleLimit = coupon ? 300 : 160;
+            if (siteNamed && String(c.title || '').trim()) { lifted = String(c.title).trim().slice(0, titleLimit); who.replaceChildren(h('b', '', lifted)); }
             else if (siteNamed) { const bt = brandOf(c, { mark: false }); bt.classList.add('ovfd-brand-title'); who.replaceChildren(bt); }
             // "3 people joined today" counts accounts: OpenVibe.Report keeps those numbers, so its chip says where they live.
             const brandC = kind === 'member' ? { ...c, site: 'report', url: 'https://openvibe.report/' } : c;
-            joinMeta(meta, [siteNamed && !lifted ? '' : brandOf(brandC, { mark: false }), what, cardTime(c)]);
+            // Ask 44: the time right after the site, then the kind's word ("Jobs", "Post"), as every other card.
+            joinMeta(meta, [siteNamed && !lifted ? '' : brandOf(brandC, { mark: false }), cardTime(c), what]);
             // The site's live line ("79 new deals today") lands here once the feed has it (siteLines, plan §AB.46).
             if (SITE_ID.test(String(c.site || ''))) meta.setAttribute('data-ovfd-site', String(c.site));
         }
@@ -2595,12 +3338,13 @@
         if (reel) a.append(reel.reel);
         else if (thumb && /^https:/.test(thumb)) {
             const box = h('span', 'ovfd-media');
-            const r = Number(media.ratio) > 0 ? Math.max(0.8, Math.min(1.91, Number(media.ratio))) : (kind === 'pic' || kind === 'meme' ? 1 : 16 / 9);
+            const r = imageRatio(media, kind, rich);
             box.style.aspectRatio = String(r);
-            const img = h('img'); img.alt = ''; img.loading = 'lazy'; img.decoding = 'async'; img.src = thumb; box.append(img);
+            if (blogPost) a.classList.add('ovfd-has-media');
+            const img = mediaImage(thumb, r); box.append(img);
             // A picture that does not load leaves no empty frame (11-14, the owner: "broken images").
             img.onerror = () => {
-                if (!['clip', 'video', 'live', 'stream'].includes(kind)) { box.classList.add('is-broken'); return; }
+                if (!['clip', 'video', 'live', 'stream'].includes(kind)) { box.classList.add('is-broken'); a.classList.remove('ovfd-has-media'); return; }
                 box.classList.add('is-empty'); mediaArt(box, c.site);
                 // A stream's first frame may not be there yet: asked again a few times, and drawn when it comes.
                 const tries = Number(img.dataset.tries || 0);
@@ -2615,7 +3359,7 @@
             if (kind === 'live' && c.counts && c.counts.viewers) box.append(h('span', 'ovfd-len ovfd-viewers', `${count(c.counts.viewers)} watching`));
             if (kind === 'stream' && /\/replay\//.test(url)) box.append(h('span', 'ovfd-len ovfd-ended', 'Replay'));
             a.append(box);
-            if (kind === 'clip' || kind === 'video' || kind === 'live') watchPreview(box, c);
+            if (kind === 'clip' || kind === 'video' || kind === 'live' || kind === 'stream') watchPreview(box, c);
         } else if ((kind === 'live' && c.live_now) || kind === 'stream') {
             const box = h('span', 'ovfd-media is-empty'); box.style.aspectRatio = String(16 / 9);
             mediaArt(box, c.site || 'live');
@@ -2631,15 +3375,23 @@
         if (kind === 'post' && /^Status:\s*/.test(title) && c.text && String(c.text).startsWith(title.replace(/^Status:\s*/, '').replace(/…$/, '').slice(0, 40))) title = '';
         if (kind === 'live' || kind === 'stream') title = title.replace(/^.{1,60}? went live:?\s*/i, '') || title;
         if (kind === 'rundown') title = title.replace(/^Rundown:\s*/i, '') || title;
-        if (title && title.trim().slice(0, 160) !== lifted) a.append(h('b', 'ovfd-title', title.slice(0, 200)));
+        if (title && title.trim().slice(0, coupon ? 300 : 160) !== lifted) {
+            const heading = h(picRun ? 'a' : 'b', 'ovfd-title', title.slice(0, coupon ? 300 : 200)); if (picRun) heading.href = url; a.append(heading);
+        }
         if (reel && reel.same && reel.same !== title) a.append(h('small', 'ovfd-reel-same', reel.same.slice(0, 120)));
         if (kind === 'report') { const st = statOf(c); if (st) a.append(st); }
         // A card without a person says its text in the line under its name already (not twice).
         const textInMeta = !personOf(c) && kind === 'member' && !!c.text;
         // An update (a blog post) says its opening lines under its picture too (12-11, the owner: "the blog ones should
         // have the image … and formatting where it shows … the first section").
-        if (c.text && (kind === 'post' || kind === 'update' || !thumb) && kind !== 'report' && !textInMeta) a.append(h('p', `ovfd-text${kind === 'update' ? ' is-lede' : ''}`, String(c.text).slice(0, 500)));
-        const many = reel ? null : groupList(c);
+        if (coupon) {
+            // The first offer's legacy text on a run is not a summary of every offer.
+            const terms = couponTerms(c.text);
+            if (!couponRun && terms) a.append(h('p', 'ovfd-text', terms));
+        } else if (c.text && (kind === 'post' || kind === 'update' || !thumb || rich) && kind !== 'report' && !textInMeta) a.append(h('p', `ovfd-text${kind === 'update' || story ? ' is-lede' : ''}${rich && kind === 'paste' ? ' is-paste' : ''}`, String(c.text).slice(0, 500)));
+        const facts = richFacts(c, kind, story); if (facts) a.append(facts);
+        const reply = richReply(c, kind); if (reply) a.append(reply);
+        const many = reel ? null : groupList(c, couponRun ? url : null);
         if (many) a.append(many);
         // A run of deals says its count in its own link ("See all 37 deals"), not again under it.
         const people = many && kind === 'deal' ? null : peopleOf(kind, c);
@@ -2650,12 +3402,52 @@
             // Views and who watched live are cells of the row under the card (12-12), not a line inside it.
             const post = h('article', `ovfd-post ovfd-k-${kind.replace(/[^a-z]/g, '')}`);
             post.append(a, actsOf(c, url, o));
-            return post;
+            const destinations = pictureDestinations(c); if (destinations) post.append(destinations);
+            return trackPlayer(post, c);
         }
         // A run of deals says its views once, over its rows (4.261.0); the count row would say the same again.
         if (many && kind === 'deal' && many.querySelector('.ovfd-group-sum')) return withActs(a, c, url, o);
         if (people || counts) { const row = counts || h('span', 'ovfd-counts'); if (people) row.prepend(people); a.append(row); }
-        return many ? withActs(a, c, url, o) : withTalk(a, c, url, o, kind);
+        // A run gets the row of the thing it shows first (withActs), one thing its own; a public track's player sits above it.
+        function rowOf() { return many ? withActs(a, c, url, o) : withTalk(a, c, url, o, kind); }
+        return trackPlayer(rowOf(), c);
+    }
+    /**
+     * Ask 46 (the owner, 12-19): a blog post is set apart from the other cards: a wider card of its own (two columns of a
+     * grid that has them; its cover beside its words where the card is wide), with its cover, its title and two lines.
+     */
+    function isBlogPost(c) { return !!c && String(c.kind || '') === 'update' && String(c.site || '') === 'blog' && !!safe(c.url); }
+    /**
+     * The blog posts right after it in the feed (the same day, nothing else between) are not a flat list of the same card:
+     * they come in under it, one after another, as rows of their own (each its cover, title and time, a link to it).
+     * Every one is shown: a page keeps its time order and drops or holds back nothing. Motion follows html[data-ov-motion].
+     */
+    function blogRun(items, o) {
+        const card = feedCard(items[0], o);
+        if (!card || items.length < 2) return card;
+        const ol = h('ol', 'ovfd-blog-more'); ol.setAttribute('aria-label', 'More posts');
+        items.slice(1).forEach((x, i) => {
+            const li = h('li', ''); li.style.setProperty('--i', String(i));
+            const a = h('a', 'ovfd-blog-row'); a.href = safe(x.url);
+            const ph = h('span', 'ovfd-blog-ph');
+            const thumb = x.media && safe(x.media.thumb);
+            if (thumb && /^https:/.test(thumb)) { const img = mediaImage(thumb, 16/9); img.onerror = () => { img.remove(); ph.append(siteIcon('blog', 24)); }; ph.append(img); }
+            else ph.append(siteIcon('blog', 24));
+            const words = h('span', 'ovfd-blog-w');
+            words.append(h('b', '', String(x.title || '').replace(/\s+/g, ' ').trim().slice(0, 160)));
+            const meta = h('small', ''); joinMeta(meta, [x.actor && x.actor.name ? String(x.actor.name).slice(0, 60) : '', cardTime(x)]); words.append(meta);
+            a.append(ph, words); li.append(a); ol.append(li);
+        });
+        // They come in as they come into view (paused until then); a page with no observer shows them coming in at once.
+        if (typeof IntersectionObserver === 'function') {
+            ol.classList.add('is-wait');
+            const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { ol.classList.remove('is-wait'); io.disconnect(); } });
+            io.observe(ol);
+        }
+        // Under the post's own words, above its row of reply, heart and share.
+        const acts = card.querySelector(':scope > .ovfd-acts');
+        card.insertBefore(ol, acts || null);
+        return card;
     }
     /** 4.226.0, the one feed's new kinds (feed.item@1). A report is its number, large, with which way it moved. */
     function statOf(c) {
@@ -2692,39 +3484,52 @@
      * points the card's link at it, so each opens its own page (a middle click and Copy link too).
      */
     function reelOf(c, a) {
-        if (!['video', 'clip', 'pic', 'meme'].includes(String(c.kind || ''))) return null;
+        if (!['video', 'clip', 'pic', 'meme', 'avatar', 'banner'].includes(String(c.kind || ''))) return null;
         const g = c.group && Array.isArray(c.group.items) ? c.group.items : [];
         const pic = (x) => { const th = x && x.media && safe(x.media.thumb); return th && /^https:/.test(th) ? th : ''; };
         const shown = g.filter((x) => pic(x)).slice(0, 4);
         if (shown.length < 2) return null;
-        const reel = h('span', `ovfd-reel is-n${shown.length}`);
+        const pictures = photoKind(c.kind) && richAllowed(c), links = pictures && a.tagName.toLowerCase() === 'div';
+        const reel = h('span', `ovfd-reel is-n${shown.length}${pictures ? ' is-pictures' : ''}`);
         const titles = new Set(shown.map((x) => String(x.title || '').trim()));
         const same = titles.size === 1 ? [...titles][0] : '';
         const home = a.href;
         const more = Math.max(0, (Number(c.group.count) || g.length) - shown.length);
         shown.forEach((x, i) => {
-            const tile = h('span', 'ovfd-reel-i'); tile.style.setProperty('--i', String(i));
+            const url = safe(x.url);
+            const tile = h(links && url ? 'a' : 'span', 'ovfd-reel-i'); tile.style.setProperty('--i', String(i));
+            if (links && url) { tile.href = url; tile.setAttribute('aria-label', cleanFact(x.title, 120) || `Picture ${i + 1}`); }
             const box = h('span', 'ovfd-reel-pic');
-            const img = h('img'); img.alt = ''; img.loading = 'lazy'; img.decoding = 'async'; img.src = pic(x); box.append(img);
+            const r = pictures && richAllowed(x) ? imageRatio(x.media, c.kind) : 16/9;
+            box.style.aspectRatio = String(r);
+            const img = mediaImage(pic(x), r); box.append(img);
             img.onerror = () => { img.remove(); box.classList.add('is-empty'); mediaArt(box, c.site); };
             const len = x.media && x.media.length;
             if (len) box.append(h('span', 'ovfd-len', lenOf(len)));
             if (more > 0 && i === shown.length - 1) box.append(h('span', 'ovfd-reel-more', `+${num(more)}`));
             tile.append(box);
             if (!same && x.title) tile.append(h('span', 'ovfd-reel-t', String(x.title).slice(0, 120)));
-            const url = safe(x.url);
-            if (url) {
+            if (!links && url) {
                 const point = () => { a.href = url; };
                 tile.addEventListener('pointerenter', point);
                 tile.addEventListener('pointerdown', point);
                 tile.addEventListener('pointerleave', () => { a.href = home; });
             }
             reel.append(tile);
+            // A grouped recording or clip keeps its own supplied preview too;
+            // the same single active player is shared with standalone cards.
+            if (['video', 'clip'].includes(c.kind) && richAllowed(c) && richAllowed(x)) watchPreview(box, { ...x, kind: c.kind });
         });
         return { reel, same };
     }
-    /** A folded run of the same kind (new jobs, new deals): its first three, each to its own page. */
-    function groupList(c) {
+    // Network's optional group item text uses the same plain, bounded offer copy as a single card.
+    function couponTerms(text) {
+        if (typeof text !== 'string') return '';
+        const plain = text.replace(/\s+/g, ' ').trim();
+        return plain.length <= 280 ? plain : [...plain].slice(0, 280).join('');
+    }
+    /** A folded run of the same kind. Coupons keep a separate link and readable terms for every supplied offer. */
+    function groupList(c, couponUrl) {
         const g = c.group && Array.isArray(c.group.items) ? c.group.items : [];
         if (g.length < 2) return null;
         const list = h('span', 'ovfd-group');
@@ -2733,6 +3538,7 @@
         const money = (p) => { try { return new Intl.NumberFormat('en-US', { style: 'currency', currency: p.currency }).format(Number(p.amount)); } catch { return `${Number(p.amount).toFixed(2)} ${p.currency}`; } };
         const isDeal = c.kind === 'deal';
         if (isDeal) list.classList.add('is-deals');
+        if (couponUrl) list.classList.add('is-coupons');
         // 4.261.0 (the owner, 11-15: "improve … redo … views … total views"): the run says how many saw it in all (the
         // feed's group.views when Network sends it, feed.item@1 1.3.0, else the card's own views), each row its own views.
         const viewsOf = (x) => (x && Number.isFinite(Number(x.views)) ? Math.max(0, Number(x.views)) : null);
@@ -2743,24 +3549,39 @@
             sum.append(glyph('eye'), h('b', '', count(total)), document.createTextNode(` views across ${num(Number(c.group.count))} deals`));
             list.append(sum);
         }
-        g.slice(0, isDeal ? 4 : 3).forEach((x, i) => {
-            const row = h('span', 'ovfd-group-i');
+        const ids = new Set(), urls = new Set();
+        const rows = couponUrl ? g.flatMap((x) => {
+            const href = x && safe(x.url);
+            if (!href || urls.has(href) || (x.id && ids.has(x.id))) return [];
+            urls.add(href);
+            if (x.id) ids.add(x.id);
+            return [{ x, href }];
+        }) : g.slice(0, isDeal ? 4 : 3).map((x) => ({ x }));
+        rows.forEach(({ x, href }, i) => {
+            const row = h(href ? 'a' : 'span', 'ovfd-group-i');
+            if (href) row.href = href;
             row.style.setProperty('--i', String(i));
             const th = pic(x);
             // Rows line up: where one has a picture, the others hold its place (a deal's: its store's first letter).
             if (th) {
-                const img = h('img'); img.alt = ''; img.loading = 'lazy'; img.decoding = 'async'; img.src = th; row.append(img);
+                const img = mediaImage(th, 16/9); row.append(img);
                 img.onerror = () => { const ph = h('i', `ovfd-group-ph${isDeal ? ' is-deal' : ''}`); ph.append(isDeal ? glyph('tag') : siteIcon(c.site || 'ov', 20)); img.classList.add('is-broken'); img.before(ph); };
             }
             else if (isDeal) { const ph = h('i', 'ovfd-group-ph is-deal'); ph.append(glyph('tag')); row.append(ph); }
             else if (anyPic) { const ph = h('i', 'ovfd-group-ph'); ph.append(siteIcon(c.site || 'ov', 20)); row.append(ph); }
-            const t = h('span', 'ovfd-group-t'); t.append(h('span', 'ovfd-group-n', String(x.title || '').replace(/\s+[—-]\s+[^—-]{2,40}$/, '').slice(0, 120)));
+            const t = h('span', 'ovfd-group-t');
+            const title = String(x.title || '');
+            t.append(h('span', 'ovfd-group-n', couponUrl ? title.slice(0, 300) || 'View offer' : title.replace(/\s+[—-]\s+[^—-]{2,40}$/, '').slice(0, 120)));
+            if (couponUrl) {
+                const terms = couponTerms(x.text) || (href === couponUrl ? couponTerms(c.text) : '');
+                if (terms && terms !== title) t.append(h('span', 'ovfd-group-terms', terms));
+            }
             if (isDeal) {
                 const line = h('span', 'ovfd-price');
                 const p = x.price && Number.isFinite(Number(x.price.amount)) && /^[A-Z]{3}$/.test(String(x.price.currency || '')) ? x.price : null;
                 if (p) line.append(h('b', '', Number(p.amount) === 0 ? 'Free' : money(p)));
                 if (p && Number(x.was) > Number(p.amount)) { line.append(h('s', '', money({ amount: x.was, currency: p.currency }))); line.append(h('em', '', `-${Math.round((1 - Number(p.amount) / Number(x.was)) * 100)}%`)); }
-                const store = x.store || (/\s[—-]\s([^—-]{2,40})$/.exec(String(x.title || '')) || [])[1];
+                const store = x.store || (!couponUrl && (/\s[—-]\s([^—-]{2,40})$/.exec(String(x.title || '')) || [])[1]);
                 if (store) line.append(h('small', '', String(store).slice(0, 40)));
                 const seen = viewsOf(x);
                 if (seen != null) { const vv = h('small', 'ovfd-row-views'); vv.setAttribute('aria-label', `${num(seen)} views`); vv.append(glyph('eye'), document.createTextNode(count(seen))); line.append(vv); }
@@ -2769,7 +3590,14 @@
             row.append(t);
             list.append(row);
         });
-        const more = Number(c.group.count) - Math.min(c.kind === 'deal' ? 4 : 3, g.length);
+        const more = Number(c.group.count) - rows.length;
+        if (couponUrl) {
+            if (more > 0 && !urls.has(couponUrl)) {
+                const all = h('a', 'ovfd-group-more', `See all ${num(Number(c.group.count))} offers`);
+                all.href = couponUrl; all.append(glyph('go')); list.append(all);
+            }
+            return list;
+        }
         if (more > 0) list.append(h('small', 'ovfd-group-more', `and ${num(more)} more`));
         if (more > 0 && isDeal) { list.lastChild.textContent = `See all ${num(Number(c.group.count))} deals`; list.lastChild.append(glyph('go')); }
         return list;
@@ -2805,11 +3633,19 @@
     function masonry(list, min) {
         if (typeof ResizeObserver !== 'function' || typeof MutationObserver !== 'function') return;
         list.classList.add('is-masonry');
-        list.style.setProperty('--ovfd-col', `${Math.max(160, Math.min(520, min))}px`);
+        const COL = Math.max(160, Math.min(520, min));
+        list.style.setProperty('--ovfd-col', `${COL}px`);
         const GAP = 14, ROW = 4;
         const fit = (card) => {
             if (!card.isConnected) return;
             if (card.classList.contains('ovfd-day') || card.classList.contains('ovfd-section')) { card.style.gridRowEnd = ''; return; }
+            // A blog post is two columns wide where the grid has two (Ask 46); on one column it is the column, never wider.
+            // The columns the room makes (auto-fill), not the computed tracks: those count the one a span itself adds.
+            if (card.classList.contains('ovfd-blog')) {
+                const cols = Math.floor((list.clientWidth + GAP) / (COL + GAP));
+                const span = cols >= 2 ? 'span 2' : '';
+                if (card.style.gridColumnEnd !== span) card.style.gridColumnEnd = span;
+            }
             const hgt = card.getBoundingClientRect().height;
             card.style.gridRowEnd = `span ${Math.max(1, Math.ceil((hgt + GAP) / ROW))}`;
         };
@@ -2961,7 +3797,7 @@
                 if (pulses.has(k)) { pulses.get(k).ovfdPulse.push(x); continue; }
                 const e = { ovfdPulse: [x] }; pulses.set(k, e); rest.push(e); continue;
             }
-            if (!nobody(x) && ['game', 'quest', 'member', 'follow', 'avatar', 'banner'].includes(String(x.kind)) && !x.group) {
+            if (!nobody(x) && ['game', 'quest', 'member', 'follow', 'avatar', 'banner'].includes(String(x.kind)) && !x.group && !x.achievements?.length) {
                 const k = `${dayOf(at)}|${x.kind}|${x.site}|${sameWords(x)}`;
                 const e = sames.get(k);
                 if (e && !e.ovfdSame.some((y) => y.actor && x.actor && y.actor.name === x.actor.name)) { e.ovfdSame.push(x); continue; }
@@ -3078,7 +3914,7 @@
         siteLinesAsk = (async () => {
             try { const c = JSON.parse(sessionStorage.getItem('ovfd-sites') || 'null'); if (c && Date.now() - c.at < 5 * 60000 && c.sites) return c.sites; } catch { /* */ }
             try {
-                const r = await fetch(url, { credentials: 'omit', headers: { Accept: 'application/json' } });
+                const r = await ovFetch(url, { credentials: 'omit', headers: { Accept: 'application/json' } });
                 const j = r.ok ? await r.json() : null;
                 const sites = {};
                 for (const [k, v] of Object.entries((j && j.sites) || {})) {
@@ -3103,27 +3939,65 @@
             });
         });
     }
-    // plan-ai-activity-1217 build order 4: the shared feed's "AI at work" highlight. One card above the For you cards,
-    // never in a glimpse, a search or a filtered feed, linking to the live page on Network. Text only; https.
     const AI_WORK_URL = 'https://openvibe.network/ai';
+    let aiWorkReading = null, aiWorkKept = null, aiWorkAt = 0;
+    // Through the network origin policy like every other Network read: a quiet local page asks nothing public (no
+    // override: the card stays the plain page link) and, given data-ov-network, asks only that local Network.
+    function readAiWork() {
+        if (aiWorkKept && Date.now() - aiWorkAt < 60000) return Promise.resolve(aiWorkKept);
+        if (!aiWorkReading) aiWorkReading = ovFetch('https://openvibe.network/api/v1/ai/work', { credentials: 'omit', headers: { Accept: 'application/json' } })
+            .then((r) => r.ok ? r.json() : null).then((data) => {
+                if (!data || !Number.isSafeInteger(data.total) || data.total < 0 || !Number.isFinite(Date.parse(data.as_of))) return null;
+                aiWorkAt = Date.now(); aiWorkKept = data; return data;
+            }).catch(() => null).finally(() => { aiWorkReading = null; });
+        return aiWorkReading;
+    }
+    // The newest public result, in the forms Network's /api/v1/ai/work names it (server/ai-work-examples.js): a page of a
+    // site with no query or fragment, or a Live clip's canonical OpenVibe.Video page, /c/<id> or /watch?v=<watch id>.
+    function aiWorkResultUrl(value) {
+        let u; try { u = new URL(value); } catch { return null; }
+        if (u.protocol !== 'https:' || u.port || u.username || u.password || u.hash) return null;
+        if (u.hostname === 'openvibe.video') {
+            if (/^\/c\/[1-9]\d{0,15}$/.test(u.pathname) && !u.search) return u.href;
+            const keys = [...u.searchParams.keys()];
+            return u.pathname === '/watch' && keys.length === 1 && keys[0] === 'v' && /^[A-Za-z0-9_-]{11}$/.test(u.searchParams.get('v')) ? u.href : null;
+        }
+        return !u.search && ['openvibe.live', 'openvibe.food', 'openvibe.blog', 'openvibe.trade', 'openvibe.tours'].includes(u.hostname) ? u.href : null;
+    }
     function aiWorkCard() {
-        const box = h('aside', 'ovfd-aiwork');
-        box.setAttribute('aria-label', 'AI at work');
-        const a = h('a', 'ovfd-card');
-        a.href = AI_WORK_URL;
-        const head = h('span', 'ovfd-head');
-        const face = h('span', 'ovfd-aiwork-face');
-        face.append(glyph('spark'));
-        const who = h('span', 'ovfd-who');
-        who.append(h('b', '', 'AI at work'));
-        const meta = h('small', '');
-        joinMeta(meta, [brandOf({ url: 'https://openvibe.network/', site: 'network' }, { mark: false }), 'preview']);
-        who.append(meta);
-        head.append(face, who);
-        a.append(head, h('span', 'ovfd-title', 'A preview of OpenVibe’s AI at work page'));
-        a.append(h('p', 'ovfd-text', 'Agents working, clips picked, summaries written and community machines lent — a preview of the AI at work page.'));
-        a.append(h('span', 'ovfd-aiwork-more', 'Open AI at work'));
-        box.append(a);
+        const box = h('aside', 'ovfd-aiwork'); box.setAttribute('aria-label', 'AI at work');
+        const a = h('a', 'ovfd-card'); a.href = AI_WORK_URL;
+        const head = h('span', 'ovfd-head'), face = h('span', 'ovfd-aiwork-face'); face.append(glyph('spark'));
+        const who = h('span', 'ovfd-who'); who.append(h('b', '', 'AI at work'));
+        const meta = h('small', ''); joinMeta(meta, [brandOf({ url: 'https://openvibe.network/', site: 'network' }, { mark: false }), 'Across OpenVibe']);
+        who.append(meta); head.append(face, who);
+        const title = h('span', 'ovfd-title', 'Finished work across OpenVibe');
+        const detail = h('p', 'ovfd-text', 'See the daily figures and the newest public results.');
+        a.append(head, title, detail, h('span', 'ovfd-aiwork-more', 'Open AI at work')); box.append(a);
+        let asked = false;
+        box.load = () => {
+            if (asked) return; asked = true;
+            readAiWork().then((data) => {
+                if (!data) return;
+                title.textContent = `${data.total.toLocaleString()} pieces of work finished`;
+                const delta = Number.isSafeInteger(data.previous_total) ? data.total - data.previous_total : null;
+                detail.textContent = `Last 24 completed hours${delta == null ? '' : ` · ${delta > 0 ? '+' : ''}${delta.toLocaleString()} vs the day before`}. Through ${new Date(data.as_of).toISOString().slice(0, 16).replace('T', ' ')} UTC.`;
+                const latest = data.latest;
+                if (!latest || typeof latest.title !== 'string' || !latest.title.trim()) return;
+                const href = aiWorkResultUrl(latest.url);
+                if (!href) return;
+                const result = h('a', 'ovfd-aiwork-result'); result.href = href;
+                if (typeof latest.image === 'string') {
+                    try {
+                        const image = new URL(latest.image);
+                        if (image.protocol === 'https:' && !image.username && !image.password && !image.search && ['openvibe.media', 'openvibe.live'].includes(image.hostname)) {
+                            const img = h('img'); img.src = image.href; img.alt = ''; img.width = 80; img.height = 56; img.loading = 'lazy'; img.referrerPolicy = 'no-referrer'; result.append(img);
+                        }
+                    } catch { /* An unavailable image leaves the result's title. */ }
+                }
+                result.append(h('span', '', `Latest public result: ${latest.title.slice(0, 180)}`), glyph('arrow')); box.append(result);
+            });
+        };
         return box;
     }
     function feed(el, o) {
@@ -3161,7 +4035,11 @@
         // per page of a Deals poll; Network now names a burst once, and this keeps any repeat off the screen).
         const shownIds = new Set();
         const seen = seenCounter(o, el);
-        const add = (x, card) => { if (!card) return; list.append(card); seen.watch(card, x && x.id); };
+        const add = (x, card, more = []) => { if (!card) return; list.append(card); seen.watch(card, x && x.id, more.map((one) => one && one.id)); };
+        // A card of several items: seen once, all of them are, so its views are the most any of them has (never their sum,
+        // which would count one person once per row). 4.535.0: "OpenVibe right now" and a site's updates always said 0.
+        const mostViews = (items) => mostKnown(items.map((x) => x && x.counts && x.counts.views));
+        const addAll = (items, card, acts) => add(items[0], withActs(card, { ...acts, url: items[0].url, counts: { views: mostViews(items) } }, safe(items[0].url) || acts.home, o), items.slice(1));
         // Names wear what their people wear (OpenVibe.Inventory through items.js, where the page has it).
         const decorate = () => {
             wearSiteLines(list, o);
@@ -3172,7 +4050,7 @@
             if (list.querySelector && list.querySelector('[data-ov-subject]')) loadItems(o).then(run);
         };
         let query = '', searchSeq = 0;
-        const syncHighlight = () => { highlight.hidden = !!glimpse || !!kind || !!query || o.aiHighlight === false; };
+        const syncHighlight = () => { highlight.hidden = !!glimpse || !!kind || !!query || o.aiHighlight === false; if (!highlight.hidden) highlight.load(); };
         const loaded = [];
         const feedBase = `${o.frameBase || FRAME}/feed`;
         const headers = () => Object.assign({ Accept: 'application/json' }, signedIn(o) ? { Authorization: `Bearer ${o.token}` } : {});
@@ -3211,7 +4089,7 @@
             showExamples(shortcuts.keys(), (label, button) => search(label, shortcuts.get(label), button));
         } else {
             showExamples(fallbackExamples);
-            fetch(`${feedBase}/examples`, { credentials: 'omit', headers: headers() }).then((r) => r.ok ? r.json() : null).then((j) => {
+            ovFetch(`${feedBase}/examples`, { credentials: 'omit', headers: headers() }).then((r) => r.ok ? r.json() : null).then((j) => {
                 const values = j && Array.isArray(j.examples) ? j.examples.map((x) => x && x.text).filter((x) => typeof x === 'string' && x.trim()) : [];
                 if (values.length) showExamples([...values, ...fallbackExamples]);
             }).catch(() => {});
@@ -3285,6 +4163,15 @@
             if (!query) {
                 if (pausedCards) {
                     list.replaceChildren(...pausedCards);
+                    // Disconnected preview targets can have been pruned while searching.
+                    // Re-observe the original boxes, keeping their handlers but not their old
+                    // hover, focus or pending touch hold: a recording waits for a fresh one.
+                    if (player) list.querySelectorAll('[data-preview]').forEach(box => {
+                        visiblePreviews.delete(box);
+                        forgetIntent(box);
+                        player.unobserve(box);
+                        player.observe(box);
+                    });
                     pausedCards = null;
                     more(!cursor);
                 } else {
@@ -3312,8 +4199,8 @@
                 const ac = typeof AbortController === 'function' ? new AbortController() : null;
                 const t = ac ? setTimeout(() => ac.abort(), 15000) : 0;
                 try {
-                    const r = await fetch(`${feedBase}/search?${qs}`, { credentials: 'omit', headers: headers(), signal: ac ? ac.signal : undefined });
-                    if (r.ok) { const j = await r.json(); if (Array.isArray(j.items)) found = j.items; }
+                    const r = await ovFetch(`${feedBase}/search?${qs}`, { credentials: 'omit', headers: headers(), signal: ac ? ac.signal : undefined });
+                    if (r.ok) { const j = await r.json(); if (Array.isArray(j.items)) found = j.items.map(visibleMediaGroup).filter(Boolean); }
                 } finally { clearTimeout(t); }
             } catch { /* the loaded cards remain searchable */ }
             if (current !== searchSeq) return;
@@ -3372,23 +4259,24 @@
             const past = (x) => x && (x.kind === 'stream' || (x.kind === 'live' && !x.live_now)) && safe(x.url);
             let run = [];
             // A site's updates in a row, without pictures, fold into one card of rows (12-12: "less spam … consolidate").
-            const updateish = (x) => x && x.kind === 'update' && !(x.media && safe(x.media.thumb)) && safe(x.url);
+            const updateish = (x) => x && x.kind === 'update' && !isBlogPost(x) && !(x.media && safe(x.media.thumb)) && safe(x.url);
             let urun = [];
+            // Blog posts back to back (the same day: a day line flushes them) are one post set apart, the rest under it (Ask 46).
+            let brun = [];
+            const flushBlogs = () => { if (brun.length) add(brun[0], blogRun(brun, o)); brun = []; };
             const flushUpdates = () => {
                 if (urun.length >= 3) {
-                    const views = urun.reduce((sum, x) => sum + (Number(x.counts && x.counts.views) || 0), 0);
-                    list.append(withActs(updatesCard(urun), { kind: 'update', url: urun[0].url, counts: { views }, group: { items: urun } }, safe(urun[0].url), o));
+                    addAll(urun, updatesCard(urun), { kind: 'update', group: { items: urun } });
                 } else urun.forEach((x) => add(x, feedCard(x, o)));
                 urun = [];
             };
             const flushLives = () => {
                 if (run.length >= 2) {
-                    const views = run.reduce((sum, x) => sum + (Number(x.counts && x.counts.views) || 0), 0);
-                    list.append(withActs(livesCard(run), { kind: 'stream', url: run[0].url, counts: { views }, group: { items: run } }, safe(run[0].url), o));
+                    addAll(run, livesCard(run), { kind: 'stream', group: { items: run } });
                 } else run.forEach((x) => add(x, feedCard(x, o)));
                 run = [];
             };
-            const flush = () => { flushUpdates(); flushLives(); decorate(); };
+            const flush = () => { flushUpdates(); flushLives(); flushBlogs(); decorate(); };
             // Date by date (the owner, 11-09): a quiet day line where the day changes. The network's trending cards
             // (no time of their own) sit between, under the day they were woven into.
             // 4.334.0 (the owner, 11-21: "the way everything is organized and listed and ordered is … broken … It needs to be
@@ -3414,11 +4302,12 @@
                 parts.live.forEach((x) => add(x, feedCard(x, o)));
             }
             parts.rest.forEach((x) => {
-                if (x.ovfdPulse) { mark(x.ovfdPulse[0]); flush(); add(x.ovfdPulse[0], withActs(pulseCard(x.ovfdPulse, o), { kind: 'report', url: x.ovfdPulse[0].url, counts: {} }, safe(x.ovfdPulse[0].url) || 'https://openvibe.report', o)); return; }
-                if (x.ovfdSame) { mark(x.ovfdSame[0]); flush(); add(x.ovfdSame[0], withActs(sameCard(x.ovfdSame, o), { kind: String(x.ovfdSame[0].kind || 'post'), url: x.ovfdSame[0].url, counts: {}, group: { items: x.ovfdSame } }, safe(x.ovfdSame[0].url), o)); return; }
+                if (x.ovfdPulse) { mark(x.ovfdPulse[0]); flush(); addAll(x.ovfdPulse, pulseCard(x.ovfdPulse, o), { kind: 'report', home: 'https://openvibe.report' }); return; }
+                if (x.ovfdSame) { mark(x.ovfdSame[0]); flush(); addAll(x.ovfdSame, sameCard(x.ovfdSame, o), { kind: String(x.ovfdSame[0].kind || 'post'), group: { items: x.ovfdSame } }); return; }
                 mark(x);
-                if (past(x) && !kind) { flushUpdates(); run.push(x); return; }
-                if (updateish(x) && !kind) { flushLives(); if (urun.length && urun[0].site !== x.site) flushUpdates(); urun.push(x); return; }
+                if (past(x) && !kind) { flushUpdates(); flushBlogs(); run.push(x); return; }
+                if (updateish(x) && !kind) { flushLives(); flushBlogs(); if (urun.length && urun[0].site !== x.site) flushUpdates(); urun.push(x); return; }
+                if (isBlogPost(x) && !kind) { flushUpdates(); flushLives(); brun.push(x); return; }
                 flush(); add(x, feedCard(x, o));
             });
             flush();
@@ -3516,5 +4405,5 @@
         if (typeof o.look === 'function') { try { o.look(box); } catch { /* the Display button stays a link */ } }
     }
     // glimpse: true says feed() takes { glimpse } (4.329.0); a page checks it before asking for one.
-    root.OpenVibeHome = { home, wallTop, timeline, feed, loadPulse, youCard, actorCard: (box, o) => actor(box, o), _defaultHome: defaultHome, _plans: { rows: plansRows, in: plansIn }, glimpse: true };
+    root.OpenVibeHome = { home, wallTop, timeline, feed, loadPulse, card: achievementCard, enhanceAchievements, youCard, actorCard: (box, o) => actor(box, o), _defaultHome: defaultHome, _groups: { mineOf, groupInto, takeOut, storeOf, layoutFrom }, _plans: { rows: plansRows, in: plansIn }, glimpse: true };
 })(typeof window !== 'undefined' ? window : globalThis);

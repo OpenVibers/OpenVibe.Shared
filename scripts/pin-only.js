@@ -169,6 +169,7 @@ function main(argv) {
     }
 }
 
-if (require.main === module) main(process.argv.slice(2));
+// Piped (`curl …/pin-only.js | node - --base <sha>`) there is no require.main: run then too, or it prints nothing.
+if (require.main === module || !module.parent) main(process.argv.slice(2));
 
 module.exports = { parseDiff, decideFile, decide, decideRange, classify };

@@ -3,7 +3,9 @@
  * extravagant … in a modular way shared across sites … and people like Maticus can tell his bot to use our system").
  *
  * Every piece is a string, built the same way in Node (a site renders its blog on the server, for readers and search
- * engines) and in the browser (a site's "Recent updates" card, a bot's post preview):
+ * engines) and in the browser (a site's "Recent updates" card, a bot's post preview). A post's art.scene is drawn by
+ * title-hand.js when it is there: require('openvibe-shared/devblog') brings it on a server (devblog-server.js); a page
+ * loads title-hand.js before this file, or gets the plain treatment:
  *
  *   OVDevblog.titleArt({ title, kicker?, style?, hue?, seed? })   the post's title as poster art (SVG)
  *   OVDevblog.hero(post)                                          the newest post as the page's banner
@@ -15,7 +17,7 @@
  *   OVDevblog.styleFor(post) / hueFor(text)                       the art a post gets when it does not say
  *   OVDevblog.CSS                                                 the styles (devblog.css is the same text)
  *
- * post: { title, url, summary?, date?, site?, category?: { name, url? }, image?, art?: { style?, hue?, kicker? },
+ * post: { title, url, summary?, date?, site?, category?: { name, url? }, image?, art?: { style?, hue?, kicker?, scene?, words? },
  *         author?: { name, avatar?, url? } }
  * section: { heading, html, author?, image?, id? }   (html is the site's own rendered, trusted body)
  *
@@ -139,10 +141,12 @@
             }).join('');
             body = `${marks}${rows.map((r) => t(r, `${font} fill="url(#${id}p)" stroke="${hsl(h, 85, 90)}" stroke-width="3.2" stroke-linejoin="round"`)).join('')}`;
         } else if (style === 'stamp') {
-            defs = `<filter id="${id}r" x="-5%" y="-10%" width="110%" height="120%"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" seed="${hash(o.title) % 97}" result="n"/><feColorMatrix in="n" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -2.2 1.35" result="m"/><feComposite in="SourceGraphic" in2="m" operator="in"/></filter>
+            // Worn, not washed out: the grain takes specks from the ink where the noise peaks (alpha over .5 starts to fade, gone at .75).
+            // At -2.2/1.35 it let a quarter of the ink through, and a title was pink dust on paper (the owner's phone, 12-23).
+            defs = `<filter id="${id}r" x="-5%" y="-10%" width="110%" height="120%"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" seed="${hash(o.title) % 97}" result="n"/><feColorMatrix in="n" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -4 3" result="m"/><feComposite in="SourceGraphic" in2="m" operator="in"/></filter>
 <filter id="${id}t" x="-5%" y="-20%" width="110%" height="140%"><feTurbulence type="fractalNoise" baseFrequency=".035" numOctaves="3" seed="${hash(o.title) % 89}"/><feDisplacementMap in="SourceGraphic" scale="22"/></filter>`;
             const band = rows.map((r) => `<rect x="${(W - r.w) / 2 - 36}" y="${r.y - size * 0.86}" width="${r.w + 72}" height="${size * 1.04}" fill="${hsl(h, 20, 92)}"/>`).join('');
-            body = `<g transform="rotate(-3.2 ${W / 2} ${H / 2})"><g filter="url(#${id}t)">${band}</g><g filter="url(#${id}r)">${rows.map((r) => t(r, `${font} fill="${hsl(h, 78, 40)}"`)).join('')}</g></g>`;
+            body = `<g transform="rotate(-3.2 ${W / 2} ${H / 2})"><g filter="url(#${id}t)">${band}</g><g filter="url(#${id}r)">${rows.map((r) => t(r, `${font} fill="${hsl(h, 82, 31)}"`)).join('')}</g></g>`;
         } else {
             defs = `<linearGradient id="${id}m" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset=".42" stop-color="${hsl(h, 22, 78)}"/><stop offset=".5" stop-color="${hsl(h, 30, 34)}"/><stop offset=".62" stop-color="${hsl(h, 25, 62)}"/><stop offset="1" stop-color="${hsl(h, 35, 92)}"/></linearGradient>
 <filter id="${id}s" x="-10%" y="-20%" width="120%" height="150%"><feDropShadow dx="0" dy="10" stdDeviation="10" flood-color="${hsl(h, 80, 10)}" flood-opacity=".75"/></filter>`;
@@ -187,7 +191,19 @@
     // The post's own picture, crisp (12-12, the owner on a post page: "where's our custom hero BG"; Codex: the index drew
     // title-only art over the published cover): framed under the art on the banner and the head, the card's picture itself.
     const coverOf = (p, cls, eager) => (safeUrl(p.image) ? `<figure class="${cls}"><img src="${esc(safeUrl(p.image))}" alt="" decoding="async"${eager ? ' fetchpriority="high"' : ' loading="lazy"'}></figure>` : '');
-    const artOf = (post, kicker, decorative = false) => titleArt({ title: post.title, style: styleFor(post), hue: hueOf(post), kicker: kicker != null ? kicker : (post.art && post.art.kicker) || '', label: post.title, decorative });
+    // A title made by hand when the post names a scene and title-hand.js is loaded beside this file (it registers itself the same way in
+    // both): a page's <script src="title-hand.js">; in Node require('openvibe-shared/title-hand') once, or openvibe-shared/devblog
+    // (devblog-server.js), which loads it first. This file is served to browsers, so it never require()s (browser-bundles.test.js).
+    // Without it, or when the scene cannot be drawn, the post gets its lettering.
+    const Hand = () => (typeof globalThis !== 'undefined' && globalThis.OVTitleHand) || null;
+    // live: only on the post's own page (its head) is it made in front of you, once; a banner or a card shows it finished.
+    // A scene that throws on odd words takes the plain treatment: one post's title never fails the whole page or grid.
+    const handOf = (post, decorative, crop, live) => {
+        const a = post && post.art, H = a && a.scene ? Hand() : null;
+        if (!H || typeof H.art !== 'function') return '';
+        try { return H.art({ scene: a.scene, words: a.words, title: post.title, image: safeUrl(post.image), label: post.title, decorative, crop, live }) || ''; } catch { return ''; }
+    };
+    const artOf = (post, kicker, decorative = false, live = false) => handOf(post, decorative, false, live) || titleArt({ title: post.title, style: styleFor(post), hue: hueOf(post), kicker: kicker != null ? kicker : (post.art && post.art.kicker) || '', label: post.title, decorative });
 
     /** The newest post as the page's banner: art, date, summary, Read more. */
     function hero(post) {
@@ -210,7 +226,8 @@ ${p.image ? (u ? `<a class="ovdb-cover-link" href="${esc(u)}" tabindex="-1" aria
         const p = post || {};
         const u = safeUrl(p.url);
         // With a picture the card shows it (the title is right under it); without one, the title art.
-        const art = safeUrl(p.image)
+        const hand = handOf(p, true, true);
+        const art = hand ? `<span class="ovdb-card-art is-hand" style="${vars(p)}">${hand}</span>` : safeUrl(p.image)
             ? `<span class="ovdb-card-art is-cover" style="${vars(p)}"><img src="${esc(safeUrl(p.image))}" alt="" loading="lazy" decoding="async"></span>`
             : `<span class="ovdb-card-art" style="${vars(p)}">${artOf(p, '')}</span>`;
         return `<li class="ovdb-card" style="${vars(p)}">
@@ -228,7 +245,7 @@ ${p.summary ? `<p class="ovdb-card-s">${esc(p.summary)}</p>` : ''}
         return `<header class="ovdb ovdb-head${p.image ? ' has-bg has-cover' : ''}" style="${vars(p, bgOf(p.image))}">
 <div class="ovdb-hero-bg" aria-hidden="true"></div>
 <div class="ovdb-head-in">
-<h1 class="ovdb-head-art">${artOf(p, null, true)}<span class="ovdb-sr">${esc(p.title)}</span></h1>
+<h1 class="ovdb-head-art">${artOf(p, null, true, true)}<span class="ovdb-sr">${esc(p.title)}</span></h1>
 ${p.summary ? `<p class="ovdb-hero-sum">${esc(p.summary)}</p>` : ''}
 <p class="ovdb-hero-meta">${dateChip(p.date, false)}${tag(p.category)}${authorChip(p.author)}</p>
 ${coverOf(p, 'ovdb-cover', true)}
@@ -328,6 +345,11 @@ a.ovdb-tag:hover{background:hsl(var(--ovdb-th) 85% 55%)}
 .ovdb-cover-link{display:block;width:100%;border-radius:14px;outline-offset:4px}
 .has-cover .ovdb-head-art,.has-cover .ovdb-hero-art{width:min(100%,700px)}
 .ovdb-card-art.is-cover{padding:0;background:#0c0e12}
+.ovth{display:block;width:100%;height:auto;overflow:visible}
+.ovdb-hero-art:has(.ovth),.ovdb-head-art:has(.ovth){width:min(100%,560px);filter:none}
+.ovdb-card-art.is-hand{padding:12px 14px 0;background:radial-gradient(70% 60% at 55% 12%,hsl(var(--ovdb-h) 60% 20%),transparent),repeating-linear-gradient(-45deg,#0d0d10 0 14px,#111116 14px 16px)}
+.ovdb-card-art.is-hand .ovth{height:100%;overflow:hidden}
+.ovdb-grid:has(.is-hand) .ovdb-card-art{aspect-ratio:4/3}
 .ovdb-card-art.is-cover img{display:block;width:100%;height:100%;object-fit:cover}
 .ovdb-card-meta{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:4px 0 0}
 .ovdb-card-t{margin:0;color:var(--text-primary,var(--ovdb-ink));font:900 clamp(20px,2.4vw,26px)/1.15 var(--ovdb-face);letter-spacing:.01em;text-transform:uppercase;text-wrap:balance}
@@ -363,6 +385,22 @@ html[data-theme-mode=light] .ovdb-sec-panel blockquote strong:only-child{color:v
 .ovdb-hero-art,.ovdb-head-art{animation:ovdb-in .7s cubic-bezier(.2,.8,.2,1) both}
 html[data-ov-motion=reduced] .ovdb-hero-art,html[data-ov-motion=reduced] .ovdb-head-art,html[data-ov-motion=reduced] .ovdb-cover{animation-duration:.25s}
 html[data-ov-motion=off] .ovdb *{animation:none!important;transition:none!important}
+/* A title made by hand comes alive on its post's own page (title-hand.js live, 12-23), once, within 1.6 s: the pen writes
+   stroke by stroke (stroke-dashoffset), cut-outs land with a small turn, tape sticks, the red pen last. Only transform,
+   opacity and stroke-dashoffset move; a moving copy has no filter and gives way to the still one (ovth-sw) when done.
+   It plays under Calm too (it ends; only Off stops motion, motion-setting.test.js); Off shows it still, and without
+   this CSS it is finished. */
+.ovth-live .ovth-w{stroke-dasharray:1 1.2;animation:ovth-write var(--l) var(--t) cubic-bezier(.5,.1,.5,.9) backwards}
+.ovth-live .ovth-mv{animation:ovth-held 0s var(--t) backwards}
+.ovth-live .ovth-sw{animation:ovth-hide 0s var(--t) backwards}
+.ovth-live .ovth-in{transform-box:fill-box;transform-origin:50% 50%;animation:ovth-land var(--l) var(--t) cubic-bezier(.2,.9,.3,1.2) backwards}
+.ovth-live .ovth-tp{animation-name:ovth-stick}
+@keyframes ovth-write{from{stroke-dashoffset:1.1}to{stroke-dashoffset:0}}
+@keyframes ovth-held{from,to{opacity:1}}
+@keyframes ovth-hide{from,to{opacity:0}}
+@keyframes ovth-land{from{opacity:0;transform:translateY(-14px) rotate(var(--r)) scale(1.2)}45%{opacity:1}}
+@keyframes ovth-stick{from{opacity:0;transform:rotate(var(--r)) scale(1.3)}60%{opacity:.9}}
+html[data-ov-motion=off] .ovth-live *{animation:none!important}
 @media (max-width:600px){.ovdb-sec-h .ovdb-author{margin:0 0 6px}.ovdb-sec-tag{padding:10px 14px 8px}}
 `;
     return { titleArt, hero, card, grid, postHead, section, splitSections, styleFor, hueFor, lines, STYLES, CSS, esc, dateParts };

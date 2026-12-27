@@ -6,13 +6,16 @@ const serveCss = require('./helpers/serve-css');
 //   - a stalled mine read never hides the public sets (base and mine render independently);
 //   - a pending read from an earlier open never paints over the current one (generation guard), and a read that
 //     lands while the panel is closed paints nothing (the menu's account switch closes it first);
-//   - emote buttons are >=44px targets, in cells as wide, so no two targets overlap.
+//   - emote and emoji buttons are the panel's icon cell (main's rule since #1253: scripts/icon-button-css.js, 38 px),
+//     each in its own cell, so no two targets overlap.
 // No sleeps: each step waits for what it checks (the held read is delivered, then a task passes in the page).
 // The emote APIs are stubbed in the page (window.fetch). Skipped without Chrome.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+// The emoji panel's cell, from the one recipe that writes it into ov-composer.css.
+const CELL = parseFloat(require('../scripts/icon-button-css').COMPONENTS['ov-composer.css'].find((c) => c.selector === '.ovc-emoji button').size);
 const http = require('node:http');
 const h = require('../browser-harness');
 if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('composer-emotes-mine-chrome: skipped (no Chrome)'); process.exit(0); }
@@ -64,7 +67,7 @@ window.box = OpenVibeComposer.mount(document.getElementById('d'), { preset: 'cha
         const toggle = () => page.evaluate(`document.querySelector('#d .ovt-c-tools > .ovc-t-emoji').click(); 1`);
         await until(`!!document.querySelector('#d .ovt-c-tools > .ovc-t-emoji')`, 'composer mounts with its Emoji button');
 
-        // 1. First open: My emotes + OpenVibe's own, 44px targets.
+        // 1. First open: My emotes + OpenVibe's own, each a whole icon cell.
         await toggle();
         await until(`document.querySelectorAll('.ovc-emote-set').length >= 1 && [...document.querySelectorAll('.ovc-emoji [aria-label]')].some((b) => b.getAttribute('aria-label') === 'myPog')`, 'first open shows My emotes');
         assert.ok((await btns()).includes('myPog'), 'signed-in mine codes offered');
@@ -73,15 +76,15 @@ window.box = OpenVibeComposer.mount(document.getElementById('d'), { preset: 'cha
         // Measured once the panel has settled: it opens with a small scale (ovc-in).
         await until(`document.querySelector('.ovc-emoji').getAnimations().every((x) => x.playState !== 'running')`, 'the panel settles');
         const size = await page.evaluate(`(() => { const b = [...document.querySelectorAll('.ovc-emoji button')].find((x) => x.getAttribute('aria-label') === 'myPog'); const r = b.getBoundingClientRect(); return { w: r.width, h: r.height }; })()`);
-        assert.ok(size.w >= 44 && size.h >= 44, `emote buttons are 44px targets (${JSON.stringify(size)})`);
-        // The emoji row: each 44 px target in its own cell, no neighbour's target over it.
+        assert.ok(Math.abs(size.w - CELL) <= 0.5 && Math.abs(size.h - CELL) <= 0.5, `emote buttons are ${CELL} px icon cells (${JSON.stringify(size)})`);
+        // The emoji row: each target in its own cell, no neighbour's target over it.
         const overlap = await page.evaluate(`(() => {
             const r = [...document.querySelectorAll('.ovc-emoji > .ovc-emoji-btn')].map((b) => b.getBoundingClientRect());
             let worst = 0;
             for (let i = 1; i < r.length; i++) if (Math.abs(r[i].top - r[i - 1].top) < 1) worst = Math.max(worst, r[i - 1].right - r[i].left);
             return { worst, w: r[0].width, perRow: r.filter((x) => Math.abs(x.top - r[0].top) < 1).length };
         })()`);
-        assert.ok(overlap.w >= 44 && overlap.worst <= 0.01, `emoji targets are 44 px and never overlap (${JSON.stringify(overlap)})`);
+        assert.ok(Math.abs(overlap.w - CELL) <= 0.5 && overlap.worst <= 0.01, `emoji targets are ${CELL} px and never overlap (${JSON.stringify(overlap)})`);
         assert.ok(overlap.perRow >= 8, `eight emoji to a row at 390 px (${JSON.stringify(overlap)})`);
 
         // 2. Reopen refetches: a changed set replaces the old rows.

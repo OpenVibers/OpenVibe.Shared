@@ -12,6 +12,8 @@
  *                 (a paint, never layout).
  *   --ovb-vh      the visible viewport's height in px (for a surface that must fit it), measured, never 100dvh.
  *   --ovb-bar     the app bar's height while it is on screen, measured from the bar itself (0 when it is away).
+ *   --ovb-page-clearance (also --ovnav-appbar-h): the measured bar's page-end clearance; the scrollport adds only
+ *                 what its own trailing space lacks. The CSS fallback reserves the natural height before measuring.
  *   --ovb-mini    the small player's height plus its 8 px gap, while it is the full-width bar on a phone.
  *   --ovb-base    max(--ovb-bar, safe-area-inset-bottom): where the first docked part starts.
  *   --ovb-dock    --ovb-base + --ovb-mini: how far anything above all of them sits from the bottom edge.
@@ -51,6 +53,9 @@
     let observer = null;
     let resize = null;
     let watched = [];
+    let pageDirty = true, pageSize = '', pageObserver = null, pageWatched = [], visibilityObserver = null;
+    const pageStyles = new Map();
+    let anchorSeen = '', activePagePorts = [];
 
     function styles() { cssLink('ovb-styles', 'bottom.css', CSS_REV['bottom.css']); }
 
@@ -66,6 +71,174 @@
         const r = el.getBoundingClientRect();
         if (!r.height || r.bottom <= 0 || r.top >= root.innerHeight) return 0;
         return r.height;
+    }
+
+    function pageLater() { pageDirty = true; later(); }
+
+    // CSS can already leave room (body padding, a footer, or an independently scrolling main).
+    // Restore only our own declarations before measuring; do not replace the page's responsive
+    // rules or an inline declaration it has changed since our last measurement.
+    function releasePageStyles() {
+        for (const [el, props] of pageStyles) for (const [name, p] of props) {
+            if (el.style.getPropertyValue(name) !== p.set || el.style.getPropertyPriority(name) !== 'important') continue;
+            if (p.value) el.style.setProperty(name, p.value, p.priority);
+            else el.style.removeProperty(name);
+        }
+        pageStyles.clear();
+    }
+    function reserve(el, name, value) {
+        if (!pageStyles.has(el)) pageStyles.set(el, new Map());
+        // A second write in the same pass (the absorbed-padding correction) keeps the page's own original.
+        const had = pageStyles.get(el).get(name);
+        const saved = had ? { value: had.value, priority: had.priority, set: px(value) }
+            : { value: el.style.getPropertyValue(name), priority: el.style.getPropertyPriority(name), set: px(value) };
+        pageStyles.get(el).set(name, saved);
+        el.style.setProperty(name, saved.set, 'important');
+    }
+    const number = value => parseFloat(value) || 0;
+    const pageLandmarks = 'main, [role="main"], [data-ov-page-scroll]';
+    function pagePorts() {
+        const ports = new Set();
+        // Main landmarks (including one wrapped in a scrolling app shell), not every scrollable
+        // dropdown, dialog, drawer or list. Pages with no main landmark may name their own scrollport.
+        for (const m of document.querySelectorAll(pageLandmarks)) {
+            if (m.closest('dialog, [role="dialog"], .ovnav-appbar, .ovmini')) continue;
+            for (let el = m; el && el !== html && el !== document.body; el = el.parentElement) {
+                const cs = getComputedStyle(el), rect = el.getBoundingClientRect();
+                if (/^(auto|scroll|overlay)$/.test(cs.overflowY) && el.clientHeight > 0 &&
+                    rect.bottom > 0 && rect.width > 0) { ports.add(el); break; }
+            }
+        }
+        // A body with its own scroll viewport is handled as a port as well.
+        const body = document.body;
+        if (body && body !== document.scrollingElement && /^(auto|scroll|overlay)$/.test(getComputedStyle(body).overflowY) &&
+                body.clientHeight > 0 && body.getBoundingClientRect().height <= root.innerHeight + 1) ports.add(body);
+        if (ports.size) {
+            const outer = [...ports].filter(el => ![...ports].some(other => other !== el && other.contains(el)));
+            return outer.map(el => ({ padding: el, scroll: el, viewport: false }));
+        }
+        return body ? [{ padding: body, scroll: document.scrollingElement || html, viewport: true }] : [];
+    }
+
+    // The bottom of the flowing content, not its footer/card's surrounding padding. Fixed
+    // controls and overlays do not count as page content. Existing tail space is usable room.
+    function tail(el, port) {
+        if (!el) return null;
+        const cs = getComputedStyle(el), rect = el.getBoundingClientRect();
+        if (cs.display === 'none' || cs.visibility === 'hidden' || cs.position === 'fixed' || cs.position === 'absolute' ||
+                el.matches('.ovnav-appbar, .ovmini, dialog, script, style, link, template') || !rect.width || !rect.height) return null;
+        if (el.matches('button, input, textarea, select, img, video, canvas, iframe, svg, [role="button"]')) return rect.bottom;
+        let bottom = null;
+        // Descend only into children at the trailing edge. A busy list need not
+        // walk every descendant to establish its last visible line.
+        const children = [...el.children].map(child => ({ child, bottom: child.getBoundingClientRect().bottom }))
+            .sort((a, b) => b.bottom - a.bottom);
+        for (const entry of children) {
+            if (bottom != null && entry.bottom <= bottom) break;
+            const t = tail(entry.child);
+            if (t != null && (bottom == null || t > bottom)) bottom = t;
+        }
+        // A direct text node can be the last line even after an inline/icon child.
+        const directText = [...el.childNodes].some(n => n.nodeType === 3 && n.textContent.trim());
+        if (bottom == null || directText) {
+            const contentBottom = rect.bottom - number(cs.paddingBottom) - number(cs.borderBottomWidth);
+            if (bottom == null || contentBottom > bottom) bottom = contentBottom;
+        }
+        // What a box cuts off is not seen: a folded part of the footer (its words laid out, its height 0) made the page end
+        // a whole screen later (2026-12-27, the owner on a phone: "why so much empty space at the end after the page").
+        return !port && /^(hidden|clip|auto|scroll|overlay)$/.test(cs.overflowY) ? Math.min(bottom, rect.bottom) : bottom;   // (the page's own scroller shows its end when scrolled)
+    }
+
+    // Room between the content's end and the end of what its scrollport can scroll to.
+    function room(p, contentEnd) {
+        const port = p.scroll;
+        const end = p.viewport ? port.scrollHeight - port.scrollTop
+            : port.getBoundingClientRect().top + port.clientTop + port.scrollHeight - port.scrollTop;
+        return end - contentEnd;
+    }
+
+    function watchPages(ports) {
+        const next = [...new Set(ports.map(p => p.padding).concat([...document.querySelectorAll(pageLandmarks)]))];
+        if (next.length === pageWatched.length && next.every((el, i) => el === pageWatched[i])) return;
+        if (pageObserver) pageObserver.disconnect();
+        else if (typeof ResizeObserver === 'function') pageObserver = new ResizeObserver(pageLater);
+        pageWatched = next;
+        if (pageObserver) for (const el of next) pageObserver.observe(el);
+    }
+
+    // Read original padding and the content end together, then write once per affected
+    // scrollport. At rest the viewport's visible floor is the bar's top, not its bottom.
+    function reservePage(barHeight, barEl) {
+        if (!document.body) return;
+        const size = [root.innerWidth, root.innerHeight, barHeight].join(':');
+        if (!pageDirty && size === pageSize) return;
+        pageDirty = false; pageSize = size;
+        // Reading the natural padding can briefly shrink the scroll range. Keep
+        // the person's old position when our final geometry can still hold it.
+        const positions = activePagePorts.map(p => [p.scroll, p.scroll.scrollTop]);
+        releasePageStyles();
+        if (!html.classList.contains('ovb-page-ready')) html.classList.add('ovb-page-ready');
+        if (!barHeight || !barEl) { activePagePorts = []; watchPages([]); return; }
+        const ports = pagePorts(); activePagePorts = ports;
+        watchPages(ports);
+        // Reserve the final bar footprint while its entrance transition runs too.
+        const top = root.innerHeight - barHeight, writes = [], checks = [];
+        for (const p of ports) {
+            const port = p.scroll, pad = p.padding;
+            const rect = pad.getBoundingClientRect();
+            const floor = p.viewport ? root.innerHeight : Math.min(root.innerHeight, rect.bottom);
+            const needed = Math.max(0, Math.min(barHeight, floor - top));
+            if (!needed) continue; // the page already sizes its scroll viewport above the bar
+            const oldPad = number(getComputedStyle(pad).paddingBottom);
+            const oldScrollPad = number(getComputedStyle(port).scrollPaddingBottom);
+            const maxScroll = Math.max(0, port.scrollHeight - port.clientHeight);
+            // Nothing ends later than what can be scrolled to.
+            const last = p.viewport && maxScroll ? port.scrollHeight - port.scrollTop : Infinity;
+            let contentEnd = tail(pad, true); if (contentEnd > last) contentEnd = last;
+            // On a short page that already ends above the bar there is nothing to scroll.
+            // Otherwise use the real extent, not viewport slack on a short page that ends under it.
+            const alreadyVisible = !maxScroll && contentEnd != null && contentEnd <= top;
+            const extent = p.viewport
+                ? (maxScroll ? port.scrollHeight - port.scrollTop : rect.bottom)
+                : (maxScroll ? rect.top + port.scrollHeight - port.scrollTop : (contentEnd == null ? rect.bottom : contentEnd + oldPad));
+            const existing = contentEnd == null ? oldPad : Math.max(oldPad, extent - contentEnd);
+            const missing = alreadyVisible ? 0 : Math.max(0, needed - existing);
+            // A scroll position is rounded to a CSS pixel; do not lose the last
+            // fractional pixel of a text line at the bottom.
+            if (missing > 0.25) {
+                const add = Math.ceil(missing + 0.75);
+                writes.push([pad, 'padding-bottom', oldPad + add]);
+                if (contentEnd != null) checks.push({ p, contentEnd, needed, oldPad, add, before: room(p, contentEnd) });
+            }
+            if (oldScrollPad < needed) writes.push([port, 'scroll-padding-bottom', needed]);
+        }
+        for (const [el, prop, value] of writes) reserve(el, prop, value);
+        // The slack below the content may not be scroll room the padding adds to: a border-box
+        // body with min-height: 100vh (or any min-height) absorbs the new padding and the end
+        // stays under the bar with nothing to scroll. Read the result once and add what was absorbed.
+        const fixes = [];
+        for (const c of checks) {
+            const after = room(c.p, c.contentEnd), lack = c.needed - after;
+            if (lack <= 0.25) continue;
+            // Some of it took (the min-height ran out): add the rest. None took: the absorbed
+            // slack is at most the trailing room counted, so the full clearance is enough.
+            const add = after - c.before > 0.25 ? c.add + Math.ceil(lack + 0.75) : Math.ceil(c.needed + 0.75);
+            fixes.push([c.p.padding, 'padding-bottom', c.oldPad + Math.max(add, c.add)]);
+        }
+        for (const [el, prop, value] of fixes) reserve(el, prop, value);
+        for (const [port, y] of positions) if (port.isConnected && activePagePorts.some(p => p.scroll === port) &&
+                port.scrollTop < y) port.scrollTop = y;
+        // A hash restored before the bar arrived may have landed underneath it. Once per
+        // hash, correct that initial position; ordinary navigation uses scroll-padding.
+        const hash = root.location && root.location.hash;
+        if (hash && hash !== anchorSeen) {
+            anchorSeen = hash;
+            let target; try { target = document.getElementById(decodeURIComponent(hash.slice(1))); } catch { /* malformed */ }
+            if (target) {
+                const rect = target.getBoundingClientRect();
+                if (rect.top >= 0 && rect.top <= root.innerHeight && rect.bottom > top) target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+            }
+        }
     }
 
     // 4.322.0: every size is read before anything is written, and a property is written only when it changes. Each write
@@ -89,7 +262,14 @@
         const typing = !!(ae && ae.matches && ae.matches('input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=button]):not([type=submit]), textarea, select, [contenteditable=""], [contenteditable="true"]'));
         const raw = Math.max(0, root.innerHeight - (top + vh));
         const lift = typing && raw > 80 && !(vv && Math.abs((vv.scale || 1) - 1) > 0.01) ? raw : 0;
-        const bar = onScreen(document.querySelector('.ovnav-appbar'));
+        const barEl = document.querySelector('.ovnav-appbar');
+        const fullscreen = !!(document.fullscreenElement || document.webkitFullscreenElement);
+        const away = fullscreen || !!(document.body && document.body.classList.contains('ov-panel-open'));
+        if (html.classList.contains('ovb-fullscreen') !== fullscreen) html.classList.toggle('ovb-fullscreen', fullscreen);
+        if (html.classList.contains('ovb-page-away') !== away) html.classList.toggle('ovb-page-away', away);
+        const barStyle = barEl && getComputedStyle(barEl);
+        const bar = away || html.classList.contains('ov-typing') || !barStyle || barStyle.display === 'none' ||
+            barStyle.visibility === 'hidden' ? 0 : barEl.getBoundingClientRect().height;
         let mini = 0;
         try {
             if (root.matchMedia && root.matchMedia('(max-width: 640px)').matches) {
@@ -101,7 +281,9 @@
         // A visible height of 0 happens between two documents; keep the last real one.
         if (vh > 0) put('--ovb-vh', px(vh));
         put('--ovb-bar', px(bar));
+        if (bar > 0) put('--ovb-page-measured', px(bar));
         put('--ovb-mini', px(mini));
+        reservePage(bar, barEl);
     }
 
     const later = () => { if (!raf) raf = requestAnimationFrame(measure); };
@@ -123,10 +305,14 @@
         styles();
         const vv = root.visualViewport;
         if (vv && vv.addEventListener) { vv.addEventListener('resize', later); vv.addEventListener('scroll', later); }
-        root.addEventListener('resize', later);
-        root.addEventListener('orientationchange', later);
+        root.addEventListener('resize', pageLater);
+        root.addEventListener('orientationchange', pageLater);
+        document.addEventListener('fullscreenchange', pageLater);
+        document.addEventListener('webkitfullscreenchange', pageLater);
+        document.addEventListener('transitionend', e => { if (e.target.matches?.('.ovnav-appbar')) pageLater(); });
+        root.addEventListener('hashchange', () => { anchorSeen = ''; pageLater(); });
         document.addEventListener('focusin', later); document.addEventListener('focusout', () => setTimeout(later, 60));
-        root.addEventListener('load', later);
+        root.addEventListener('load', pageLater);
         document.addEventListener('visibilitychange', later);
         if (typeof MutationObserver === 'function' && document.body) {
             observer = new MutationObserver((records) => {
@@ -140,8 +326,14 @@
                     if (parts) break;
                 }
                 if (parts) watch();
+                // A page swap or appended content in a scrollport may make its old spare room
+                // insufficient. No scroll listener re-measures layout.
+                if (records.some(r => r.target === document.body || r.target.closest?.(pageLandmarks))) pageLater();
             });
             observer.observe(document.body, { childList: true, subtree: true });
+            visibilityObserver = new MutationObserver(pageLater);
+            visibilityObserver.observe(html, { attributes: true, attributeFilter: ['class'] });
+            visibilityObserver.observe(document.body, { attributes: true, attributeFilter: ['class'] });
         }
         watch(true);
         setTimeout(later, 300);      // fonts, a late app bar, a small player opened by the page
@@ -149,10 +341,10 @@
 
     root.OpenVibeBottom = {
         measure,
-        refresh: later,
+        refresh: pageLater,
         lift: () => { const n = parseFloat(html.style.getPropertyValue('--ovb-lift')); return Number.isFinite(n) ? n : 0; },
         height: () => { const vv = root.visualViewport; return vv ? vv.height : root.innerHeight; },
-        _stop: () => { if (observer) observer.disconnect(); if (resize) resize.disconnect(); },
+        _stop: () => { if (observer) observer.disconnect(); if (resize) resize.disconnect(); if (pageObserver) pageObserver.disconnect(); if (visibilityObserver) visibilityObserver.disconnect(); releasePageStyles(); },
     };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start, { once: true });
     else start();

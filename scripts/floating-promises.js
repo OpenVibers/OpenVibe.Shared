@@ -35,13 +35,13 @@ const OPT_OUT = /\/\/\s*floating-ok:\s*\S/;
 const DB_METHODS = new Set(['run', 'get', 'all', 'exec', 'query']);
 const CLOSE_OBJECTS = new Set(['db', 'pool', 'client', 'store']);
 
-/** Require a parser from the current working directory or from this script's own tree. */
+/** Require a parser from the current working directory or from this script's own tree (piped, __dirname is '.'). */
 function load(name) {
     const { createRequire } = require('module');
     const tried = [];
     try { return require(name); } catch (err) { tried.push(err.message); }
     for (const base of [process.cwd(), __dirname]) {
-        try { return createRequire(path.join(base, '__floating__.js'))(name); } catch (err) { tried.push(err.message); }
+        try { return createRequire(path.resolve(base, '__floating__.js'))(name); } catch (err) { tried.push(err.message); }
     }
     throw new Error(`cannot load ${name} (install it: npm i --no-save acorn@8 acorn-walk@8): ${tried.join('; ')}`);
 }
