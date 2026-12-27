@@ -107,12 +107,19 @@ function saysNoAi(html, header) {
     return (String(html || '').match(ROBOTS_META) || []).some((tag) => { const m = tag.match(CONTENT_ATTR); return m && no(attrText(m[1] ?? m[2] ?? m[3])); });
 }
 // A robots meta for every crawler or for one (googlebot, bingbot): each one's noindex keeps the page out of an index.
-const ROBOTS_ANY_META = /<meta\b(?=[^>]*(?<=[\s"'/])name\s*=\s*["']?(?:robots|[a-z0-9_-]*bot)(?=["'\s/>]))[^>]*>/gi;
+const ROBOTS_NAME = /^(?:robots|[a-z0-9_-]*bot)$/i;
 const NOINDEX = /(?:^|[\s,;:])(?:noindex|none)(?=$|[\s,;])/i;
-/** Does the page keep itself out of search indexes, by its X-Robots-Tag (for every crawler or one) or a robots meta (noindex or none)? */
+/** Does the page keep itself out of search indexes, by its X-Robots-Tag (for every crawler or one) or a robots meta (noindex or none)?
+ *  The meta is read from the parsed page, as a crawler reads it: one in a comment, a script, a style, a textarea, a <template> or an
+ *  <svg>/<math> is text or inert markup, not the page's robots meta. */
 function saysNoIndex(html, header) {
     if ([].concat(header ?? []).some((v) => NOINDEX.test(String(v || '')))) return true;
-    return (String(html || '').match(ROBOTS_ANY_META) || []).some((tag) => { const m = tag.match(CONTENT_ATTR); return m && NOINDEX.test(attrText(m[1] ?? m[2] ?? m[3])); });
+    html = String(html || '');
+    // No word that could say it anywhere (entities included): nothing to parse.
+    if (!/noindex|none|&/i.test(html)) return false;
+    const { document } = parseHTML(html);
+    return [...document.querySelectorAll('meta[name][content]')].some((m) => !m.closest('template, svg, math')
+        && ROBOTS_NAME.test(String(m.getAttribute('name')).trim()) && NOINDEX.test(m.getAttribute('content')));
 }
 const estimateTokens = (text) => Math.ceil(String(text || '').length / 4);
 // The body both token counts measure: frontmatter plus the blank separator line after it excluded.
