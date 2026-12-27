@@ -40,10 +40,10 @@ function jpegSize(buf) {
     assert.strictEqual(social.pageOf('live-rundown').service, 'live');
     assert.strictEqual(social.pageOf('live'), null, 'a site card is no page card');
     for (const pg of social.PAGES) assert.ok(social.has(pg.service), `${pg.id}: its site has a card`);
-    for (const id of ['live-rundown', 'live-content', 'live-moments', 'live-chat']) assert.match(social.url(id), new RegExp(`^/shared/social/${id}\\.jpg\\?v=[0-9a-f]{12}$`), id);
+    for (const id of ['live-rundown', 'live-content', 'live-moments', 'live-chat']) assert.match(social.url(id), new RegExp(`^/shared/social/${id}\\.[0-9a-f]{12}\\.jpg$`), id);
     assert.ok(!social.has('nope') && !social.has('../news') && !social.has('') && !social.has(null));
-    assert.match(social.url('news'), /^\/shared\/social\/news\.jpg\?v=[0-9a-f]{12}$/);
-    assert.match(social.url('news', 'https://cdn.example/s/'), /^https:\/\/cdn\.example\/s\/social\/news\.jpg\?v=/);
+    assert.match(social.url('news'), /^\/shared\/social\/news\.[0-9a-f]{12}\.jpg$/);
+    assert.match(social.url('news', 'https://cdn.example/s/'), /^https:\/\/cdn\.example\/s\/social\/news\.[0-9a-f]{12}\.jpg$/);
     assert.strictEqual(social.url('nope'), null);
     for (const bad of ['social/news.png', 'social/../package.json', 'social/News.jpg', 'news.jpg', 'social/a/b.jpg']) {
         assert.ok(!social.isCard(bad), `${bad} is not a card`);
@@ -80,14 +80,14 @@ function jpegSize(buf) {
     // shell.page: no image named → the site's card, absolute against the canonical; an explicit image wins;
     // image: null shares none; no canonical → no default.
     const html = shell.page({ service: 'news', name: 'OpenVibe.News', canonical: 'https://openvibe.news/', description: 'd' });
-    assert.match(html, /<meta property="og:image" content="https:\/\/openvibe\.news\/shared\/social\/news\.jpg\?v=[0-9a-f]{12}">/);
+    assert.match(html, /<meta property="og:image" content="https:\/\/openvibe\.news\/shared\/social\/news\.[0-9a-f]{12}\.jpg">/);
     assert.match(html, /<meta property="og:image:alt" content="OpenVibe\.News">/);
     assert.match(html, /<meta name="twitter:card" content="summary_large_image">/);
     assert.match(shell.page({ service: 'news', canonical: 'https://openvibe.news/', image: '/cover.png' }), /og:image" content="https:\/\/openvibe\.news\/cover\.png"/);
     assert.ok(!/og:image/.test(shell.page({ service: 'news', canonical: 'https://openvibe.news/', image: null })));
     assert.ok(!/og:image/.test(shell.page({ service: 'news' })), 'no canonical, no relative og:image');
     assert.ok(!/og:image/.test(shell.page({ service: 'no-such-site', canonical: 'https://x.example/' })));
-    assert.match(shell.page({ name: 'OpenVibe.Watch', canonical: 'https://openvibe.watch/', navbar: { service: 'watch' } }), /og:image" content="https:\/\/openvibe\.watch\/shared\/social\/watch\.jpg\?v=/, 'the navbar names the service');
-    assert.match(shell.page({ name: 'OpenVibe.Food', canonical: 'https://openvibe.food/', footer: { service: 'food' } }), /social\/food\.jpg/, 'or the footer does');
+    assert.match(shell.page({ name: 'OpenVibe.Watch', canonical: 'https://openvibe.watch/', navbar: { service: 'watch' } }), /og:image" content="https:\/\/openvibe\.watch\/shared\/social\/watch\.[0-9a-f]{12}\.jpg"/, 'the navbar names the service');
+    assert.match(shell.page({ name: 'OpenVibe.Food', canonical: 'https://openvibe.food/', footer: { service: 'food' } }), /social\/food\.[0-9a-f]{12}\.jpg/, 'or the footer does');
     console.log('social: ok');
 })().catch((e) => { console.error(e); process.exit(1); });

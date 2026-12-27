@@ -10,7 +10,7 @@
 // ring-icon module `ov-icons.js`, so the per-site icon set lives here.)
 //
 //   appIcons.has(service)                is there an icon set for this service id
-//   appIcons.url(service, size, { maskable })   '/shared/icons/<variant>[-maskable]-<size>.png?v=<hash>', or null
+//   appIcons.url(service, size, { maskable })   '/shared/icons/<variant>[-maskable]-<size>.<hash>.png', or null
 //   appIcons.site(service)               { name, description, icon } from icons/sites.json, or null
 //   appIcons.isIcon(name)                'icons/<variant>[-maskable]-<size>.png' names serve.js may answer
 //   appIcons.path(name)                  the file on disk (throws for anything that is not an icon)
@@ -19,7 +19,7 @@
 // ═══════════════════════════════════════════════════════════════
 const fs = require('fs');
 const path = require('path');
-const { hashAsset } = require('./assets');
+const { hashAsset, hashedName } = require('./assets');
 
 const DIR = path.join(__dirname, 'icons');
 const NAME_RE = /^icons\/([a-z0-9][a-z0-9-]{0,40})-(maskable-)?(192|512)\.png$/;
@@ -53,7 +53,7 @@ function url(service, size, { maskable = false } = {}) {
     const name = `icons/${meta.icon}-${maskable ? 'maskable-' : ''}${s}.png`;
     if (!isIcon(name)) return null;
     if (!hashes.has(name)) hashes.set(name, hashAsset(fs.readFileSync(iconPath(name))));
-    return `/shared/${name}?v=${hashes.get(name)}`;
+    return `/shared/${hashedName(name, hashes.get(name))}`;
 }
 
 module.exports = { has, url, site, isIcon, path: iconPath, DIR };

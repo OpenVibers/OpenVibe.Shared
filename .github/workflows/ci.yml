@@ -68,6 +68,8 @@ jobs:
           NAVBAR_GAP_MEASUREMENTS: ${{ runner.temp }}/navbar-gap.txt
       - name: icon audit (every icon name resolves)
         run: node scripts/icon-audit.js --root .
+      - name: asset names (strict lowercase hashed filenames)
+        run: node scripts/check-asset-names.js
       - name: pin drift (openvibe-* library pins)
         run: curl -fsSL https://raw.githubusercontent.com/OpenVibers/OpenVibe.Shared/main/scripts/pin-drift.js | node - "$GITHUB_WORKSPACE"
       - name: install acorn (floating promises check)

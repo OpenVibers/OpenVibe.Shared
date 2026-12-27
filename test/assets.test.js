@@ -14,7 +14,7 @@ const { isHashed } = require('../cache-policy');
 // hash: stable, 12 hex, the estate's sha256 convention, and content-sensitive.
 const bytes = Buffer.from([0, 1, 2, 253, 254, 255, 0x89, 0x50]);
 const h = assets.hash(bytes);
-assert.strictEqual(h.length, 12, '12 hex characters, like every ?v= in the estate');
+assert.strictEqual(h.length, 12, '12 hex characters, like every content-addressed filename in the estate');
 assert.ok(/^[0-9a-f]{12}$/.test(h));
 assert.strictEqual(h, assets.hash(bytes), 'the same bytes hash the same');
 assert.strictEqual(h, crypto.createHash('sha256').update(bytes).digest('hex').slice(0, 12), 'sha256, first 12 hex');
@@ -24,19 +24,37 @@ assert.strictEqual(assets.hash(null), '', 'nothing to hash is no hash');
 assert.strictEqual(assets.hashAsset(bytes), h, 'hashAsset and the existing hash alias agree');
 assert.strictEqual(assets.hashAsset(fs.readFileSync(files.path('navbar.js'))), serve.hashOf('navbar.js'), 'serve uses the same hash');
 
-// url: no hash keeps the path exactly; a hash appends ?v= / &v= and replaces an old one, never stacks it.
+// url: no hash keeps the path exactly; a hash goes into the FILENAME (never a query) and replaces an old
+// ?v= or hashed filename, never stacks it.
 assert.strictEqual(assets.url('/img/hero.png'), '/img/hero.png');
 assert.strictEqual(assets.url('/img/hero.png', ''), '/img/hero.png');
-assert.strictEqual(assets.url('/img/hero.png', h), `/img/hero.png?v=${h}`);
-assert.strictEqual(assets.url('/img/hero.png?s=2', h), `/img/hero.png?s=2&v=${h}`);
-assert.strictEqual(assets.url('/img/hero.png?v=old&s=2', h), `/img/hero.png?s=2&v=${h}`, 'an old version is replaced');
-assert.strictEqual(assets.url('/img/hero.png?x=1&v=old&y=2', h), `/img/hero.png?x=1&y=2&v=${h}`, 'a version in the middle is replaced cleanly');
-assert.strictEqual(assets.url('/img/hero.png?v=old', h), `/img/hero.png?v=${h}`);
-assert.strictEqual(assets.url('/img/hero.png#x', h), `/img/hero.png?v=${h}#x`, 'a fragment survives');
+assert.strictEqual(assets.url('/img/hero.png', h), `/img/hero.${h}.png`);
+assert.strictEqual(assets.url('/img/hero.png?s=2', h), `/img/hero.${h}.png?s=2`);
+assert.strictEqual(assets.url('/img/hero.png?v=old&s=2', h), `/img/hero.${h}.png?s=2`, 'an old query version is replaced');
+assert.strictEqual(assets.url('/img/hero.png?x=1&v=old&y=2', h), `/img/hero.${h}.png?x=1&y=2`, 'a version in the middle is replaced cleanly');
+assert.strictEqual(assets.url('/img/hero.png?v=old', h), `/img/hero.${h}.png`);
+assert.strictEqual(assets.url(`/img/hero.${'a'.repeat(12)}.png`, h), `/img/hero.${h}.png`, 'a previous hashed filename is replaced, not stacked');
+assert.strictEqual(assets.url('/img/hero.png#x', h), `/img/hero.${h}.png#x`, 'a fragment survives');
 assert.strictEqual(assets.url('', h), '');
+assert.throws(() => assets.url('/img/hero.png', 'not-a-hash'), /12 lowercase hex/);
+
+// strict lowercase names and hashed filename helpers.
+assert.strictEqual(assets.strictName('navbar.js'), true);
+assert.strictEqual(assets.strictName('icons/network-192.png'), true);
+assert.strictEqual(assets.strictName('Navbar.js'), false, 'uppercase is not strict');
+assert.strictEqual(assets.strictName('a b.css'), false, 'spaces are not strict');
+assert.strictEqual(assets.strictName('../serve.js'), false, 'parent segments are not strict');
+assert.strictEqual(assets.strictName(''), false);
+assert.strictEqual(assets.hashedName('navbar.js', h), `navbar.${h}.js`);
+assert.strictEqual(assets.hashedName('social/wiki.jpg', h), `social/wiki.${h}.jpg`);
+assert.deepStrictEqual(assets.parseHashedName(`navbar.${h}.js`), { name: 'navbar.js', hash: h });
+assert.deepStrictEqual(assets.parseHashedName(`social/wiki.${h}.jpg`), { name: 'social/wiki.jpg', hash: h });
+assert.strictEqual(assets.parseHashedName('navbar.js'), null);
+assert.strictEqual(assets.parseHashedName(`navbar.${'A'.repeat(12)}.js`), null, 'hash must be lowercase hex');
+assert.throws(() => assets.hashedName('navbar.js', 'old'), /12 lowercase hex/);
 
 // srcset: entries in order, w/x descriptors, empty entries dropped.
-assert.strictEqual(assets.srcset([{ src: '/a.png', hash: h, w: 400 }, { src: '/b.png', w: 800 }]), `/a.png?v=${h} 400w, /b.png 800w`);
+assert.strictEqual(assets.srcset([{ src: '/a.png', hash: h, w: 400 }, { src: '/b.png', w: 800 }]), `/a.${h}.png 400w, /b.png 800w`);
 assert.strictEqual(assets.srcset(['/a.png', { src: '/b@2x.png', x: 2 }]), '/a.png, /b@2x.png 2x');
 assert.strictEqual(assets.srcset([{ w: 5 }, null, '/a.png']), '/a.png');
 assert.strictEqual(assets.srcset([]), '');
@@ -55,7 +73,7 @@ assert.ok(p.startsWith('<picture>'), 'sources are wrapped around the image');
 assert.ok(p.indexOf('type="image/avif"') < p.indexOf('type="image/webp"'), 'AVIF is offered first');
 assert.ok(p.indexOf('type="image/webp"') < p.indexOf('<img '), 'the fallback <img> is last');
 assert.ok(p.indexOf('/img/hero-800.avif') < p.indexOf('/img/hero-1600.avif'), 'within a format the caller order is kept');
-assert.ok(p.includes(`src="/img/hero.png?v=${h}"`) && p.includes('alt="Hero"') && p.includes('width="1600"') && p.includes('height="900"'));
+assert.ok(p.includes(`src="/img/hero.${h}.png"`) && p.includes('alt="Hero"') && p.includes('width="1600"') && p.includes('height="900"'));
 assert.ok(p.includes('sizes="(max-width: 800px) 100vw, 800px"'), 'sizes reaches the sources');
 assert.ok(p.includes('loading="lazy"') && p.includes('decoding="async"'), 'defaults keep the image off the critical path');
 assert.ok(p.endsWith('</picture>'));
@@ -71,7 +89,7 @@ assert.strictEqual(assets.picture({ src: '/a.png', sources: [{ type: 'image/avif
 
 // a single-format source keeps its own srcset, media and sizes.
 const single = assets.picture({ src: '/p.png', sources: [{ type: 'image/webp', src: '/p.webp', hash: h, media: '(min-width: 60em)', sizes: '50vw' }] });
-assert.ok(single.includes(`<source type="image/webp" media="(min-width: 60em)" srcset="/p.webp?v=${h}" sizes="50vw">`), 'a plain source carries media and sizes');
+assert.ok(single.includes(`<source type="image/webp" media="(min-width: 60em)" srcset="/p.${h}.webp" sizes="50vw">`), 'a plain source carries media and sizes');
 
 // the same input renders the same bytes (ETags, caches).
 assert.strictEqual(assets.picture({ src: '/a.png', hash: h, alt: 'x', sources: [{ type: 'image/avif', src: '/a.avif' }] }), assets.picture({ src: '/a.png', hash: h, alt: 'x', sources: [{ type: 'image/avif', src: '/a.avif' }] }));

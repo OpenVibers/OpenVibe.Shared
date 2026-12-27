@@ -16,20 +16,22 @@ function get(path, query = {}, host = 'openvibe.network') {
 
 (async () => {
     const url = appIcon.faviconUrl('meme');
-    assert.match(url, /^\/shared\/favicon\/meme\.svg\?v=[0-9a-f]{6,}$/, url);
-    assert.match(appIcon.faviconUrl('a"><script>'), /^\/shared\/favicon\/[a-z0-9-]+\.svg\?v=/, 'the id keeps only letters, digits and dashes');
+    assert.match(url, /^\/shared\/favicon\/meme\.[0-9a-f]{12}\.svg$/, url);
+    assert.match(appIcon.faviconUrl('a"><script>'), /^\/shared\/favicon\/[a-z0-9-]+\.[0-9a-f]{12}\.svg$/, 'the id keeps only letters, digits and dashes');
 
     const head = appIcon.headTags({ site: 'meme' });
     assert.ok(head.includes(`href="${url}"`), 'headTags names the served address');
     assert.ok(head.includes('data-ov-icon="meme"'), 'and keeps the attribute theme-loader repaints');
     assert.ok(!/rel="icon"[^>]*href="data:/.test(head), 'no data: URL in the icon link');
 
-    const r = await get('/favicon/meme.svg', { v: url.split('?v=')[1] });
+    const r = await get(url.slice('/shared'.length), {});
     assert.strictEqual(r.status, 200);
     assert.match(r.headers['content-type'], /^image\/svg\+xml/);
     assert.match(r.headers['cache-control'], /immutable/, 'the hashed address is kept for good');
     assert.strictEqual(r.body, appIcon.favicon({ site: 'meme' }), 'the same SVG the head names');
     const plain = await get('/favicon/meme.svg');
+    const alias = await get('/favicon/meme.svg', { v: url.match(/\.([0-9a-f]{12})\.svg$/)[1] });
+    assert.match(alias.headers['cache-control'], /immutable/, 'the one-release ?v= alias of the current hash is still immutable');
     assert.strictEqual(plain.status, 200);
     assert.doesNotMatch(plain.headers['cache-control'], /immutable/, 'an unhashed address is revalidated');
     for (const bad of ['/favicon/../serve.js', '/favicon/Meme.svg', '/favicon/meme.png', '/favicon/.svg']) {

@@ -8,7 +8,7 @@
 // copy at /shared/social/<service>.jpg through openvibe-shared/serve, so a card never depends on another host.
 //
 //   social.has(service)                 is there a card for this service id
-//   social.url(service, base?)          '/shared/social/<service>.jpg?v=<content hash>', or null without a card
+//   social.url(service, base?)          '/shared/social/<service>.<content hash>.jpg', or null without a card
 //   social.isCard(name)                 'social/<id>.jpg' names serve.js may answer
 //   social.path(name)                   the file on disk (throws for anything that is not a card)
 //   social.accentOf(service, accent?)   the two accent stops the card uses (build script)
@@ -21,7 +21,7 @@
 // ═══════════════════════════════════════════════════════════════
 const fs = require('fs');
 const path = require('path');
-const { hashAsset } = require('./assets');
+const { hashAsset, hashedName } = require('./assets');
 const icon = require('./app-icon');
 
 const DIR = path.join(__dirname, 'social');
@@ -83,7 +83,7 @@ function url(service, base = '/shared') {
     if (!has(service)) return null;
     const name = `social/${service}.jpg`;
     if (!hashes.has(name)) hashes.set(name, hashAsset(fs.readFileSync(cardPath(name))));
-    return `${String(base).replace(/\/+$/, '')}/${name}?v=${hashes.get(name)}`;
+    return `${String(base).replace(/\/+$/, '')}/${hashedName(name, hashes.get(name))}`;
 }
 
 // The mark's tint: app-icon has variants for a few sites; the rest wear the network's.

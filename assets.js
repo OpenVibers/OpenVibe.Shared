@@ -2,13 +2,13 @@
 /**
  * openvibe-shared/assets — content-addressed image/asset URLs and responsive <picture> markup, so a
  * page that shows an image gets an immutable URL, a srcset, the right format order and a fallback
- * without hand-writing any of it. The estate's convention is `?v=<first 12 hex of sha256(file)>`
- * (serve.js, and the product asset helpers); this module speaks the same URL shape, so
- * cache-policy.assetHeaders and every CDN already treat the result as immutable.
+ * without hand-writing any of it. Content-addressed URLs carry the first 12 hex of sha256(file) in
+ * the FILENAME (`/img/hero.<hash>.png`, `/shared/navbar.<hash>.js`), so a cache level that ignores
+ * query strings still tells every release apart; cache-policy.assetHeaders treats it as immutable.
  *
  *   const assets = require('openvibe-shared/assets');
  *   const hash = assets.hash(fs.readFileSync('public/img/hero.png'));   // 12 hex
- *   assets.url('/img/hero.png', hash);                                  // /img/hero.png?v=<hash>
+ *   assets.url('/img/hero.png', hash);                                  // /img/hero.<hash>.png
  *   assets.picture({
  *       src: '/img/hero.png', hash,
  *       alt: 'The dashboard', width: 1600, height: 900,
@@ -21,7 +21,7 @@
  *
  * Rules it keeps for the page:
  *   - No hash → the path is returned exactly as given, so a site that has no build step keeps its
- *     existing URLs; no `?v=` is invented.
+ *     existing URLs; no hash or `?v=` is invented.
  *   - <source> order is AVIF, then WebP, then anything else (first match wins in a browser), and the
  *     <img> is always last. The caller's order inside a format is kept.
  *   - No usable source → a plain <img>, never an empty <picture>.
@@ -45,19 +45,59 @@ function hashAsset(data) {
 }
 const hash = hashAsset;
 
-/** Drop an existing `?v=` (and a dangling `?`/`&`) from the path part, keeping its query and fragment. */
+const STRICT_SEGMENT = /^[a-z0-9._-]+$/;
+const HASH_RE = /^[0-9a-f]{12}$/;
+
+/** True when a logical asset name is strictly lowercase [a-z0-9._-] per path segment (no spaces/uppercase). */
+function strictName(name) {
+    const s = String(name == null ? '' : name);
+    if (!s || s.length > 240 || s.startsWith('/') || s.endsWith('/')) return false;
+    return s.split('/').every((part) => part !== '.' && part !== '..' && STRICT_SEGMENT.test(part));
+}
+
+/** Insert a 12-hex content hash before a filename's extension: styles.css + abc… → styles.abc….css. */
+function hashedName(name, hashValue) {
+    const s = String(name == null ? '' : name);
+    const h = String(hashValue == null ? '' : hashValue);
+    if (!HASH_RE.test(h)) throw new Error(`openvibe-shared/assets: hash must be 12 lowercase hex (got ${h || 'empty'})`);
+    const slash = s.lastIndexOf('/');
+    const base = s.slice(slash + 1);
+    const dot = base.lastIndexOf('.');
+    const hashed = dot > 0 ? `${base.slice(0, dot)}.${h}${base.slice(dot)}` : `${base}.${h}`;
+    return `${s.slice(0, slash + 1)}${hashed}`;
+}
+
+/**
+ * The logical name and hash of a hashed filename (`app.6f2a91c3d4e5.js` → `{ name: 'app.js', hash }`),
+ * or null when the filename carries no 12-hex segment.
+ */
+function parseHashedName(name) {
+    const s = String(name == null ? '' : name);
+    const slash = s.lastIndexOf('/');
+    const base = s.slice(slash + 1);
+    const m = base.match(/^(.*)\.([0-9a-f]{12})(\.[A-Za-z0-9]+)?$/);
+    if (!m || !m[1]) return null;
+    return { name: `${s.slice(0, slash + 1)}${m[1]}${m[3] || ''}`, hash: m[2] };
+}
+
+/** Drop an existing `?v=` (and dangling `?`/`&`) and a previous hash in the filename, keeping query and fragment. */
 function versionless(src) {
     const at = src.indexOf('#');
     const head = at < 0 ? src : src.slice(0, at);
     const frag = at < 0 ? '' : src.slice(at);
     const clean = head.replace(/([?&])v=[^&#]*/g, '$1')
         .replace(/\?&/g, '?').replace(/&&+/g, '&').replace(/[?&]+$/, '');
-    return clean + frag;
+    const q = clean.indexOf('?');
+    const pathPart = q < 0 ? clean : clean.slice(0, q);
+    const tail = q < 0 ? '' : clean.slice(q);
+    const parsed = parseHashedName(pathPart);
+    return `${parsed ? parsed.name : pathPart}${tail}${frag}`;
 }
 
 /**
- * The content-addressed URL of an asset. `hash` comes from assets.hash (or a build manifest). With no
- * hash the path is returned unchanged; a replaced `?v=` never stacks.
+ * The content-addressed URL of an asset. `hash` comes from assets.hash (or a build manifest) and is
+ * written into the FILENAME so ignoring query strings cannot collapse releases. With no hash the
+ * path is returned unchanged; an old `?v=` or hashed filename is replaced, never stacked.
  */
 function url(src, hashValue) {
     const s = String(src == null ? '' : src);
@@ -65,10 +105,13 @@ function url(src, hashValue) {
     const clean = versionless(s);
     const h = hashValue == null ? '' : String(hashValue).trim();
     if (!h) return clean;
-    const at = clean.indexOf('#');
-    const head = at < 0 ? clean : clean.slice(0, at);
-    const frag = at < 0 ? '' : clean.slice(at);
-    return `${head}${head.includes('?') ? '&' : '?'}v=${encodeURIComponent(h)}${frag}`;
+    if (!HASH_RE.test(h)) throw new Error(`openvibe-shared/assets: hash must be 12 lowercase hex (got ${h})`);
+    const q = clean.indexOf('?');
+    const fragAt = clean.indexOf('#');
+    const endPath = q < 0 ? (fragAt < 0 ? clean.length : fragAt) : q;
+    const pathPart = clean.slice(0, endPath);
+    const tail = clean.slice(endPath);
+    return `${hashedName(pathPart, h)}${tail}`;
 }
 
 /** ` 800w` for a width, ` 2x` for a density, nothing when neither is a finite number. */
@@ -146,4 +189,4 @@ function picture(o = {}) {
     return built.length ? `<picture>${built.join('')}${img}</picture>` : img;
 }
 
-module.exports = { hash, hashAsset, url, srcset, picture };
+module.exports = { hash, hashAsset, url, srcset, picture, hashedName, parseHashedName, strictName };

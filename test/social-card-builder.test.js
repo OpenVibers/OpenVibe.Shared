@@ -35,7 +35,7 @@ const social = require('../social');
         const ai = cardsFor(catalog, new Set(['ai']));
         assert.deepEqual(ai.map(x => [x.id, x.domain]), [['ai', 'ai.openvibe.services']]);
         assert.match(card(ai[0], ''), />ai\.OpenVibe\.Services</, 'legacy API-only card applies display casing without changing the domain');
-        assert.ok(social.has('ai') && /\/social\/ai\.jpg\?v=[a-f0-9]+$/.test(social.url('ai')), 'existing AI card remains served by the package');
+        assert.ok(social.has('ai') && /\/social\/ai\.[a-f0-9]{12}\.jpg$/.test(social.url('ai')), 'existing AI card remains served by the package');
         assert.equal(path.basename(social.path('social/ai.jpg')), 'ai.jpg', 'the same package image path still resolves');
         assert.equal(shownDomain('openvibe.live/broadcast'), 'OpenVibe.Live/broadcast');
         assert.equal(shownDomain('yt.openvibe.tools'), 'yt.OpenVibe.Tools');
