@@ -37,6 +37,22 @@ const explicit = new URL('https://openvibe.network/api/frame?host=abc');
 assert.equal(ovNetworkUrl(explicit, page('openvibe.live')), explicit, 'production URL identity unchanged');
 assert.equal(ovNetworkUrl('https://example.test/path', page('localhost')), 'https://example.test/path', 'unrelated configured service untouched');
 assert.equal(ovNetworkUrl('https://openvibe.network/api/frame', { ...page('localhost', null, true), OV_NETWORK_ORIGIN: 'http://127.0.0.1:9876' }), 'http://127.0.0.1:9876/api/frame');
+// The generated beacon wrapper preserves the existing payload and browser transport, and
+// suppresses only the default Network request on a quiet fixture. No network is involved.
+const vm = require('node:vm');
+const beaconCalls = [];
+const beaconCtx = vm.createContext({ URL, Request, location: page('localhost').location,
+    navigator: { sendBeacon: (...args) => { beaconCalls.push(args); return true; } } });
+vm.runInContext(Object.values(require('../network-origin')).map(fn => fn.toString()).join('\n'), beaconCtx);
+const guestHit = 'https://openvibe.network/api/frame/hit';
+assert.equal(vm.runInContext('ovNetworkBeacon(' + JSON.stringify(guestHit) + ')', beaconCtx), true);
+assert.deepStrictEqual(beaconCalls, [[guestHit]]);
+beaconCtx.OV_LOCAL_QUIET = true;
+assert.equal(vm.runInContext('ovNetworkBeacon(' + JSON.stringify(guestHit + '?in=1') + ')', beaconCtx), false);
+assert.deepStrictEqual(beaconCalls, [[guestHit]], 'quiet beacon makes no additional call');
+beaconCtx.OV_NETWORK_ORIGIN = 'http://localhost:9876';
+assert.equal(vm.runInContext('ovNetworkBeacon(' + JSON.stringify(guestHit + '?in=1') + ')', beaconCtx), true);
+assert.deepStrictEqual(beaconCalls[1], ['http://localhost:9876/api/frame/hit?in=1'], 'named fixture preserves the boolean-only signed-in marker');
 const frame = require('../frame');
 assert.match(frame.shippedScript({ host: '127.0.0.1:8111' }), /^<script src="https:\/\/openvibe\.network\/shared\/shipped\.js/);
 assert.match(frame.shippedScript({ base: '' }), /^<script src="\/shared\/shipped\.js/);
