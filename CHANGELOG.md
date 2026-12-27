@@ -1,5 +1,9 @@
 # Changelog
 
+## 4.550.0 — 2026-12-27
+
+- Render named achievements with inline replies and live counts (#1231)
+
 ## 4.549.0 — 2026-12-27
 
 - Somebody who is not signed in is an anon, in every word people read (#1238)
