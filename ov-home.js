@@ -2108,28 +2108,98 @@
         const ac = typeof AbortController === 'function' ? new AbortController() : null;
         const t = ac ? setTimeout(() => ac.abort(), 15000) : 0;   // 12-21: a request that never answers is a failure, with Retry
         return ovFetch(url, { credentials: 'omit', signal: ac ? ac.signal : undefined, headers: Object.assign({ Accept: 'application/json' }, signedIn(o) ? { Authorization: `Bearer ${o.token}` } : {}) })
-            .then((r) => (r.ok ? r.json() : null)).then((j) => (j && Array.isArray(j.items) ? j : null)).catch(() => null)
+            .then((r) => (r.ok ? r.json() : null)).then((j) => (j && Array.isArray(j.items) ? { ...j, items: j.items.map(visibleMediaGroup).filter(Boolean) } : null)).catch(() => null)
             .finally(() => clearTimeout(t));
     }
     // A preview is a video that starts by itself: Calm and Off both leave it to a tap, as does Data: Saver (plan 215;
     // html[data-ov-data], theme-loader.js) or the browser's data saver unless the person chose Full. The card keeps its
     // still art and still opens the full video.
-    const still = () => { try { const m = document.documentElement.getAttribute('data-ov-motion'), dt = document.documentElement.getAttribute('data-ov-data'); return dt === 'saver' || m === 'off' || m === 'reduced' || (!m && matchMedia('(prefers-reduced-motion: reduce)').matches) || (dt !== 'full' && !!(navigator.connection && navigator.connection.saveData)); } catch { return false; } };
+    const still = () => { try { const m = document.documentElement.getAttribute('data-ov-motion'), dt = document.documentElement.getAttribute('data-ov-data'); return dt === 'saver' || m === 'off' || m === 'reduced' || (!m && matchMedia('(prefers-reduced-motion: reduce)').matches) || (dt !== 'full' && !!(navigator.connection && (navigator.connection.saveData || /^(slow-2g|2g)$/.test(String(navigator.connection.effectiveType || ''))))); } catch { return false; } };
     const count = (n) => { const v = Number(n) || 0; return v >= 1000 ? `${(v / 1000).toFixed(v >= 10000 ? 0 : 1)}k` : String(v); };
     const replayCount = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 });
-    let player = null;   // one IntersectionObserver plays the preview in view and pauses the rest
+    // One active preview across every mounted Feed. Only supplied media is
+    // played: no link inspection or metadata request is used to discover it.
+    let player = null, activePreview = null, audioPlaying = null;
+    const visiblePreviews = new Map(), previewIntent = new WeakSet(), previewReset = new WeakMap();
+    // A hover, focus or touch hold belongs to the moment it happened. A card that leaves the page (a search
+    // detaches it) gets no pointerleave or blur, so its intent and any pending hold are dropped here; a restored
+    // card waits for a fresh one.
+    const forgetIntent = (box) => { previewReset.get(box)?.(); };
+    function richAllowed(c) {
+        const withheld = (x) => x && ((x.visibility && x.visibility !== 'public') || (x.audience && !['public', 'everyone'].includes(x.audience))
+            || ['private', 'unlisted', 'explicit', 'nsfw', 'sensitive'].some(k => x[k] != null && x[k] !== false));
+        return !withheld(c) && !withheld(c?.media);
+    }
+    // A folded row inherits the first item's address, media and identity; its title and counts describe the
+    // unfiltered group. Project once at feed/search intake so the reel, fallback, actions and seen ID all agree.
+    function visibleMediaGroup(c) {
+        const rows = c?.group?.items;
+        if (!Array.isArray(rows) || !(photoKind(c.kind) || c.kind === 'video' || c.kind === 'clip')) return c;
+        const items = rows.filter(x => x && richAllowed(x));
+        if (items.length === rows.length) return c; // preserve the supplied total for an ordinary paged group
+        if (!items.length || !richAllowed({ ...c, media: null })) return null;
+        const first = items[0], n = items.length;
+        const word = { avatar: 'profile pictures', banner: 'banners', pic: 'pictures', meme: 'memes', video: 'videos', clip: 'clips' }[c.kind];
+        return { kind: c.kind, site: c.site, site_name: c.site_name, actor: c.actor, subject: c.subject, at: c.at,
+            id: first.id, url: first.url, media: first.media, title: n === 1 ? first.title : `${n} ${word}`,
+            ...(n === 1 ? {} : { group: { count: n, items } }) };
+    }
+    function stopPreview() {
+        const box = activePreview; activePreview = null;
+        const v = box?.querySelector('.ovfd-video');
+        if (v) { v.pause(); v.removeAttribute('src'); v.load(); v.remove(); }
+    }
+    function choosePreview() {
+        for (const [box] of visiblePreviews) if (!box.isConnected) { visiblePreviews.delete(box); forgetIntent(box); player?.unobserve(box); }
+        let chosen = null, best = 0;
+        if (!still() && !document.hidden && !audioPlaying) {
+            for (const [box, ratio] of visiblePreviews) {
+                if (ratio < .6 || (!box.hasAttribute('data-preview-live') && !previewIntent.has(box))) continue;
+                // A person pointing at a recording takes priority over the live
+                // picture, then the most visible candidate wins.
+                const score = ratio + (previewIntent.has(box) ? 2 : 0);
+                if (score > best) { chosen = box; best = score; }
+            }
+        }
+        if (chosen === activePreview) return;
+        stopPreview();
+        if (!chosen) return;
+        const v = document.createElement('video');
+        v.muted = true; v.loop = true; v.playsInline = true; v.setAttribute('playsinline', ''); v.preload = 'none';
+        v.className = 'ovfd-video'; v.src = chosen.getAttribute('data-preview'); chosen.append(v); activePreview = chosen;
+        v.play().catch(() => { if (activePreview === chosen && v.isConnected) stopPreview(); });
+    }
     function watchPreview(box, c) {
-        const media = c.media || {};
-        const preview = safe(media.preview);
-        if (!preview || still() || typeof IntersectionObserver !== 'function') return;
-        player = player || new IntersectionObserver((es) => es.forEach((x) => {
-            const v = x.target.querySelector('video');
-            if (x.isIntersecting && x.intersectionRatio >= 0.6) {
-                if (!v) { const nv = document.createElement('video'); nv.muted = true; nv.loop = true; nv.playsInline = true; nv.setAttribute('playsinline', ''); nv.preload = 'none'; nv.src = x.target.getAttribute('data-preview'); nv.className = 'ovfd-video'; x.target.append(nv); nv.play().catch(() => {}); }
-                else v.play().catch(() => {});
-            } else if (v) v.pause();
-        }), { threshold: [0, 0.6] });
+        const preview = safe(c.media && c.media.preview);
+        if (!preview || !/^https:/.test(preview) || !richAllowed(c) || typeof IntersectionObserver !== 'function') return;
+        if (!player) {
+            player = new IntersectionObserver((es) => {
+                es.forEach((x) => {
+                    if (x.isIntersecting && x.target.isConnected) visiblePreviews.set(x.target, x.intersectionRatio);
+                    else { visiblePreviews.delete(x.target); if (!x.target.isConnected) forgetIntent(x.target); }
+                });
+                choosePreview();
+            }, { threshold: [0, .6, .8, 1] });
+            document.addEventListener('visibilitychange', choosePreview);
+            root.addEventListener?.('ov:display', choosePreview);
+            navigator.connection?.addEventListener?.('change', choosePreview);
+            if (typeof MutationObserver === 'function') new MutationObserver(() => {
+                if (activePreview && !activePreview.isConnected || audioPlaying && !audioPlaying.isConnected) { if (audioPlaying && !audioPlaying.isConnected) audioPlaying = null; choosePreview(); }
+            }).observe(document.documentElement, { childList: true, subtree: true });
+        }
         box.setAttribute('data-preview', preview);
+        if ((c.kind === 'live' || c.kind === 'stream') && c.live_now === true) box.setAttribute('data-preview-live', '');
+        else {
+            let hold = 0;
+            const on = () => { hold = 0; if (!box.isConnected) return; previewIntent.add(box); choosePreview(); }, off = () => { clearTimeout(hold); hold = 0; previewIntent.delete(box); choosePreview(); };
+            previewReset.set(box, () => { clearTimeout(hold); hold = 0; previewIntent.delete(box); });
+            box.addEventListener('pointerenter', (e) => { if (e.pointerType !== 'touch') on(); });
+            box.addEventListener('pointerleave', off);
+            box.addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch') hold = setTimeout(on, 350); });
+            box.addEventListener('pointerup', off); box.addEventListener('pointercancel', off);
+            const link = box.closest('a') || box.parentElement;
+            if (link) { link.addEventListener('focus', on); link.addEventListener('blur', off); }
+        }
         player.observe(box);
     }
     const glyph = (name) => { const g = svgIcon(name); g.setAttribute('class', 'ovfd-gl'); return g; };
@@ -3049,6 +3119,89 @@
         if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => enhanceAchievements()); else if (document.querySelector?.('[data-ov-achievement-card]')) setTimeout(() => enhanceAchievements(), 0);
         document.addEventListener('ov:boost:load', () => enhanceAchievements());
     }
+    const storyCard = (c, kind) => ['wiki', 'news', 'article'].includes(kind) || isBlogPost(c);
+    const cleanFact = (v, max = 80) => typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max) : '';
+    const photoKind = (kind) => kind === 'pic' || kind === 'meme' || kind === 'avatar' || kind === 'banner';
+    function imageRatio(media, kind, rich = true) {
+        const r = Number(media?.ratio), photo = rich && (photoKind(kind) || (kind === 'post' && !media?.length && !media?.preview));
+        return Number.isFinite(r) && r > 0 ? Math.max(photo ? .25 : .8, Math.min(photo ? 4 : 1.91, r)) : (photo || kind === 'pic' || kind === 'meme' ? 1 : 16 / 9);
+    }
+    let imageObserver = null;
+    const attachedImages = new WeakSet();
+    function mediaImage(url, ratio) {
+        const img = h('img'); img.alt = ''; img.loading = 'lazy'; img.decoding = 'async'; img.referrerPolicy = 'no-referrer';
+        img.width = Math.max(1, Math.round(1000 * ratio)); img.height = 1000;
+        // Native lazy-loading can ask for several screens of art on a wide
+        // masonry feed. Keep the known frame, but ask only as it becomes visible.
+        if (typeof IntersectionObserver !== 'function') { img.src = url; return img; }
+        img.dataset.ovfdSrc = url; img.classList.add('ovfd-awaiting-image');
+        imageObserver = imageObserver || new IntersectionObserver((entries) => entries.forEach(({ target, isIntersecting }) => {
+            if (target.isConnected) attachedImages.add(target);
+            else if (attachedImages.has(target)) { imageObserver.unobserve(target); return; }
+            if (!isIntersecting || !target.isConnected || !target.dataset.ovfdSrc) return;
+            const src = target.dataset.ovfdSrc; delete target.dataset.ovfdSrc; imageObserver.unobserve(target);
+            target.src = src; target.classList.remove('ovfd-awaiting-image');
+        }), { rootMargin: '0px', threshold: .01 });
+        imageObserver.observe(img); return img;
+    }
+    function richFacts(c, kind, story) {
+        if (!richAllowed(c)) return null;
+        const line = h('span', 'ovfd-rich-facts');
+        const fact = (text) => { if (text) line.append(h('span', 'ovfd-rich-fact', text)); };
+        const numeric = (x) => typeof x === 'number' && Number.isFinite(x) && x >= 0;
+        const site = String(c.site || '');
+        if (story) {
+            if (numeric(c.read_minutes) && c.read_minutes > 0) fact(`${Math.ceil(c.read_minutes)} min read`);
+            else if (cleanFact(c.text, 500)) fact('<1 min excerpt'); // This is the 280-char excerpt, never a guess at the whole page.
+            const names = Array.isArray(c.source_sites) ? [...new Set(c.source_sites.filter(x => typeof x === 'string' && SITE_ID.test(x)))].slice(0, 4) : [];
+            names.forEach((name) => { const mark = h('span', 'ovfd-rich-source'); mark.append(siteIcon(name, 14), document.createTextNode(cap(name.replace(/-/g, ' ')))); line.append(mark); });
+        } else if (kind === 'game' || site === 'games') { if (numeric(c.score)) fact(`Score ${num(c.score)}`); }
+        else if (kind === 'tool' || site === 'tools') fact('Tool');
+        else if (kind === 'deal') {
+            const p = c.price;
+            if (p && numeric(p.amount) && /^[A-Z]{3}$/.test(String(p.currency || ''))) {
+                try { fact(p.amount === 0 ? 'Free' : new Intl.NumberFormat('en-US', { style: 'currency', currency: p.currency }).format(p.amount)); } catch { /* never invent a currency */ }
+            }
+            fact(cleanFact(c.store, 60));
+        } else if (kind === 'paste') fact(cleanFact(c.language, 40) || 'Paste');
+        else if (kind === 'track' || site === 'music') { fact('Track'); if (numeric(c.media?.length)) fact(lenOf(c.media.length)); }
+        else if (kind === 'place' || site === 'places') fact(cleanFact(c.location_label, 60) || 'Place');
+        else if (kind === 'avatar' || kind === 'banner' || kind === 'profile_picture') fact(kind === 'banner' ? 'Profile banner' : 'Profile picture');
+        else if (kind === 'quest' || kind === 'badge') fact('Badge');
+        // The address is supplied by the Feed; no preview fetch, query, or
+        // metadata is inferred by visiting it. If Embeds is present, reuse its
+        // passive link classification without constructing a second anchor.
+        if (!story && kind !== 'deal') {
+            const u = safe(c.url); const host = u ? new URL(u).hostname : '';
+            if (host && !/(^|\.)openvibe\.|^openre\.stream$|^open\.shoes$/.test(host)) {
+                const info = root.OVEmbeds?.linkInfo?.(u);
+                fact(cleanFact(info?.sub, 60) || host);
+            }
+        }
+        return line.childNodes.length ? line : null;
+    }
+    function richReply(c, kind) {
+        if (!richAllowed(c) || !['post', 'chat', 'thread'].includes(kind)) return null;
+        const reply = c.latest_reply;
+        if (!reply || !richAllowed(reply) || !cleanFact(reply.text, 240)) return null;
+        const box = h('span', 'ovfd-rich-reply');
+        box.append(h('b', '', cleanFact(reply.by, 60) ? `Newest reply · ${cleanFact(reply.by, 60)}` : 'Newest reply'), h('span', '', cleanFact(reply.text, 240)));
+        return box;
+    }
+    // A track gets a native player only when its already-approved media data
+    // actually includes a first-party public audio source. Otherwise its card
+    // opens the track; no guessed asset URL or automatic playback.
+    function trackPlayer(post, c) {
+        if (!post || !richAllowed(c) || !(c.kind === 'track' || c.site === 'music') || c.media?.audio_public !== true) return post;
+        const url = safe(c.media.audio);
+        if (!url || new URL(url).protocol !== 'https:' || new URL(url).hostname !== 'openvibe.media') return post;
+        const audio = h('audio', 'ovfd-track-player'); audio.setAttribute('controls', ''); audio.setAttribute('preload', 'none'); audio.setAttribute('src', url);
+        audio.setAttribute('aria-label', 'Play track');
+        audio.addEventListener('play', () => { if (audioPlaying && audioPlaying !== audio) audioPlaying.pause(); audioPlaying = audio; stopPreview(); });
+        const done = () => { if (audioPlaying === audio) { audioPlaying = null; choosePreview(); } };
+        audio.addEventListener('pause', done); audio.addEventListener('ended', done);
+        const footer = post.querySelector(':scope > .ovfd-acts'); post.insertBefore(audio, footer || null); return post;
+    }
     function feedCard(c, o) {
         if (Array.isArray(c.achievements) && c.achievements.length) return achievementCard(c, o);
         const kind = isRundown(c) ? 'rundown' : String(c.kind || 'post');
@@ -3059,7 +3212,9 @@
         // one (Network), the site's art until then, tried again as the frame arrives.
         // A blog post is a card of its own even without a cover (isBlogPost): never an activity line or an update row.
         const blogPost = isBlogPost(c);
-        if (ACTS.has(kind) && kind !== 'stream' && !blogPost && !(c.media && safe(c.media.thumb))) return withTalk(activity(c), c, url, o, kind);
+        const rich = richAllowed(c), story = rich && storyCard(c, kind);
+        const richChat = rich && kind === 'chat' && !!personOf(c) && !/^#\S+:\s*\d+ messages this hour$/.test(String(c.title || '')) && !!cleanFact(c.text, 500);
+        if (ACTS.has(kind) && kind !== 'stream' && !blogPost && !(c.media && safe(c.media.thumb)) && !(story && cleanFact(c.text, 500)) && !richChat) return withTalk(activity(c), c, url, o, kind);
         if (kind === 'update' && !blogPost && !(c.media && safe(c.media.thumb))) {
             const a = h('a', 'ovfd-update'); a.href = url;
             const ic = h('span', 'ovh-ic'); ic.append(siteIcon(c.site || 'ov', 20));
@@ -3070,8 +3225,9 @@
         const coupon = kind === 'deal' && c.site === 'coupons';
         const couponRun = coupon && Array.isArray(c.group?.items) && c.group.items.length >= 2;
         // The run contains one real link per offer, never links inside a card-wide anchor.
-        const a = h(couponRun ? 'div' : 'a', `ovfd-card ovfd-k-${kind.replace(/[^a-z]/g, '')}${coupon ? ' is-coupon' : ''}${blogPost ? ' ovfd-blog-a' : ''}`);
-        if (!couponRun) a.href = url;
+        const picRun = rich && photoKind(kind) && Array.isArray(c.group?.items) && c.group.items.filter(x => /^https:/.test(safe(x?.media?.thumb) || '')).length >= 2;
+        const a = h(couponRun || picRun ? 'div' : 'a', `ovfd-card ovfd-k-${kind.replace(/[^a-z]/g, '')}${coupon ? ' is-coupon' : ''}${blogPost ? ' ovfd-blog-a' : ''}${story ? ' ovfd-rich-story' : ''}`);
+        if (!couponRun && !picRun) a.href = url;
         if (kind === 'rundown') a.setAttribute('aria-label', `The Rundown: ${String(c.title || '').replace(/^Rundown:\s*/i, '').slice(0, 160)}`);
         const head = h('span', 'ovfd-head');
         const face = h('span', 'ovfd-face');
@@ -3137,12 +3293,13 @@
         if (reel) a.append(reel.reel);
         else if (thumb && /^https:/.test(thumb)) {
             const box = h('span', 'ovfd-media');
-            const r = Number(media.ratio) > 0 ? Math.max(0.8, Math.min(1.91, Number(media.ratio))) : (kind === 'pic' || kind === 'meme' ? 1 : 16 / 9);
+            const r = imageRatio(media, kind, rich);
             box.style.aspectRatio = String(r);
-            const img = h('img'); img.alt = ''; img.loading = 'lazy'; img.decoding = 'async'; img.src = thumb; box.append(img);
+            if (blogPost) a.classList.add('ovfd-has-media');
+            const img = mediaImage(thumb, r); box.append(img);
             // A picture that does not load leaves no empty frame (11-14, the owner: "broken images").
             img.onerror = () => {
-                if (!['clip', 'video', 'live', 'stream'].includes(kind) && !blogPost) { box.classList.add('is-broken'); return; }
+                if (!['clip', 'video', 'live', 'stream'].includes(kind)) { box.classList.add('is-broken'); a.classList.remove('ovfd-has-media'); return; }
                 box.classList.add('is-empty'); mediaArt(box, c.site);
                 // A stream's first frame may not be there yet: asked again a few times, and drawn when it comes.
                 const tries = Number(img.dataset.tries || 0);
@@ -3157,8 +3314,8 @@
             if (kind === 'live' && c.counts && c.counts.viewers) box.append(h('span', 'ovfd-len ovfd-viewers', `${count(c.counts.viewers)} watching`));
             if (kind === 'stream' && /\/replay\//.test(url)) box.append(h('span', 'ovfd-len ovfd-ended', 'Replay'));
             a.append(box);
-            if (kind === 'clip' || kind === 'video' || kind === 'live') watchPreview(box, c);
-        } else if ((kind === 'live' && c.live_now) || kind === 'stream' || blogPost) {
+            if (kind === 'clip' || kind === 'video' || kind === 'live' || kind === 'stream') watchPreview(box, c);
+        } else if ((kind === 'live' && c.live_now) || kind === 'stream') {
             const box = h('span', 'ovfd-media is-empty'); box.style.aspectRatio = String(16 / 9);
             mediaArt(box, c.site || 'live');
             if (c.counts && c.counts.viewers) box.append(h('span', 'ovfd-len ovfd-viewers', `${count(c.counts.viewers)} watching`));
@@ -3173,7 +3330,9 @@
         if (kind === 'post' && /^Status:\s*/.test(title) && c.text && String(c.text).startsWith(title.replace(/^Status:\s*/, '').replace(/…$/, '').slice(0, 40))) title = '';
         if (kind === 'live' || kind === 'stream') title = title.replace(/^.{1,60}? went live:?\s*/i, '') || title;
         if (kind === 'rundown') title = title.replace(/^Rundown:\s*/i, '') || title;
-        if (title && title.trim().slice(0, coupon ? 300 : 160) !== lifted) a.append(h('b', 'ovfd-title', title.slice(0, coupon ? 300 : 200)));
+        if (title && title.trim().slice(0, coupon ? 300 : 160) !== lifted) {
+            const heading = h(picRun ? 'a' : 'b', 'ovfd-title', title.slice(0, coupon ? 300 : 200)); if (picRun) heading.href = url; a.append(heading);
+        }
         if (reel && reel.same && reel.same !== title) a.append(h('small', 'ovfd-reel-same', reel.same.slice(0, 120)));
         if (kind === 'report') { const st = statOf(c); if (st) a.append(st); }
         // A card without a person says its text in the line under its name already (not twice).
@@ -3184,7 +3343,9 @@
             // The first offer's legacy text on a run is not a summary of every offer.
             const terms = couponTerms(c.text);
             if (!couponRun && terms) a.append(h('p', 'ovfd-text', terms));
-        } else if (c.text && (kind === 'post' || kind === 'update' || !thumb) && kind !== 'report' && !textInMeta) a.append(h('p', `ovfd-text${kind === 'update' ? ' is-lede' : ''}`, String(c.text).slice(0, 500)));
+        } else if (c.text && (kind === 'post' || kind === 'update' || !thumb || rich) && kind !== 'report' && !textInMeta) a.append(h('p', `ovfd-text${kind === 'update' || story ? ' is-lede' : ''}${rich && kind === 'paste' ? ' is-paste' : ''}`, String(c.text).slice(0, 500)));
+        const facts = richFacts(c, kind, story); if (facts) a.append(facts);
+        const reply = richReply(c, kind); if (reply) a.append(reply);
         const many = reel ? null : groupList(c, couponRun ? url : null);
         if (many) a.append(many);
         // A run of deals says its count in its own link ("See all 37 deals"), not again under it.
@@ -3197,12 +3358,14 @@
             const post = h('article', `ovfd-post ovfd-k-${kind.replace(/[^a-z]/g, '')}`);
             post.append(a, actsOf(c, url, o));
             const destinations = pictureDestinations(c); if (destinations) post.append(destinations);
-            return post;
+            return trackPlayer(post, c);
         }
         // A run of deals says its views once, over its rows (4.261.0); the count row would say the same again.
         if (many && kind === 'deal' && many.querySelector('.ovfd-group-sum')) return withActs(a, c, url, o);
         if (people || counts) { const row = counts || h('span', 'ovfd-counts'); if (people) row.prepend(people); a.append(row); }
-        return many ? withActs(a, c, url, o) : withTalk(a, c, url, o, kind);
+        // A run gets the row of the thing it shows first (withActs), one thing its own; a public track's player sits above it.
+        function rowOf() { return many ? withActs(a, c, url, o) : withTalk(a, c, url, o, kind); }
+        return trackPlayer(rowOf(), c);
     }
     /**
      * Ask 46 (the owner, 12-19): a blog post is set apart from the other cards: a wider card of its own (two columns of a
@@ -3223,7 +3386,7 @@
             const a = h('a', 'ovfd-blog-row'); a.href = safe(x.url);
             const ph = h('span', 'ovfd-blog-ph');
             const thumb = x.media && safe(x.media.thumb);
-            if (thumb && /^https:/.test(thumb)) { const img = h('img'); img.alt = ''; img.loading = 'lazy'; img.decoding = 'async'; img.src = thumb; img.onerror = () => { img.remove(); ph.append(siteIcon('blog', 24)); }; ph.append(img); }
+            if (thumb && /^https:/.test(thumb)) { const img = mediaImage(thumb, 16/9); img.onerror = () => { img.remove(); ph.append(siteIcon('blog', 24)); }; ph.append(img); }
             else ph.append(siteIcon('blog', 24));
             const words = h('span', 'ovfd-blog-w');
             words.append(h('b', '', String(x.title || '').replace(/\s+/g, ' ').trim().slice(0, 160)));
@@ -3276,34 +3439,41 @@
      * points the card's link at it, so each opens its own page (a middle click and Copy link too).
      */
     function reelOf(c, a) {
-        if (!['video', 'clip', 'pic', 'meme'].includes(String(c.kind || ''))) return null;
+        if (!['video', 'clip', 'pic', 'meme', 'avatar', 'banner'].includes(String(c.kind || ''))) return null;
         const g = c.group && Array.isArray(c.group.items) ? c.group.items : [];
         const pic = (x) => { const th = x && x.media && safe(x.media.thumb); return th && /^https:/.test(th) ? th : ''; };
         const shown = g.filter((x) => pic(x)).slice(0, 4);
         if (shown.length < 2) return null;
-        const reel = h('span', `ovfd-reel is-n${shown.length}`);
+        const pictures = photoKind(c.kind) && richAllowed(c), links = pictures && a.tagName.toLowerCase() === 'div';
+        const reel = h('span', `ovfd-reel is-n${shown.length}${pictures ? ' is-pictures' : ''}`);
         const titles = new Set(shown.map((x) => String(x.title || '').trim()));
         const same = titles.size === 1 ? [...titles][0] : '';
         const home = a.href;
         const more = Math.max(0, (Number(c.group.count) || g.length) - shown.length);
         shown.forEach((x, i) => {
-            const tile = h('span', 'ovfd-reel-i'); tile.style.setProperty('--i', String(i));
+            const url = safe(x.url);
+            const tile = h(links && url ? 'a' : 'span', 'ovfd-reel-i'); tile.style.setProperty('--i', String(i));
+            if (links && url) { tile.href = url; tile.setAttribute('aria-label', cleanFact(x.title, 120) || `Picture ${i + 1}`); }
             const box = h('span', 'ovfd-reel-pic');
-            const img = h('img'); img.alt = ''; img.loading = 'lazy'; img.decoding = 'async'; img.src = pic(x); box.append(img);
+            const r = pictures && richAllowed(x) ? imageRatio(x.media, c.kind) : 16/9;
+            box.style.aspectRatio = String(r);
+            const img = mediaImage(pic(x), r); box.append(img);
             img.onerror = () => { img.remove(); box.classList.add('is-empty'); mediaArt(box, c.site); };
             const len = x.media && x.media.length;
             if (len) box.append(h('span', 'ovfd-len', lenOf(len)));
             if (more > 0 && i === shown.length - 1) box.append(h('span', 'ovfd-reel-more', `+${num(more)}`));
             tile.append(box);
             if (!same && x.title) tile.append(h('span', 'ovfd-reel-t', String(x.title).slice(0, 120)));
-            const url = safe(x.url);
-            if (url) {
+            if (!links && url) {
                 const point = () => { a.href = url; };
                 tile.addEventListener('pointerenter', point);
                 tile.addEventListener('pointerdown', point);
                 tile.addEventListener('pointerleave', () => { a.href = home; });
             }
             reel.append(tile);
+            // A grouped recording or clip keeps its own supplied preview too;
+            // the same single active player is shared with standalone cards.
+            if (['video', 'clip'].includes(c.kind) && richAllowed(c) && richAllowed(x)) watchPreview(box, { ...x, kind: c.kind });
         });
         return { reel, same };
     }
@@ -3349,7 +3519,7 @@
             const th = pic(x);
             // Rows line up: where one has a picture, the others hold its place (a deal's: its store's first letter).
             if (th) {
-                const img = h('img'); img.alt = ''; img.loading = 'lazy'; img.decoding = 'async'; img.src = th; row.append(img);
+                const img = mediaImage(th, 16/9); row.append(img);
                 img.onerror = () => { const ph = h('i', `ovfd-group-ph${isDeal ? ' is-deal' : ''}`); ph.append(isDeal ? glyph('tag') : siteIcon(c.site || 'ov', 20)); img.classList.add('is-broken'); img.before(ph); };
             }
             else if (isDeal) { const ph = h('i', 'ovfd-group-ph is-deal'); ph.append(glyph('tag')); row.append(ph); }
@@ -3948,6 +4118,15 @@
             if (!query) {
                 if (pausedCards) {
                     list.replaceChildren(...pausedCards);
+                    // Disconnected preview targets can have been pruned while searching.
+                    // Re-observe the original boxes, keeping their handlers but not their old
+                    // hover, focus or pending touch hold: a recording waits for a fresh one.
+                    if (player) list.querySelectorAll('[data-preview]').forEach(box => {
+                        visiblePreviews.delete(box);
+                        forgetIntent(box);
+                        player.unobserve(box);
+                        player.observe(box);
+                    });
                     pausedCards = null;
                     more(!cursor);
                 } else {
@@ -3976,7 +4155,7 @@
                 const t = ac ? setTimeout(() => ac.abort(), 15000) : 0;
                 try {
                     const r = await ovFetch(`${feedBase}/search?${qs}`, { credentials: 'omit', headers: headers(), signal: ac ? ac.signal : undefined });
-                    if (r.ok) { const j = await r.json(); if (Array.isArray(j.items)) found = j.items; }
+                    if (r.ok) { const j = await r.json(); if (Array.isArray(j.items)) found = j.items.map(visibleMediaGroup).filter(Boolean); }
                 } finally { clearTimeout(t); }
             } catch { /* the loaded cards remain searchable */ }
             if (current !== searchSeq) return;
