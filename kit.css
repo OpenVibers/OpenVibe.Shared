@@ -626,7 +626,7 @@ html[data-ov-motion=off] .ovk-gone-card, html[data-ov-motion=off] .ovk-gone-ring
 .ovk-sidebar-action { flex: 1; display: flex; align-items: center; gap: 10px; min-height: 42px; padding: 0 12px; border-radius: calc(var(--ov-radius-1) + 2px); border: 1px solid var(--ovk-line); background: var(--ovk-bg); color: var(--ovk-text); font-weight: 650; text-decoration: none; transition: border-color .18s, background .18s; }
 .ovk-sidebar-action:hover { border-color: color-mix(in srgb, var(--ovk-accent) 55%, var(--ovk-line)); }
 .ovk-sidebar-action .ovk-i { width: 18px; height: 18px; color: var(--ovk-accent); }
-.ovk-sidebar-close, .ovk-sidebar-open { display: none; }
+.ovk-icon-btn.ovk-sidebar-close, .ovk-icon-btn.ovk-sidebar-open { display: none; }
 .ovk-sidebar-find { position: relative; display: flex; align-items: center; margin: 0; }
 /* The glass field makes a stacking context; keep its search mark above the paint. */
 .ovk-sidebar-find .ovk-i { position: absolute; z-index: 1; left: 11px; width: 16px; height: 16px; color: var(--ov-glass-soft-text, var(--ovk-muted)); pointer-events: none; }
@@ -665,7 +665,7 @@ html[data-ov-motion=off] .ovk-gone-card, html[data-ov-motion=off] .ovk-gone-ring
     .ovk-with-sidebar { grid-template-columns: minmax(0, 1fr); }
     .ovk-sidebar { position: fixed; z-index: 10060; top: 0; left: 0; bottom: 0; height: auto; width: min(320px, 86vw); padding-top: max(12px, env(safe-area-inset-top, 0px)); padding-bottom: max(10px, env(safe-area-inset-bottom, 0px)); border-right: 0; translate: calc(-100% * var(--ov-move, 1)) 0; opacity: 0; visibility: hidden; transition: translate .25s ease, opacity .2s ease, visibility 0s linear .25s; box-shadow: 12px 0 32px rgba(0, 0, 0, .25); }
     .ovk-sidebar.is-open { translate: 0 0; opacity: 1; visibility: visible; transition: translate .25s ease, opacity .2s ease; }
-    .ovk-sidebar-close, .ovk-sidebar-open { display: inline-grid; }
+    .ovk-icon-btn.ovk-sidebar-close, .ovk-icon-btn.ovk-sidebar-open { display: inline-grid; }
     /* The navbar holds the button (kit-web.js sidebarLead): the page's own one would be a second. */
     html.ovk-nav-lead .ovk-sidebar-open { display: none; }
     .ovk-sidebar-scrim { position: fixed; inset: 0; z-index: 10050; background: rgba(0, 0, 0, .4); }
