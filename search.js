@@ -1822,10 +1822,12 @@
                     foot.before(w);
                 }
                 const left = d.left;
-                foot.append(note(left != null ? (left > 0 ? `${left} more today as a guest` : 'Your last guest question today') : 'Answered as a guest'), signIn('Sign in for 100 a day'));
+                foot.append(note(left != null ? (left > 0 ? `${left} more today as an anon` : 'Your last question as an anon today') : 'Answered as an anon'), signIn('Sign in for 100 a day'));
             } catch (err) {
                 if (!current() || (err && err.code === 'guest.cancelled')) return;
-                show((err && err.message) || 'Vibe could not answer right now. Try again in a moment.');
+                // Old Network quota messages still use the old label. Change only that UI phrase, not the error code or receipt.
+                const message = String((err && err.message) || 'Vibe could not answer right now. Try again in a moment.');
+                show(/^guest\./.test(err?.code || '') ? message.replace(/\bguest (?=questions?\b)/gi, 'anon ') : message);
                 // Plan #329 (12-22): a refusal or an empty reply is not an answer, and Network's words say whether it counted.
                 // A refusal counted, and the same words would count again for the same refusal: no Try again. An empty
                 // reply goes back to the box to be asked another way. Nothing left today: only the sign-in.
