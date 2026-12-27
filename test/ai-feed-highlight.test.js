@@ -91,6 +91,9 @@ const server = http.createServer((req, res) => {
         assert.match(first.text, /\+40 vs the day before/);
         assert.ok(!/preview/i.test(first.text));
         assert.strictEqual(await p.evaluate(`document.querySelector('.ovfd-aiwork-result').href`), 'https://openvibe.live/v/public');
+        // no-text-arrows: the result's "opens elsewhere" mark is the registry's arrow drawn as a glyph, not a text arrow.
+        assert.deepStrictEqual(JSON.parse(await p.evaluate(`JSON.stringify((() => { const r = document.querySelector('#feed .ovfd-aiwork-result'); const g = r.querySelector(':scope > svg.ovfd-gl'); return { text: r.textContent, glyph: !!(g && g.querySelector('path')), hidden: g && g.getAttribute('aria-hidden'), width: g ? g.getBoundingClientRect().width : 0 }; })())`)),
+            { text: 'Latest public result: A new public moment', glyph: true, hidden: 'true', width: 14 }, 'the result ends in the drawn arrow glyph');
         assert.deepStrictEqual(await calls(p), { publicCalls: 1, localCalls: 0 }, 'quiet-snapshot-policy: an ordinary page asks Network once, shared by its feeds');
         assert.match(first.brand, /OpenVibe Network|OpenVibeNetwork|network/, `it names its site (${first.brand})`);
         assert.ok(first.glimpseHidden, 'a glimpse never shows the highlight');

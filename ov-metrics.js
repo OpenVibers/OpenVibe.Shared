@@ -167,8 +167,10 @@
             plot.append(bar); return bar;
         });
         const detail = el('output', 'ovm-stack-detail', [], { 'aria-live': 'polite', 'aria-atomic': 'true' });
-        const previous = el('button', '', ['←'], { type: 'button', 'aria-label': 'Previous time interval' });
-        const next = el('button', '', ['→'], { type: 'button', 'aria-label': 'Next time interval' });
+        // The registry's arrow-left and arrow-right (glyphs.js), drawn here: a chart page need not load ov-glyphs.js.
+        const arrow = (d) => { const s = svgEl('svg', { viewBox: '0 0 24 24', width: '20', height: '20', fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true', focusable: 'false' }); s.append(svgEl('path', { d })); return s; };
+        const previous = el('button', '', [arrow('M20.8 12H4M10.3 5.7l-6.3 6.3l6.3 6.3')], { type: 'button', 'aria-label': 'Previous time interval' });
+        const next = el('button', '', [arrow('M3.2 12h16.7M13.7 5.7l6.3 6.3l-6.3 6.3')], { type: 'button', 'aria-label': 'Next time interval' });
         let selected = data.length - 1;
         function select(i) {
             selected = Math.max(0, Math.min(data.length - 1, i));

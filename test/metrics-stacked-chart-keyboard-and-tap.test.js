@@ -6,6 +6,8 @@ const os = require('node:os');
 const path = require('node:path');
 const h = require('../browser-harness');
 const serveCss = require('./helpers/serve-css');
+// Real Chrome, or skipped before anything opens: OV_SKIP_BROWSER=1 or no Chrome leaves no server waiting on the runner's timeout.
+if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('metrics-stacked-chart-keyboard-and-tap: skipped (no Chrome; set CHROME_BIN)'); process.exit(0); }
 const server = http.createServer((req, res) => {
     if (serveCss(req, res)) return;
     if (req.url.startsWith('/ov-metrics.js')) { res.setHeader('content-type', 'application/javascript'); return res.end(fs.readFileSync(path.join(__dirname, '../ov-metrics.js'))); }
@@ -18,16 +20,17 @@ const server = http.createServer((req, res) => {
 });
 (async () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ov-stacked-'));
-    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
-    const browser = await h.launch({ tmpDir });
+    let browser = null;
     try {
+        await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+        browser = await h.launch({ tmpDir });
         const page = await h.openPage(browser, await browser.newContext(), { width: 390, height: 900 });
         await page.goto(`http://127.0.0.1:${server.address().port}/`, { maxMs: 15000 });
         const result = await page.evaluate(`(() => {
             const plot=document.querySelector('[role=slider]'); plot.focus(); plot.dispatchEvent(new KeyboardEvent('keydown',{key:'Home',bubbles:true}));
             const first=plot.getAttribute('aria-valuetext'); plot.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}));
             const second=plot.getAttribute('aria-valuetext'); const r=plot.getBoundingClientRect(); plot.dispatchEvent(new MouseEvent('click',{clientX:r.right-1,bubbles:true}));
-            return {first,second,last:plot.getAttribute('aria-valuetext'),focus:document.activeElement===plot,scale:document.querySelector('.ovm-stack-scale').textContent,scaleTops:[...document.querySelector('.ovm-stack-scale').children].map(x=>x.getBoundingClientRect().top),axisLefts:[...document.querySelector('.ovm-stack-axis').children].map(x=>x.getBoundingClientRect().left),overflow:document.documentElement.scrollWidth>innerWidth,buttons:[...document.querySelectorAll('button')].map(x=>x.getBoundingClientRect().height)};
+            return {first,second,last:plot.getAttribute('aria-valuetext'),focus:document.activeElement===plot,scale:document.querySelector('.ovm-stack-scale').textContent,scaleTops:[...document.querySelector('.ovm-stack-scale').children].map(x=>x.getBoundingClientRect().top),axisLefts:[...document.querySelector('.ovm-stack-axis').children].map(x=>x.getBoundingClientRect().left),overflow:document.documentElement.scrollWidth>innerWidth,buttons:[...document.querySelectorAll('button')].map(x=>x.getBoundingClientRect().height),arrows:[...document.querySelectorAll('#chart .ovm-stack-controls button')].map(x=>({text:x.textContent,drawn:!!x.querySelector('svg path'),width:x.querySelector('svg')?x.querySelector('svg').getBoundingClientRect().width:0,label:x.getAttribute('aria-label')}))};
         })()`);
         // Unknown counts (missing, null, not a number, negative) are never labeled measured zeros; real zeros still are.
         const unknown = await page.evaluate(`(() => {
@@ -58,6 +61,8 @@ const server = http.createServer((req, res) => {
         assert.match(result.last, /12:00 UTC: 0 total/);
         assert.equal(result.scaleTops.length, 3); assert.ok(result.scaleTops[2] - result.scaleTops[0] > 150); assert.ok(result.axisLefts[1] - result.axisLefts[0] > 150);
         assert.equal(result.focus, true); assert.equal(result.overflow, false); assert.ok(result.buttons.every((n) => n >= 44)); assert.match(result.scale, /30/);
+        // no-text-arrows: the previous and next buttons draw the registry's arrows, never a text arrow, and keep their names.
+        assert.deepEqual(result.arrows, [{ text: '', drawn: true, width: 20, label: 'Previous time interval' }, { text: '', drawn: true, width: 20, label: 'Next time interval' }]);
         console.log('metrics-stacked-chart-keyboard-and-tap: exact composition, zero bin, unknown counts not zeros, retained focus, scale and phone controls');
-    } finally { await browser.close(); server.closeAllConnections(); server.close(); fs.rmSync(tmpDir, { recursive: true, force: true }); }
+    } finally { if (browser) await browser.close(); server.closeAllConnections(); server.close(); fs.rmSync(tmpDir, { recursive: true, force: true }); }
 })().catch((e) => { console.error(e); process.exitCode = 1; });

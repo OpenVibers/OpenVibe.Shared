@@ -3604,7 +3604,7 @@
                         }
                     } catch { /* An unavailable image leaves the result's title. */ }
                 }
-                result.append(h('span', '', `Latest public result: ${latest.title.slice(0, 180)} ↗`)); box.append(result);
+                result.append(h('span', '', `Latest public result: ${latest.title.slice(0, 180)}`), glyph('arrow')); box.append(result);
             });
         };
         return box;
