@@ -300,6 +300,38 @@ const shown = (el, what) => { assert.match(el.outerHTML, /Go live/, what); asser
     const fresh = new Event('ov-achievement-data'); fresh.detail = card({ id: 'f:' + avatarRef, subject, actor: { name: 'Fixture person', avatar: 'https://openvibe.network/fixture-new.png' } });
     pictured.dispatchEvent(fresh); assert.match(pictured.outerHTML, /fixture-new\.png/);
 
+    // restore-does-not-revive-handle-or-fx: A had an old name, @handle tooltip, name mark and picture; it is withdrawn,
+    // then the public ref names "Fresh Name" with no actor metadata. A shows the fresh name and its stable subject link
+    // only. A distinct public B and a 503 card keep their confirmed metadata; a fresh full update supplies new fields.
+    const oldActor = { name: 'Old Name', handle: 'oldhandle', fx: 'name-fx-glow', avatar: 'https://openvibe.network/fixture-stale.png' };
+    const stale = /Old Name|oldhandle|name-fx-glow|fixture-stale\.png/;
+    const marked = (el) => { const n = el.querySelector('.ovfd-name'); return n ? [n.textContent, n.title, n.classList.contains('name-fx-glow')] : null; };
+    const restoreRef = 'quest:achievement:restorefx', otherRef = 'quest:achievement:keepfx', downRef = 'quest:achievement:downfx';
+    const restoredA = mount(restoreRef, { subject, actor: { ...oldActor } });
+    const keptB = mount(otherRef, { subject: 'usr_' + 'B'.repeat(26), actor: { ...oldActor } });
+    const downC = mount(downRef, { subject, actor: { ...oldActor } });
+    assert.deepEqual(marked(restoredA), ['Old Name', '@oldhandle', true], 'A starts with its handle tooltip and mark');
+    answers.set(restoreRef, json(404, {})); answers.set(otherRef, json(200, { item: { ...publicItem('f:' + otherRef).item, by: 'Old Name' } }));
+    answers.set(downRef, json(503, {}));
+    await refreshAll();
+    withheldCard(restoredA, 'A withdrawn'); assert.doesNotMatch(restoredA.outerHTML, stale, 'withdrawn A keeps no old metadata');
+    answers.set(restoreRef, json(200, { item: { ...publicItem('f:' + restoreRef).item, by: 'Fresh Name' } }));
+    await refreshAll();
+    assert.match(restoredA.querySelector('h3').textContent, /^Fresh Name finished 2 quests$/, 'A restored with the fresh name');
+    assert.deepEqual(marked(restoredA), ['Fresh Name', '', false], 'A restored: no old handle tooltip or name mark');
+    assert.doesNotMatch(restoredA.outerHTML, stale, 'A restored: no old name, handle, mark or picture anywhere');
+    assert.equal(restoredA.querySelector('a.ovfd-achievement-person').getAttribute('href'), `https://openvibe.network/u/${subject}`, 'A restored links its stable subject');
+    assert.deepEqual(marked(keptB), ['Old Name', '@oldhandle', true], 'a distinct public B keeps its confirmed metadata');
+    assert.match(keptB.outerHTML, /fixture-stale\.png/, 'B keeps its picture');
+    assert.deepEqual(marked(downC), ['Old Name', '@oldhandle', true], 'a 503 is not a refusal: C keeps its metadata');
+    const full = new Event('ov-achievement-data');
+    full.detail = card({ id: 'f:' + restoreRef, subject, actor: { name: 'Fresh Name', handle: 'freshhandle', fx: 'name-fx-wave', avatar: 'https://openvibe.network/fixture-fresh.png' } });
+    restoredA.dispatchEvent(full);
+    assert.equal(restoredA.querySelector('.ovfd-name').title, '@freshhandle', 'a fresh full update brings its handle');
+    assert.ok(restoredA.querySelector('.ovfd-name').classList.contains('name-fx-wave'), 'a fresh full update brings its mark');
+    assert.match(restoredA.outerHTML, /fixture-fresh\.png/, 'a fresh full update brings its picture');
+    assert.doesNotMatch(restoredA.outerHTML, stale, 'and nothing of the old metadata');
+
     console.log('achievement-rich-allowed: current-visibility-revokes-rich-card (404, 410, private, all withheld, Games level, late events, after leaving, mounted discussion and actions, late reads), public A+B control, errors keep, newer answer wins');
 })().catch((err) => { console.error(err); process.exit(1); });
 console.log('achievement-rich-allowed: public cards named, withheld cards and achievements plain, sign pictures deferred without referrer');

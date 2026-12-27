@@ -3179,7 +3179,13 @@
                     if (el.isConnected && o.token === token && era === at) {
                         const back = withheld;
                         withheld = false; c.achievements = merged;
-                        if (item.by) c.actor = { ...c.actor, name: item.by };
+                        // After a refusal the old actor (handle, name mark, picture, privacy) was never confirmed again: the
+                        // ref answer confirms only who (`by`) and the stable subject, so a restored card draws just those until
+                        // fresh card data brings the rest.
+                        if (back) {
+                            c.actor = item.by ? { name: String(item.by) } : null;
+                            const confirmed = subjectOf(item); if (confirmed) c.subject = confirmed;
+                        } else if (item.by) c.actor = { ...c.actor, name: item.by };
                         draw();
                         if (back && !el.querySelector(':scope > .ovfd-acts')) body.after(actsOf(c, url, o));
                     }
