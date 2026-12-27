@@ -2489,7 +2489,7 @@
         const v = (Number(s.dataset.n) || 0) + 1;
         s.dataset.n = String(v); s.dataset.bumped = '1';
         s.hidden = false;
-        s.setAttribute('aria-label', `${num(v)} views`); s.title = `${num(v)} views`; s.dataset.label = s.title;
+        s.setAttribute('aria-label', `${num(v)} ${v === 1 ? 'view' : 'views'}`); s.title = s.getAttribute('aria-label'); s.dataset.label = s.title;
         if (s.lastChild && s.lastChild.nodeType === 3) s.lastChild.nodeValue = count(v);
     }
     /** A length as people read it: 5203 → 1:26:43, 95 → 1:35; a length already written ("12:04") stays. */
@@ -2719,7 +2719,7 @@
         const seen = knownViews ? Number(n.views) : 0;
         const live = n.watchers != null && Number.isFinite(Number(n.watchers)) ? Math.max(0, Number(n.watchers)) : 0;
         if (knownViews) {
-            const vw = metric('eye', seen, `${num(seen)} views`, 'ovfd-views');
+            const vw = metric('eye', seen, `${num(seen)} ${seen === 1 ? 'view' : 'views'}`, 'ovfd-views');
             vw.dataset.n = String(seen); vw.hidden = seen === 0; row.append(vw);
         }
         if (live) row.append(metric('people', live, `${num(live)} ${live === 1 ? 'person' : 'people'} watched it live`));

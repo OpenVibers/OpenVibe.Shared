@@ -24,11 +24,12 @@ const page = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta n
 <style>:root{--accent:#3389e8;--text-primary:#e8ecf3;--bg-primary:#0b1220;--border:#ffffff22;color-scheme:dark}body{margin:0;background:#0b1220;color:#e8ecf3;font:15px/1.5 system-ui}#feed{width:calc(100% - 16px);margin:8px}
 :root.light{--text-primary:#17212e;--bg-primary:#fff;--border:#17212e22;color-scheme:light}html.light body{background:#fff;color:#17212e}</style>
 <script>if(location.search.includes('light'))document.documentElement.classList.add('light');
-window.fetch=(url)=>Promise.resolve(String(url).startsWith('https://openvibe.network/api/frame/feed?')?{ok:true,json:async()=>({items:${JSON.stringify(items)}})}:{ok:false,json:async()=>({})});</script>
+window.fetch=(url)=>Promise.resolve(String(url).startsWith('https://openvibe.network/api/frame/feed?')?{ok:true,json:async()=>({items:location.search.includes('impression')?${JSON.stringify(items)}.slice(3):${JSON.stringify(items)}})}:{ok:false,json:async()=>({})});</script>
 <script src="/shared/ov-mark.js"></script><script src="/shared/ov-home.js"></script></head><body><div id="feed"></div>
-<script>OpenVibeHome.feed(document.getElementById('feed'),{glimpse:5,siteLines:false,views:false});</script></body></html>`;
+<script>OpenVibeHome.feed(document.getElementById('feed'),{glimpse:5,siteLines:false,views:location.search.includes('impression'),viewsUrl:'/views'});</script></body></html>`;
 const root = path.join(__dirname, '..');
 const server = http.createServer((req, res) => {
+    if (req.url === '/views') { res.writeHead(204); return res.end(); }
     if (serveCss(req, res)) return;
     const file = /^\/shared\/([a-z0-9-]+\.js)$/.exec(req.url);
     if (file) { res.writeHead(200, { 'content-type': 'application/javascript' }); return res.end(fs.readFileSync(path.join(root, file[1]))); }
@@ -85,6 +86,13 @@ const wait = async (p, expr) => { for (let i = 0; i < 100; i++) { if (await p.ev
                 }
             } finally { await p.close(); }
         }
+        const impression = await h.openPage(browser, await browser.newContext(), { width: 390, height: 900 });
+        try {
+            await impression.goto(`http://127.0.0.1:${server.address().port}/?impression`, { maxMs: 6000 });
+            assert.ok(await wait(impression, `(() => { const c=document.querySelector('.ovfd-list > .ovfd-post');
+                return c && [...c.querySelectorAll('.ovfd-act-metric')].some((b) => !b.hidden && b.getAttribute('aria-label') === '1 view'); })()`), 'a known zero appears after the first counted impression');
+            assert.deepStrictEqual(await impression.evaluate("[...document.querySelectorAll('.ovfd-list > .ovfd-post')].map(c=>[...c.querySelectorAll('.ovfd-act-metric:not([hidden])')].map(b=>b.getAttribute('aria-label')))"), [['1 view'], []], 'unknown count stays omitted after impression');
+        } finally { await impression.close(); }
         console.log('feed-recording-metrics-chrome: dark/light at 320, 390, 700, 1280; both, one, and no metrics');
     } finally { await browser.close(); server.close(); }
 })().catch((error) => { console.error(error); process.exitCode = 1; });
