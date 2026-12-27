@@ -1,5 +1,9 @@
 # Changelog
 
+## 4.544.0 — 2026-12-27
+
+- Link profile pictures and other feed cards to their OpenVibe sites (#1227)
+
 ## 4.543.0 — 2026-12-26
 
 - Show recording views beside live audience in feed cards (#1224)
