@@ -103,6 +103,24 @@ document.addEventListener('click',e=>{const b=e.target.closest('.ovse-actor-who,
                 runs[0].title = 'Actor session updated'; await refresh(); await page.mouse.up();
                 await page.waitForFunction(() => surface.state.ref === 'actor:one');
                 console.log(engine + ': a session row receives its click while its title refreshes');
+                // Chrome runs a new pointerdown before the last press's queued release (the mouse is always pointer 1): that
+                // late release must not end the new press, or the refresh replaces the pressed row and its click is lost.
+                await page.evaluate(() => { window.firstRow = () => [...document.querySelectorAll('.ovse-row')].find(r => r.__run && r.__run.ref === 'actor:one'); });
+                await page.waitForFunction(() => firstRow().querySelector('b').textContent === 'Actor session updated');
+                await page.evaluate(async () => {
+                    const row = firstRow();
+                    const press = type => row.dispatchEvent(new PointerEvent(type, { pointerId: 1, bubbles: true, composed: true }));
+                    press('pointerdown'); press('pointerup'); press('pointerdown');
+                    await new Promise(r => setTimeout(r, 0)); await new Promise(r => setTimeout(r, 0));
+                    window.pressedRow = row; window.pressedTitle = row.querySelector('b');
+                });
+                runs[0].title = 'Actor session again';
+                const listed = page.waitForResponse(r => new URL(r.url()).pathname === '/frame/runs');
+                await refresh(); await (await listed).finished();
+                await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+                assert.deepEqual(await page.evaluate(() => [pressedTitle.isConnected, pressedTitle.textContent]), [true, 'Actor session updated'], 'a second press keeps its row through a refresh after the first press\'s late release');
+                await page.evaluate(() => pressedRow.dispatchEvent(new PointerEvent('pointerup', { pointerId: 1, bubbles: true, composed: true })));
+                await page.waitForFunction(() => pressedRow.querySelector('b').textContent === 'Actor session again');
                 await page.locator('.ovse-new').click();
                 assert.equal(await page.evaluate(() => surface.state.ref), null, 'New clears the open session');
                 const waiting = { ref: 'actor:waiting', title: 'Approval session', agent: { id: 'openvibe-runtime', product: 'actor' }, kind: 'task', status: 'waiting', waiting: { for: 'approval', approval: 'first' } };
@@ -150,6 +168,10 @@ document.addEventListener('click',e=>{const b=e.target.closest('.ovse-actor-who,
                 await page.waitForFunction(() => document.querySelector('.ovse-row b')?.textContent === 'Personal agent session');
                 assert.deepEqual(await page.locator('.ovse-row b').allTextContents(), ['Personal agent session'], 'selected harness filters real Actor run shapes after reload');
                 console.log(engine + ': missing agents offer a working connection link and failed agent loading retries');
+                // The surface narrowed in the same turn the sessions are asked for (before its ResizeObserver runs): they
+                // open as the phone's drawer, not as the wide column it had a moment ago.
+                const narrowed = await page.evaluate(() => { const host = document.querySelector('#host'), w = document.querySelector('.ovse'); host.style.width = '390px'; surface.drawer(true); const open = w.classList.contains('is-drawer') && !w.classList.contains('is-wide'); surface.drawer(false); host.style.width = ''; return open; });
+                assert.equal(narrowed, true, 'the sessions open as the phone drawer right after the surface narrows');
                 await page.setViewportSize({ width: 390, height: 900 });
                 await page.evaluate(() => surface.drawer(true));
                 // Finish opening the phone drawer before timing its controls, independently of resizing the window.

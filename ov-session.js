@@ -825,17 +825,20 @@
         const actorSlot = el('div', 'ovse-actor'); actorSlot.hidden = true;
         // A refresh must not remove the pressed element, including a button's label or face.
         // Finish native pointer/keyboard activation first, then apply the newest list and Actor state.
-        const presses = new Set(), pendingPaint = new Set();
+        // Each press is its own token: the mouse is always pointer 1, and Chrome runs a new pointerdown before an earlier
+        // press's queued release, so a release ends only the press it was scheduled for, never the next one.
+        const presses = new Map(), pendingPaint = new Set();
         const deferPaint = fn => { if (!presses.size) return false; pendingPaint.add(fn); return true; };
-        const releasePress = key => setTimeout(() => {
+        const releasePress = key => { const press = presses.get(key); setTimeout(() => {
+            if (!press || presses.get(key) !== press) return;
             presses.delete(key);
             if (!presses.size) { const work = [...pendingPaint]; pendingPaint.clear(); if (wrap.isConnected) work.forEach(fn => fn()); }
-        }, 0);
+        }, 0); };
         const pointerEnd = e => { if (presses.has(e.pointerId)) releasePress(e.pointerId); };
-        const blurEnd = () => { for (const key of presses) releasePress(key); };
+        const blurEnd = () => { for (const key of presses.keys()) releasePress(key); };
         const keyEnd = e => { if (e.key === ' ' || e.key === 'Enter') releasePress('keyboard'); };
-        wrap.addEventListener('pointerdown', e => presses.add(e.pointerId), true);
-        wrap.addEventListener('keydown', e => { if ((e.key === ' ' || e.key === 'Enter') && e.target.closest('button, a')) presses.add('keyboard'); }, true);
+        wrap.addEventListener('pointerdown', e => presses.set(e.pointerId, {}), true);
+        wrap.addEventListener('keydown', e => { if ((e.key === ' ' || e.key === 'Enter') && e.target.closest('button, a')) presses.set('keyboard', {}); }, true);
         root.addEventListener('pointerup', pointerEnd, true); root.addEventListener('pointercancel', pointerEnd, true);
         root.addEventListener('keyup', keyEnd, true); root.addEventListener('blur', blurEnd);
 
@@ -1027,6 +1030,9 @@
         if (ro) ro.observe(wrap); else root.addEventListener('resize', fit);
         fit();
         function setDrawer(open) {
+            // The width now, not the last ResizeObserver turn's: a window narrowed (a phone turned) in this same turn
+            // opens the phone's drawer, not the wide column it no longer has.
+            fit();
             if (wide) { collapsed = !open; try { localStorage.setItem('ov:session:drawer', collapsed ? 'closed' : 'open'); } catch { /* */ } }
             else state.drawer = !!open;
             // 12-11: the host hears it (the menu's Back: the sessions shown is where a session's Back leads).
@@ -1122,7 +1128,8 @@
                 const id = agent.id || product;
                 // Actor's IDs name its runtime or a personal agent; its service and harness identify the picker choices.
                 const personal = (options || fallbackOptions).agents.some(a => a.kind === 'harness' && (a.id === agent.harness || a.id === id));
-                if (sessionView === 'all') return true;
+                // The open session stays in the list (lit), whichever agent's sessions the pills show.
+                if (sessionView === 'all' || (state.ref && (r.ref || r.id) === state.ref)) return true;
                 if (sessionView === 'actor') return product === 'actor' || id === 'actor' || id === 'vibe';
                 if (sessionView === 'your') return personal || product === 'codes';
                 if (sessionView === 'codes') return product === 'codes' || r.kind === 'code';

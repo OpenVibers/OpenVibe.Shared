@@ -65,10 +65,10 @@ window.surface=OpenVibeSession.mount(document.querySelector('#host'),{base:locat
                 await page.getByRole('button', { name: 'Back to the session it helps', exact: true }).click();
                 await page.waitForFunction(() => surface.state.ref === 'codes:one');
                 await page.locator('.ovse-stat-use').click(); await page.getByRole('dialog', { name: 'Usage', exact: true }).waitFor(); await page.keyboard.press('Escape');
-                const menu = async name => { await page.locator('.ovse-more').click(); await page.locator('.ovp').getByText(name, { exact: true }).click(); };
+                // A picker just closed stays in the page, inert, for its 260 ms exit: the row is the open picker's.
+                const menu = async name => { await page.locator('.ovse-more').click(); await page.locator('.ovp:not([inert])').getByText(name, { exact: true }).click(); };
                 await menu('Copy the link'); assert.equal(await page.evaluate(() => copied), run.url, 'Copy writes the session URL');
-                const popup = page.waitForEvent('popup'); await menu('Open its own page');
-                const ownPage = await popup; await ownPage.waitForLoadState('domcontentloaded'); assert.equal(ownPage.url(), run.url); await ownPage.close();
+                const [ownPage] = await Promise.all([page.waitForEvent('popup'), menu('Open its own page')]); await ownPage.waitForLoadState('domcontentloaded'); assert.equal(ownPage.url(), run.url); await ownPage.close();
                 await menu('What it changed'); await page.getByRole('dialog', { name: 'What it changed · 1 file', exact: true }).waitFor(); await page.keyboard.press('Escape');
                 await menu('Rename'); await page.getByRole('textbox', { name: 'Name this session', exact: true }).fill('Settings updated'); await page.keyboard.press('Enter');
                 await page.waitForFunction(() => surface.state.run.title === 'Settings updated');
