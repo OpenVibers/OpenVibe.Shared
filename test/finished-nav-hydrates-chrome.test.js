@@ -45,7 +45,9 @@ const fixtures = {
     nested: { links: studio, navbar: options({ links: studio }) },
     'navbar-links': { navbar: options({ links: [{ id: 'only', label: 'Fixture only', href: '/fixture-only' }] }) },
     legacy: { legacy: true, links: studio },
-    glyphs: { navbar: options(), body: '<i data-ov-icon="mute" id="glyph-a"></i><i data-ov-icon="mute" id="glyph-b"></i><i class="fa-solid fa-volume-xmark" id="glyph-c"></i>' },
+    glyphs: { navbar: options(), body: '<i data-ov-icon="mute" id="glyph-a"></i><i data-ov-icon="mute" id="glyph-b"></i><i class="fa-solid fa-volume-xmark" id="glyph-c"></i><i class="fa-solid fa-arrow-right" id="glyph-d"></i><i class="fa-solid fa-arrow-right" id="glyph-e"></i><i class="fa-solid fa-arrow-right" id="glyph-f" data-fa-transform="rotate-90"></i>' },
+    'drawer-legacy': { navbar: options({ drawer: 'legacy' }) },
+    'drawer-search-off': { navbar: options({ search: false }) },
 };
 const visibleLinks = '[...document.querySelectorAll("a[href]")].filter(a => a.getClientRects().length).map(a => a.getAttribute("href"))';
 const navState = `(() => { const nav = document.querySelector('#navbar-mount > nav'); const r = nav.getBoundingClientRect();
@@ -209,17 +211,52 @@ async function main() {
                 a.setAttribute('data-ov-icon', 'volume'); b.setAttribute('data-ov-icon', 'mute');
                 c.classList.replace('fa-volume-xmark', 'fa-volume-high');
                 const fresh = document.createElement('i'); fresh.setAttribute('data-ov-icon', 'volume'); document.body.append(fresh);
+                // The server drew arrow-right with no transform; the same name now asks for one (and one already did).
+                const d = document.getElementById('glyph-d'), e = document.getElementById('glyph-e'), f = document.getElementById('glyph-f');
+                const dBefore = d.querySelector('svg'), eSvg = e.querySelector('svg');
+                d.setAttribute('data-fa-transform', 'rotate-90');
+                const turned = document.createElement('i'); turned.className = 'fa-solid fa-arrow-right'; turned.setAttribute('data-fa-transform', 'rotate-90'); document.body.append(turned);
                 await null;
+                const style = (el) => { const v = el.querySelector('svg'); return v && v.getAttribute('style'); };
                 const inner = (el) => el.querySelector('svg') && el.querySelector('svg').innerHTML;
                 return { changed: a.innerHTML !== before, a: inner(a), volume: inner(fresh), bSame: b.querySelector('svg') === bSvg,
-                    cChanged: c.innerHTML !== cBefore, c: inner(c), errors: window.__errors };
+                    cChanged: c.innerHTML !== cBefore, c: inner(c), errors: window.__errors,
+                    dNew: d.querySelector('svg') !== dBefore, dStyle: style(d), turnedStyle: style(turned), fStyle: style(f), eSame: e.querySelector('svg') === eSvg, eStyle: style(e) };
             })()`);
             assert.equal(g.changed, true, 'glyphs: mute to volume is drawn again');
             assert.equal(g.a, g.volume, 'glyphs: the new drawing is volume');
             assert.equal(g.cChanged, true, 'glyphs: a Font Awesome class change is drawn again');
             assert.equal(g.c, g.volume, 'glyphs: the class change draws volume');
             assert.equal(g.bSame, true, 'glyphs: an unchanged mute keeps its drawing');
+            assert.equal(g.dNew, true, 'glyphs: the same name with a new transform is drawn again');
+            assert.match(g.turnedStyle || '', /transform/, 'glyphs: a fresh transformed icon is rotated');
+            assert.equal(g.dStyle, g.turnedStyle, 'glyphs: the redrawn icon matches a fresh draw');
+            assert.equal(g.fStyle, g.turnedStyle, 'glyphs: an icon printed with a transform is drawn rotated');
+            assert.equal(g.eSame, true, 'glyphs: an unchanged plain arrow keeps its drawing');
+            assert.equal(g.eStyle, null, 'glyphs: an unchanged plain arrow is not rotated');
             assert.deepEqual(g.errors, [], 'glyphs: no page errors');
+            await page.close();
+        }
+
+        // (6) The old drawer (drawer: 'legacy', or a site with search: false) opens on a printed bar: the first-paint rule
+        // that hides it closed must not outrank the stylesheet's open rule.
+        for (const [name, extra] of [['drawer-legacy', { drawer: 'legacy' }], ['drawer-search-off', { search: false }]]) {
+            const page = await open(name);
+            assert.equal(await init(page, extra), null, `drawer ${JSON.stringify(extra)}: init`);
+            await until(page, '!!document.getElementById("openvibe-navbar-styles")?.sheet');
+            const closed = await page.evaluate('getComputedStyle(document.getElementById("openvibe-drawer")).display');
+            assert.equal(closed, 'none', `drawer ${JSON.stringify(extra)}: closed drawer is hidden`);
+            await page.evaluate('document.getElementById("openvibe-burger").click()');
+            const now = await page.evaluate(`(() => { const d = document.getElementById('openvibe-drawer'), r = d.getBoundingClientRect();
+                return { same: document.querySelector('#navbar-mount > nav') === window.firstNav, expanded: document.getElementById('openvibe-burger').getAttribute('aria-expanded'),
+                    open: d.classList.contains('open'), display: getComputedStyle(d).display, size: [r.width, r.height], errors: window.__errors }; })()`);
+            assert.equal(now.same, true, `drawer ${JSON.stringify(extra)}: the printed bar is kept`);
+            assert.equal(now.expanded, 'true', `drawer ${JSON.stringify(extra)}: the burger says open`);
+            assert.equal(now.display, 'flex', `drawer ${JSON.stringify(extra)}: the open drawer is shown`);
+            assert.ok(now.size[0] > 0 && now.size[1] > 0, `drawer ${JSON.stringify(extra)}: the open drawer has a size`);
+            assert.deepEqual(now.errors, [], `drawer ${JSON.stringify(extra)}: no page errors`);
+            await page.evaluate('document.getElementById("openvibe-burger").click()');
+            assert.equal(await page.evaluate('getComputedStyle(document.getElementById("openvibe-drawer")).display'), 'none', `drawer ${JSON.stringify(extra)}: pressed again it closes`);
             await page.close();
         }
 
