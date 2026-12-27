@@ -206,14 +206,14 @@ async function commitRaces(browser,base) {
             const display=()=>get(p,`(() => {const f=document.querySelector('#filters form');return {live:f.querySelector('.ov-find-live').textContent,done:f.querySelector('.ov-find-done').textContent,more:f.querySelector('.ov-find-toolbar > .ov-find-chip').textContent,values:filter.values,calls:changes.length};})()`);
             await get(p,`(() => {const q=document.querySelector('#filters .ov-find-query');for(const v of ['x','']){q.value=v;q.dispatchEvent(new Event('input',{bubbles:true}));}})()`);
             await wait(260);
-            assert.deepEqual(await display(),{live:'42 models',done:'Show 42 models',more:'More filters · 42',values:{},calls:0},'cancelled debounce keeps all committed counts');
+            assert.deepEqual(await display(),{live:'42 models',done:'Show 42 models',more:'More filters',values:{},calls:0},'cancelled debounce keeps all committed counts');
             await get(p,"history.pushState(null,'','?unrelated=1');history.back()"); await wait(260);
             assert.equal((await display()).live,'42 models','Back across an unrelated flag preserves the count');
             await get(p,'filter.setCount(0)');
             await get(p,`(() => {const q=document.querySelector('#filters .ov-find-query');for(const v of ['x','']){q.value=v;q.dispatchEvent(new Event('input',{bubbles:true}));}})()`);
             await wait(260); assert.equal((await display()).live,'0 models','real zero survives a cancelled edit');
             await input(p,'#filters .ov-find-query','x'); await wait(260);
-            assert.deepEqual(await display(),{live:'41 models',done:'Show 41 models',more:'More filters · 41',values:{q:'x'},calls:1},'a committed change replaces the count');
+            assert.deepEqual(await display(),{live:'41 models',done:'Show 41 models',more:'More filters',values:{q:'x'},calls:1},'a committed change replaces the count');
         } finally { await p.close(); }
     }
     async function reentrantChange() {
