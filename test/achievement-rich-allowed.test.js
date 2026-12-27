@@ -33,14 +33,14 @@ assert.match(open.querySelector('h3').textContent, /Fixture person finished 2 qu
 const img = open.querySelector('.ovfd-achievement-sign img');
 assert.ok(img, 'the sign picture is drawn');
 assert.equal(img.referrerPolicy, 'no-referrer', 'the sign picture sends no referrer');
-assert.ok(!img.getAttribute('src') && img.dataset.ovfdSrc === 'https://openvibe.quest/signs/q1.png' && observed.includes(img), 'the sign picture waits until it is in view');
+assert.ok(!img.getAttribute('src') && img.dataset.ovfdSrc === 'https://openvibe.network/api/v1/feed/badges/quests/q1.svg' && observed.includes(img), 'the sign picture waits until it is in view');
 
 for (const held of [{ visibility: 'followers' }, { unlisted: true }, { audience: 'owner' }, { explicit: true }]) {
     const el = draw(card(held));
     const what = JSON.stringify(held);
     assert.ok(el, `${what}: the card still shows, as a plain card`);
     assert.ok(!el.classList.contains('ovfd-achievement-card') && !el.querySelector('.ovfd-achievement'), `${what}: no named achievement card`);
-    assert.doesNotMatch(el.outerHTML, /Go live|First post|25 XP|Badge: Writer|signs\/q1/, `${what}: no achievement name, reward or picture`);
+    assert.doesNotMatch(el.outerHTML, /Go live|First post|25 XP|Badge: Writer|Writer badge|signs\/q1|badges\/quests\/q1\.svg/, `${what}: no achievement name, reward or picture`);
 }
 
 const mixed = draw(card({}, [
@@ -57,7 +57,7 @@ assert.doesNotMatch(none.outerHTML, /Withheld quest|Withheld reward/);
 // answer for withdrawn, private or a deleted person), keeps no name, picture, reward or link; a public control keeps both.
 const json = (status, data) => ({ ok: status >= 200 && status < 300, status, json: async () => data });
 const refOf = (url) => { const q = new URL(url).searchParams; return `${q.get('service')}:${q.get('type')}:${q.get('id')}`; };
-const named = /Fixture person|Go live|First post|25 XP|Badge: Writer|signs\/q1|quests\/q1|quests\/q2/;
+const named = /Fixture person|Go live|First post|25 XP|Badge: Writer|Writer badge|signs\/q1|badges\/quests\/q1\.svg|quests\/q1|quests\/q2/;
 const publicItem = (id) => ({ item: { id, title: 'Finished 2 quests', by: 'Fixture person', achievements: card().achievements } });
 const answers = new Map();
 // Community, for the cards a test gives a thread (`talks`, by ref id): resolve, the thread's page and its likes. Any other
@@ -98,6 +98,7 @@ const resolvedFor = (id) => calls.filter((x) => x.url.endsWith('/comments/resolv
 const withheldCard = (el, what) => {
     assert.doesNotMatch(el.outerHTML, named, `${what}: no person, achievement name, reward, picture or link`);
     assert.equal(el.querySelectorAll('.ovfd-achievement-item').length, 0, `${what}: no achievement rows`);
+    assert.equal(el.querySelector('.ovfd-achievement-person, .ovfd-achievement-face'), null, `${what}: no profile link, picture or trophy`);
     assert.equal(el.querySelector('h3').textContent, 'This achievement is no longer shared', `${what}: says it is withheld`);
 };
 const shown = (el, what) => { assert.match(el.outerHTML, /Go live/, what); assert.match(el.outerHTML, /First post/, what); assert.match(el.querySelector('h3').textContent, /Fixture person finished 2 quests/, what); };
@@ -286,6 +287,19 @@ const shown = (el, what) => { assert.match(el.outerHTML, /Go live/, what); asser
     (listeners['openvibe-auth-changed'] || []).forEach((f) => f()); await settle();
     gone.remove(); release(json(404, {})); await settle();
     withheldCard(gone, 'refused after it left the page');
+    // The new picture and profile link obey the same refusal. A later public ref omits avatar data, so
+    // it must not restore the old picture; a subsequent actual card update may supply a fresh one.
+    const avatarRef = 'quest:achievement:avatar', subject = 'usr_' + 'A'.repeat(26);
+    const pictured = mount(avatarRef, { subject, actor: { name: 'Fixture person', avatar: 'https://openvibe.network/fixture-old.png' } });
+    assert.match(pictured.outerHTML, /fixture-old\.png/);
+    answers.set(avatarRef, json(404, {})); await refreshAll();
+    withheldCard(pictured, 'pictured card refused');
+    assert.doesNotMatch(pictured.outerHTML, /fixture-old\.png/);
+    answers.set(avatarRef, json(200, publicItem('f:' + avatarRef))); await refreshAll();
+    shown(pictured, 'pictured card public again'); assert.doesNotMatch(pictured.outerHTML, /fixture-old\.png/);
+    const fresh = new Event('ov-achievement-data'); fresh.detail = card({ id: 'f:' + avatarRef, subject, actor: { name: 'Fixture person', avatar: 'https://openvibe.network/fixture-new.png' } });
+    pictured.dispatchEvent(fresh); assert.match(pictured.outerHTML, /fixture-new\.png/);
+
     console.log('achievement-rich-allowed: current-visibility-revokes-rich-card (404, 410, private, all withheld, Games level, late events, after leaving, mounted discussion and actions, late reads), public A+B control, errors keep, newer answer wins');
 })().catch((err) => { console.error(err); process.exit(1); });
 console.log('achievement-rich-allowed: public cards named, withheld cards and achievements plain, sign pictures deferred without referrer');

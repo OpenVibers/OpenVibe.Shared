@@ -1081,15 +1081,30 @@ html:not([data-ov-motion="off"]) .ovh-tray .ovh-app:nth-child(n + 9) { animation
 
 /* Achievement cards share Community replies across the feed, Quest, Chat and the forum. */
 .ovfd-achievement-card{box-sizing:border-box;width:100%;min-width:0}
-.ovfd-achievement{padding:16px;min-width:0;color:var(--text-primary,inherit)}
-.ovfd-achievement h3{font:inherit;font-weight:700;margin:0 0 4px;overflow-wrap:anywhere}
-.ovfd-achievement-meta{display:flex;gap:6px;flex-wrap:wrap;opacity:.75}
-.ovfd-achievement-list{margin-top:12px}
-.ovfd-achievement-item{display:flex;gap:12px;padding:12px 0;border-top:1px solid var(--border-color,#8884);min-width:0}
-.ovfd-achievement-sign{position:relative;display:grid;place-items:center;flex:0 0 56px;height:56px;border-radius:12px;background:var(--bg-secondary,#8882);overflow:hidden}
-.ovfd-achievement-sign svg{width:26px;height:26px}.ovfd-achievement-sign img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
-.ovfd-achievement-info{min-width:0;flex:1;overflow-wrap:anywhere}.ovfd-achievement-rewards{padding:0;margin:5px 0;list-style:none;font-size:.9em}
-.ovfd-achievement-try,.ovfd-achievement summary{display:inline-flex;align-items:center;min-height:44px;font-weight:650;cursor:pointer}
+.ovfd-achievement{padding:12px 12px 2px;min-width:0;color:var(--text-primary,inherit)}
+.ovfd-achievement-head{margin-bottom:6px}
+.ovfd-achievement-face{flex:none}
+.ovfd-achievement-head .ovfd-who{flex:1;min-width:0}
+.ovfd-achievement h3{font:inherit;font-weight:700;margin:0;line-height:1.4;overflow-wrap:anywhere;text-box-trim:none}
+.ovfd-achievement-person{color:inherit;text-decoration:none}
+.ovfd-achievement-person .ovfd-nameline{display:inline-flex;max-width:100%;vertical-align:baseline}
+.ovfd-achievement-person .ovfd-name{text-box-trim:none;line-height:1.4;padding-block:1px}
+.ovfd-achievement-person:hover{text-decoration:underline}
+.ovfd-achievement-person:focus-visible{outline:2px solid var(--accent,#5b9dff);outline-offset:2px;border-radius:3px}
+.ovfd-achievement-meta{display:flex;gap:6px;flex-wrap:wrap}
+.ovfd-achievement-list{margin-top:0}
+.ovfd-achievement-item{box-sizing:border-box;display:grid;grid-template-columns:40px minmax(0,1fr) auto;align-items:center;gap:10px;min-height:56px;padding:7px 0;border-top:1px solid var(--border-color,#8884);min-width:0;color:inherit;text-decoration:none;border-radius:5px}
+a.ovfd-achievement-item:hover{background:color-mix(in srgb,var(--text-primary,#e8ecf3) 5%,transparent)}
+a.ovfd-achievement-item:focus-visible{outline:2px solid var(--accent,#5b9dff);outline-offset:-2px}
+.ovfd-achievement-sign{position:relative;display:grid;place-items:center;width:40px;height:40px;border-radius:9px;background:var(--bg-secondary,#8882);overflow:hidden}
+.ovfd-achievement-sign svg{width:22px;height:22px}.ovfd-achievement-sign svg[hidden]{display:none}.ovfd-achievement-sign img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.ovfd-achievement-info{display:grid;gap:1px;min-width:0}
+.ovfd-achievement-title,.ovfd-achievement-rewards{display:block;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.4;text-box-trim:none;padding-block:1px}
+.ovfd-achievement-title{font-size:14px;font-weight:650}
+.ovfd-achievement-rewards{font-size:12px;color:var(--text-secondary,#a8b3c4);margin:0}
+.ovfd-achievement-try{display:inline-flex;align-items:center;gap:3px;white-space:nowrap;font-size:12px;font-weight:650}
+.ovfd-achievement-try .ovfd-gl{width:13px;height:13px;transform:rotate(-90deg)}
+.ovfd-achievement summary{display:inline-flex;align-items:center;min-height:44px;font-weight:650;cursor:pointer}
 .ovfd-inline{border-top:1px solid var(--border-color,#8884);min-width:0}.ovfd-inline .ovfd-sheet{position:static;width:100%;max-width:none;max-height:none;box-shadow:none;border:0;border-radius:0;transform:none;opacity:1;background:transparent;color:inherit}
 .ovfd-inline .ovfd-sheet-list{max-height:360px;overflow:auto}.ovfd-inline .ovfd-sheet-f{min-width:0}.ovfd-inline textarea{min-width:0}
 
