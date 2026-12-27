@@ -59,7 +59,7 @@ assert.ok(!/innerHTML\s*=\s*[^;]*error/.test(runs), 'no error is written as mark
 
 // ── the row's actions ───────────────────────────────────────────────────────
 assert.ok(runs.includes("h('a', 'ovdk-run-title')"), 'a row opens from its title');
-assert.ok(runs.includes("'Retry'"), 'a failed run can be retried');
+assert.ok(runs.includes("'Try again'"), 'a failed run can be retried');
 assert.ok(runs.includes("'Stop'"), 'a running run can be stopped');
 assert.ok(runs.includes('Run again with another model'), 'a run can be made again with another model');
 assert.ok(runs.includes('Pick a model'), 'a failure that needs a model says so');
@@ -74,7 +74,7 @@ assert.ok(runs.includes('ovdk-run-repeat'), 'a group expands');
 assert.ok(runs.includes("h('small', '', 'Next')") && runs.includes('Nothing scheduled'), 'the overview says what runs next');
 assert.ok(runs.includes('ovdk-tile'), 'the numbers are small tiles');
 assert.ok(runs.includes('Today'), "the overview says today's numbers");
-assert.ok(runs.includes('This week'), 'and this week\'s');
+assert.ok(!runs.includes('This week'), 'expired results are not presented as this week\'s work');
 assert.ok(runs.includes('Last results'), 'the overview keeps the last results');
 assert.ok(runs.includes('Things agents can do for you'), 'the overview offers the catalogue');
 assert.ok(runs.includes('/api/v1/me/actions/skills'), 'the catalogue is Actor\'s, read through Network');
