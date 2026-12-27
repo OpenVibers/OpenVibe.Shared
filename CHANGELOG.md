@@ -1,5 +1,10 @@
 # Changelog
 
+## 4.544.0 — 2026-12-27
+
+- Link profile pictures and other feed cards to their OpenVibe sites (#1227)
+- The menu opens at once on one arrangement, the bar is never seen without its look, the row of apps rests on one (#1233)
+
 ## 4.543.0 — 2026-12-26
 
 - Show recording views beside live audience in feed cards (#1224)
