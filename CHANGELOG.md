@@ -1,8 +1,8 @@
 # Changelog
 
-## Unreleased
+## 4.542.0 — 2026-12-26
 
-- Render named achievement rewards with expandable quests and Try it links; use the shared composer and Community discussion inline, with live counts and preserved reply drafts.
+- Save, Follow and share buttons can be read on every site and theme (#1217)
 
 ## 4.541.0 — 2026-12-26
 
