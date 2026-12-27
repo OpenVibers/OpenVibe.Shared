@@ -443,6 +443,17 @@
             html[data-ov-motion=reduced] .ovmb-g, html[data-ov-motion=reduced] .ovmb-p, html[data-ov-motion=reduced] .ovmb-x { transition-duration: .9s; }
             html[data-ov-motion=reduced] .ovnav-orb.is-working .ovmb-p3 { animation-duration: 7s; }
             html[data-ov-motion=off] .ovmb, html[data-ov-motion=off] .ovmb-g, html[data-ov-motion=off] .ovmb-p, html[data-ov-motion=off] .ovmb-x { animation: none !important; transition: none !important; }
+            /* The drawing before the four doors (a bar, a dot, three tiles), where a page printed it itself (OpenVibe.Live's home,
+               "Every site is in the menu"): it keeps its paint and its wave under a hand, or it is SVG's own black blocks. */
+            .ovmb-bar { fill: transparent; stroke: currentColor; stroke-width: 1.7; }
+            .ovmb-dot { fill: currentColor; }
+            .ovmb-words { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; opacity: .6; }
+            .ovmb-spark { fill: none; stroke-width: 0; }
+            .ovmb-app { fill: currentColor; opacity: .42; }
+            .ovmb-lit { fill: var(--ovo-a, var(--accent-light, #60a5fa)); }
+            .ovmb :is(.ovmb-bar, .ovmb-dot, .ovmb-words, .ovmb-app, .ovmb-lit) { transform-box: fill-box; transform-origin: center; }
+            @keyframes ovmb-wave { 0%, 100% { transform: translateY(0); } 40% { transform: translateY(calc(-2.4px * var(--ov-move, 1))); } }
+            html[data-ov-motion=off] .ovmb :is(.ovmb-bar, .ovmb-dot, .ovmb-words, .ovmb-app, .ovmb-lit) { animation: none !important; }
             .openvibe-navbar .ovnav-orb[aria-expanded="true"] { color: var(--text-primary, #e6edf7); }
             .openvibe-navbar :is(.ovnav-orb), .openvibe-navbar :is(.openvibe-bell), .openvibe-navbar :is(.openvibe-navbar-avatar) { transition: transform .18s cubic-bezier(.2, 1.4, .3, 1), background-color .15s, color .15s; }
             .openvibe-navbar :is(.ovnav-orb):active, .openvibe-navbar :is(.openvibe-bell):active, .openvibe-navbar :is(.openvibe-navbar-avatar):active { transform: scale(.9); }
