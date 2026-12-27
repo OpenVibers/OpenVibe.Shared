@@ -190,7 +190,7 @@ html[data-ov-motion=off] .ovf-who[open] :is(.ovf-who-facts),html[data-ov-motion=
 .ovf-site-group h2{font-size:12px;font-weight:650;letter-spacing:.035em;color:var(--text-muted)}
 .ovf i.ovf-glyph{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;width:18px;height:18px;flex:0 0 18px;padding:0;font:700 12px/1 sans-serif;color:var(--ink);--ovi-glyph:currentColor}
 .ovf .ovf-glyph svg{display:block;width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}.ovf-glyph .ovi-glyph--solid{fill:currentColor;stroke:none}
-.ovf-glyph :is(.ovi-bg,.ovi-comet,.ovi-ring,.ovi-prog){display:none}
+.ovf-glyph .ovi-bg,.ovf-glyph .ovi-comet,.ovf-glyph .ovi-ring,.ovf-glyph .ovi-prog{display:none}
 .ovf-site-group a[aria-current=true] .ovf-glyph{filter:saturate(1.4)}
 .ovf-site-group .ovf-fold-n{align-items:center;gap:4px}
 :root[data-theme-mode=light] .ovf i.ovf-glyph{color:color-mix(in srgb,var(--ink) 58%,#171c25)}
