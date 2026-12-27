@@ -30,6 +30,7 @@ const rows = [...network.querySelectorAll('.ovfd-achievement-list > .ovfd-achiev
 assert.equal(rows.length,3);
 assert.ok(rows.every(r=>r.tagName==='A'&&r.querySelectorAll('a').length===0),'one full-row link, never nested links');
 assert.equal(rows[0].getAttribute('href'),card.achievements[0].url);
+assert.deepEqual(rows.map(r=>r.getAttribute('data-ov-achievement-id')),card.achievements.slice(0,3).map(a=>a.id),'each row says which completion it is');
 assert.equal(rows[0].querySelector('.ovfd-achievement-sign img').dataset.ovfdSrc,'https://openvibe.network/api/v1/feed/badges/quests/quest-0.svg','use quest slug, not the completion id');
 assert.equal(rows[0].querySelector('.ovfd-achievement-rewards').textContent,'25 XP · Slot Holder badge · 5 OpenCoins offered');
 assert.equal(rows[0].querySelector('.ovfd-achievement-try').textContent,'Try it');

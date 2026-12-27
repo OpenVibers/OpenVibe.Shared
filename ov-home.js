@@ -3105,6 +3105,8 @@
                 const target = safe(item.url);
                 const row = h(target ? 'a' : 'div', 'ovfd-achievement-item');
                 if (target) row.href = target;
+                // Which completion a row is, so a page that folds later ones in (Chat's Global card) can tell them apart.
+                if (item.id) row.dataset.ovAchievementId = String(item.id).slice(0, 120);
                 const sign = h('span', 'ovfd-achievement-sign'), fallback = glyph(item.kind === 'item' ? 'gift' : 'star');
                 sign.append(fallback); sign.setAttribute('aria-hidden', 'true');
                 const emblem = questEmblem(item);
