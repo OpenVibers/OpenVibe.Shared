@@ -127,21 +127,31 @@
         }
 
         // A Content-Security-Policy whose connect-src leaves Events out: one refusal, then polling only.
-        document.addEventListener('securitypolicyviolation', (e) => {
+        const onCsp = (e) => {
             if (stopped || !rt.origin || String(e.blockedURI || '').indexOf(rt.origin) !== 0) return;
             halt('blocked');
-        });
-        document.addEventListener('visibilitychange', () => {
+        };
+        const onVis = () => {
             if (stopped) return;
             if (document.hidden) { if (es) later('hide', () => { if (document.hidden && es) { close(); set('hidden'); } }, 5 * 60 * 1000); return; }
             root.clearTimeout(t.hide); t.hide = null;
             if (rt.state === 'hidden') open();
-        });
-        root.addEventListener('online', () => { if (!stopped && (rt.state === 'failed' || rt.state === 'backoff')) { rt.failures = 0; root.clearTimeout(t.retry); set('off'); open(); } });
+        };
+        const onOnline = () => { if (!stopped && (rt.state === 'failed' || rt.state === 'backoff')) { rt.failures = 0; root.clearTimeout(t.retry); set('off'); open(); } };
+        const bind = () => {
+            document.addEventListener('securitypolicyviolation', onCsp);
+            document.addEventListener('visibilitychange', onVis);
+            root.addEventListener('online', onOnline);
+        };
+        const unbind = () => {
+            document.removeEventListener('securitypolicyviolation', onCsp);
+            document.removeEventListener('visibilitychange', onVis);
+            root.removeEventListener('online', onOnline);
+        };
 
         const api = {
-            start() { if (!stopped) return api; stopped = false; set('off'); open(); return api; },
-            stop() { stopped = true; gen++; close(); Object.keys(t).forEach((k) => { root.clearTimeout(t[k]); t[k] = null; }); set('off'); return api; },
+            start() { if (!stopped) return api; stopped = false; bind(); set('off'); open(); return api; },
+            stop() { stopped = true; gen++; unbind(); close(); Object.keys(t).forEach((k) => { root.clearTimeout(t[k]); t[k] = null; }); set('off'); return api; },
             /** Another account (or a new token): forget the cursor and the subject, start again. */
             restart() { api.stop(); rt.lastId = null; seen.clear(); rt.subject = null; rt.failures = 0; return api.start(); },
             state: () => ({ ...rt }),
