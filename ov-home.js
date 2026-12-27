@@ -2484,11 +2484,12 @@
     }
     /** The person just saw this card: its views say one more (once a page, like the view the beacon sends). */
     function bumpViews(card) {
-        const s = card && card.querySelector && card.querySelector('.ovfd-views');
+        const s = card && card.querySelector && (card.querySelector(':scope > .ovfd-acts .ovfd-views') || card.querySelector('.ovfd-views'));
         if (!s || s.dataset.bumped) return;
         const v = (Number(s.dataset.n) || 0) + 1;
         s.dataset.n = String(v); s.dataset.bumped = '1';
-        s.setAttribute('aria-label', `${num(v)} views`); s.title = `${num(v)} views`;
+        s.hidden = false;
+        s.setAttribute('aria-label', `${num(v)} views`); s.title = `${num(v)} views`; s.dataset.label = s.title;
         if (s.lastChild && s.lastChild.nodeType === 3) s.lastChild.nodeValue = count(v);
     }
     /** A length as people read it: 5203 → 1:26:43, 95 → 1:35; a length already written ("12:04") stays. */
@@ -2706,13 +2707,22 @@
         const row = h('div', 'ovfd-acts');
         // 12-12 (the owner's phone: "use full width", "move views x comment share here", circling the icons in the corner):
         // one row under the card, views first, then comments, likes and share, each a cell of the row.
-        // The views cell is the card's .ovfd-views (0 included, as every card says its views; bumpViews adds the person's
-        // own look to its last text), unless the card says who watched it live and nobody viewed it since.
-        const seen = Math.max(0, Number(n.views) || 0);
-        const live = Math.max(0, Number(n.watchers) || 0);
-        if (seen || !live) { const vw = h('span', 'ovfd-act-b is-static ovfd-act-views ovfd-views'); vw.dataset.n = String(seen); vw.append(glyph('eye'), document.createTextNode(count(seen))); vw.setAttribute('aria-label', `${num(seen)} views`); vw.title = `${num(seen)} views`; row.append(vw); }
-        // Who watched it live (a stream, its recording): its own cell and face, never a second eye beside the views.
-        if (live) { const wt = h('span', 'ovfd-act-b is-static ovfd-act-views'); wt.append(glyph('people'), document.createTextNode(count(live))); wt.setAttribute('aria-label', `${num(live)} watched`); wt.title = `${num(live)} watched it live`; row.append(wt); }
+        // Separate cells at the left. A known zero waits for this person's view; an unknown count has no cell.
+        const metric = (icon, value, label, extra = '') => {
+            const b = h('button', `ovfd-act-b ovfd-act-views ovfd-act-metric ${extra}`.trim());
+            b.type = 'button'; b.append(glyph(icon), document.createTextNode(count(value)));
+            b.setAttribute('aria-label', label); b.title = label; b.dataset.label = label;
+            b.addEventListener('click', () => { b.classList.add('is-showing'); setTimeout(() => b.classList.remove('is-showing'), 2400); });
+            return b;
+        };
+        const knownViews = n.views != null && Number.isFinite(Number(n.views)) && Number(n.views) >= 0;
+        const seen = knownViews ? Number(n.views) : 0;
+        const live = n.watchers != null && Number.isFinite(Number(n.watchers)) ? Math.max(0, Number(n.watchers)) : 0;
+        if (knownViews) {
+            const vw = metric('eye', seen, `${num(seen)} views`, 'ovfd-views');
+            vw.dataset.n = String(seen); vw.hidden = seen === 0; row.append(vw);
+        }
+        if (live) row.append(metric('people', live, `${num(live)} ${live === 1 ? 'person' : 'people'} watched it live`));
         // 12-12 (the owner's phone on an ended "went live" card: "live chat data + add chat replay"): its chat, from Network's
         // ended-stream analytics, a cell that opens the replay (Network points an ended stream's card at /replay/<id>,
         // where the chat replays beside the recording).
@@ -2780,7 +2790,8 @@
         if (!el) return el;
         const items = c && c.group && Array.isArray(c.group.items) ? c.group.items : [];
         const focus = items.find((x) => cardRef(x)) || null;
-        const target = focus ? { ...focus, counts: { ...(focus.counts || {}), views: Number(c.counts && c.counts.views) || Number(focus.counts && focus.counts.views) || 0 } } : { ...c, id: '' };
+        const runViews = Number(c.counts && c.counts.views) || Number(focus && focus.counts && focus.counts.views) || 0;
+        const target = focus ? { ...focus, counts: { ...(focus.counts || {}), ...(runViews > 0 ? { views: runViews } : {}) } } : { ...c, id: '' };
         const post = h('article', `ovfd-post ovfd-k-${String(c.kind || 'post').replace(/[^a-z]/g, '')} is-run${isBlogPost(c) ? ' ovfd-blog' : ''}`);
         if (el.querySelectorAll) el.querySelectorAll(':scope > .ovfd-counts .ovfd-views').forEach((v) => { const box = v.parentElement; v.remove(); if (box && !box.childElementCount) box.remove(); });
         post.append(el, actsOf(target, url, o, { talk: !!focus }));
