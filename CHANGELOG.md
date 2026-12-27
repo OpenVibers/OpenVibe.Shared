@@ -1,5 +1,9 @@
 # Changelog
 
+## 4.538.0 — 2026-12-26
+
+- Title by hand: names keep their own letters (ø, æ, å, é, ü …) (#1212)
+
 ## 4.537.0 — 2026-12-26
 
 - Analytics: the top pages list only pages people were shown (#1208)
