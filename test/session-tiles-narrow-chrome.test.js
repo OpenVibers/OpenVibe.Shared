@@ -1,10 +1,6 @@
 'use strict';
 const serveCss = require('./helpers/serve-css');
-// The Code start screen's setup tiles on a small phone (4.386.0; UI notes #172 #174, Codex 12-09 at 320 px: "Set it…"
-// and "Cod…" cut, the tiles running under the composer). Over a local Frame at 320x650 in Code mode:
-//   - no tile's value is cut;
-//   - Your AI, alone on its row, takes the row;
-//   - scrolled to the end, the last tile ends above the mode strip and the composer.
+// The new Code start at 320px: its question then the composer, a complete settings summary and four starters.
 const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
@@ -40,24 +36,20 @@ const server = http.createServer((req, res) => {
         await p.goto(`http://127.0.0.1:${server.address().port}/`, { maxMs: 8000 });
         await h.eventually(async () => assert.strictEqual(await p.evaluate("document.querySelectorAll('.ovse-mode').length"), 4, 'the modes'), { timeout: 8000 });
         await p.evaluate("document.querySelector('.ovse-mode[data-mode=code]').click(); 1");
-        await h.eventually(async () => assert.ok(await p.evaluate("document.querySelectorAll('.ovse-how.is-tiles .ovse-how-c.is-own').length === 1"), 'the Code tiles'), { timeout: 8000 });
-        let m;
-        await h.eventually(async () => {
-            m = await p.evaluate(`(() => {
-                const tiles = [...document.querySelectorAll('.ovse-how.is-tiles .ovse-how-c')];
-                const cut = tiles.map((t) => t.querySelector('.ovse-how-t b')).filter((v) => v.scrollWidth > v.clientWidth + 1 || v.scrollHeight > v.clientHeight + 1).map((v) => v.textContent);
-                const own = tiles[tiles.length - 1], grid = own.parentElement;
-                const sc = [...document.querySelectorAll('*')].find((e) => e.contains(own) && e.scrollHeight > e.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(e).overflowY));
-                if (sc) sc.scrollTo({ top: sc.scrollHeight, behavior: 'instant' });
-                const strip = document.querySelector('.ovse-modes'), comp = document.querySelector('.ovse-compose');
-                const floor = Math.min(...[strip, comp].filter(Boolean).map((e) => e.getBoundingClientRect().top));
-                return { cut, ownW: Math.round(own.getBoundingClientRect().width), gridW: Math.round(grid.getBoundingClientRect().width), lastBottom: Math.round(own.getBoundingClientRect().bottom), floor: Math.round(floor) };
-            })()`);
-            assert.deepStrictEqual(m.cut, [], `no value cut (${JSON.stringify(m)})`);
-        });
-        assert.ok(Math.abs(m.ownW - m.gridW) <= 1, `Your AI alone on its row takes the row (${m.ownW} of ${m.gridW})`);
-        assert.ok(m.lastBottom <= m.floor, `scrolled to the end, the last tile ends above the mode strip and the composer (${m.lastBottom} vs ${m.floor})`);
-        console.log('session-tiles-narrow-chrome: at 320 px no value is cut, Your AI takes its row, the tiles end above the composer: passed');
+        await h.eventually(async () => assert.ok(await p.evaluate("document.querySelector('.ovse-ctx span').textContent.includes('Codes')"), 'the Code summary'), { timeout: 8000 });
+        const m = await p.evaluate(`(() => {
+            const chip = document.querySelector('.ovse-ctx'), word = chip.querySelector('span'), composer = document.querySelector('.ovse-compose');
+            return { cut: word.scrollWidth > word.clientWidth + 1 || word.scrollHeight > word.clientHeight + 1,
+                tileCount: document.querySelectorAll('.ovse-how.is-tiles').length, starterCount: document.querySelectorAll('.ovse-starter').length,
+                welcome: document.querySelector('.ovse-hello').getBoundingClientRect().bottom, inputTop: composer.getBoundingClientRect().top,
+                inputBottom: composer.getBoundingClientRect().bottom, summaryTop: chip.getBoundingClientRect().top };
+        })()`);
+        assert.equal(m.cut, false, JSON.stringify(m));
+        assert.equal(m.tileCount, 0);
+        assert.equal(m.starterCount, 4);
+        assert.ok(m.welcome <= m.inputTop && m.inputBottom <= m.summaryTop, JSON.stringify(m));
+        console.log('session-tiles-narrow-chrome: the 320px Code start has the input first and one uncut summary, four starters');
+
     } finally {
         await browser.close();
         server.close();

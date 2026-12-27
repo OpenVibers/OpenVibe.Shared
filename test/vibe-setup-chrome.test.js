@@ -73,16 +73,17 @@ async function until(p, expr, ms = 6000) { const end = Date.now() + ms; while (D
         const errors = []; p.on('pageerror', (e) => errors.push(e.message));
         await p.goto(base, { maxMs: 8000 });
         await until(p, "!!document.querySelector('.ovse-hello-face.is-actor .ovse-face')");
-        assert.ok(await until(p, "document.querySelectorAll('.ovse-how .ovse-how-c').length >= 4"), 'How it runs, under the hello');
+        assert.ok(await until(p, "!!document.querySelector('.ovse-ctx') && document.querySelectorAll('.ovse-how.is-tiles').length === 0"), 'one How it runs summary, under the box');
 
         // Codes: its hello, its head, its row marked; Set up the size of Pause on both rows.
         await p.evaluate("document.querySelector('.ovse-menu').click()");
         await until(p, "!document.querySelector('.ovse-actor').hidden && !!document.querySelector('.ovse-codes .ovse-actor-who')");
+        await p.evaluate("if(document.querySelector('.ovse-agents').classList.contains('is-folded'))document.querySelector('.ovse-agents-fold').click()");
         const sizes = await p.evaluate("[...document.querySelectorAll('.ovse-actor .ovse-ib')].map((b) => { const r = b.getBoundingClientRect(), g = b.querySelector('svg').getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height), Math.round(g.width)]; })");
         assert.ok(sizes.length >= 3 && sizes.every(([w, hh, g]) => w === sizes[0][0] && hh === sizes[0][1] && g <= 22), `every row's buttons one size, no huge icon (${JSON.stringify(sizes)})`);
         await p.evaluate("document.querySelector('.ovse-codes .ovse-actor-who').click()");
         const codes = await until(p, `(() => { const f = document.querySelector('.ovse-hello-face'); return f && f.classList.contains('is-code') && { t: document.querySelector('.ovse-hello-t').textContent, head: document.querySelector('.ovse-title').textContent,
-            on: document.querySelector('.ovse-codes').classList.contains('is-on'), actorOn: document.querySelector('.ovse-actor:not(.ovse-codes)').classList.contains('is-on'), chip: document.querySelector('.ovse-how-c b').textContent }; })()`);
+            on: document.querySelector('.ovse-codes').classList.contains('is-on'), actorOn: document.querySelector('.ovse-actor:not(.ovse-codes)').classList.contains('is-on'), chip: document.querySelector('.ovse-ctx .ovse-ctx-agent').textContent }; })()`);
         assert.deepStrictEqual(codes, { t: 'What should we build?', head: 'Codes', on: true, actorOn: false, chip: 'Codes' }, 'Codes, not Actor\'s A and not "Vibe"');
         await p.evaluate("document.querySelector('.ovse-menu').click()");
         await until(p, "document.querySelector('.ovse-drawer') && !!document.querySelector('.ovse-actor:not(.ovse-codes) .ovse-actor-who')");

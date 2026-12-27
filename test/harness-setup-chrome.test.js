@@ -62,11 +62,13 @@ async function until(p, expr, ms = 6000) { const end = Date.now() + ms; while (D
         await p.goto(base, { maxMs: 8000 });
         await until(p, "!!document.querySelector('.ovse-foot textarea')");
 
-        await check('the new session\'s Coding agent tile says Claude Code is not set up, and opens its setup (4.337.0)', async () => {
-            const tile = await until(p, "(() => { const b = document.querySelector('.ovse-how-c.is-warn'); return b && b.textContent; })()");
+        await check('the new session\'s settings summary says Claude Code is not set up, and opens its setup (4.337.0)', async () => {
+            const tile = await until(p, "(() => { const b = document.querySelector('.ovse-ctx.is-warn'); return b && b.textContent; })()");
             assert.match(tile, /Claude Code/);
             assert.match(tile, /Set it up/);
-            await p.evaluate("document.querySelector('.ovse-how-c.is-warn').click()");
+            await p.evaluate("document.querySelector('.ovse-ctx.is-warn').click()");
+            await until(p, "document.querySelector('.ovp.is-in [data-id=agent]')");
+            await p.evaluate("document.querySelector('.ovp.is-in [data-id=agent]').click()");
             const title = await until(p, "(() => { const s = document.querySelector('.ovse-sheet.is-in'); return s && s.querySelector('.ovse-sheet-h b').textContent; })()");
             assert.strictEqual(title, 'Set up Claude Code');
             await p.evaluate("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))");
