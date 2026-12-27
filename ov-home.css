@@ -1,4 +1,4 @@
-@import url("./ov-small-actions.css?v=fff62c73e80c");
+@import url("./ov-small-actions.css?v=593631c726d8");
 /* openvibe-shared/ov-home.css — the look ov-home.js uses, loaded beside it so a strict style-src shows it. */
 .ovh { list-style: none; padding: 2px 4px 6px; }
 .ovh-sec { display: flex; align-items: center; gap: 8px; padding: 10px 6px 4px; font-size: 12px; font-weight: 800; letter-spacing: .07em; text-transform: uppercase; color: var(--text-muted, #93a0b4); }
