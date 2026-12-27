@@ -92,7 +92,7 @@
     }
     // END username helpers
 
-    const CSS_REV = { 'search.css': '789ba24294cd' };
+    const CSS_REV = { 'search.css': 'cd6c9528b78f' };
     // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function cssLink(id, file, rev, d) {
