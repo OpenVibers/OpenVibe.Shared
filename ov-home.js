@@ -2631,7 +2631,7 @@
         scrim.addEventListener('click', () => close()); x.addEventListener('click', () => close());
         box.addEventListener('input', () => { send.disabled = !box.value.trim(); box.style.height = 'auto'; box.style.height = `${Math.min(box.scrollHeight, 160)}px`; });
         box.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (!send.disabled) form.requestSubmit ? form.requestSubmit() : form.dispatchEvent(new Event('submit', { cancelable: true })); } });
-        let thread = null, parent = null, total = 0, readRevision = 0;
+        let thread = null, parent = null, total = 0, readRevision = 0, sending = false;
         const replyTo = (m) => { parent = m; to.hidden = false; to.textContent = ''; const name = String(ovAccountLabel(m) || ovAccountLabel(m.author) || 'them').slice(0, 60); to.append(h('span', '', `Replying to ${name}`)); const un = h('button', 'ovfd-sheet-un', 'Cancel'); un.type = 'button'; un.addEventListener('click', () => { parent = null; to.hidden = true; }); to.append(un); box.focus(); };
         function row(m, nested) {
             const li = h('article', `ovfd-cm${nested ? ' is-reply' : ''}`);
@@ -2673,7 +2673,8 @@
         const loadComments = async (focus = false) => {
             const revision = ++readRevision, token = o.token;
             const current = () => revision === readRevision && token === o.token && wrap.isConnected && !shut;
-            box.disabled = !signedIn(o); box.placeholder = signedIn(o) ? 'Write a reply' : 'Sign in to reply';
+            // A refresh while a reply is on its way leaves the box as the send left it (closed until the answer).
+            box.disabled = !signedIn(o) || sending; box.placeholder = signedIn(o) ? 'Write a reply' : 'Sign in to reply';
             try {
                 const r = await ovFetch(`${base}/resolve`, { method: 'POST', credentials: 'omit', headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...auth() }, body: JSON.stringify({ ref }) });
                 if (!current()) return;
@@ -2705,29 +2706,40 @@
         if (inline) inline.addEventListener('ov-achievement-refresh', () => { if (wrap.isConnected) loadComments(); });
         form.addEventListener('submit', async (e) => {
             e.preventDefault();
-            const message = box.value.trim();
-            if (!message || !thread) return;
-            ++readRevision;
+            const typed = box.value, message = typed.trim();
+            if (!message || !thread || sending) return;
+            // The reply goes where it was aimed when sent, whatever is picked while it travels.
+            const aim = parent;
+            ++readRevision; sending = true;
             send.disabled = true; box.disabled = true; err.hidden = true;
             try {
                 const r = await ovFetch(`${base}/threads/${encodeURIComponent(thread.id)}/comments`, { method: 'POST', credentials: 'omit', headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...auth() },
-                    body: JSON.stringify({ message, ...(parent ? { parent_id: parent.id } : {}) }) });
+                    body: JSON.stringify({ message, ...(aim ? { parent_id: aim.id } : {}) }) });
                 const j = await r.json().catch(() => ({}));
                 if (!r.ok) throw new Error(j.detail || j.error || 'That did not send');
-                const none = list.querySelector('.ovfd-sheet-none'); if (none) none.remove();
                 const posted = j.comment && typeof j.comment === 'object' ? j.comment : j;
-                const mine = { username: o.user && o.user.username, display_name: (o.user && (ovAccountLabel(o.user))) || 'You', author: o.user ? { avatar_url: o.user.avatar_url } : null, created_at: new Date().toISOString(), my_vote: 0, upvotes: 0, ...posted, message: posted.message || message };
-                if (parent) {
-                    const at = [...list.querySelectorAll('.ovfd-cm-wrap')].find((w) => w.__id === parent.id);
-                    let rs = at && at.querySelector(':scope > .ovfd-cm-replies');
-                    if (at && !rs) { rs = h('div', 'ovfd-cm-replies'); at.append(rs); }
-                    (rs || list).append(row(mine, !!rs));
-                } else list.append(row(mine));
-                box.value = ''; box.style.height = ''; parent = null; to.hidden = true;
-                total += 1; if (typeof onCount === 'function') onCount(total);
+                // A read that started while the reply travelled may predate it: it no longer paints. A read that finished
+                // already shows it (and counts it): the answer then adds no second row and no second count.
+                ++readRevision;
+                const shown = posted.id != null && [...list.querySelectorAll('.ovfd-cm-wrap')].some((w) => String(w.__id) === String(posted.id));
+                if (!shown) {
+                    const none = list.querySelector('.ovfd-sheet-none'); if (none) none.remove();
+                    const mine = { username: o.user && o.user.username, display_name: (o.user && (ovAccountLabel(o.user))) || 'You', author: o.user ? { avatar_url: o.user.avatar_url } : null, created_at: new Date().toISOString(), my_vote: 0, upvotes: 0, ...posted, message: posted.message || message };
+                    if (aim) {
+                        const at = [...list.querySelectorAll('.ovfd-cm-wrap')].find((w) => String(w.__id) === String(aim.id));
+                        let rs = at && at.querySelector(':scope > .ovfd-cm-replies');
+                        if (at && !rs) { rs = h('div', 'ovfd-cm-replies'); at.append(rs); }
+                        (rs || list).append(row(mine, !!rs));
+                    } else list.append(row(mine));
+                    total += 1; if (typeof onCount === 'function') onCount(total);
+                }
+                // Only the text that was sent is cleared: a newer draft typed meanwhile stays.
+                if (box.value === typed) { box.value = ''; box.style.height = ''; }
+                if (parent === aim) { parent = null; to.hidden = true; }
                 if (inline) refreshAchievements(c.id);
                 list.scrollTop = list.scrollHeight;
             } catch (x2) { err.hidden = false; err.textContent = (x2 && x2.message) || 'That did not send. Try again.'; }
+            sending = false;
             box.disabled = !signedIn(o); send.disabled = !box.value.trim();
             box.focus();
         });
