@@ -1,8 +1,8 @@
 # Changelog
 
-## Unreleased
+## 4.543.0 — 2026-12-26
 
-- Repeated failures unfold from one row. See [behavior and release order](docs/agents-failures.md).
+- Show recording views beside live audience in feed cards (#1224)
 
 ## 4.542.0 — 2026-12-26
 
