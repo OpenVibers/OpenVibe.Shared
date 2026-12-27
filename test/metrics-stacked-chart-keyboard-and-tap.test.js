@@ -1,0 +1,37 @@
+'use strict';
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const http = require('node:http');
+const os = require('node:os');
+const path = require('node:path');
+const h = require('../browser-harness');
+const serveCss = require('./helpers/serve-css');
+const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
+    if (req.url.startsWith('/ov-metrics.js')) { res.setHeader('content-type', 'application/javascript'); return res.end(fs.readFileSync(path.join(__dirname, '../ov-metrics.js'))); }
+    res.setHeader('content-type', 'text/html');
+    res.end(`<!doctype html><meta name="viewport" content="width=device-width"><style>body{margin:16px;font:14px system-ui}</style><div id="chart"></div><script src="/ov-metrics.js"></script><script>
+    document.getElementById('chart').append(OVMetrics.stacked([{label:'10:00 UTC',values:{live:10,food:5}},{label:'11:00 UTC',values:{live:20,food:10}},{label:'12:00 UTC',values:{live:0,food:0}}],[{key:'live',label:'Live',color:'#b64ede'},{key:'food',label:'Food',color:'#cf8939'}]));
+    </script>`);
+});
+(async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ov-stacked-'));
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const browser = await h.launch({ tmpDir });
+    try {
+        const page = await h.openPage(browser, await browser.newContext(), { width: 390, height: 900 });
+        await page.goto(`http://127.0.0.1:${server.address().port}/`, { maxMs: 15000 });
+        const result = await page.evaluate(`(() => {
+            const plot=document.querySelector('[role=slider]'); plot.focus(); plot.dispatchEvent(new KeyboardEvent('keydown',{key:'Home',bubbles:true}));
+            const first=plot.getAttribute('aria-valuetext'); plot.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}));
+            const second=plot.getAttribute('aria-valuetext'); const r=plot.getBoundingClientRect(); plot.dispatchEvent(new MouseEvent('click',{clientX:r.right-1,bubbles:true}));
+            return {first,second,last:plot.getAttribute('aria-valuetext'),focus:document.activeElement===plot,scale:document.querySelector('.ovm-stack-scale').textContent,scaleTops:[...document.querySelector('.ovm-stack-scale').children].map(x=>x.getBoundingClientRect().top),axisLefts:[...document.querySelector('.ovm-stack-axis').children].map(x=>x.getBoundingClientRect().left),overflow:document.documentElement.scrollWidth>innerWidth,buttons:[...document.querySelectorAll('button')].map(x=>x.getBoundingClientRect().height)};
+        })()`);
+        assert.match(result.first, /10:00 UTC: 15 total.*Live: 10; Food: 5/);
+        assert.match(result.second, /11:00 UTC: 30 total.*Live: 20; Food: 10/);
+        assert.match(result.last, /12:00 UTC: 0 total/);
+        assert.equal(result.scaleTops.length, 3); assert.ok(result.scaleTops[2] - result.scaleTops[0] > 150); assert.ok(result.axisLefts[1] - result.axisLefts[0] > 150);
+        assert.equal(result.focus, true); assert.equal(result.overflow, false); assert.ok(result.buttons.every((n) => n >= 44)); assert.match(result.scale, /30/);
+        console.log('metrics-stacked-chart-keyboard-and-tap: exact composition, zero bin, retained focus, scale and phone controls');
+    } finally { await browser.close(); server.closeAllConnections(); server.close(); fs.rmSync(tmpDir, { recursive: true, force: true }); }
+})().catch((e) => { console.error(e); process.exitCode = 1; });

@@ -1030,3 +1030,5 @@ html[data-ov-motion=off] .ovfd-aiwork>.ovfd-card:hover{transform:none}
 html[data-ov-motion=reduced] .ovfd-blog-more>li{animation-name:ovfd-blog-fade;animation-duration:.3s}
 @media (prefers-reduced-motion:reduce){html:not([data-ov-motion]) .ovfd-blog-more>li{animation-name:ovfd-blog-fade;animation-duration:.3s}}
 html[data-ov-motion=off] .ovfd-blog-more>li{animation:none}
+
+.ovfd-aiwork-result{display:flex;align-items:center;gap:12px;min-height:56px;margin-top:8px;padding:12px 16px;color:var(--text-primary);font-size:14px;line-height:1.5;text-decoration:none}.ovfd-aiwork-result:hover{text-decoration:underline}.ovfd-aiwork-result img{flex:none;width:80px;height:56px;border-radius:8px;object-fit:cover}.ovfd-aiwork-result:focus-visible{outline:2px solid var(--accent);outline-offset:2px}

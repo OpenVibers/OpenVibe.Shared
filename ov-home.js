@@ -95,7 +95,7 @@
         return true;
     };
 
-    const CSS_REV = { 'ov-home.css': 'c02d7dbfe496' };
+    const CSS_REV = { 'ov-home.css': 'e80455947ba8' };
     // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function cssLink(id, file, rev, d) {
@@ -3530,27 +3530,51 @@
             });
         });
     }
-    // plan-ai-activity-1217 build order 4: the shared feed's "AI at work" highlight. One card above the For you cards,
-    // never in a glimpse, a search or a filtered feed, linking to the live page on Network. Text only; https.
     const AI_WORK_URL = 'https://openvibe.network/ai';
+    let aiWorkReading = null, aiWorkKept = null, aiWorkAt = 0;
+    function readAiWork() {
+        if (aiWorkKept && Date.now() - aiWorkAt < 60000) return Promise.resolve(aiWorkKept);
+        if (!aiWorkReading) aiWorkReading = root.fetch('https://openvibe.network/api/v1/ai/work', { credentials: 'omit', headers: { Accept: 'application/json' } })
+            .then((r) => r.ok ? r.json() : null).then((data) => {
+                if (!data || !Number.isSafeInteger(data.total) || data.total < 0 || !Number.isFinite(Date.parse(data.as_of))) return null;
+                aiWorkAt = Date.now(); aiWorkKept = data; return data;
+            }).catch(() => null).finally(() => { aiWorkReading = null; });
+        return aiWorkReading;
+    }
     function aiWorkCard() {
-        const box = h('aside', 'ovfd-aiwork');
-        box.setAttribute('aria-label', 'AI at work');
-        const a = h('a', 'ovfd-card');
-        a.href = AI_WORK_URL;
-        const head = h('span', 'ovfd-head');
-        const face = h('span', 'ovfd-aiwork-face');
-        face.append(glyph('spark'));
-        const who = h('span', 'ovfd-who');
-        who.append(h('b', '', 'AI at work'));
-        const meta = h('small', '');
-        joinMeta(meta, [brandOf({ url: 'https://openvibe.network/', site: 'network' }, { mark: false }), 'preview']);
-        who.append(meta);
-        head.append(face, who);
-        a.append(head, h('span', 'ovfd-title', 'A preview of OpenVibe’s AI at work page'));
-        a.append(h('p', 'ovfd-text', 'Agents working, clips picked, summaries written and community machines lent — a preview of the AI at work page.'));
-        a.append(h('span', 'ovfd-aiwork-more', 'Open AI at work'));
-        box.append(a);
+        const box = h('aside', 'ovfd-aiwork'); box.setAttribute('aria-label', 'AI at work');
+        const a = h('a', 'ovfd-card'); a.href = AI_WORK_URL;
+        const head = h('span', 'ovfd-head'), face = h('span', 'ovfd-aiwork-face'); face.append(glyph('spark'));
+        const who = h('span', 'ovfd-who'); who.append(h('b', '', 'AI at work'));
+        const meta = h('small', ''); joinMeta(meta, [brandOf({ url: 'https://openvibe.network/', site: 'network' }, { mark: false }), 'Across OpenVibe']);
+        who.append(meta); head.append(face, who);
+        const title = h('span', 'ovfd-title', 'Finished work across OpenVibe');
+        const detail = h('p', 'ovfd-text', 'See the daily figures and the newest public results.');
+        a.append(head, title, detail, h('span', 'ovfd-aiwork-more', 'Open AI at work')); box.append(a);
+        let asked = false;
+        box.load = () => {
+            if (asked) return; asked = true;
+            readAiWork().then((data) => {
+                if (!data) return;
+                title.textContent = `${data.total.toLocaleString()} pieces of work finished`;
+                const delta = Number.isSafeInteger(data.previous_total) ? data.total - data.previous_total : null;
+                detail.textContent = `Last 24 completed hours${delta == null ? '' : ` · ${delta > 0 ? '+' : ''}${delta.toLocaleString()} vs the day before`}. Through ${new Date(data.as_of).toISOString().slice(0, 16).replace('T', ' ')} UTC.`;
+                const latest = data.latest;
+                if (!latest || typeof latest.title !== 'string' || !latest.title.trim()) return;
+                let url; try { url = new URL(latest.url); } catch { return; }
+                if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash || !['openvibe.live', 'openvibe.food', 'openvibe.blog', 'openvibe.trade', 'openvibe.tours'].includes(url.hostname)) return;
+                const result = h('a', 'ovfd-aiwork-result'); result.href = url.href;
+                if (typeof latest.image === 'string') {
+                    try {
+                        const image = new URL(latest.image);
+                        if (image.protocol === 'https:' && !image.username && !image.password && !image.search && ['openvibe.media', 'openvibe.live'].includes(image.hostname)) {
+                            const img = h('img'); img.src = image.href; img.alt = ''; img.width = 80; img.height = 56; img.loading = 'lazy'; img.referrerPolicy = 'no-referrer'; result.append(img);
+                        }
+                    } catch { /* An unavailable image leaves the result's title. */ }
+                }
+                result.append(h('span', '', `Latest public result: ${latest.title.slice(0, 180)} ↗`)); box.append(result);
+            });
+        };
         return box;
     }
     function feed(el, o) {
@@ -3603,7 +3627,7 @@
             if (list.querySelector && list.querySelector('[data-ov-subject]')) loadItems(o).then(run);
         };
         let query = '', searchSeq = 0;
-        const syncHighlight = () => { highlight.hidden = !!glimpse || !!kind || !!query || o.aiHighlight === false; };
+        const syncHighlight = () => { highlight.hidden = !!glimpse || !!kind || !!query || o.aiHighlight === false; if (!highlight.hidden) highlight.load(); };
         const loaded = [];
         const feedBase = `${o.frameBase || FRAME}/feed`;
         const headers = () => Object.assign({ Accept: 'application/json' }, signedIn(o) ? { Authorization: `Bearer ${o.token}` } : {});

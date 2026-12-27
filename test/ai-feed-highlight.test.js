@@ -16,6 +16,7 @@ const page = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta n
   const J = (b, ok = true, status = 200) => Promise.resolve({ ok, status, json: async () => b });
   const mk = (i, kind) => ({ id: 'f:' + kind + ':' + i, kind, url: 'https://openvibe.live/c/' + i, title: kind + ' ' + i, text: 'words', at: new Date(Date.now() - i * 60000).toISOString(), site: 'live', site_name: 'Live', actor: { name: 'ada' }, counts: { views: 2 } });
   window.fetch = (url) => { const u = new URL(String(url), location.href);
+    if (u.pathname === '/api/v1/ai/work') return J({ as_of: '2026-12-26T21:00:00Z', total: 240, previous_total: 200, latest: { title: 'A new public moment', url: 'https://openvibe.live/v/public' } });
     if (u.pathname === '/api/v1/feed/examples') return J({ examples: [] });
     if (u.pathname === '/api/v1/feed/search') { const q = u.searchParams.get('q') || ''; return J({ items: Array.from({ length: 2 }, (_, i) => mk(i, 'post')) }); }
     if (u.pathname === '/api/v1/feed') { const kind = u.searchParams.get('kind') || 'post'; return J({ items: Array.from({ length: 12 }, (_, i) => mk(i, kind)), next_cursor: null }); }
@@ -54,6 +55,7 @@ const server = http.createServer((req, res) => {
         await p.goto(`${base}/`, { maxMs: 15000 });
         assert.ok(await until(p, `document.querySelectorAll('#feed .ovfd-list > *').length >= 12`), 'the For you cards come');
         assert.ok(await until(p, `!document.querySelector('#feed .ovfd-aiwork').hidden`), 'the highlight shows');
+        assert.ok(await until(p, `!!document.querySelector('.ovfd-aiwork-result')`), 'the daily snapshot and public result load');
         const first = JSON.parse(await p.evaluate(`JSON.stringify((() => {
             const box = document.querySelector('#feed .ovfd-aiwork');
             const a = box && box.querySelector('a.ovfd-card');
@@ -78,7 +80,10 @@ const server = http.createServer((req, res) => {
         assert.match(first.text, /AI at work/, 'it names the page');
         assert.match(first.text, /Open AI at work/, 'it says what pressing it does');
         assert.ok(first.face, 'it wears the spark face');
-        assert.match(first.text, /preview/i, 'it labels the page as a preview, not live counts');
+        assert.match(first.text, /240 pieces of work finished/);
+        assert.match(first.text, /\+40 vs the day before/);
+        assert.ok(!/preview/i.test(first.text));
+        assert.strictEqual(await p.evaluate(`document.querySelector('.ovfd-aiwork-result').href`), 'https://openvibe.live/v/public');
         assert.match(first.brand, /OpenVibe Network|OpenVibeNetwork|network/, `it names its site (${first.brand})`);
         assert.ok(first.glimpseHidden, 'a glimpse never shows the highlight');
         assert.ok(first.offHidden, 'a feed can opt out');
