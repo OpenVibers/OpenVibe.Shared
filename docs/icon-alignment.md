@@ -49,6 +49,7 @@ Text ranges are intersected with ancestor clipping windows before subtraction, s
 odometer digits do not collect unrelated visible words.
 If an adjacent label crosses the viewport edge or is covered by another element, the glyph
 is recorded as incomplete coverage until an overlapping capture includes the complete label.
+Paint masks are also coverage gaps: expand the faded list and measure its unmasked drawings.
 SVG fill/stroke opacity is suppressed without hiding its geometry: hiding an overflowing SVG
 can change Chrome's automatic focus outline and incorrectly count that outline as glyph ink.
 Frosted containers are measured in separate paint groups so suppressing content behind them
@@ -62,7 +63,10 @@ afterwards. An asynchronous paint change retries once, then fails as unstable ev
 
 `pseudoStates(page, [{ selector, states: ['hover'] }])` forces real CSS states without
 clicking or submitting. Use `stateFindings(baseline, changed)` as well as `assertAligned`
-to catch controls translating or resizing within their row. Parent-relative positions exclude live content inserted above the row. Fixtures must open menus/sheets and mount busy or
+to catch controls translating or resizing within their row, and ink moving inside a stationary
+control or away from its label. Parent-relative positions exclude live content inserted above
+the row. Weak DOM identities follow surviving controls and exclude replacement items that
+reuse a CSS position. Fixtures must open menus/sheets and mount busy or
 pressed-toggle states themselves; setting `aria-expanded` alone is not proof of an open menu.
 
 ## Audit a running site

@@ -76,6 +76,14 @@ function screenshotCrops(data, regions, cssWidth) {
 async function prepare(rootSelector, visibleOnly = false) {
     const roots = [...document.querySelectorAll(rootSelector)];
     if (!roots.length) throw new Error(`Icon audit root missing: ${rootSelector}`);
+    // A live list may replace or reorder nodes between states. CSS nth-child paths identify
+    // positions, not controls; weak identities follow surviving nodes without retaining removed ones.
+    const identityKey = Symbol.for('openvibe.icon-alignment.identities');
+    const identities = window[identityKey] || (window[identityKey] = { nodes: new WeakMap(), next: 0 });
+    const identity = (node) => {
+        if (!identities.nodes.has(node)) identities.nodes.set(node, ++identities.next);
+        return identities.nodes.get(node);
+    };
     const animations = document.getAnimations().filter((a) => a.playState === 'running');
     animations.forEach((a) => a.pause());
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
@@ -179,12 +187,17 @@ async function prepare(rootSelector, visibleOnly = false) {
         const weight = shape && vb && vb.width ? parseFloat(getComputedStyle(shape).strokeWidth) * svg.getBoundingClientRect().width / vb.width : null;
         // A visible glyph beside a label crossing the capture edge cannot be compared with
         // only the painted half of that label. The overlapping viewport measures both later.
+        let masked = getComputedStyle(el).maskImage !== 'none';
         let clipped = r.x < 0 || r.x + r.width > document.documentElement.clientWidth || texts.some((t) => t.y < scrollY || t.y + t.height > scrollY + innerHeight || t.x < scrollX || t.x + t.width > scrollX + innerWidth);
         for (let parent = el.parentElement; parent && parent !== document.body; parent = parent.parentElement) {
             const s = getComputedStyle(parent), clip = rect(parent);
+            if (s.maskImage !== 'none') masked = true;
             if (/(hidden|clip|auto|scroll)/.test(s.overflowX) && (r.x < clip.x - 1 || r.x + r.width > clip.x + clip.width + 1)) clipped = true;
             if (/(hidden|clip|auto|scroll)/.test(s.overflowY) && (r.y < clip.y - 1 || r.y + r.height > clip.y + clip.height + 1)) clipped = true;
         }
+        // A fade mask changes the painted extent without moving the glyph. Measure its open
+        // state instead; reporting the remaining fragment as an offset would invent a defect.
+        if (masked) clipped = true;
         const occluded = [r, ...texts].some((area) => [0.2, 0.5, 0.8].some((x) => [0.2, 0.5, 0.8].some((y) => {
             const hit = document.elementFromPoint(area.x - scrollX + area.width * x, area.y - scrollY + area.height * y);
             return !!hit && !box.contains(hit) && !hit.contains(box);
@@ -201,7 +214,7 @@ async function prepare(rootSelector, visibleOnly = false) {
             paint[symbols.includes(el) ? 'symbols' : 'icons'].push(el);
             for (const p of textParents) paint.text.add(p);
         }
-        entries.push({ group, selector: selector(el), control: selector(box), interaction: selector(el.closest(CONTROL) || box), classes: box.getAttribute('class') || '', row: selector(box.parentElement), glyph: el.dataset.ovIcon || el.dataset.ovg || el.getAttribute('data-icon') || '', rect: r, box: b, anchor: rect(box.parentElement), texts, weight, clipped, occluded, symbol: symbols.includes(el), iconOnly: !hasWords && nodes.filter((node) => box.contains(node)).length === 1 && b.width <= 160 && b.height <= 160, kind: box.dataset.iconKind || `${box.localName}:${box.getAttribute('role') || ''}`, state: { pressed: box.getAttribute('aria-pressed'), expanded: box.getAttribute('aria-expanded'), busy: box.getAttribute('aria-busy') } });
+        entries.push({ group, identity: identity(el), controlIdentity: identity(box), rowIdentity: identity(box.parentElement), selector: selector(el), control: selector(box), interaction: selector(el.closest(CONTROL) || box), classes: box.getAttribute('class') || '', row: selector(box.parentElement), glyph: el.dataset.ovIcon || el.dataset.ovg || el.getAttribute('data-icon') || '', rect: r, box: b, anchor: rect(box.parentElement), texts, weight, clipped, masked, occluded, symbol: symbols.includes(el), iconOnly: !hasWords && nodes.filter((node) => box.contains(node)).length === 1 && b.width <= 160 && b.height <= 160, kind: box.dataset.iconKind || `${box.localName}:${box.getAttribute('role') || ''}`, state: { pressed: box.getAttribute('aria-pressed'), expanded: box.getAttribute('aria-expanded'), busy: box.getAttribute('aria-busy') } });
     }
     const saved = [];
     const canvases = [];
@@ -303,7 +316,7 @@ async function capturePage(page, { root = 'body', limit = 1, evidence = false, v
                 }
             }
         }
-        return { entries, findings: findings(entries, limit), capture: clip, measured: entries.filter((e) => e.ink && !e.clipped && !e.occluded).length, unmeasured: entries.filter((e) => !e.ink || e.clipped || e.occluded).map((e) => ({ selector: e.selector, reason: e.clipped ? 'clipped' : e.occluded ? 'occluded' : 'no painted ink' })), ...(evidence ? { screenshot: baseline } : {}) };
+        return { entries, findings: findings(entries, limit), capture: clip, measured: entries.filter((e) => e.ink && !e.clipped && !e.occluded).length, unmeasured: entries.filter((e) => !e.ink || e.clipped || e.occluded).map((e) => ({ selector: e.selector, reason: e.masked ? 'paint mask needs open state' : e.clipped ? 'clipped' : e.occluded ? 'occluded' : 'no painted ink' })), ...(evidence ? { screenshot: baseline } : {}) };
     } finally {
         await page.evaluate('window.__ovIconInk && window.__ovIconInk.finish()');
     }
@@ -350,7 +363,7 @@ async function auditPage(page, options = {}) {
     const entries = [...found.values()];
     const unique = new Map(checks.map((f) => [f.selector + ':' + f.what, f]));
     return { entries, findings: [...unique.values()], measured: entries.filter((e) => e.ink && !e.clipped && !e.occluded).length,
-        unmeasured: entries.filter((e) => !e.ink || e.clipped || e.occluded).map((e) => ({ selector: e.selector, reason: e.clipped ? 'clipped' : e.occluded ? 'occluded' : 'no painted ink' })), captures };
+        unmeasured: entries.filter((e) => !e.ink || e.clipped || e.occluded).map((e) => ({ selector: e.selector, reason: e.masked ? 'paint mask needs open state' : e.clipped ? 'clipped' : e.occluded ? 'occluded' : 'no painted ink' })), captures };
 
 }
 
@@ -375,7 +388,9 @@ async function pseudoState(page, selector, states) { return pseudoStates(page, [
 function stateFindings(before, after) {
     const out = [];
     for (const e of after.entries) {
-        const p = before.entries.find((p) => p.selector === e.selector && p.control === e.control);
+        const p = before.entries.find((p) => e.identity != null || p.identity != null
+            ? p.identity === e.identity && p.controlIdentity === e.controlIdentity && p.rowIdentity === e.rowIdentity
+            : p.selector === e.selector && p.control === e.control);
         if (!p || !p.ink || !e.ink || p.clipped || e.clipped || p.occluded || e.occluded) continue;
         for (const axis of ['x', 'y']) {
             // Compare within the same layout parent: a live feed inserting content above the row
@@ -386,6 +401,17 @@ function stateFindings(before, after) {
         for (const dimension of ['width', 'height']) {
             const amount = e.box[dimension] - p.box[dimension];
             if (Math.abs(amount) > 1 + 1e-6) out.push({ selector: e.selector, control: e.control, what: `state-${dimension}`, amount: rounded(amount), box: e.box, captureIndex: e.captureIndex });
+        }
+        // A steady box can still hide a moving drawing: a labelled button's glyph has no static
+        // horizontal reference, so its baseline capture is that reference. Compare the painted ink
+        // with its own control, and with the adjacent words it was measured beside, on both axes.
+        for (const axis of ['x', 'y']) {
+            const amount = (middle(e.ink, axis) - middle(e.box, axis)) - (middle(p.ink, axis) - middle(p.box, axis));
+            if (Math.abs(amount) > 1 + 1e-6) out.push({ selector: e.selector, control: e.control, what: `state-ink-${axis}`, amount: rounded(amount), box: e.box, captureIndex: e.captureIndex });
+            if (!e.textInk || !p.textInk) continue;
+            const words = (t) => axis === 'y' ? t.opticalY : middle(t, 'x');
+            const beside = (middle(e.ink, axis) - words(e.textInk)) - (middle(p.ink, axis) - words(p.textInk));
+            if (Math.abs(beside) > 1 + 1e-6) out.push({ selector: e.selector, control: e.control, what: `state-ink-text-${axis}`, amount: rounded(beside), box: e.box, captureIndex: e.captureIndex });
         }
     }
     return out;

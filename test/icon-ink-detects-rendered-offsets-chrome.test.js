@@ -10,9 +10,10 @@ const pageHtml = `<!doctype html><html><head><meta name="viewport" content="widt
 body{margin:16px;background:#fff;color:#111;font:20px Arial} @media(prefers-color-scheme:dark){body{background:#111;color:#fff}}
 button{box-sizing:border-box;display:inline-grid;place-items:center;width:40px;height:40px;padding:0;border:0;background:#8883;color:inherit}
 svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2} section{margin:12px 0;display:flex;gap:8px;align-items:center}
-#padding{padding-left:10px} #row-shift{transform:translateY(4px)} #row-size{width:48px;height:48px} #small svg{width:16px;height:16px}
+#masked{mask-image:linear-gradient(#000 25%,transparent 75%)} #padding{padding-left:10px} #row-shift{transform:translateY(4px)} #row-size{width:48px;height:48px} #small svg{width:16px;height:16px}
 #weight svg{stroke-width:4} #words{width:140px;display:flex;gap:8px} #words svg{transform:translateY(5px)}
-#hover:hover svg,#focus:focus svg,#pressed:active svg{transform:translateX(4px)}
+#hover:hover svg,#focus:focus svg,#pressed:active svg,#labelled:hover svg{transform:translateX(4px)}
+#labelled{display:flex;width:120px;gap:8px} #labelled span{text-box:trim-both cap alphabetic}
 #auto-outline{position:fixed;top:29px;left:247.890625px;width:44px;height:44px;border-radius:50%;z-index:20} #auto-outline svg{width:26px;height:26px;overflow:visible} #auto-outline:focus-visible{outline:auto}
 #card{display:block;width:220px;height:160px;text-align:left} #card p{margin:70px 0 0 40px}
 #counter{display:flex;width:80px;gap:12px} #counter .window{display:block;overflow:hidden;height:20px;width:16px} #counter .digits{display:block;transform:translateY(-60px)} #counter .digits span{display:block;height:20px;line-height:20px;font:20px/20px Arial}
@@ -30,6 +31,8 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2} section
 <section><button id="words">${circle}<span>Sample</span></button></section>
 <section><button id="loading-label" style="display:flex;width:80px;gap:8px">${circle}<span>...</span></button></section>
 <section><button id="hover">${circle}</button><button id="focus">${circle}</button><button id="pressed">${circle}</button></section>
+<section><button id="labelled">${circle}<span>Read</span></button></section>
+<section id="masked"><button id="faded">${circle}</button></section>
 <section><button id="symbol" style="font:24px Arial">+</button></section>
 <section><button id="card">${circle}<p>Words below the drawing</p></button></section>
 <section><button id="counter">${circle}<span class="window"><span class="digits">${Array.from({ length: 10 }, (_, i) => '<span>' + i + '</span>').join('')}</span></span></button></section>
@@ -43,6 +46,9 @@ const baselineControl = { selector: '#one svg', control: '#one', ink: {}, box: {
 const stateResult = (entry) => ({ entries: [entry] });
 assert.deepStrictEqual(stateFindings(stateResult(baselineControl), stateResult({ ...baselineControl, box: { ...baselineControl.box, y: 120 }, anchor: { x: 0, y: 110 } })), [], 'content inserted above the row is not a moved control');
 assert(stateFindings(stateResult(baselineControl), stateResult({ ...baselineControl, box: { ...baselineControl.box, y: 24 } })).some((f) => f.what === 'state-centre-y'), 'moving the button within its row fails the state check');
+const identifiedControl = { ...baselineControl, identity: 1, controlIdentity: 2, rowIdentity: 3 };
+assert.deepStrictEqual(stateFindings(stateResult(identifiedControl), stateResult({ ...identifiedControl, identity: 4, box: { ...baselineControl.box, y: 120 } })), [], 'a replacement at the same CSS position is not the previous control');
+assert(stateFindings(stateResult(identifiedControl), stateResult({ ...identifiedControl, selector: '#two svg', control: '#two', box: { ...baselineControl.box, y: 24 } })).some((f) => f.what === 'state-centre-y'), 'a surviving control is compared after its CSS position changes');
 const server = http.createServer((req, res) => { res.setHeader('content-type', 'text/html'); res.end(pageHtml); });
 
 (async () => {
@@ -59,6 +65,10 @@ const server = http.createServer((req, res) => { res.setHeader('content-type', '
                 const result = await auditPage(p, { fullPage: true });
                 const roots = await auditPage(p, { root: '#good,#padding' });
                 assert.strictEqual(roots.measured, 2, 'every selected component root is measured');
+                await p.evaluate('document.querySelector("#good").replaceWith(document.querySelector("#good").cloneNode(true))');
+                const replaced = await auditPage(p, { root: '#good,#padding' });
+                assert.notStrictEqual(roots.entries.find((e) => e.control === '#good').identity, replaced.entries.find((e) => e.control === '#good').identity, 'replaced Chrome nodes receive a distinct identity');
+                assert.strictEqual(roots.entries.find((e) => e.control === '#padding').identity, replaced.entries.find((e) => e.control === '#padding').identity, 'surviving Chrome nodes keep their identity between captures');
                 const has = (id, what) => result.findings.some((f) => f.control === id && f.what === what);
                 assert(!result.findings.some((f) => f.control === '#good'), JSON.stringify(result.findings));
                 assert(!result.findings.some((f) => f.control === '#glass'), 'paint hidden behind a frosted control does not contaminate its glyph or text ink');
@@ -78,6 +88,12 @@ const server = http.createServer((req, res) => { res.setHeader('content-type', '
                 assert(firstLine.textInk && firstLine.textInk.height < 24, 'a start-aligned flex icon compares the first text line');
                 assert(!result.findings.some((f) => f.control === '#thumb'), 'a rectangular thumbnail owns its glyph independently of the caption');
                 assert(result.entries.find((e) => e.control === '#tail').ink, 'icons beyond the first capture tile are measured');
+                assert(result.unmeasured.some((e) => e.selector === '#faded > svg:nth-child(1)' && e.reason === 'paint mask needs open state'), 'fade masks require an unmasked open-state capture');
+                assert(!result.findings.some((f) => f.control === '#faded'), 'partial mask ink is not an off-centre drawing');
+                await p.evaluate('document.querySelector("#masked").style.maskImage = "none"');
+                const expanded = await auditPage(p, { root: '#masked' });
+                assert.strictEqual(expanded.measured, 1, 'opening the masked list measures its complete drawing');
+                assert.deepStrictEqual(expanded.findings, [], 'the expanded drawing is centred');
                 assert(has('#padding', 'ink-centre-x'), 'one-sided padding displaces ink');
                 assert(has('#drawing', 'ink-centre-x'), 'actual visible drawing is offset despite the centred SVG box');
                 assert(has('#row-shift', 'row-centre-y'), 'row centres differ');
@@ -86,11 +102,12 @@ const server = http.createServer((req, res) => { res.setHeader('content-type', '
                 assert(has('#weight', 'row-stroke-weight'), 'row line weights differ');
                 assert(has('#words', 'icon-text-middle'), 'visible text and glyph middles differ');
                 assert(result.entries.find((e) => e.control === '#symbol').ink, 'native text symbols are measured');
-                await pseudoStates(p, [['hover', 'hover'], ['focus', 'focus'], ['pressed', 'active']].map(([id, state]) => ({ selector: '#' + id, states: [state] })));
+                await pseudoStates(p, [['hover', 'hover'], ['focus', 'focus'], ['pressed', 'active'], ['labelled', 'hover']].map(([id, state]) => ({ selector: '#' + id, states: [state] })));
                 const changed = await auditPage(p);
                 for (const id of ['hover', 'focus', 'pressed']) {
                     assert(changed.findings.some((f) => f.control === '#' + id && f.what === 'ink-centre-x'), `${id} offset detected`);
                 }
+                assert(stateFindings(result, changed).some((f) => f.control === '#labelled' && f.what === 'state-ink-x'), 'a labelled glyph moving inside a steady control fails');
                 assert.strictEqual(await p.evaluate('!!window.__ovIconInk'), false, 'temporary mutations cleaned up');
                 assert.strictEqual(await p.evaluate('document.querySelector("#good svg").style.visibility'), '', 'glyph restored');
                 assert.strictEqual(await p.evaluate('document.querySelector("#good circle").getAttribute("style") || ""'), '', 'temporary SVG paint properties restored');
