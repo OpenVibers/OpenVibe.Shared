@@ -74,7 +74,7 @@ const wait = async (p, expr) => { for (let i = 0; i < 100; i++) { if (await p.ev
                 ], `${theme} ${width}: only known positive metrics show`);
                 for (const row of state.rows) {
                     assert.deepStrictEqual(row.titles, row.labels, `${theme} ${width}: plain titles and accessible names`);
-                    assert.ok(row.widths.every((n) => n >= 44) && row.heights.every((n) => n >= 44), `${theme} ${width}: touch targets ${JSON.stringify(row)}`);
+                    assert.ok(row.widths.every((n) => n >= 44) && row.heights.every((n) => n >= (width < 700 ? 44 : 34)), `${theme} ${width}: touch targets (a mouse gets the quiet row of 34 px) ${JSON.stringify(row)}`);
                     assert.ok(row.gap <= 2 && row.inside, `${theme} ${width}: even cells within the row ${JSON.stringify(row)}`);
                 }
                 const pressed = await p.evaluate(`(() => { const b=document.querySelector('.ovfd-post .ovfd-act-metric'); b.click();

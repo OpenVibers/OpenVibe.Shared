@@ -120,7 +120,7 @@ assert.deepStrictEqual(H._defaultHome({ apps, yours: [{ id: 'you:vibe' }, { id: 
     const saved = { home: ['you:files', 'live', 'folder:my-a', 'gone'], folders: [{ id: 'my-a', name: 'Daily', apps: ['video', 'you:wallet', 'pics'] }] };
     const A = mount(saved);
     assert.strictEqual(A.home('GET').length, 1, 'it asks Network');
-    A.click('[data-id="folder:my-a"]');
+    A.click('[data-id="folder:my-a"]'); A.click('.ovh-tray .ovh-link');   // it opens where it stands; its name and places change behind "Rename or change\"
     A.rename('Morning');
     assert.deepStrictEqual(A.kept().home, saved.home, 'a save keeps your places and sites this menu does not list yet, each in its place');
     assert.deepStrictEqual(A.kept().folders.find((f) => f.id === 'my-a'), { id: 'my-a', name: 'Morning', apps: ['video', 'you:wallet', 'pics'] }, 'and the group keeps them too');
@@ -185,7 +185,7 @@ assert.deepStrictEqual(H._defaultHome({ apps, yours: [{ id: 'you:vibe' }, { id: 
     APPS.splice(0, APPS.length, ...many);
     const fullHome = ['folder:my-a'].concat(many.slice(2).map((a) => a.id));
     const E = mount({ home: fullHome, folders: [{ id: 'my-a', name: 'Daily', apps: ['s0', 's1'] }] }, null);
-    E.click('[data-id="folder:my-a"]');
+    E.click('[data-id="folder:my-a"]'); E.click('.ovh-tray .ovh-link');   // it opens where it stands; its name and places change behind "Rename or change\"
     E.click('.ovh-grid .ovh-app[data-id="s0"] .ovh-badge');
     assert.match(E.el.querySelector('.ovh-toast').textContent, /^Home is full/, 'it says Home is full');
     assert.deepStrictEqual(E.kept().home, fullHome, 'and no app falls off Home');
@@ -275,3 +275,4 @@ now = Date.parse('2026-12-18T23:12:00Z');
 document.dispatchEvent(new document.defaultView.Event('visibilitychange'));
 assert.strictEqual(shown(range), 'OpenVibe.Live · 4 min ago', 'and join again when they say the same');
 console.log('ov-home: text only, safe links, kept here and on Network, no cookies, the composer and wall, long-press and keys, the default Home, your own groups');
+   // it opens where it stands; its name and places change behind "Rename or change"

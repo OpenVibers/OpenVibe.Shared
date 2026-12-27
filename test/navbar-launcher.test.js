@@ -66,13 +66,13 @@ const server = http.createServer((req, res) => {
         await wait(150);
         await eventually(async () => assert.strictEqual(await p.evaluate(`!!document.querySelector('.ovs-displayrow .ovnav-display')`), true, 'Display is on the You tab'));
         assert.strictEqual(first.expanded, 'true', 'the burger says the menu is open');
-        // The drawer's "All sites" (kept for sites that ask for the legacy drawer) opens All apps in the first door
-        // (4.411.0: the Apps took the place of the list of every site): every site of the Frame, the one you are on too.
+        // The menu starts at its first view, also from the legacy drawer's "All sites" (2026-12-26); All apps opens from its
+        // own button there: every site of the Frame, the one you are on too.
         await p.evaluate(`document.querySelector('#openvibe-drawer [data-open-launcher]').click(), true`);
+        await eventually(async () => assert.ok(await p.evaluate(`!!document.querySelector('.ovs.is-open .ovs-appshome .ovh-home')`), 'the first view'));
+        await p.evaluate(`document.querySelector('.ovs.is-open .ovs-appshome .ovh-allbtn').click(), true`);
         await eventually(async () => assert.ok(await p.evaluate(`(() => { const b = document.querySelector('.ovs.is-open .ovs-appshome .ovh-head-t b'); return !!b && b.textContent.startsWith('All apps'); })()`), 'All apps opened'));
-        // 4.415.0: All apps opens on its groups (cards); A–Z is every app in one grid.
-        await p.evaluate(`[...document.querySelectorAll('.ovs-appshome .ovh-libbar button')].find((b) => /A–Z/.test(b.textContent)).click(), true`);
-        await eventually(async () => assert.ok(await p.evaluate(`document.querySelectorAll('.ovs-appshome .ovh-lib .ovh-grid .ovh-app').length > 0`), 'A–Z shows every app'));
+        await eventually(async () => assert.ok(await p.evaluate(`document.querySelectorAll('.ovs-appshome .ovh-lib .ovh-grid .ovh-app').length > 0`), 'every app, A to Z'));
         const all = await p.evaluate(`[...document.querySelectorAll('.ovs-appshome .ovh-lib .ovh-grid .ovh-app .ovh-name')].map((b) => b.textContent.trim())`);
         assert.ok(all.length >= 21, `every site of the Frame (${all.length})`);
         assert.ok(all.includes('Pics') && all.includes('Network'), `a product on its own domain and one in an unknown group are there (${all.join(', ')})`);

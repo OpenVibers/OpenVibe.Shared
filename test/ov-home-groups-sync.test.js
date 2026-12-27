@@ -77,7 +77,7 @@ function page(store, { apps, tools = [], clock }) {
         const A = page(dev1, { apps: APPS, clock });
         A.home('GET')[0].answer(Object.assign({ updated_at: '2026-12-22T09:00:00.000Z' }, start));
         await settle();
-        A.click('[data-id="folder:my-a"]');
+        A.click('[data-id="folder:my-a"]'); A.click('.ovh-tray .ovh-link');   // it opens where it stands; its name and places change behind "Rename or change\"
         A.rename('Morning');
         A.debounce();
         A.home('PUT')[0].answer({ error: 'home-screen.error' }, 503);
@@ -101,7 +101,7 @@ function page(store, { apps, tools = [], clock }) {
         const B = page(dev2, { apps: APPS, clock: slow });
         B.home('GET')[0].answer(Object.assign({ updated_at: '2026-12-22T09:00:00.000Z' }, start));
         await settle();
-        B.click('[data-id="folder:my-a"]');
+        B.click('[data-id="folder:my-a"]'); B.click('.ovh-tray .ovh-link');   // it opens where it stands; its name and places change behind "Rename or change\"
         B.rename('Morning');
         B.debounce();
         B.home('PUT')[0].answer({ error: 'home-screen.error' }, 503);
@@ -117,7 +117,7 @@ function page(store, { apps, tools = [], clock }) {
         B2.home('PUT')[0].answer(Object.assign({ updated_at: '2026-12-22T12:30:00.000Z' }, JSON.parse(B2.home('PUT')[0].body)));
         await settle();
         assert.ok(!('dirty' in B2.kept()), 'Network has it now');
-        B2.click('[data-id="folder:my-a"]');
+        B2.click('[data-id="folder:my-a"]'); B2.click('.ovh-tray .ovh-link');   // it opens where it stands; its name and places change behind "Rename or change\"
         B2.rename('Noon');
         B2.debounce();
         B2.home('PUT')[1].answer({ error: 'home-screen.error' }, 503);
@@ -151,7 +151,7 @@ function page(store, { apps, tools = [], clock }) {
         const G = page(dev, { apps: APPS, clock });
         G.home('GET')[0].answer(none);
         await settle();
-        G.click('[data-id="folder:my-a"]');
+        G.click('[data-id="folder:my-a"]'); G.click('.ovh-tray .ovh-link');   // it opens where it stands; its name and places change behind "Rename or change\"
         G.rename('Morning');
         G.debounce();
         G.home('PUT')[0].answer({ error: 'home-screen.error' }, 503);
@@ -170,7 +170,7 @@ function page(store, { apps, tools = [], clock }) {
         const H = page(dev, { apps: APPS, clock });
         H.home('GET')[0].answer(none);
         await settle();
-        H.click('[data-id="folder:my-a"]');
+        H.click('[data-id="folder:my-a"]'); H.click('.ovh-tray .ovh-link');   // it opens where it stands; its name and places change behind "Rename or change\"
         H.rename('Noon');
         const H2 = page(dev, { apps: APPS, clock });
         H2.home('GET')[0].answer(none);
@@ -235,7 +235,7 @@ function page(store, { apps, tools = [], clock }) {
         const mine = Array.from({ length: 32 }, (_, i) => ({ id: `my-g${i}`, name: `G${i}`, apps: [many[i].id] }));
         const stored = { home: mine.map((f) => `folder:${f.id}`).concat(many.slice(32, 36).map((a) => a.id)), folders: mine };
         const F = page(new Map([['ovs-home', JSON.stringify(stored)]]), { apps: many, tools, clock });
-        F.click('[data-id="folder:my-g31"]');
+        F.click('[data-id="folder:my-g31"]'); F.click('.ovh-tray .ovh-link');   // it opens where it stands; its name and places change behind "Rename or change\"
         F.rename('Last');
         F.debounce();
         const wire = JSON.parse(F.home('PUT')[0].body);
@@ -245,3 +245,4 @@ function page(store, { apps, tools = [], clock }) {
     }
     console.log('ov-home groups sync: a stale unsent copy yields to a newer one, a held app keeps Network\'s answer, every group on Home goes up');
 })().catch((e) => { console.error(e); process.exit(1); });
+   // it opens where it stands; its name and places change behind "Rename or change"
