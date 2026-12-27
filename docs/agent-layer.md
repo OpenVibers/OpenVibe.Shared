@@ -101,6 +101,12 @@ alt remains empty, lists retain ordering/nesting, and tables use pipe rows. The 
 row is the Markdown header. CSS-generated content and arbitrary browser layout are outside
 this server-rendered conversion's scope.
 
+### Pages kept out of search
+
+A page that says `noindex` or `none` (its `X-Robots-Tag`, for every crawler or one, or a robots meta such as
+`<meta name="robots">` or `<meta name="googlebot">`) gets no Markdown copy made from it, however it is cached.
+A page `render()` returns with such a meta keeps its copy, sent with `X-Robots-Tag: noindex`.
+
 ### No AI training, per person
 
 A person can turn off "Use my public posts for AI training" (OpenVibe.Network). Their pages then say no. A page tells

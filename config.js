@@ -136,6 +136,9 @@ function adminRoutes(stores, o = {}) {
         if (ok === false) throw new ConfigError('config.fresh_required', 'a fresh sign-in is required for this change', { status: 403 });
     }
 
+    // The revision a write's checks read, for the store to refuse the write when another landed first (a store that cannot say has none).
+    const checkedOn = (s) => (typeof s.revision === 'function' ? { expectedRevision: s.revision() } : {});
+
     const handlers = {
         async list(req, res) {
             const namespaces = [];
@@ -162,7 +165,9 @@ function adminRoutes(stores, o = {}) {
             if (body.merge !== undefined && typeof body.merge !== 'boolean') throw new ConfigError('config.bad_request', 'merge must be true or false', { status: 400 });
             const actor = await actorOf(req);
             if (!subjectRef(actor)) throw new ConfigError('config.actor_required', 'the request does not name the acting subject', { status: 403 });
-            const opts = { merge: body.merge === true, unset: body.unset || [], actor, reason: body.reason };
+            // The checks below read the active revision; the change is made on that one or not at all (409 config.stale when another
+            // change, a secret write too, landed while it waited its turn).
+            const opts = { merge: body.merge === true, unset: body.unset || [], actor, reason: body.reason, ...checkedOn(s) };
             const keys = await s.changes(body.values, opts);
             if (!(await allowed(req, { action: 'write', namespace: s.namespace, keys }))) throw new ConfigError('config.forbidden', 'not allowed to change these keys', { status: 403 });
             const classes = await s.classes(body.values, opts);
@@ -181,13 +186,14 @@ function adminRoutes(stores, o = {}) {
             if (body.to != null && !Number.isInteger(body.to)) throw new ConfigError('config.bad_request', 'to must be a revision number', { status: 400 });
             const actor = await actorOf(req);
             if (!subjectRef(actor)) throw new ConfigError('config.actor_required', 'the request does not name the acting subject', { status: 403 });
+            const checked = checkedOn(s);
             const target = await s.rollbackTarget(body.to);
             const keys = await s.changes(null, { revision: target });
             if (!(await allowed(req, { action: 'write', namespace: s.namespace, keys }))) throw new ConfigError('config.forbidden', 'not allowed to change these keys', { status: 403 });
             const classes = await s.classes(null, { revision: target });
             const gated = [...new Set([...keys.filter((k) => classes[k] === 'secret'), ...keys.filter((k) => s.isDanger(k))])];
             if (gated.length) await fresh(req, s, gated);
-            send(res, 200, await s.rollback({ to: target, reason: body.reason, actor }));
+            send(res, 200, await s.rollback({ to: target, reason: body.reason, actor, ...checked }));
         },
         async secretPut(req, res) {
             const s = storeFor(req);

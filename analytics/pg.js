@@ -29,6 +29,10 @@ const MAX_BUFFER = 5000;
 const MAX_BOT_API_KEYS = 1000;   // 1000 rows x 6 values stays one INSERT; beyond it a call keeps its raw row
 const MAX_SALT_DAYS = 4;         // keeps recent UTC days cached so midnight-spanning batches do not thrash
 const DAY = 86400000;
+// After a failed flush the next one waits 5 s, then 10, 20, 40 and at most 60 s, so a database that is down is not asked
+// (and a 'Flush error' logged) on every request.
+const RETRY_MIN_MS = 5000;
+const RETRY_MAX_MS = 60000;
 /**
  * A page view: a page somebody was shown. A request answered 4xx or 5xx showed none; it is an error (error_count).
  * 2026-11-18: six hours of a scanner's failed page requests, 237,000 of them, stood in OpenVibe.Live's page views.
@@ -153,10 +157,12 @@ class AnalyticsTrackerPg extends AnalyticsTrackerCore {
         this._salts = new Map();       // day → shared salt (cached after the first read)
         this._botApi = new Map();      // counted bot API calls waiting for the flush: hour|group|status|family → row
         this._flushing = null;
+        this._failures = 0;            // flushes that failed in a row
+        this._failedAt = 0;            // when the last of them failed
         if (opts.timers !== false) {
             const every = (fn, ms) => { const t = setInterval(fn, ms); if (t.unref) t.unref(); this._timers.push(t); };
             const once = (fn, ms) => { const t = setTimeout(fn, ms); if (t.unref) t.unref(); this._timers.push(t); };
-            every(() => { this.flush().catch(() => {}); this._sweep(); }, 5000);
+            every(() => { if (this._retryDue()) this.flush().catch(() => {}); this._sweep(); }, 5000);
             every(() => { this.aggregate().catch(() => {}); }, 3600e3);
             once(() => { this.aggregate().catch(() => {}); }, 10_000);
             if (opts.retention !== false) {
@@ -216,7 +222,13 @@ class AnalyticsTrackerPg extends AnalyticsTrackerCore {
     _push(event) {
         if (this._buffer.length >= MAX_BUFFER) this._buffer.shift();
         this._buffer.push(event);
-        if (this._buffer.length >= 100) this.flush().catch(() => {});
+        if (this._buffer.length >= 100 && this._retryDue()) this.flush().catch(() => {});
+    }
+
+    /** May a flush start on its own (a full buffer, the timer)? Not while the wait after a failed one runs. */
+    _retryDue() {
+        if (!this._failures) return true;
+        return this._now() - this._failedAt >= Math.min(RETRY_MAX_MS, RETRY_MIN_MS * 2 ** (this._failures - 1));
     }
 
     /** The day's salt every process of the service shares: read, or created by the first process to need it. */
@@ -299,7 +311,10 @@ class AnalyticsTrackerPg extends AnalyticsTrackerCore {
                         DO UPDATE SET hits = analytics_bot_api_daily.hits + excluded.hits`, dayVals);
                 }
             });
+            this._failures = 0;
         } catch (err) {
+            this._failures += 1;
+            this._failedAt = this._now();
             console.error(`[Analytics:${this.service}] Flush error:`, err.message);
             this._buffer = events.concat(this._buffer).slice(-MAX_BUFFER);
             this._pending = pending.concat(this._pending).slice(-MAX_BUFFER);
