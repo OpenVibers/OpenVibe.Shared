@@ -33,6 +33,7 @@ assert.deepStrictEqual(example.mentions.map((term) => term.id), ['fixture']);
 assert.strictEqual(require.resolve('openvibe-shared/devblog'), path.join(ROOT, 'devblog-server.js'));
 assert.strictEqual(require.resolve('openvibe-shared/footer'), path.join(ROOT, 'footer-server.js'), 'the footer subpath is its server entry');
 assert.strictEqual(require('openvibe-shared/footer'), require('../footer.js'), 'one footer, the same object in Node');
+assert.ok(require('openvibe-shared/footer').CSS.includes('.ovf'), 'the footer subpath carries the footer stylesheet in Node');
 {
     const blog = require('openvibe-shared/devblog');
     assert.strictEqual(blog, require('../devblog'), 'one kit, the same object in Node');
