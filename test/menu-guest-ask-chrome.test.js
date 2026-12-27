@@ -113,7 +113,7 @@ const OPEN = "OpenVibeSearch.open({ service: 'live', scope: { label: 'Live', pag
         assert.equal(card.q, 'How do I go live from my browser?');
         assert.match(card.text, /no OBS, no follower minimum/);
         assert.equal(card.link, 'https://openvibe.live/go-live', 'the link is a link');
-        assert.equal(card.note, '2 more today as a guest');
+        assert.equal(card.note, '2 more today as an anon');
         assert.equal(await page.evaluate("document.querySelector('.ovs-gans-why').textContent"), 'cheap-1: the cheapest model that fits this task', 'Auto\'s receipt (4.330.0)');
         assert.equal(await page.evaluate("[...document.querySelectorAll('.ovs-list a')].some((a) => /How do I go live/.test(a.textContent))"), false, 'the list is back to its start');
         assert.deepEqual([card.signIn, card.signInText], ['https://openvibe.network/login?return=here', 'Sign in for 100 a day']);
@@ -152,14 +152,14 @@ const OPEN = "OpenVibeSearch.open({ service: 'live', scope: { label: 'Live', pag
         await typeInBox('Tell me something you will refuse?');
         await key('Enter');
         assert.ok(await until("/will not answer/.test((document.querySelector('.ovs-gans .ovs-gans-t.is-in') || {}).textContent || '')"), 'the refusal');
-        assert.deepEqual(await outcome(), { text: 'Vibe will not answer that. That counted: 1 guest question left today.', none: true, again: false, signIn: 'Sign in', box: '', wide: 390 });
+        assert.deepEqual(await outcome(), { text: 'Vibe will not answer that. That counted: 1 anon question left today.', none: true, again: false, signIn: 'Sign in', box: '', wide: 390 });
         await shot('refused');
         // An empty reply: the words come back to the box, to be asked another way.
         mode = 'empty'; nextNumber = 654;
         await typeInBox('What is the nothing question?');
         await key('Enter');
         assert.ok(await until("/no answer to that/.test((document.querySelector('.ovs-gans .ovs-gans-t.is-in') || {}).textContent || '')"), 'the empty reply');
-        assert.deepEqual(await outcome(), { text: 'Vibe had no answer to that. Try asking another way. That did not count: 1 guest question left today.', none: true, again: false, signIn: 'Sign in', box: 'What is the nothing question?', wide: 390 });
+        assert.deepEqual(await outcome(), { text: 'Vibe had no answer to that. Try asking another way. That did not count: 1 anon question left today.', none: true, again: false, signIn: 'Sign in', box: 'What is the nothing question?', wide: 390 });
         assert.equal(asked.length, 5);
         // Beside the previous ov-guest-ask.js (a page's own copy, no kind()): a refusal still offers no Try again (it
         // counted, and the same words would count again), and an empty reply still goes back to the box.
@@ -168,12 +168,12 @@ const OPEN = "OpenVibeSearch.open({ service: 'live', scope: { label: 'Live', pag
         await typeInBox('Tell me the refused thing again?');
         await key('Enter');
         assert.ok(await until("/will not answer/.test((document.querySelector('.ovs-gans .ovs-gans-t.is-in') || {}).textContent || '')"), 'the refusal, beside an older core');
-        assert.deepEqual(await outcome(), { text: 'Vibe will not answer that. That counted: 1 guest question left today.', none: true, again: false, signIn: 'Sign in', box: '', wide: 390 });
+        assert.deepEqual(await outcome(), { text: 'Vibe will not answer that. That counted: 1 anon question left today.', none: true, again: false, signIn: 'Sign in', box: '', wide: 390 });
         mode = 'empty'; nextNumber = 543;
         await typeInBox('What is the older nothing question?');
         await key('Enter');
         assert.ok(await until("/no answer to that/.test((document.querySelector('.ovs-gans .ovs-gans-t.is-in') || {}).textContent || '')"), 'the empty reply, beside an older core');
-        assert.deepEqual(await outcome(), { text: 'Vibe had no answer to that. Try asking another way. That did not count: 1 guest question left today.', none: true, again: false, signIn: 'Sign in', box: 'What is the older nothing question?', wide: 390 });
+        assert.deepEqual(await outcome(), { text: 'Vibe had no answer to that. Try asking another way. That did not count: 1 anon question left today.', none: true, again: false, signIn: 'Sign in', box: 'What is the older nothing question?', wide: 390 });
         assert.equal(asked.length, 7);
         await page.evaluate('window.OpenVibeGuestAsk.kind = window.__kind');
 
@@ -183,6 +183,7 @@ const OPEN = "OpenVibeSearch.open({ service: 'live', scope: { label: 'Live', pag
         await key('Enter');
         assert.ok(await until("/Sign in \\(free\\) to ask up to 100 a day/.test((document.querySelector('.ovs-gans .ovs-gans-t.is-in') || {}).textContent || '')"), 'the limit');
         assert.deepEqual(await page.evaluate("[!!document.querySelector('.ovs-gans-again'), (document.querySelector('.ovs-gans-go') || {}).textContent]"), [false, 'Sign in (free)']);
+        assert.match((await outcome()).text, /3 anon questions/);
         await shot('limit');
 
         // Closed: the card goes, the list stays.

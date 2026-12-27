@@ -197,7 +197,7 @@ const server = http.createServer((req, res) => {
         assert.ok(await until(p, `document.querySelectorAll('.ovfd-act').length === 5`), 'every activity kind is one row');
         const acts = await p.evaluate(`({ titles: [...document.querySelectorAll('.ovfd-act-txt > b')].map((b) => b.textContent), days: [...document.querySelectorAll('.ovfd-day')].map((d) => d.textContent),
             plus: (document.querySelector('.ovfd-tile-num b') || {}).textContent, date: (document.querySelector('.ovfd-tile-date') || {}).textContent || '', eventMore: (document.querySelector('.ovfd-k-event .ovfd-act-more') || {}).textContent || '', badge: !!document.querySelector('.ovfd-badge svg'),
-            selfImages: [...document.querySelectorAll('.ovfd-list img')].filter((i) => !i.getAttribute('src') || i.src === location.href).length })`);
+            selfImages: [...document.querySelectorAll('.ovfd-list img')].filter((i) => (!i.getAttribute('src') && !i.dataset.ovfdSrc) || i.src === location.href).length })`);
         assert.deepStrictEqual(acts.titles, ['3 people joined today', '#general is busy', 'First Post', 'Launch party', 'Japanese old guy'], `rows say what happened (${acts.titles})`);
         assert.deepStrictEqual(acts.days, ['Today', 'Yesterday'], 'a day line where the day changes');
         assert.strictEqual(acts.plus, '+3', 'people joined: the count on the tile');
@@ -227,14 +227,15 @@ const server = http.createServer((req, res) => {
         // 4.266.0: a first page that leaves the end in view loads the next one with no scrolling at all (an observer
         // speaks only on a change; the end never moved, so the next page never came).
         {
-            const tall = await h.openPage(browser, await browser.newContext(), { width: 390, height: 4000, block: ['*openvibe.tools*', '*jsdelivr*', '*openvibe.media*'] });
+            // Rich cards reserve their actual picture space and carry the excerpt. Give the tall-page fixture enough room for all twelve before testing pagination without scroll.
+            const tall = await h.openPage(browser, await browser.newContext(), { width: 390, height: 6000, block: ['*openvibe.tools*', '*jsdelivr*', '*openvibe.media*'] });
             await tall.goto(`${base}/`, { maxMs: 6000 });
             assert.ok(await until(tall, `!!document.getElementById('openvibe-burger')`), 'the navbar is up (tall)');
             await tall.evaluate(`document.getElementById('openvibe-burger').click(), true`);
             assert.ok(await until(tall, `!!document.querySelector('.ovs.is-open [data-tab="feed"]')`), 'the menu opened (tall)');
             // The first page answers slowly: the observer's first word comes while it loads (and is ignored then).
             await tall.evaluate(`window.__slowFirst = 1200, document.querySelector('.ovs [data-tab="feed"]').click(), true`);
-            assert.ok(await until(tall, `document.querySelectorAll('.ovfd-list > a, .ovfd-list > .ovfd-post > a').length >= 24`, 12000), 'the end in view at once: the next page comes with no scroll');
+            assert.ok(await until(tall, `document.querySelectorAll('.ovfd-list > a, .ovfd-list > .ovfd-post > a').length >= 24`, 12000), `the end in view at once: the next page comes with no scroll (${await tall.evaluate(`JSON.stringify({cards:document.querySelectorAll('.ovfd-list > a, .ovfd-list > .ovfd-post > a').length, viewport:innerHeight, end:document.querySelector('.ovfd-more')?.getBoundingClientRect().top})`)})`);
         }
         {
             const wide = await h.openPage(browser, await browser.newContext(), { width: 1280, height: 800, block: ['*openvibe.tools*', '*jsdelivr*', '*openvibe.media*'] });

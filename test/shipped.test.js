@@ -226,7 +226,24 @@ const data = {
     const onlyBumps = { entries: [mixed.entries[0], mixed.entries[1]] };
     const list3 = document.createElement('section');
     shipped.render(list3, onlyBumps, { service: 'wiki', limit: 5 });
-    assert.strictEqual(list3.querySelectorAll('li').length, 2, 'only pin bumps shipped: shown anyway, never an empty block');
+    assert.strictEqual(list3.querySelectorAll('li').length, 0, 'only pin bumps: no rows');
+    assert.strictEqual(list3.hidden, true, 'only pin bumps: hide the block');
+    shipped.renderLatest(pill2, onlyBumps, { service: 'wiki' });
+    assert.strictEqual(pill2.hidden, true, 'only pin bumps: hide the chip');
+    // A genuine feature whose title merely contains a version stays; only package pins and release lines are passed over.
+    const genuine = bump(1, 'Pin your favorite creator on client 2.3.4 (#50)');
+    const pins = { entries: [bump(2, 'Pin Shared to 4.547.0 (#51)'), bump(3, 'Wiki: Pin openvibe-sdk v0.512.0'), bump(4, 'Release 4.547.0'), bump(6, 'Release 4.548.0: (#1242) (#1254)'), bump(7, 'Release 4.548.0:'),
+        bump(8, "Merge remote-tracking branch 'refs/remotes/build/main' into dot/agents-third-look (+1) (#613)"), genuine, bump(5, 'Pin Shared to 4.546.0')] };
+    const pill3 = document.createElement('a');
+    shipped.renderLatest(pill3, pins, { service: 'wiki' });
+    assert.ok(pill3.textContent.includes('Pin your favorite creator on client 2.3.4'), 'a feature with a version in its title is the latest');
+    const list4 = document.createElement('section');
+    shipped.render(list4, pins, { service: 'wiki', limit: 5 });
+    assert.deepStrictEqual([...list4.querySelectorAll('li .ov-shipped-subject')].map((a) => a.textContent), ['Pin your favorite creator on client 2.3.4']);
+    const alone = { entries: [genuine] };
+    const pill4 = document.createElement('a');
+    shipped.renderLatest(pill4, alone, { service: 'wiki' });
+    assert.strictEqual(pill4.hidden, false, 'a genuine feature alone is visible');
     assert.ok(shippedCss.includes('.ov-shipped-ic svg{width:20px;height:20px}'), 'a 20 px rocket in its 32 px tile (12-12)');
 console.log('shipped: all checks passed');
 })().catch((e) => { console.error(e); process.exit(1); });

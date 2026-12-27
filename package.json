@@ -1,6 +1,6 @@
 {
   "name": "openvibe-shared",
-  "version": "4.547.0",
+  "version": "4.550.0",
   "description": "Shared navbar, footer, themes, icons, legal pages, SEO, auth and analytics for every OpenVibe site",
   "main": "index.js",
   "bin": {
@@ -11,6 +11,7 @@
     "./seo-actions": "./seo-actions.js",
     ".": "./index.js",
     "./offer-card": "./offer-card.js",
+    "./ov-phone-deck": "./ov-phone-deck.js",
     "./ov-arrange": "./ov-arrange.js",
     "./ov-arrange-core": "./ov-arrange-core.js",
     "./pins": "./scripts/pins.js",
@@ -36,6 +37,7 @@
     "./brand": "./brand.js",
     "./bottom": "./bottom.js",
     "./browser-harness": "./browser-harness.js",
+    "./says-anon": "./test/helpers/says-anon.js",
     "./field-rings": "./field-rings.js",
     "./builtin-themes": "./builtin-themes.js",
     "./cache-policy": "./cache-policy.js",
@@ -254,6 +256,7 @@
     "templates/",
     "CHANGELOG.md",
     "docs/agent-layer.md",
+    "test/helpers/says-anon.js",
     "docs/terms-linker.md",
     "docs/vibes-pay.md"
   ],
@@ -287,6 +290,7 @@
   ],
   "license": "MIT",
   "dependencies": {
+    "acorn": "^8.19.0",
     "clean-css": "^5.3.3",
     "htmlparser2": "10.1.0",
     "jsonwebtoken": "^9.0.0",
@@ -299,8 +303,8 @@
   "devDependencies": {
     "@electric-sql/pglite": "^0.5.8",
     "express": "^4.22.3",
-    "openvibe-contracts": "https://git.openvibe.codes/api/v1/repos/openvibers/openvibe.contracts/archive/v0.512.0.tar.gz",
-    "openvibe-sdk": "https://git.openvibe.codes/api/v1/repos/openvibers/openvibe.sdk/archive/v0.258.0.tar.gz"
+    "openvibe-contracts": "https://git.openvibe.codes/api/v1/repos/openvibers/openvibe.contracts/archive/v0.513.0.tar.gz",
+    "openvibe-sdk": "https://git.openvibe.codes/api/v1/repos/openvibers/openvibe.sdk/archive/v0.260.0.tar.gz"
   },
   "pinBump": {
     "openvibe-sdk": [
