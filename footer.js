@@ -45,6 +45,61 @@
     if (typeof window !== 'undefined') window.OpenVibeFooter = api;           // browser
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
     'use strict';
+    // BEGIN network origin policy (scripts/build-network-origin.js)
+    function ovIsLocalPage(scope = globalThis) {
+        const location = scope.location || (scope.window && scope.window.location);
+        const host = String(location && (location.hostname || '')).toLowerCase().replace(/\.$/, '');
+        return host === 'localhost' || host === '127.0.0.1' || host === '[::1]' || host === '::1' || host.endsWith('.test') || host.endsWith('.localhost');
+    }
+    function ovNetworkUrl(input, scope = globalThis) {
+        if (!ovIsLocalPage(scope)) return input;
+        const raw = typeof input === 'string' ? input : input && (input.url || input.href);
+        // Do not rewrite other services, explicitly configured development endpoints, or relative requests.
+        if (typeof raw !== 'string' || !/^(?:https?:)?\/\/openvibe\.network(?::\d+)?(?:[/?#]|$)/i.test(raw)) return input;
+        const location = scope.location || scope.window.location;
+        const doc = scope.document || (scope.window && scope.window.document);
+        const html = doc && doc.documentElement;
+        const named = (html && typeof html.getAttribute === 'function' && html.getAttribute('data-ov-network')) || scope.OV_NETWORK_ORIGIN;
+        if (typeof named !== 'string' || !named.trim()) return null;
+        try {
+            const base = new URL(named.trim(), location.href || location.origin);
+            if (!/^https?:$/.test(base.protocol) || base.username || base.password || /(^|\.)openvibe\.network$/i.test(base.hostname)) return null;
+            const asked = new URL(raw, location.href || location.origin);
+            const next = base.origin + base.pathname.replace(/\/+$/, '') + asked.pathname + asked.search + asked.hash;
+            if (typeof input === 'string') return next;
+            if (typeof Request === 'function' && input instanceof Request) return new Request(next, input);
+            return new URL(next);
+        } catch { return null; }
+    }
+    function ovConfigureNetwork(value, scope = globalThis) {
+        if (!ovIsLocalPage(scope) || typeof value !== 'string' || !value.trim() || scope.OV_NETWORK_ORIGIN) return false;
+        const doc = scope.document || (scope.window && scope.window.document);
+        if (doc && doc.documentElement && doc.documentElement.getAttribute && doc.documentElement.getAttribute('data-ov-network')) return false;
+        try {
+            const location = scope.location || scope.window.location;
+            const base = new URL(value.trim(), location.href || location.origin);
+            if (!/^https?:$/.test(base.protocol) || base.username || base.password || /(^|\.)openvibe\.network$/i.test(base.hostname)) return false;
+            scope.OV_NETWORK_ORIGIN = base.origin + base.pathname.replace(/\/+$/, '');
+            return true;
+        } catch { return false; }
+    }
+    function ovNetworkFetch(fetcher, input, ...args) {
+        const url = ovNetworkUrl(input);
+        if (url === null) return Promise.reject(new TypeError('Network unavailable on this local page'));
+        return fetcher(url, ...args);
+    }
+    function ovNetworkBeacon(input, ...args) {
+        const url = ovNetworkUrl(input);
+        return url !== null && typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function'
+            ? navigator.sendBeacon(url, ...args) : false;
+    }
+    function ovNetworkAsset(input) {
+        // Static shared files are available on a local fixture's own /shared path.
+        return ovIsLocalPage() && typeof input === 'string' && input.startsWith('https://openvibe.network/shared/')
+            ? input.slice('https://openvibe.network'.length) : input;
+    }
+    const fetch = typeof globalThis.fetch === 'function' ? (...args) => ovNetworkFetch((...xs) => globalThis.fetch(...xs), ...args) : undefined;
+    // END network origin policy
     // BEGIN username helpers (scripts/build-usernames.js)
     function ovAccountLabel(p) {
         const u = p?.username, d = p?.display_name;
@@ -452,7 +507,7 @@
         // Without one in the record, the Network's /avatar/<username>: the picture the account has now (navbar.js, the same rule).
         const media = /^https:\/\/openvibe\.media\/o\/med_[0-9A-Za-z]{10,40}$/.test(user.avatar_url || '');
         const subject = subjectOf(user);
-        const sized = media ? `${user.avatar_url}?w=64&fmt=webp` : (subject ? `${NETWORK_URL}/avatar/u/${subject}?s=32` : (user.username && !user.is_anon ? `${NETWORK_URL}/avatar/${encodeURIComponent(user.username)}?s=32` : ''));
+        const sized = ovNetworkUrl(media ? `${user.avatar_url}?w=64&fmt=webp` : (subject ? `${NETWORK_URL}/avatar/u/${subject}?s=32` : (user.username && !user.is_anon ? `${NETWORK_URL}/avatar/${encodeURIComponent(user.username)}?s=32` : '')));
         const avatar = sized
             ? `<img src="${esc(sized)}" alt="" width="${media ? 64 : 32}" height="${media ? 64 : 32}" loading="lazy" decoding="async" data-ov-initial="${esc(String(name).charAt(0).toUpperCase())}">`
             : `<span>${esc(String(name).charAt(0).toUpperCase())}</span>`;
@@ -1110,7 +1165,7 @@ html[data-ov-motion=off] .ovf-who[open] :is(.ovf-who-facts,.ovf-who-gh,.ovf-spli
         if (_shippedLoading || document.querySelector('script[data-ov-shipped-src]')) return;
         _shippedLoading = true;
         const sc = document.createElement('script');
-        let src = `${NETWORK_URL}/shared/shipped.js`;
+        let src = ovNetworkAsset(`${NETWORK_URL}/shared/shipped.js`);
         try { if (OWN_SRC) src = new URL('shipped.js', OWN_SRC).href; } catch { /* */ }
         sc.src = src + (FOOTER_REV['shipped.js'] ? `?v=${FOOTER_REV['shipped.js']}` : '');
         sc.defer = true;
@@ -1119,6 +1174,7 @@ html[data-ov-motion=off] .ovf-who[open] :is(.ovf-who-facts,.ovf-who-gh,.ovf-spli
     }
 
     function init(cfg = {}) {
+        ovConfigureNetwork(cfg.apiBase);
         _cfg = { ...DEFAULTS, ..._cfg, ...cfg };
         _cfg.service = _cfg.service || detectService();
         injectCSS();

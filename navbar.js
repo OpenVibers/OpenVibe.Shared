@@ -2,6 +2,61 @@
 
 (function (root) {
     'use strict';
+    // BEGIN network origin policy (scripts/build-network-origin.js)
+    function ovIsLocalPage(scope = globalThis) {
+        const location = scope.location || (scope.window && scope.window.location);
+        const host = String(location && (location.hostname || '')).toLowerCase().replace(/\.$/, '');
+        return host === 'localhost' || host === '127.0.0.1' || host === '[::1]' || host === '::1' || host.endsWith('.test') || host.endsWith('.localhost');
+    }
+    function ovNetworkUrl(input, scope = globalThis) {
+        if (!ovIsLocalPage(scope)) return input;
+        const raw = typeof input === 'string' ? input : input && (input.url || input.href);
+        // Do not rewrite other services, explicitly configured development endpoints, or relative requests.
+        if (typeof raw !== 'string' || !/^(?:https?:)?\/\/openvibe\.network(?::\d+)?(?:[/?#]|$)/i.test(raw)) return input;
+        const location = scope.location || scope.window.location;
+        const doc = scope.document || (scope.window && scope.window.document);
+        const html = doc && doc.documentElement;
+        const named = (html && typeof html.getAttribute === 'function' && html.getAttribute('data-ov-network')) || scope.OV_NETWORK_ORIGIN;
+        if (typeof named !== 'string' || !named.trim()) return null;
+        try {
+            const base = new URL(named.trim(), location.href || location.origin);
+            if (!/^https?:$/.test(base.protocol) || base.username || base.password || /(^|\.)openvibe\.network$/i.test(base.hostname)) return null;
+            const asked = new URL(raw, location.href || location.origin);
+            const next = base.origin + base.pathname.replace(/\/+$/, '') + asked.pathname + asked.search + asked.hash;
+            if (typeof input === 'string') return next;
+            if (typeof Request === 'function' && input instanceof Request) return new Request(next, input);
+            return new URL(next);
+        } catch { return null; }
+    }
+    function ovConfigureNetwork(value, scope = globalThis) {
+        if (!ovIsLocalPage(scope) || typeof value !== 'string' || !value.trim() || scope.OV_NETWORK_ORIGIN) return false;
+        const doc = scope.document || (scope.window && scope.window.document);
+        if (doc && doc.documentElement && doc.documentElement.getAttribute && doc.documentElement.getAttribute('data-ov-network')) return false;
+        try {
+            const location = scope.location || scope.window.location;
+            const base = new URL(value.trim(), location.href || location.origin);
+            if (!/^https?:$/.test(base.protocol) || base.username || base.password || /(^|\.)openvibe\.network$/i.test(base.hostname)) return false;
+            scope.OV_NETWORK_ORIGIN = base.origin + base.pathname.replace(/\/+$/, '');
+            return true;
+        } catch { return false; }
+    }
+    function ovNetworkFetch(fetcher, input, ...args) {
+        const url = ovNetworkUrl(input);
+        if (url === null) return Promise.reject(new TypeError('Network unavailable on this local page'));
+        return fetcher(url, ...args);
+    }
+    function ovNetworkBeacon(input, ...args) {
+        const url = ovNetworkUrl(input);
+        return url !== null && typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function'
+            ? navigator.sendBeacon(url, ...args) : false;
+    }
+    function ovNetworkAsset(input) {
+        // Static shared files are available on a local fixture's own /shared path.
+        return ovIsLocalPage() && typeof input === 'string' && input.startsWith('https://openvibe.network/shared/')
+            ? input.slice('https://openvibe.network'.length) : input;
+    }
+    const fetch = typeof globalThis.fetch === 'function' ? (...args) => ovNetworkFetch((...xs) => globalThis.fetch(...xs), ...args) : undefined;
+    // END network origin policy
     // BEGIN username helpers (scripts/build-usernames.js)
     function ovAccountLabel(p) {
         const u = p?.username, d = p?.display_name;
@@ -897,7 +952,7 @@
     }
     function sibling(name) {
         const m = /^(https?:\/\/[^?#]*\/)navbar\.js(?:[?#]|$)/.exec(_selfSrc);
-        return `${m ? m[1] : 'https://openvibe.network/shared/'}${name}`;
+        return `${m ? m[1] : ovNetworkAsset('https://openvibe.network/shared/')}${name}`;
     }
     /** nav-icons.js next to this navbar.js (same origin, same release), else the network's copy. */
     function iconsUrl() {
@@ -1339,7 +1394,7 @@
             if (navigator.globalPrivacyControl || navigator.doNotTrack === '1' || !/^https:$/.test(location.protocol)) return;
             const hit = 'https://openvibe.network/api/frame/hit';
             let sent = false;
-            const send = () => { if (sent) return; sent = true; try { if (navigator.sendBeacon) navigator.sendBeacon(_config.user && !_config.user.is_anon ? `${hit}?in=1` : hit); } catch { /* */ } };
+            const send = () => { if (sent) return; sent = true; try { if (navigator.sendBeacon) ovNetworkBeacon(_config.user && !_config.user.is_anon ? `${hit}?in=1` : hit); } catch { /* */ } };
             // A page that knows its person, and a browser with no token at all (a guest), count now; only a browser
             // that may be signed in waits for the shared sign-in state, never longer than 2.5 s.
             if (_config.user || _config.auth === 'external' || !resolveToken()) return send();
@@ -2376,7 +2431,7 @@
      * The SDK returns guests with sso=none instead of showing an interactive login page.
      */
     function maybeSilentLogin() {
-        if (!_config.silentLogin || typeof location === 'undefined') return false;
+        if (!_config.silentLogin || typeof location === 'undefined' || (ovIsLocalPage() && ovNetworkUrl(_config.apiBase) !== _config.apiBase)) return false;
         // A sign-out here (the 'guest' cookie) is final. A round trip that once found no session (the 'guest' kept in
         // storage: a visit before signing in) is not: arriving from another OpenVibe site, where the person may well be
         // signed in now, earns one quiet round trip (11-14, the owner: openvibe.tours showed Sign in though every other
@@ -2417,6 +2472,7 @@
 
     /** Ask the network (hidden iframe + postMessage) whether this browser is signed in there. */
     function checkNetworkSession(timeoutMs = 4000) {
+        if (ovIsLocalPage() && ovNetworkUrl(_config.apiBase) !== _config.apiBase) return Promise.resolve(null);
         return new Promise((resolve) => {
             let done = false, frame = null, timer = null;
             const finish = (v) => { if (done) return; done = true; clearTimeout(timer); window.removeEventListener('message', onMsg); try { frame?.remove(); } catch { /* */ } resolve(v); };
@@ -3412,6 +3468,7 @@
 
         init(opts = {}) {
             if (opts.user) { _userEpoch++; opts = { ...opts, user: sessionPerson(opts.user) }; }
+            ovConfigureNetwork(opts.apiBase);
             Object.assign(_config, opts);
             // Balances and Messages on every site unless it says false or brings its own (4.130.0).
             if (opts.wallet === undefined) _config.wallet = true;

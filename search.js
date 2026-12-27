@@ -39,6 +39,61 @@
  */
 (function (root) {
     'use strict';
+    // BEGIN network origin policy (scripts/build-network-origin.js)
+    function ovIsLocalPage(scope = globalThis) {
+        const location = scope.location || (scope.window && scope.window.location);
+        const host = String(location && (location.hostname || '')).toLowerCase().replace(/\.$/, '');
+        return host === 'localhost' || host === '127.0.0.1' || host === '[::1]' || host === '::1' || host.endsWith('.test') || host.endsWith('.localhost');
+    }
+    function ovNetworkUrl(input, scope = globalThis) {
+        if (!ovIsLocalPage(scope)) return input;
+        const raw = typeof input === 'string' ? input : input && (input.url || input.href);
+        // Do not rewrite other services, explicitly configured development endpoints, or relative requests.
+        if (typeof raw !== 'string' || !/^(?:https?:)?\/\/openvibe\.network(?::\d+)?(?:[/?#]|$)/i.test(raw)) return input;
+        const location = scope.location || scope.window.location;
+        const doc = scope.document || (scope.window && scope.window.document);
+        const html = doc && doc.documentElement;
+        const named = (html && typeof html.getAttribute === 'function' && html.getAttribute('data-ov-network')) || scope.OV_NETWORK_ORIGIN;
+        if (typeof named !== 'string' || !named.trim()) return null;
+        try {
+            const base = new URL(named.trim(), location.href || location.origin);
+            if (!/^https?:$/.test(base.protocol) || base.username || base.password || /(^|\.)openvibe\.network$/i.test(base.hostname)) return null;
+            const asked = new URL(raw, location.href || location.origin);
+            const next = base.origin + base.pathname.replace(/\/+$/, '') + asked.pathname + asked.search + asked.hash;
+            if (typeof input === 'string') return next;
+            if (typeof Request === 'function' && input instanceof Request) return new Request(next, input);
+            return new URL(next);
+        } catch { return null; }
+    }
+    function ovConfigureNetwork(value, scope = globalThis) {
+        if (!ovIsLocalPage(scope) || typeof value !== 'string' || !value.trim() || scope.OV_NETWORK_ORIGIN) return false;
+        const doc = scope.document || (scope.window && scope.window.document);
+        if (doc && doc.documentElement && doc.documentElement.getAttribute && doc.documentElement.getAttribute('data-ov-network')) return false;
+        try {
+            const location = scope.location || scope.window.location;
+            const base = new URL(value.trim(), location.href || location.origin);
+            if (!/^https?:$/.test(base.protocol) || base.username || base.password || /(^|\.)openvibe\.network$/i.test(base.hostname)) return false;
+            scope.OV_NETWORK_ORIGIN = base.origin + base.pathname.replace(/\/+$/, '');
+            return true;
+        } catch { return false; }
+    }
+    function ovNetworkFetch(fetcher, input, ...args) {
+        const url = ovNetworkUrl(input);
+        if (url === null) return Promise.reject(new TypeError('Network unavailable on this local page'));
+        return fetcher(url, ...args);
+    }
+    function ovNetworkBeacon(input, ...args) {
+        const url = ovNetworkUrl(input);
+        return url !== null && typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function'
+            ? navigator.sendBeacon(url, ...args) : false;
+    }
+    function ovNetworkAsset(input) {
+        // Static shared files are available on a local fixture's own /shared path.
+        return ovIsLocalPage() && typeof input === 'string' && input.startsWith('https://openvibe.network/shared/')
+            ? input.slice('https://openvibe.network'.length) : input;
+    }
+    const fetch = typeof globalThis.fetch === 'function' ? (...args) => ovNetworkFetch((...xs) => globalThis.fetch(...xs), ...args) : undefined;
+    // END network origin policy
     // BEGIN username helpers (scripts/build-usernames.js)
     function ovAccountLabel(p) {
         const u = p?.username, d = p?.display_name;
@@ -1713,7 +1768,7 @@
     function guestLib() {
         if (root.OpenVibeGuestAsk) return Promise.resolve(root.OpenVibeGuestAsk);
         if (guestLoading) return guestLoading;
-        const src = typeof ctx.sibling === 'function' ? ctx.sibling('ov-guest-ask.js') : 'https://openvibe.network/shared/ov-guest-ask.js';
+        const src = typeof ctx.sibling === 'function' ? ctx.sibling('ov-guest-ask.js') : ovNetworkAsset('https://openvibe.network/shared/ov-guest-ask.js');
         guestLoading = new Promise((resolve, reject) => {
             const sc = document.createElement('script'); sc.src = src; sc.async = true;
             sc.onload = () => (root.OpenVibeGuestAsk ? resolve(root.OpenVibeGuestAsk) : reject(new Error('ov-guest-ask.js')));
@@ -3093,7 +3148,7 @@
         const li = a.closest('[data-sec]');
         const sec = li ? li.getAttribute('data-sec') : '';
         const peers = li ? Array.prototype.indexOf.call(li.querySelectorAll('a[data-i]'), a) : -1;
-        try { navigator.sendBeacon(b, new Blob([JSON.stringify({ host: location.hostname, section: sec, pos: peers, to: hostOf(it.url), kind: it.kind })], { type: 'text/plain' })); } catch { /* */ }
+        try { ovNetworkBeacon(b, new Blob([JSON.stringify({ host: location.hostname, section: sec, pos: peers, to: hostOf(it.url), kind: it.kind })], { type: 'text/plain' })); } catch { /* */ }
     }
 
     // ── The button becomes its tab (ask 334; the owner, 11-10: "when you click this button, I want it to animate into the

@@ -45,6 +45,7 @@
     "./files": "./files.js",
     "./footer": "./footer.js",
     "./frame": "./frame.js",
+    "./network-origin": "./network-origin.js",
     "./history": "./history.js",
     "./icons": "./ov-icons.js",
     "./indexnow": "./indexnow.js",

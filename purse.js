@@ -17,6 +17,60 @@
    A holder with data-purse="coins|vibes|balance" has the currency's colour as --pc; .ovp-play plays its icon's move. */
 (function (root) {
     'use strict';
+    // BEGIN network origin policy (scripts/build-network-origin.js)
+    function ovIsLocalPage(scope = globalThis) {
+        const location = scope.location || (scope.window && scope.window.location);
+        const host = String(location && (location.hostname || '')).toLowerCase().replace(/\.$/, '');
+        return host === 'localhost' || host === '127.0.0.1' || host === '[::1]' || host === '::1' || host.endsWith('.test') || host.endsWith('.localhost');
+    }
+    function ovNetworkUrl(input, scope = globalThis) {
+        if (!ovIsLocalPage(scope)) return input;
+        const raw = typeof input === 'string' ? input : input && (input.url || input.href);
+        // Do not rewrite other services, explicitly configured development endpoints, or relative requests.
+        if (typeof raw !== 'string' || !/^(?:https?:)?\/\/openvibe\.network(?::\d+)?(?:[/?#]|$)/i.test(raw)) return input;
+        const location = scope.location || scope.window.location;
+        const doc = scope.document || (scope.window && scope.window.document);
+        const html = doc && doc.documentElement;
+        const named = (html && typeof html.getAttribute === 'function' && html.getAttribute('data-ov-network')) || scope.OV_NETWORK_ORIGIN;
+        if (typeof named !== 'string' || !named.trim()) return null;
+        try {
+            const base = new URL(named.trim(), location.href || location.origin);
+            if (!/^https?:$/.test(base.protocol) || base.username || base.password || /(^|\.)openvibe\.network$/i.test(base.hostname)) return null;
+            const asked = new URL(raw, location.href || location.origin);
+            const next = base.origin + base.pathname.replace(/\/+$/, '') + asked.pathname + asked.search + asked.hash;
+            if (typeof input === 'string') return next;
+            if (typeof Request === 'function' && input instanceof Request) return new Request(next, input);
+            return new URL(next);
+        } catch { return null; }
+    }
+    function ovConfigureNetwork(value, scope = globalThis) {
+        if (!ovIsLocalPage(scope) || typeof value !== 'string' || !value.trim() || scope.OV_NETWORK_ORIGIN) return false;
+        const doc = scope.document || (scope.window && scope.window.document);
+        if (doc && doc.documentElement && doc.documentElement.getAttribute && doc.documentElement.getAttribute('data-ov-network')) return false;
+        try {
+            const location = scope.location || scope.window.location;
+            const base = new URL(value.trim(), location.href || location.origin);
+            if (!/^https?:$/.test(base.protocol) || base.username || base.password || /(^|\.)openvibe\.network$/i.test(base.hostname)) return false;
+            scope.OV_NETWORK_ORIGIN = base.origin + base.pathname.replace(/\/+$/, '');
+            return true;
+        } catch { return false; }
+    }
+    function ovNetworkFetch(fetcher, input, ...args) {
+        const url = ovNetworkUrl(input);
+        if (url === null) return Promise.reject(new TypeError('Network unavailable on this local page'));
+        return fetcher(url, ...args);
+    }
+    function ovNetworkBeacon(input, ...args) {
+        const url = ovNetworkUrl(input);
+        return url !== null && typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function'
+            ? navigator.sendBeacon(url, ...args) : false;
+    }
+    function ovNetworkAsset(input) {
+        // Static shared files are available on a local fixture's own /shared path.
+        return ovIsLocalPage() && typeof input === 'string' && input.startsWith('https://openvibe.network/shared/')
+            ? input.slice('https://openvibe.network'.length) : input;
+    }
+    // END network origin policy
     const CSS_REV = { 'purse.css': '44c76662b4e4' };
     // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
@@ -207,7 +261,7 @@
         running = (async () => {
             let answer;
             try {
-                const response = await root.fetch(url, { headers, credentials });
+                const response = await ovNetworkFetch((...args) => root.fetch(...args), url, { headers, credentials });
                 if (!response.ok) return;
                 answer = await response.json();
             } catch { return; }
@@ -225,7 +279,7 @@
                 if (motion() !== 0) play(id, Number(part.net));
                 try { root.sessionStorage.setItem(guard, cursor); } catch { /* closed storage */ }
                 try {
-                    await root.fetch(`${base}/wallet/changes/read`, { method: 'PUT', credentials, headers: { ...headers, 'Content-Type': 'application/json' },
+                    await ovNetworkFetch((...args) => root.fetch(...args), `${base}/wallet/changes/read`, { method: 'PUT', credentials, headers: { ...headers, 'Content-Type': 'application/json' },
                         body: JSON.stringify({ currency: id === 'coins' ? 'opencoins' : id, cursor: part.cursor, ...(id === 'channel-points' ? { streamer: Number(channel) } : {}) }) });
                 } catch { /* the server's read state will be retried on the next visit */ }
                 if (changed.at(-1)[0] !== name) await pause(700);
