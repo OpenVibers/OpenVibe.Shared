@@ -984,44 +984,54 @@
      * bottom and the room goes above it. A top margin of exactly the missing height, measured again whenever the page
      * or the window changes size; a page taller than the window is left as it is.
      */
+    let _floorEl = null;
+    let _floorBase = null;
+    let _floorRaf = 0;
     let _floorWatch = null;
+    let _floorRo = null;
     function floor(el) {
         if (!el || typeof window === 'undefined' || typeof el.getBoundingClientRect !== 'function' || typeof getComputedStyle !== 'function') return;
-        let raf = 0;
+        const prevEl = _floorEl;
+        _floorEl = el;
+        _floorBase = null;
         // 4.388.0 (the owner, 12-10, a viewer's "Page Unresponsive" on a live channel; a 3-minute profile there had this
         // function first among our own): it cleared its margin, read the layout and wrote the margin back, so every
         // resize anywhere on a 5,000-element page cost an extra full layout. It reads only now (what it added is known),
         // and writes only when the answer changes. The stylesheet's own margin is read once, and again after a resize.
-        let base = null;
         const fit = () => {
-            raf = 0;
-            if (!el.isConnected) return;
-            if (base === null) {
-                el.style.marginTop = '';
-                base = parseFloat(getComputedStyle(el).marginTop) || 0;
+            _floorRaf = 0;
+            const cur = _floorEl;
+            if (!cur || !cur.isConnected) return;
+            if (_floorBase === null) {
+                cur.style.marginTop = '';
+                _floorBase = parseFloat(getComputedStyle(cur).marginTop) || 0;
             }
-            const set = parseFloat(el.style.marginTop);
-            const added = Number.isFinite(set) ? set - base : 0;
+            const set = parseFloat(cur.style.marginTop);
+            const added = Number.isFinite(set) ? set - _floorBase : 0;
             // The page's real end: the footer's own bottom plus what the body keeps under it (the app bar's room on a
             // phone). The document's scrollHeight is never less than the window, so it cannot tell a short page.
             const bs = document.body ? getComputedStyle(document.body) : null;
             const under = bs ? (parseFloat(bs.paddingBottom) || 0) + (parseFloat(bs.marginBottom) || 0) : 0;
-            const gap = Math.floor(window.innerHeight - (el.getBoundingClientRect().bottom - added + window.scrollY + under));
-            const want = gap > 0 ? `${base + gap}px` : '';
-            if (el.style.marginTop !== want) el.style.marginTop = want;
+            const gap = Math.floor(window.innerHeight - (cur.getBoundingClientRect().bottom - added + window.scrollY + under));
+            const want = gap > 0 ? `${_floorBase + gap}px` : '';
+            if (cur.style.marginTop !== want) cur.style.marginTop = want;
         };
-        const soon = () => { if (!raf) raf = requestAnimationFrame(fit); };
+        const soon = () => { if (!_floorRaf) _floorRaf = requestAnimationFrame(fit); };
         fit();
+        if (_floorRo && prevEl && prevEl !== el) {
+            try { _floorRo.unobserve(prevEl); } catch { /* */ }
+            try { _floorRo.observe(el); } catch { /* */ }
+        }
         if (_floorWatch) return;
         _floorWatch = soon;
         // A new window size can bring a breakpoint with another margin: read the stylesheet's again.
-        window.addEventListener('resize', () => { base = null; soon(); }, { passive: true });
+        window.addEventListener('resize', () => { _floorBase = null; soon(); }, { passive: true });
         if (typeof ResizeObserver === 'function' && document.body) {
             // The page's own content changing height (a list loading, a route): the body's box, not the footer's margin.
                     // so setting it never wakes this observer.
             const main = Array.from(document.body.children).filter((c) => c !== el);
-            const ro = new ResizeObserver(() => soon());
-            main.concat(el).forEach((c) => { try { ro.observe(c); } catch { /* */ } });
+            _floorRo = new ResizeObserver(() => soon());
+            main.concat(el).forEach((c) => { try { _floorRo.observe(c); } catch { /* */ } });
         }
     }
 
