@@ -10,7 +10,7 @@ const path = require('path');
 const h = require('../browser-harness');
 
 if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('footer-social-centred-chrome: skipped (no Chrome; set CHROME_BIN)'); process.exit(0); }
-const LOOKS = [['footer.css', fs.readFileSync(path.join(__dirname, '..', 'footer.css'), 'utf8')], ['the server-rendered footer', require('../footer').CSS]];
+const LOOKS = [['footer.css', fs.readFileSync(path.join(__dirname, '..', 'footer.css'), 'utf8')], ['the server-rendered footer', require('../footer-server').CSS]];
 const glyph = '<svg class="ovf-ic" viewBox="0 0 24 24"><rect width="24" height="24"/></svg>';
 
 (async () => {
