@@ -234,7 +234,8 @@
     "./ov-find": "./ov-find.js",
     "./sw": "./sw.js",
     "./live-value": "./live-value.js",
-    "./live-value.js": "./live-value.js"
+    "./live-value.js": "./live-value.js",
+    "./name-display-audit": "./name-display-audit.js"
   },
   "files": [
     "*.js",
@@ -291,7 +292,8 @@
     "linkedom": "^0.18.13",
     "saxes": "6.0.0",
     "structured-headers": "2.1.1",
-    "terser": "^5.51.2"
+    "terser": "^5.51.2",
+    "acorn": "^8.19.0"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.5.8",
