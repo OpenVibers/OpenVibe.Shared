@@ -210,7 +210,7 @@
     const siteKey = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9-]/g, '');
     const mark = (id, size = 18) => `<span class="ov-mark" data-size="${size}" data-wide data-variant="${esc(siteKey(id))}" data-static="1" aria-hidden="true"></span>`;
     // The footer owns the 18px slot; the menu owns the artwork, not this element.
-    // On a server footer-server.js hands over the drawings and the stylesheet's text: this file is a browser's and reads no other file.
+    // On a server footer-server.js hands over the stylesheet's text (for CSS, below): this file is a browser's and reads no other file.
     let onServer = null;
     // The short product colour list is checked against icons/product-colors.json.
     const productInk = {ai:'#a77bff',actor:'#7c8cff',bot:'#38bdf8',codes:'#2dd4bf',community:'#4ade80',compare:'#d4e157',games:'#ffb347',live:'#ff4d6d',video:'#ff8a5c',services:'#f472b6',exchange:'#c084fc'};
@@ -218,20 +218,12 @@
         const key = siteKey(id) || 'network';
         let h = 7; for (const ch of key) h = (h * 31 + ch.charCodeAt(0)) % 360;
         const ink = productInk[key === 'media-hub' ? 'video' : key] || `hsl(${h} 65% 55%)`;
-        const icons = onServer?.icons || root.OpenVibeIcons;
+        // A server prints the links and a letter in the mark's place, never 55 drawings on every page of every site: ov-icons.js, which
+        // a browser keeps for a year, draws them in the same 18 px when it arrives (it looks for data-ovf-pending itself).
+        const icons = onServer ? null : root.OpenVibeIcons;
         const svg = icons?.bareGlyph?.(key);
         return `<i class="ovf-glyph" data-icon="${key}"${svg ? '' : ' data-ovf-pending'} aria-hidden="true" style="--ink:${ink}">${svg || esc(key[0].toUpperCase())}</i>`;
     }
-    // If the standalone footer started first, paint just the outstanding marks. Do
-    // not rerender the footer (someone may have opened a group or focused a link).
-    if (typeof window !== 'undefined' && window.addEventListener) window.addEventListener('openvibe-icons-ready', () => {
-        const icons = root.OpenVibeIcons;
-        if (!icons?.bareGlyph) return;
-        document.querySelectorAll('.ovf-glyph[data-ovf-pending]').forEach(el => {
-            el.innerHTML = icons.bareGlyph(el.dataset.icon);
-            el.removeAttribute('data-ovf-pending');
-        });
-    });
     function currentSite(c, n) {
         if (n.id === c.service || (c.service === 'openre' && n.id === 'stream')) return true;
         if (typeof location === 'undefined') return sameUrl(c.siteUrl) === sameUrl(n.url);
@@ -1057,7 +1049,10 @@
         const c = { ...DEFAULTS, ...cfg };
         if (c.variant === 'auto') c.variant = autoFor(cfg.path, c.fullOn);   // the request's path, on the server
         const id = String(cfg.mountId || 'ov-footer').replace(/[^\w-]/g, '');
-        return `<style id="ovf-css">${footerCSS()}</style><footer id="${id}" class="ovf" data-variant="${c.variant === 'compact' ? 'compact' : 'full'}">${buildHTML(c)}</footer>${c.structuredData === false ? '' : structuredData(c)}`;
+        // The look comes from the browser's cache too (28 KB that every page carried): a stylesheet right before the footer holds back only what
+        // stands after it, so nothing shows undressed. footer.js finds it by its id and loads no second one.
+        const sheet = String(cfg.sharedBase || '/shared/').replace(/\/*$/, '/') + 'footer.css?v=' + FOOTER_REV['footer.css'];
+        return `<link id="ovf-css" rel="stylesheet" href="${esc(sheet)}"><footer id="${id}" class="ovf" data-variant="${c.variant === 'compact' ? 'compact' : 'full'}">${buildHTML(c)}</footer>${c.structuredData === false ? '' : structuredData(c)}`;
     }
 
     return { forServer(given) { onServer = given; }, init, ssr, setVariant, claim, buildHTML, render, structuredData, siteUrlOf, get CSS() { return footerCSS(); }, NETWORK, LEGAL, SOCIAL, detectService, pulseHTML, onlineHTML, cleanOnline, accountHTML, autoFor, get config() { return { ..._cfg }; }, get variant() { return shownVariant(_cfg.variant); } };
