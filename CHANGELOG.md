@@ -1,5 +1,20 @@
 # Changelog
 
+## 4.546.0 — 2026-12-27
+
+- In OpenVibe.Shared, have kit.share refuse to pass kind and id when the page says (#1234)
+- Show AI work figures and results with shared interactive charts (#1235)
+
+## 4.545.0 — 2026-12-27
+
+- Make footer.js keep the menu fields (cards, next, discover_ids, menu) the way navbar.js (#1241)
+- The footer: one calm piece that shows the network and leads into it (#1226)
+
+## 4.544.0 — 2026-12-27
+
+- Link profile pictures and other feed cards to their OpenVibe sites (#1227)
+- The menu opens at once on one arrangement, the bar is never seen without its look, the row of apps rests on one (#1233)
+
 ## 4.543.0 — 2026-12-26
 
 - Show recording views beside live audience in feed cards (#1224)

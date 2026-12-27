@@ -106,7 +106,7 @@ console.log('shared modules: all checks passed');
     const rh = rp.OpenVibeFooter.buildHTML({ service: 'live', variant: 'compact' });
     assert.ok(rh.includes(`href="https://openvibe.help/tickets/new?site=openvibe.live&amp;page=${encodeURIComponent('https://www.openvibe.live/@kim')}"`), rh.match(/href="[^"]*tickets\/new[^"]*"/));
     assert.ok(!rh.includes('SECRET'), 'the query never reaches the link');
-    const srv = require('../footer.js').ssr({ service: 'live', variant: 'full' });
+    const srv = require('../footer-server').ssr({ service: 'live', variant: 'full' });
     assert.ok(srv.includes('href="https://openvibe.help/tickets/new" data-ov-report'), 'server-rendered: the plain form');
     for (const [host, id] of [['openvibe.wiki', 'wiki'], ['openvibe.live', 'live'], ['pdf.openvibe.tools', 'pdf'], ['openvibe.tools', 'tools'], ['openre.stream', 'openre']]) {
         const c2 = vm.createContext({ console }); c2.globalThis = c2; c2.window = c2; c2.location = { hostname: host, href: `https://${host}/` }; c2.localStorage = { getItem: () => null, setItem() {} };

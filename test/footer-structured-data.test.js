@@ -3,7 +3,7 @@
 // site names the OpenVibe organization by one @id and itself as a WebSite it publishes; the footer's section headings
 // are h2, so a page with no h2 of its own never skips from h1 to h3.
 const assert = require('assert');
-const footer = require('../footer.js');
+const footer = require('../footer-server');
 
 // The footer's structured data is microdata (4.336.0): the organization by one itemid, the site as a WebSite it publishes.
 const site = (html) => {
@@ -27,7 +27,7 @@ assert.strictEqual(site(trickyHtml).name, '&quot;&gt;&lt;script&gt;alert(1)&lt;/
 assert.ok(!trickyHtml.includes('<script>alert'), 'and never becomes markup');
 
 const html = footer.ssr({ service: 'bot', variant: 'full' });
-assert.ok(/<summary><h2>Network<\/h2>/.test(html) && !/<h3>/.test(html), 'the footer\'s headings are h2');
+assert.ok(/<header><h2>The network<\/h2>/.test(html) && !/<h3>/.test(html), 'the footer\'s headings are h2');
 console.log('footer-structured-data: 6 checks passed (microdata)');
 
 // A page that asks not to be indexed (a signed-in page) carries no structured data (OpenRestream's private pages, 11-21).
