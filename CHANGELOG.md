@@ -1,5 +1,20 @@
 # Changelog
 
+## 4.551.0 — 2026-12-27
+
+- Analytics clean-up keeps to one service, and refuses a wrong number of days (#1267)
+- Error texts cover names like api_key and access_token too (#1268)
+- Settings: a failed check answers instead of hanging, and a bad address is a plain 400 (#1269)
+- Sign-in requests end after ten seconds, and Bearer is read in any case (#1270)
+- Outgoing requests know two more private IPv6 ranges; traces reach OpenVibe.Events (#1271)
+- Unchanged files answer 304 to every kind of cache check (#1273)
+- Bots are named the same way everywhere in the numbers (#1274)
+- Page changes clean up after themselves when a newer one overtakes them (#1275)
+- Live updates take their listeners with them when they stop (#1276)
+- The footer keeps to the bottom after it is drawn again; a date in a file name is no fingerprint (#1278)
+- The first menu finds its font under a site's own path (#1279)
+- The library's papers and checks say what is true today (#1280)
+
 ## 4.550.0 — 2026-12-27
 
 - Render named achievements with inline replies and live counts (#1231)
