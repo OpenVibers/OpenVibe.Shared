@@ -1078,3 +1078,8 @@ html:not([data-ov-motion="off"]) .ovh-tray .ovh-app:nth-child(n + 9) { animation
   .ovh-youcard:has(> .ovh-notice > *) > .ovs-active { grid-column: 1 / -1; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
   .ovh-youcard > .ovs-active > .ovs-active-h { grid-column: 1 / -1; }
 }
+
+/* A card's product destinations stay separate from its shared interaction row. */
+.ovfd-destinations{display:flex;flex-wrap:wrap;gap:0 16px;padding:0 14px 4px;font-size:13px}
+.ovfd-destinations a{display:inline-flex;align-items:center;min-height:44px;color:var(--text-secondary);text-decoration:none}
+.ovfd-destinations a:hover,.ovfd-destinations a:focus-visible{color:var(--text-primary);text-decoration:underline}
