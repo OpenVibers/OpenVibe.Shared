@@ -154,11 +154,45 @@
     };
 
     // 12-16 (the Stage editor's strict style-src): the bar's look is navbar.css beside this script, never an injected <style>.
+    // Nor is the bar seen without it (2026-12-26; the owner's openvibe.my: a heap of links and grey buttons over the page, where
+    // that file had not come and was never asked for again). Until it is here the bar keeps its line's height, unseen (a bar the
+    // server printed stays as it is); a request that fails or hangs is made again, past the worker's cache and then to
+    // openvibe.network; and if none of them answers, the name and the links stand in one plain line.
+    const NAV_LOOK = 'openvibe-navbar-styles', NAV_LOOK_WAIT = 3000;
     function injectStyles() {
-        if (document.getElementById('openvibe-navbar-styles')) return;
-        const l = document.createElement('link'); l.id = 'openvibe-navbar-styles'; l.rel = 'stylesheet'; l.href = siblingV('navbar.css');
-        l.addEventListener('load', () => { if (serverNavbar()) render(); }, { once: true });
-        document.head.appendChild(l);
+        if (document.getElementById(NAV_LOOK)) return;
+        const BARS = '.openvibe-navbar:not([data-ov-server-nav])';
+        const UNSEEN = `${BARS}{height:var(--ovnav-real-h,52px)!important;overflow:hidden!important;opacity:0!important;pointer-events:none!important}.ovnav-skip:not(:focus){position:absolute;opacity:0}`;
+        const PLAIN = `${BARS}{display:flex;align-items:center;gap:16px;height:var(--ovnav-real-h,52px);padding:0 16px;overflow:hidden;box-sizing:border-box}${BARS} :is(button:not(.ovnav-brand),svg,img,[role=menu],[role=dialog]){display:none!important}${BARS} a{color:inherit}.ovnav-skip:not(:focus){position:absolute;opacity:0}`;
+        let veil = null, here = false, turn = 0;
+        const say = (css) => {
+            try {
+                if (!veil) { if (!css) return; veil = new CSSStyleSheet(); document.adoptedStyleSheets = [...document.adoptedStyleSheets, veil]; }
+                veil.replaceSync(css);
+            } catch { /* an old browser: as before */ }
+        };
+        const first = siblingV('navbar.css'), ways = [first, `${first}${first.includes('?') ? '&' : '?'}again=1`, `${first.split('?')[0]}?again=2`, 'https://openvibe.network/shared/navbar.css'];
+        const ask = () => {
+            if (here) return;
+            const mine = turn++, href = ways[mine];
+            if (mine === 2 && !CRAWLER) say(PLAIN);   // twice without an answer: the plain line stands while it is asked for elsewhere
+            if (!href) return;
+            const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = href;
+            if (!mine) l.id = NAV_LOOK;
+            const next = () => { if (turn === mine + 1) ask(); };
+            const slow = setTimeout(next, NAV_LOOK_WAIT);
+            l.addEventListener('load', () => {
+                clearTimeout(slow);
+                if (here) { l.remove(); return; }
+                here = true; say('');
+                if (l.id !== NAV_LOOK) { document.getElementById(NAV_LOOK)?.remove(); l.id = NAV_LOOK; }
+                if (serverNavbar()) render();
+            }, { once: true });
+            l.addEventListener('error', () => { clearTimeout(slow); setTimeout(next, 250 * mine); }, { once: true });
+            document.head.appendChild(l);
+        };
+        if (!CRAWLER) say(UNSEEN);
+        ask();
     }
 
     // Keep the fallback until the replacement can be styled, including pages without a preload.
@@ -283,7 +317,7 @@
      * serves its own pinned copy at /shared/ gets its own), else the network's copy.
      */
     // The files loaded from beside this one, by content (scripts/sibling-revs.js): a release changes their URLs.
-    const SIBLING_REV = { 'ov-upload.js': 'a339233dbd15', 'link-names.js': 'f727eb46453c', 'ov-related.js': '90dead657d76', 'ov-termcard.js': 'e261d2e977f9', 'ov-mark.js': 'fb018c9a4840', 'ov-glyphs.js': '54b103c2dbd7', 'ov-brand.woff2': '3b4e6a8a5878', 'ov-look.js': 'a028179b24b5', 'ov-fx.js': '9a3d701e6a5c', 'ov-labels.js': 'c1916bf4a95b', 'ov-emotes.js': 'c011b8e419c0', 'ov-views.js': 'dc681c7dfb39', 'kit-web.js': 'ada9a342a381', 'ov-forms.js': '1e869f80b66d', 'ov-color-picker.js': '81adb0e358f1', 'ov-color-picker.css': 'bc07f08a95e8', 'ov-forms.css': 'ff4846daaecb', 'ov-share.js': 'f71c2a3067a9', 'ov-share.css': 'e18dfd268aa0', 'search.js': 'fb6ab4a8e864', 'dock.js': '0faa19d62e0f', 'presence.js': 'a074ed6cb1d2', 'panels.js': '7ef633ac20b2', 'surfaces.js': 'dc20e59b181f', 'notification-ui.js': 'a73810e11031', 'history.js': 'b4cc5412b1f0', 'bottom.js': '2001e3427f40', 'appbar.js': '4520312249f2', 'release-watch.js': '25f02a3f0684', 'ov-icons.js': '5e9f8b891e26', 'sso-client.js': 'c28ec8813888', 'overlay.js': '3a2525053ea9', 'ov-home.js': '189fb3287449', 'nav-slots.js': '007df880306d', 'ov-scroll.js': '95eb84505eb9', 'ov-wallet.js': '37db72ceabbc', 'ov-wallet.css': '93fe84546c05', 'purse.js': '2c8cf656b6ca', 'ov-harness.js': 'cea60082c14a', 'ov-trending.js': '6cf3511da2e3', 'ov-compat.js': 'cf1d654db278', 'ov-agent.js': '7b9a33ea6108', 'ov-drop.js': '9cc6ada69b13', 'ov-tip.js': 'f432137a4717', 'ov-arrange.js': '1ae213e77f4a', 'soft.js': 'e3e3ded3b7d9', 'ov-run.js': 'eabc70c7beb0', 'ov-composer.js': 'f9d23aaa71c5', 'ov-timeline.js': '03dd6961db75', 'items.js': '77d0a52d8025', 'items.css': '9924f167fa20', 'ov-gate.js': 'e0622e255e76', 'ov-session.js': '122afbf40da8', 'ov-guest-ask.js': 'ecf6df89c839', 'ov-face.js': '8d590c3ff076', 'ov-embeds.js': '862becad2653', 'navbar.css': 'b74876acf0d7', 'guide.js': 'b562f77f64c6', 'ov-picker.js': '902c766959cb', 'ov-speak.js': 'fcfbe7b50909', 'ov-tv.js': '24aae1cebbb5', 'ov-upload.css': '681d3c0ed7c8', 'ov-related.css': '73fb5bcf2d12', 'ov-termcard.css': '323c4e04d0b8', 'ov-mark.css': '15b6b1d313c4', 'ov-glyphs.css': 'a183c98b2164', 'ov-look.css': '559dfd945071', 'ov-fx.css': 'e4073303a83a', 'ov-labels.css': '441426ce081d', 'ov-emotes.css': '94d25f95d57a', 'ov-views.css': '132c74175e6c', 'search.css': '04e9f8e2ede2', 'dock.css': '9b624d9d2030', 'presence.css': 'a15d6e66718a', 'surfaces.css': '9afc3e87c991', 'notification-ui.css': '6213cdefe0c2', 'bottom.css': '3f34bff93cec', 'appbar.css': '33c84a15bcd4', 'ov-icons.css': 'b3add59d92f8', 'overlay.css': '7da98e497bdb', 'ov-home.css': '730913bb949c', 'nav-slots.css': '66e1ecccffc3', 'ov-scroll.css': '762b47cb4956', 'purse.css': '44c76662b4e4', 'ov-harness.css': 'f6990b8930ba', 'ov-trending.css': '44deb24e3b41', 'ov-agent.css': 'c9df6c4b5b45', 'ov-drop.css': '1f206021eb9e', 'ov-tip.css': 'aa55cc4c4a07', 'ov-arrange.css': 'e63a4e59e3af', 'soft.css': '26cacd0ba39e', 'ov-run.css': '4027c0d26fd0', 'ov-composer.css': '4f7d2c7d77a4', 'ov-timeline.css': 'edf82756355a', 'ov-gate.css': 'bf45ff864e85', 'ov-session.css': '5e05cf48c589', 'ov-face.css': 'd80731ee4e1a', 'ov-embeds.css': 'bac5d34e276b', 'ov-picker.css': '270fd599b0b3', 'ov-tv.css': 'eafdf5956e74' };
+    const SIBLING_REV = { 'ov-upload.js': 'a339233dbd15', 'link-names.js': 'f727eb46453c', 'ov-related.js': '90dead657d76', 'ov-termcard.js': 'e261d2e977f9', 'ov-mark.js': 'fb018c9a4840', 'ov-glyphs.js': '54b103c2dbd7', 'ov-brand.woff2': '3b4e6a8a5878', 'ov-look.js': 'a028179b24b5', 'ov-fx.js': '9a3d701e6a5c', 'ov-labels.js': 'c1916bf4a95b', 'ov-emotes.js': 'c011b8e419c0', 'ov-views.js': 'ab87877cc5f0', 'kit-web.js': '4ef57fb3112e', 'ov-forms.js': '1e869f80b66d', 'ov-color-picker.js': '81adb0e358f1', 'ov-color-picker.css': 'bc07f08a95e8', 'ov-forms.css': 'ff4846daaecb', 'ov-share.js': 'f71c2a3067a9', 'ov-share.css': '54da35ab8300', 'search.js': '10ebb2cd92a8', 'dock.js': '0faa19d62e0f', 'presence.js': 'a074ed6cb1d2', 'panels.js': '7ef633ac20b2', 'surfaces.js': '4f2e5bd2c196', 'notification-ui.js': '13a0c153feb9', 'history.js': 'b4cc5412b1f0', 'bottom.js': 'ba7c820f6b45', 'appbar.js': '4520312249f2', 'release-watch.js': '25f02a3f0684', 'ov-icons.js': '5e9f8b891e26', 'sso-client.js': 'c28ec8813888', 'overlay.js': '3a2525053ea9', 'ov-home.js': 'c0cfca933701', 'nav-slots.js': '007df880306d', 'ov-scroll.js': 'f94386b64679', 'ov-wallet.js': '37db72ceabbc', 'ov-wallet.css': '93fe84546c05', 'purse.js': '2c8cf656b6ca', 'ov-harness.js': 'cea60082c14a', 'ov-trending.js': 'c33f59c0309d', 'ov-compat.js': 'cf1d654db278', 'ov-agent.js': '7b9a33ea6108', 'ov-drop.js': '9cc6ada69b13', 'ov-tip.js': 'f432137a4717', 'ov-arrange.js': '1ae213e77f4a', 'soft.js': 'e3e3ded3b7d9', 'ov-run.js': 'eabc70c7beb0', 'ov-composer.js': 'f9d23aaa71c5', 'ov-timeline.js': '03dd6961db75', 'items.js': '77d0a52d8025', 'items.css': '9924f167fa20', 'ov-gate.js': 'e0622e255e76', 'ov-session.js': '122afbf40da8', 'ov-guest-ask.js': 'ecf6df89c839', 'ov-face.js': '8d590c3ff076', 'ov-embeds.js': '862becad2653', 'navbar.css': '253cc82a98da', 'guide.js': 'b562f77f64c6', 'ov-picker.js': '902c766959cb', 'ov-speak.js': 'fcfbe7b50909', 'ov-tv.js': '24aae1cebbb5', 'ov-upload.css': '681d3c0ed7c8', 'ov-related.css': '73fb5bcf2d12', 'ov-termcard.css': '323c4e04d0b8', 'ov-mark.css': '15b6b1d313c4', 'ov-glyphs.css': 'a183c98b2164', 'ov-look.css': '559dfd945071', 'ov-fx.css': 'e4073303a83a', 'ov-labels.css': '441426ce081d', 'ov-emotes.css': '94d25f95d57a', 'ov-views.css': '6e279f668660', 'search.css': '789ba24294cd', 'dock.css': '9b624d9d2030', 'presence.css': 'a15d6e66718a', 'surfaces.css': '9afc3e87c991', 'notification-ui.css': '6f840ac37f2a', 'bottom.css': '3f34bff93cec', 'appbar.css': '33c84a15bcd4', 'ov-icons.css': 'b3add59d92f8', 'overlay.css': '7da98e497bdb', 'ov-home.css': 'd8e6f5d9bd9d', 'nav-slots.css': '66e1ecccffc3', 'ov-scroll.css': '762b47cb4956', 'purse.css': '44c76662b4e4', 'ov-harness.css': 'f6990b8930ba', 'ov-trending.css': '44deb24e3b41', 'ov-agent.css': 'c9df6c4b5b45', 'ov-drop.css': '1f206021eb9e', 'ov-tip.css': 'aa55cc4c4a07', 'ov-arrange.css': 'e63a4e59e3af', 'soft.css': '26cacd0ba39e', 'ov-run.css': '4027c0d26fd0', 'ov-composer.css': '4f7d2c7d77a4', 'ov-timeline.css': 'edf82756355a', 'ov-gate.css': 'bf45ff864e85', 'ov-session.css': '5e05cf48c589', 'ov-face.css': 'd80731ee4e1a', 'ov-embeds.css': 'bac5d34e276b', 'ov-picker.css': '270fd599b0b3', 'ov-tv.css': 'eafdf5956e74' };
     // A crawler that renders the page reads it whole without the bar's extras: of Googlebot's 29,772 visits in ten days 25 % read a page and
     // 52 % went to these scripts and their live data (2026-12-06, real Googlebot by its published addresses). The page's own content never
     // comes from here. CUBOT is a phone, not a bot.
@@ -337,7 +371,12 @@
             // A class on the page itself (ov-window locks <html> while it is open) says nothing about a box: the page is never held, and never marked.
             for (const el of document.querySelectorAll(what)) if (born.has(el) && el !== document.documentElement && el !== document.body) el.setAttribute('data-ov-born', '');
             const done = () => { if (held.delete(l)) draw(); };
-            l.addEventListener('load', done, { once: true }); l.addEventListener('error', done, { once: true }); setTimeout(done, LOOK_WAIT_MS);
+            l.addEventListener('load', done, { once: true }); setTimeout(done, LOOK_WAIT_MS);
+            l.addEventListener('error', () => {
+                // Once more, by an address no cache has an answer for; the new link is held like any other.
+                if (!/[?&]again=1\b/.test(l.href)) { const x = l.cloneNode(false); x.removeAttribute('id'); x.href = `${l.href}${l.href.includes('?') ? '&' : '?'}again=1`; l.after(x); cover(x); }
+                done();
+            }, { once: true });
             held.set(l, what); draw();
         };
         // A script of ours begins to load (or is fetched ahead): so does its look, by the address the script will link.
@@ -1038,7 +1077,11 @@
             if (wanted()) return go();
             // Not yet: an SPA draws its routes later. Watch for the first one, then stop watching.
             if (typeof MutationObserver !== 'function') return;
-            const mo = new MutationObserver(() => { if (wanted()) { mo.disconnect(); go(); } });
+            // Only what was added is looked at (2026-12-26): asking the whole page after every change anywhere in it was the
+            // largest single cost of opening the menu.
+            const SCROLLER = '[data-ov-scroll]:not([data-ov-scroll="off"])';
+            const has = (n) => n.nodeType === 1 && (n.matches(SCROLLER) || (n.firstElementChild && n.querySelector(SCROLLER)));
+            const mo = new MutationObserver((records) => { if (records.some((r) => Array.prototype.some.call(r.addedNodes, has))) { mo.disconnect(); go(); } });
             mo.observe(document.documentElement, { childList: true, subtree: true });
         } catch { /* the native scrollbars stay */ }
     }
@@ -1311,24 +1354,19 @@
         try { const sc = document.createElement('script'); sc.id = 'ov-slots-loader'; sc.src = siblingV('nav-slots.js'); sc.async = true; sc.onload = () => paintSlots(); document.head.appendChild(sc); } catch { /* */ }
     }
 
-    // The OpenVibe menu's button, 4.240.0 (the owner, 11-13: "regenerate based on what the menu actually looks like and
-    // what the menu has to offer"): the menu itself, small. On top, the ask bar you lead: your face at its left, Vibe's
-    // spark at its right. Under it, the place tabs, the one you are on lit. Now and then the light walks across the tabs
-    // (the menu's places); under the pointer the tabs lift in turn, the spark turns and the whole mark glows. Open, the
-    // bar is one stroke of the close mark and the tabs line up as the other, so the button that opens the menu is, in
-    // the same place, the one that closes it (rule opens-it-closes-it). One drawing for the bar, the menu's sheet and
-    // the Dock's (root.OpenVibeOrb); its styles are above (.ovmb). Class names kept from M57 (.ovmb-bar, .ovmb-dot for
-    // the face, .ovmb-app .ovmb-a0..2 for the tabs) so every caller and test still finds its parts.
-    // 4.248.0 (the owner, 11-14): the bar is the little input again, its dot on the left and a typed line in it (the
-    // spark that sat beside the dot read as two dots, and its pink is gone: every colour is the theme's); three tabs
-    // under it, the first lit.
-    // 4.249.0 (the owner, 11-14: "too round compared to how it is in the actual menu"): the bar's corner is the menu field's
-    // ratio (16 px on a 52 px field, about .31), the same as the three tiles under it.
-    const ORB_PARTS = '<rect class="ovmb-bar" x="3.2" y="4.3" width="17.6" height="7.2" rx="2.2"/>'
-        + '<circle class="ovmb-dot" cx="6.9" cy="7.9" r="1.5"/><path class="ovmb-words" d="M10 7.9h7.2"/>'
-        + '<path class="ovmb-spark" d="M17.2 7.9h0"/>'
-        + '<rect class="ovmb-app ovmb-a0" x="3" y="14.7" width="5.2" height="5" rx="1.6"/><rect class="ovmb-app ovmb-a1" x="9.4" y="14.7" width="5.2" height="5" rx="1.6"/><rect class="ovmb-app ovmb-a2" x="15.8" y="14.7" width="5.2" height="5" rx="1.6"/>'
-        + '<rect class="ovmb-lit" x="3" y="14.7" width="5.2" height="5" rx="1.6"/>';
+    // The OpenVibe menu's button (2026-12-26, the owner: "it is time to completely remake / redesign the icon … that menu is
+    // completely different now … make a better one now with improved animations and effects considering our powerful cross
+    // site multipurpose shared menu"): the menu's four doors, one shape each. A tile (the apps), a face (you), a bubble
+    // (chat) and a spark (Vibe, lit). Under the pointer they trade places round the middle, each staying upright; open, they
+    // run together in the middle and the close mark turns out of them, so the button that opens the menu is, in the same
+    // place, the one that closes it (rule opens-it-closes-it). One drawing for the bar, the menu's sheet and the Dock's
+    // (root.OpenVibeOrb); its styles are in navbar.css (.ovmb).
+    const ORB_PARTS = '<g class="ovmb-g">'
+        + '<g class="ovmb-p ovmb-p0"><rect x="3" y="3" width="8" height="8" rx="2.6"/></g>'
+        + '<g class="ovmb-p ovmb-p1"><circle cx="17" cy="7" r="4"/></g>'
+        + '<g class="ovmb-p ovmb-p2"><path d="M5.6 13h2.8A2.6 2.6 0 0 1 11 15.6v2a2.6 2.6 0 0 1-2.6 2.6H7l-2.3 1.5c-.5.3-1.1 0-1.1-.6v-1.7A2.6 2.6 0 0 1 3 17.6v-2A2.6 2.6 0 0 1 5.6 13Z"/></g>'
+        + '<g class="ovmb-p ovmb-p3"><path d="M17 12.1c.55 3.05 1.85 4.35 4.9 4.9-3.05.55-4.35 1.85-4.9 4.9-.55-3.05-1.85-4.35-4.9-4.9 3.05-.55 4.35-1.85 4.9-4.9Z"/></g>'
+        + '</g><g class="ovmb-x"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></g>';
     function orbSVG(size = 22, open = false) {
         return `<svg class="ovmb${open ? ' is-x' : ''}" viewBox="0 0 24 24" width="${size}" height="${size}" aria-hidden="true">${ORB_PARTS}</svg>`;
     }

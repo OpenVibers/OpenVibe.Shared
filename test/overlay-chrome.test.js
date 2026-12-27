@@ -88,9 +88,9 @@ const RECT = `(() => { const c = document.querySelector('.ovo-card'); if (!c) re
         assert.ok(await until(p, `getComputedStyle(document.querySelector('.ovo-side')).transform === 'none'`), 'the sheet has finished opening');
         const side = await p.evaluate(`(() => { const s = document.querySelector('.ovo-side'); const r = s.getBoundingClientRect(); return { open: s.classList.contains('is-open'), bottom: Math.round(r.bottom), src: s.querySelector('iframe').getAttribute('src') }; })()`);
         assert.deepStrictEqual(side, { open: true, bottom: 844 - 58 - 10, src: `${base}/frame-chat` }, 'the chat sheet, above the app bar');
-        await eventually(async () => assert.strictEqual(await p.evaluate('document.body.style.position'), 'fixed', 'the chat sheet locks the page'));
+        await eventually(async () => assert.strictEqual(await p.evaluate('document.documentElement.style.overflow'), 'hidden', 'the chat sheet locks the page'));
         await p.evaluate(`document.querySelector('[data-ovo="side"]').click(), true`);
-        await eventually(async () => assert.strictEqual(await p.evaluate('document.body.style.position'), '', 'closing the chat sheet unlocks the page'));
+        await eventually(async () => assert.strictEqual(await p.evaluate('document.documentElement.style.overflow'), '', 'closing the chat sheet unlocks the page'));
 
         // A link to another OpenVibe site carries it; one on this site does not.
         const away = await p.evaluate(`OVOverlay.handoffUrl('https://openvibe.games/achievements')`);
