@@ -76,7 +76,7 @@ const settle = async () => { for (let i = 0; i < 10; i++) await new Promise((r) 
         const want = STAGE_ORDER.flatMap((b) => doc.buckets[b].map((it) => it.title));
         assert.deepStrictEqual(titles, want, 'inside a stage, Network\'s newest-first order across Actor, Codes and AI is kept');
         const filters = [...panel.querySelectorAll('.ovdk-run-filters button')].map((b) => b.textContent);
-        assert.deepStrictEqual(filters, ['All', 'Waiting', 'Running', 'Failed', 'Scheduled', 'Done'], 'the filters read in the same order');
+        assert.deepStrictEqual(filters, ['All', 'Waiting', 'Running', 'Failed', 'Scheduled', 'Done today'], 'the filters read in the same order');
     }
 
     // ── the ✦ popover's tabs, and the tab it opens on ──────────────────────────

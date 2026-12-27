@@ -105,15 +105,12 @@
     // The tab is settled once the person picks one, or once a whole answer picked it: an error or a partial answer (a
     // service that did not answer) never makes "nothing there" the final pick (plan 61).
     let settled = false;
-    // The decisions in flight, by service and id. A repaint swaps a row for a new node; the key, not the node, says a
-    // request is already out, so a click on the new row cannot send a second one. The popover and each mount own one.
+    // Decisions in flight, by service and id (not the node a repaint replaces): one request per row. Each mount owns one.
     const pendingHere = new Set();
     const actionKey = (service, id) => `${service}\n${id}`;
-    const rowFor = (list, service, id) => [...list.querySelectorAll('.ovac-item')].find((r) => r.dataset.service === service && r.dataset.id === id) || null;
-    // What a repaint keeps: which repeats are open and which control has focus. A row is known by service and id (two
-    // services may share an id); a control inside it by what it is: the repeats summary, an action, one dated receipt
-    // or the title. The new nodes get the old state back, so a refresh neither closes a list nor drops the focus.
     const rowKey = (row) => actionKey(row.dataset.service, row.dataset.id);
+    const rowFor = (list, key) => [...list.querySelectorAll('.ovac-item')].find((r) => rowKey(r) === key) || null;
+    // A repaint keeps open repeats and the focus: a row by service and id (services may share an id), a control by what it is.
     const controlKey = (n) => n.tagName === 'SUMMARY' ? 'summary' : n.dataset.do ? `do\n${n.dataset.do}` : n.dataset.receipt != null ? `receipt\n${n.dataset.receipt}` : n.classList.contains('ovac-title') ? 'title' : null;
     function keepState(list) {
         const opened = new Set([...list.querySelectorAll('.ovac-repeats[open]')].map((d) => rowKey(d.closest('.ovac-item'))));
@@ -321,7 +318,7 @@
             await call(`/api/v1/me/actions/${encodeURIComponent(service)}/${encodeURIComponent(id)}/${what}`, { method: 'POST', body: '{}' });
         } catch (e) { failed = e; } finally { pending.delete(key); }
         // The answer lands on the row on screen now, which a repaint may have put in place of the one clicked.
-        const row = item.isConnected || !list ? item : rowFor(list, service, id);
+        const row = item.isConnected || !list ? item : rowFor(list, key);
         if (!failed) {
             const done = row === item ? btn : row && row.querySelector(`[data-do="${what}"]`);
             if (done) done.textContent = what === 'retry' ? 'Trying again' : what === 'approve' ? 'Approved' : 'Declined';
