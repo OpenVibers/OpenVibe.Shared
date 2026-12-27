@@ -2482,6 +2482,16 @@
         });
         return row;
     }
+    /** The largest count among those the feed really knows (a number, 0 included); null when none is known. */
+    function mostKnown(list) {
+        let best = null;
+        for (const v of list) {
+            if (v == null || v === '' || typeof v === 'boolean') continue;
+            const n = Number(v);
+            if (Number.isFinite(n) && n >= 0 && (best == null || n > best)) best = n;
+        }
+        return best;
+    }
     /** The person just saw this card: its views say one more (once a page, like the view the beacon sends). */
     function bumpViews(card) {
         const s = card && card.querySelector && (card.querySelector(':scope > .ovfd-acts .ovfd-views') || card.querySelector('.ovfd-views'));
@@ -2715,8 +2725,9 @@
             b.addEventListener('click', () => { b.classList.add('is-showing'); setTimeout(() => b.classList.remove('is-showing'), 2400); });
             return b;
         };
-        const knownViews = n.views != null && Number.isFinite(Number(n.views)) && Number(n.views) >= 0;
-        const seen = knownViews ? Number(n.views) : 0;
+        const shown = mostKnown([n.views]);
+        const knownViews = shown != null;
+        const seen = knownViews ? shown : 0;
         const live = n.watchers != null && Number.isFinite(Number(n.watchers)) ? Math.max(0, Number(n.watchers)) : 0;
         if (knownViews) {
             const vw = metric('eye', seen, `${num(seen)} ${seen === 1 ? 'view' : 'views'}`, 'ovfd-views');
@@ -2790,8 +2801,9 @@
         if (!el) return el;
         const items = c && c.group && Array.isArray(c.group.items) ? c.group.items : [];
         const focus = items.find((x) => cardRef(x)) || null;
-        const runViews = Number(c.counts && c.counts.views) || Number(focus && focus.counts && focus.counts.views) || 0;
-        const target = focus ? { ...focus, counts: { ...(focus.counts || {}), ...(runViews > 0 ? { views: runViews } : {}) } } : { ...c, id: '' };
+        // A known zero is a count (it waits for the first look); no known count at all stays none, so the row omits it.
+        const runViews = mostKnown([c.counts && c.counts.views, focus && focus.counts && focus.counts.views]);
+        const target = focus ? { ...focus, counts: { ...(focus.counts || {}), ...(runViews != null ? { views: runViews } : {}) } } : { ...c, id: '' };
         const post = h('article', `ovfd-post ovfd-k-${String(c.kind || 'post').replace(/[^a-z]/g, '')} is-run${isBlogPost(c) ? ' ovfd-blog' : ''}`);
         if (el.querySelectorAll) el.querySelectorAll(':scope > .ovfd-counts .ovfd-views').forEach((v) => { const box = v.parentElement; v.remove(); if (box && !box.childElementCount) box.remove(); });
         post.append(el, actsOf(target, url, o, { talk: !!focus }));
@@ -3602,7 +3614,7 @@
         const add = (x, card, more = []) => { if (!card) return; list.append(card); seen.watch(card, x && x.id, more.map((one) => one && one.id)); };
         // A card of several items: seen once, all of them are, so its views are the most any of them has (never their sum,
         // which would count one person once per row). 4.535.0: "OpenVibe right now" and a site's updates always said 0.
-        const mostViews = (items) => items.reduce((n, x) => Math.max(n, Number(x.counts && x.counts.views) || 0), 0);
+        const mostViews = (items) => mostKnown(items.map((x) => x && x.counts && x.counts.views));
         const addAll = (items, card, acts) => add(items[0], withActs(card, { ...acts, url: items[0].url, counts: { views: mostViews(items) } }, safe(items[0].url) || acts.home, o), items.slice(1));
         // Names wear what their people wear (OpenVibe.Inventory through items.js, where the page has it).
         const decorate = () => {
