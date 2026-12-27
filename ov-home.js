@@ -3179,7 +3179,9 @@
         // A run of deals says its views once, over its rows (4.261.0); the count row would say the same again.
         if (many && kind === 'deal' && many.querySelector('.ovfd-group-sum')) return withActs(a, c, url, o);
         if (people || counts) { const row = counts || h('span', 'ovfd-counts'); if (people) row.prepend(people); a.append(row); }
-        return trackPlayer(many ? withActs(a, c, url, o) : withTalk(a, c, url, o, kind), c);
+        // A run gets the row of the thing it shows first (withActs), one thing its own; a public track's player sits above it.
+        function rowOf() { return many ? withActs(a, c, url, o) : withTalk(a, c, url, o, kind); }
+        return trackPlayer(rowOf(), c);
     }
     /**
      * Ask 46 (the owner, 12-19): a blog post is set apart from the other cards: a wider card of its own (two columns of a
