@@ -13,6 +13,7 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 
+const {CSS} = require('../footer-server');
 const SRC = fs.readFileSync(path.join(__dirname, '..', 'footer.js'), 'utf8');
 function load(host = 'openvibe.live') {
     const ctx = vm.createContext({ console, URLSearchParams });
@@ -56,7 +57,7 @@ function load(host = 'openvibe.live') {
     const full = f.buildHTML({ service: 'live', variant: 'full' });
     assert.ok(/<details class="ovf-expand"><summary>More from OpenVibe<\/summary>/.test(compact), 'a "More from OpenVibe" disclosure');
     const inside = compact.slice(compact.indexOf('<details'));
-    assert.ok(inside.includes('The OpenVibe network') && inside.includes('Legal'), 'with the network and legal columns');
+    assert.ok(inside.includes('The OpenVibe network') && compact.includes('aria-label="Legal"'), 'the disclosure has the network and compact line has its legal links');
     const links = (h) => (h.match(/href="https:\/\/[a-z.]*openvibe\.[a-z]+[^"]*"/g) || []).length;
     assert.ok(links(compact) >= links(full) - 6, `a compact page links the network nearly as a full one does (${links(compact)} vs ${links(full)})`);
     assert.strictEqual((compact.match(/data-ov-shipped/g) || []).length, 1, 'one shipped line');
@@ -65,8 +66,8 @@ function load(host = 'openvibe.live') {
     assert.ok(full.includes('data-ovf-pulse') && inside.includes('data-ovf-pulse'), 'the pulse slot');
     assert.ok(!f.buildHTML({ service: 'live', variant: 'full', pulse: false }).includes('data-ovf-pulse'), 'pulse: false leaves it out');
     const net = full.slice(full.indexOf('aria-label="The OpenVibe network"'));
-    assert.ok((net.slice(0, net.indexOf('</nav>')).match(/<a /g) || []).length >= 9, 'eight sites and "Everything else"');
-    const ssr = require('../footer.js').ssr({ service: 'live', variant: 'compact' });
+    assert.strictEqual((net.match(/data-ovf-site=/g)||[]).length, require('../crawl-sites.json').sites.length, 'all public sites in the network directory');
+    const ssr = require('../footer-server').ssr({ service: 'live', variant: 'compact' });
     assert.ok(ssr.includes('data-variant="compact"') && ssr.includes('More from OpenVibe'), 'server-rendered too, so crawlers and no-script visitors get it');
 }
 
@@ -80,17 +81,17 @@ function load(host = 'openvibe.live') {
     assert.ok(f.pulseHTML({ live_now: 0, sites: 40, views_7d: 1500 }).includes('1.5k page views'));
     assert.strictEqual(f.pulseHTML({ live_now: null, watching: null, sites: null, views_7d: null }), '', 'nothing known: nothing shown');
     assert.ok(SRC.includes("new IntersectionObserver(") && SRC.includes('setInterval(readNetwork, PULSE_MS)'), 'read when the footer is in view, every minute while it is');
-    assert.ok(SRC.includes('.ovf-dot{') && !SRC.includes('prefers-reduced-motion'), 'the live dot pulses; Calm slows it (the loader) and only motion off stops it');
+    assert.ok(CSS.includes('.ovf-dot{') && !CSS.includes('prefers-reduced-motion'), 'the live dot pulses; Calm slows it (the loader) and only motion off stops it');
 }
 
 // The compact footer stays one line (4.15.1): the closed "More from OpenVibe" pill ends the compact line (the footer is a
 // wrapping row) and only the opened disclosure takes a row of its own. In 4.15.0 the pill sat on a second row: 78 px
 // instead of 53 px at 1400 px wide, which shrank the Games editor's canvas under its tests' clicks.
 {
-    assert.ok(SRC.includes('.ovf[data-variant="compact"]{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;column-gap:18px}'), 'the compact footer is one wrapping row');
-    assert.ok(SRC.includes('.ovf[data-variant="compact"]>.ovf-expand{margin:0}'), 'the closed pill sits in the row');
-    assert.ok(SRC.includes('.ovf[data-variant="compact"]>.ovf-expand:not([open])>summary{padding:0;border:0;border-radius:0;font-size:.78rem;font-weight:400;line-height:inherit}'), 'closed, it is a link like the others, so the line is as tall as 4.14.0\'s (46 px)');
-    assert.ok(SRC.includes('.ovf[data-variant="compact"]>.ovf-expand[open]{flex:1 1 100%;margin:10px auto 0}'), 'opened, it takes a full-width row');
+    assert.ok(CSS.includes('.ovf[data-variant="compact"]{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;column-gap:18px}'), 'the compact footer is one wrapping row');
+    assert.ok(CSS.includes('.ovf[data-variant="compact"]>.ovf-expand{margin:0}'), 'the closed pill sits in the row');
+    assert.ok(CSS.includes('.ovf[data-variant="compact"]>.ovf-expand:not([open])>summary{padding:0;border:0;border-radius:0;font-size:.78rem;font-weight:400;line-height:inherit}'), 'closed, it is a link like the others, so the line is as tall as 4.14.0\'s (46 px)');
+    assert.ok(CSS.includes('.ovf[data-variant="compact"]>.ovf-expand[open]{flex:1 1 100%;margin:10px auto 0}'), 'opened, it takes a full-width row');
 }
 
 console.log('footer: claims, the compact footer opening into the whole one, the pulse line');

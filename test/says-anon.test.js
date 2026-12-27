@@ -18,7 +18,13 @@ assert.equal(findGuestWords([{ path: 'copy.js', text: "const c = 'ovs-guest'; //
 // Excludes only tests (which deliberately carry wire fixtures) and footer.js, owned by #1226.
 const paths = execFileSync('git', ['ls-files', '-co', '--exclude-standard', '-z'], { cwd: root, encoding: 'utf8' }).split('\0')
     .filter((p) => p && !p.startsWith('test/') && p !== 'footer.js' && (p === 'STATUS.json' || /\.(?:[cm]?js|css|md|html?)$/i.test(p)));
-const files = paths.map((p) => ({ path: p, text: fs.readFileSync(path.join(root, p), 'utf8') })).filter((f) => /\bguests?\b/i.test(f.text));
+const files = paths.map((p) => {
+    const text = fs.readFileSync(path.join(root, p), 'utf8');
+    // Preserve quoted UI and wire terms in historical releases. Unreleased notes and
+    // every release since the terminology change (4.545.0) are still checked.
+    const archive = p === 'CHANGELOG.md' ? text.search(/^## 4\.544\.0(?:\s|$)/m) : -1;
+    return { path: p, text: archive < 0 ? text : text.slice(0, archive) };
+}).filter((f) => /\bguests?\b/i.test(f.text));
 assertSaysAnon(files, {
     ignoreSource({ path: file, value, source }) {
         if (value === 'guest') {

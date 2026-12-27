@@ -5,7 +5,7 @@
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
-const footer = require('../footer');
+const footer = require('../footer-server');
 const rooms = require('../rooms');
 const showcase = require('../showcase');
 
@@ -56,7 +56,8 @@ for (const [alias, id] of Object.entries(ALIAS)) {
 assert.deepStrictEqual(showcase.DEFAULT_RELATED.map((x) => x[0]), ['live', 'community', 'games', 'news'], 'a product without a list: one place from each of the first four groups, in order');
 
 // The footer's live column uses the Frame's own groups (network column), not a head-list of ranked sites.
-const footerSrc = fs.readFileSync(path.join(__dirname, '..', 'footer.js'), 'utf8');
-assert.ok(/frame\.groups\.map\(g => \(\{ name: g\.name, url: groupHref\(g\.id\)/.test(footerSrc), 'the live footer reads the Frame groups');
-assert.ok(/const network = frame && Array\.isArray\(frame\.groups\)/.test(footerSrc), 'and falls back to the eight only when the Frame is away');
+const renderGroups = groups => footer.buildHTML({service:'report',variant:'full',_frame:{
+    nav: [{id:'chat',name:'Chat',url:'https://openvibe.chat/',group:'talk'}], groups,footer:{}}});
+assert.match(renderGroups([{id:'talk',name:'Fixture group'}]), /<h2>Fixture group<\/h2>[\s\S]*?data-ovf-site="chat"/, 'a live group contains its site under the Frame’s heading');
+assert.match(renderGroups([]), /<h2>Talk &amp; belong<\/h2>[\s\S]*?data-ovf-site="chat"/, 'missing Frame groups use the fallback heading');
 console.log('site groups: footer, rooms, You folders and home pages show the same eight groups in the menu\'s order');

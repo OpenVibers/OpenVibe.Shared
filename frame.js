@@ -12,7 +12,7 @@
 //                      log should load it itself)
 //   preloadTags()      stylesheet preloads for the Frame, using the same URLs as the browser loaders
 //   NAMES              the Frame's one name on every layer, and the old names kept only as listed compatibility aliases
-const footerModule = require('./footer');
+const footerModule = require('./footer-server');
 const navbarModule = require('./navbar');
 
 // The Frame's names (the owner, 2026-09-24: "the OpenVibe Frame", never "chrome"). Each layer has one current name. An
