@@ -2120,7 +2120,11 @@
     // One active preview across every mounted Feed. Only supplied media is
     // played: no link inspection or metadata request is used to discover it.
     let player = null, activePreview = null, audioPlaying = null;
-    const visiblePreviews = new Map(), previewIntent = new WeakSet();
+    const visiblePreviews = new Map(), previewIntent = new WeakSet(), previewReset = new WeakMap();
+    // A hover, focus or touch hold belongs to the moment it happened. A card that leaves the page (a search
+    // detaches it) gets no pointerleave or blur, so its intent and any pending hold are dropped here; a restored
+    // card waits for a fresh one.
+    const forgetIntent = (box) => { previewReset.get(box)?.(); };
     function richAllowed(c) {
         const withheld = (x) => x && ((x.visibility && x.visibility !== 'public') || (x.audience && !['public', 'everyone'].includes(x.audience))
             || ['private', 'unlisted', 'explicit', 'nsfw', 'sensitive'].some(k => x[k] != null && x[k] !== false));
@@ -2146,7 +2150,7 @@
         if (v) { v.pause(); v.removeAttribute('src'); v.load(); v.remove(); }
     }
     function choosePreview() {
-        for (const [box] of visiblePreviews) if (!box.isConnected) { visiblePreviews.delete(box); player?.unobserve(box); }
+        for (const [box] of visiblePreviews) if (!box.isConnected) { visiblePreviews.delete(box); forgetIntent(box); player?.unobserve(box); }
         let chosen = null, best = 0;
         if (!still() && !document.hidden && !audioPlaying) {
             for (const [box, ratio] of visiblePreviews) {
@@ -2170,7 +2174,10 @@
         if (!preview || !/^https:/.test(preview) || !richAllowed(c) || typeof IntersectionObserver !== 'function') return;
         if (!player) {
             player = new IntersectionObserver((es) => {
-                es.forEach((x) => { if (x.isIntersecting && x.target.isConnected) visiblePreviews.set(x.target, x.intersectionRatio); else visiblePreviews.delete(x.target); });
+                es.forEach((x) => {
+                    if (x.isIntersecting && x.target.isConnected) visiblePreviews.set(x.target, x.intersectionRatio);
+                    else { visiblePreviews.delete(x.target); if (!x.target.isConnected) forgetIntent(x.target); }
+                });
                 choosePreview();
             }, { threshold: [0, .6, .8, 1] });
             document.addEventListener('visibilitychange', choosePreview);
@@ -2184,7 +2191,8 @@
         if ((c.kind === 'live' || c.kind === 'stream') && c.live_now === true) box.setAttribute('data-preview-live', '');
         else {
             let hold = 0;
-            const on = () => { previewIntent.add(box); choosePreview(); }, off = () => { clearTimeout(hold); previewIntent.delete(box); choosePreview(); };
+            const on = () => { hold = 0; if (!box.isConnected) return; previewIntent.add(box); choosePreview(); }, off = () => { clearTimeout(hold); hold = 0; previewIntent.delete(box); choosePreview(); };
+            previewReset.set(box, () => { clearTimeout(hold); hold = 0; previewIntent.delete(box); });
             box.addEventListener('pointerenter', (e) => { if (e.pointerType !== 'touch') on(); });
             box.addEventListener('pointerleave', off);
             box.addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch') hold = setTimeout(on, 350); });
@@ -3935,9 +3943,11 @@
                 if (pausedCards) {
                     list.replaceChildren(...pausedCards);
                     // Disconnected preview targets can have been pruned while searching.
-                    // Re-observe the original boxes, retaining their existing intent handlers.
+                    // Re-observe the original boxes, keeping their handlers but not their old
+                    // hover, focus or pending touch hold: a recording waits for a fresh one.
                     if (player) list.querySelectorAll('[data-preview]').forEach(box => {
                         visiblePreviews.delete(box);
+                        forgetIntent(box);
                         player.unobserve(box);
                         player.observe(box);
                     });

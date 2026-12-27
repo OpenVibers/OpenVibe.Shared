@@ -15,11 +15,15 @@ const grouped = {...items[4],id:'f:live:video:100',title:'Two recordings',group:
 ]}};
 const play = [items[3], {...items[3], id:'f:live:live:99', title:'Second live', media:thumb('second-live',16/9,{preview:'https://feed-pictures.test/second-live.mp4'})}, items[4],items[5],grouped];
 const bytes = new Map();
-function page(list, theme, restore = false) {
+// The touch hold is the one 350 ms timer in ov-home.js: the page keeps it so the
+// test moves the clock on by running what is still pending, never by waiting.
+const HOLDS = `window.__holds=new Map();{const st=setTimeout,ct=clearTimeout;let n=1e6;window.setTimeout=function(f,ms,...a){if(ms===350&&typeof f==='function'){const id=++n;window.__holds.set(id,f);return id;}return st.call(window,f,ms,...a);};window.clearTimeout=function(id){window.__holds.delete(id);return ct.call(window,id);};window.__runHolds=()=>{const f=[...window.__holds.values()];window.__holds.clear();f.forEach(x=>x());return f.length;};}`;
+function page(list, theme, restore = false, holds = false) {
  const light=theme==='light', black=theme==='black';
  const color=light?'#f8f9fb':black?'#000':'#0d1420', text=light?'#20242a':'#e8ecf3';
  return `<!doctype html><html data-theme-mode="${theme}" data-ov-motion="full" data-ov-data="full"><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,"><style>:root{--text-primary:${text};--text-secondary:${light?'#384250':'#a8b3c4'};--text-muted:${light?'#4b5563':'#a0aabc'};--bg-primary:${color};--bg-card:${color};--bg-tertiary:${light?'#e3e7ed':'#202836'};--accent:#3370c6;color-scheme:${light?'light':'dark'}}body{margin:0;background:${color};color:${text};font:15px/1.5 system-ui}#feed{width:100%;max-width:100%;box-sizing:border-box;padding:8px}</style><script>
  window.__shifts=[]; new PerformanceObserver(list=>{for(const e of list.getEntries())if(!e.hadRecentInput)window.__shifts.push({t:e.startTime,value:e.value})}).observe({type:'layout-shift',buffered:true});
+ ${holds ? HOLDS : ''}
  window.__list=${JSON.stringify(list).replace(/</g, '\\u003c')};window.__apiBytes=0; navigator.sendBeacon=()=>true;
  window.fetch=(url)=>{const u=String(url); const j=u.includes('/feed/examples')?{examples:[]} : u.startsWith('/api/v1/feed/search?')?{items:[]} : u.startsWith('/api/v1/feed?')?{items:window.__list,next_cursor:null}:{};window.__apiBytes+=new TextEncoder().encode(JSON.stringify(j)).length;return Promise.resolve({ok:true,json:async()=>j});};
  </script><script src="/ov-home.js"></script></head><body><main id="feed"></main><script>window.__feed=OpenVibeHome.feed(document.getElementById('feed'),{frameBase:'/api/v1',siteLines:false,${restore ? "kinds:['live','video','clip'],glimpse:1" : 'masonry:302'}});</script></body></html>`;
@@ -27,7 +31,7 @@ function page(list, theme, restore = false) {
 let activeKey='';
 const server=http.createServer((req,res)=>{
  const u=new URL(req.url,'http://local'); let body,type,code=200;
- if(u.pathname==='/') { body=Buffer.from(page(u.searchParams.has('mixed')?['avatar','banner','pic','meme'].map(kind=>mixedPictures(kind,'first')):u.searchParams.has('restore')?play.filter(x=>x.id!=='f:live:live:99'):u.searchParams.has('play')?play:items,u.searchParams.get('theme')||'dark',u.searchParams.has('restore')));type='text/html'; }
+ if(u.pathname==='/') { body=Buffer.from(page(u.searchParams.has('mixed')?['avatar','banner','pic','meme'].map(kind=>mixedPictures(kind,'first')):u.searchParams.has('restore')?play.filter(x=>x.id!=='f:live:live:99'):u.searchParams.has('play')?play:items,u.searchParams.get('theme')||'dark',u.searchParams.has('restore'),u.searchParams.has('holds')));type='text/html'; }
  else if(['/ov-home.js','/ov-home.css','/shared/ov-home.css','/ov-embeds.js'].includes(u.pathname)) {const f=path.basename(u.pathname);body=fs.readFileSync(path.join(ROOT,f));type=f.endsWith('.js')?'application/javascript':'text/css';}
  else {body=Buffer.alloc(0);type='text/plain';code=404;}
  bytes.set(activeKey,(bytes.get(activeKey)||0)+body.length);
@@ -78,6 +82,40 @@ async function intercept(p,key,{hold=false}={}){
     await h.eventually(async()=>assert.ok(await p.evaluate("window.__original.getBoundingClientRect().bottom<0 && !window.__original.querySelector('.ovfd-video')"),'scroll away stops the preview'));
     await p.evaluate("window.__original.scrollIntoView({block:'center'})");
     await h.eventually(async()=>assert.ok(await p.evaluate(playing),'restored card plays again after scrolling back'));
+   } finally {await p.close();await ctx.dispose();}
+  }
+  // restored-recording-requires-fresh-intent: a recording hovered (or held by touch) before a search detached it
+  // gets no pointerleave; restored by clearing the search, it stays still until a fresh hover or hold.
+  {
+   const ctx=await browser.newContext(),p=await h.openPage(browser,ctx,{width:390,height:700});
+   activeKey='search-restore-intent'; await intercept(p,activeKey);
+   try {
+    await p.goto(`${base}/?restore=1&holds=1`,{maxMs:8000});
+    await h.eventually(async()=>assert.ok(await p.evaluate("!!document.querySelector('.ovfd-glimpse-more')")));
+    await p.evaluate("document.querySelector('.ovfd-glimpse-more').click()");
+    await p.evaluate(`window.__rec=document.querySelector('[data-feed-id="f:live:video:5"] [data-preview]');window.__rec.scrollIntoView({block:'center'});`);
+    const recPlays=`(() => {const v=window.__rec.querySelector('.ovfd-video');return document.querySelectorAll('.ovfd-video').length===1&&!!v&&!v.paused&&v.muted})()`;
+    // The player's observer was made first, so it has seen the frame by the time a new one reports it.
+    const settled=`(() => {window.__rec.scrollIntoView({block:'center'});return new Promise(r=>{const io=new IntersectionObserver(()=>{io.disconnect();requestAnimationFrame(()=>r(!window.__rec.querySelector('.ovfd-video')));});io.observe(window.__rec);});})()`;
+    await p.evaluate("window.__rec.dispatchEvent(new PointerEvent('pointerenter',{pointerType:'mouse'}))");
+    await h.eventually(async()=>assert.ok(await p.evaluate(recPlays),'hover plays the recording before search'));
+    await p.evaluate("window.__feed.search('no matching cards')");
+    await h.eventually(async()=>assert.ok(await p.evaluate("!window.__rec.isConnected && !document.querySelector('.ovfd-video')"),'search detaches and stops the hovered recording'));
+    await p.evaluate("window.__feed.search('')");
+    assert.ok(await p.evaluate("window.__rec.isConnected && document.querySelector('[data-feed-id=\"f:live:video:5\"] [data-preview]')===window.__rec"),'clear restores the same recording');
+    assert.equal(await p.evaluate(settled),true,'a restored recording does not resume the old hover');
+    await p.evaluate("window.__rec.dispatchEvent(new PointerEvent('pointerenter',{pointerType:'mouse'}))");
+    await h.eventually(async()=>assert.ok(await p.evaluate(recPlays),'a fresh hover plays the restored recording'));
+    await p.evaluate("window.__rec.dispatchEvent(new PointerEvent('pointerleave',{pointerType:'mouse'}))");
+    assert.equal(await p.evaluate(settled),true,'leaving stops it');
+    // A touch hold still pending when the search detaches the card must not fire into the restored one.
+    await p.evaluate("window.__rec.dispatchEvent(new PointerEvent('pointerdown',{pointerType:'touch'}));window.__feed.search('no matching cards');window.__feed.search('')");
+    assert.ok(await p.evaluate("window.__rec.isConnected"),'restored after the hold began');
+    await p.evaluate("window.__runHolds()");
+    assert.equal(await p.evaluate(settled),true,'a pending hold from before the search does not play the restored recording');
+    await p.evaluate("window.__rec.dispatchEvent(new PointerEvent('pointerdown',{pointerType:'touch'}))");
+    assert.equal(await p.evaluate("window.__runHolds()"),1,'a fresh hold is pending');
+    await h.eventually(async()=>assert.ok(await p.evaluate(recPlays),'a fresh touch hold plays the restored recording'));
    } finally {await p.close();await ctx.dispose();}
   }
   for(const width of [390,720,1280]) for(const theme of cols){
