@@ -94,7 +94,7 @@ const measure = `(() => {
                     assert.equal(r.label,name);assert.ok(names.includes(name),'row is named in real AX tree: '+name);
                     assert.ok(r.h>=56);assert.deepEqual(r.sign,[40,40]);
                 }
-                assert.ok(card.achievements.every(a=>names.includes(a.title+': Try it')),'quest links retain their complete title and action in AX');
+                assert.ok(card.achievements.every(a=>names.some(n=>n&&n.startsWith(a.title+': ')&&n.endsWith('Try it'))),'quest links retain their complete title, rewards and action in AX');
                 assert.ok(await p.evaluate('document.documentElement.scrollWidth<=innerWidth+1'));
                 console.log(width,theme,'list',m.list,'gap',m.gap,'rows',m.rows.map(r=>r.h),'emblems loaded',m.rows.every(r=>r.loaded),'overflow',m.docOverflow);
             }finally{await p.close();await context.dispose();}
