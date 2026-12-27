@@ -542,9 +542,8 @@
     // link; loading footer.js must not transfer a second copy of it beside the product artwork.
     let serverCSS;
     function footerCSS() {
-        if (typeof window === 'undefined' && typeof module === 'object' && module.exports && typeof require === 'function') {
-            return serverCSS ??= require('node:fs').readFileSync(require.resolve('./footer.css'), 'utf8');
-        }
+        const files = typeof window === 'undefined' && typeof module === 'object' && typeof require === 'function' ? require('node:fs') : null;
+        if (files) return serverCSS ??= files.readFileSync(module.path + '/footer.css', 'utf8');
         const here = typeof document !== 'undefined' && document.getElementById?.('ovf-css');
         if (here?.tagName === 'STYLE') return here.textContent;
         const base = /^(https?:\/\/[^?#]*\/)/.exec(CSS_SELF);

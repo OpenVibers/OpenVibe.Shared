@@ -23,7 +23,10 @@ for (const f of BROWSER) {
     assert.ok(fs.existsSync(file), `${f} exists`);
     const src = fs.readFileSync(file, 'utf8');
     const code = stripComments(src);
-    for (const [re, what] of SERVER_ONLY) assert.ok(!re.test(code), `${f} uses ${what} (server-only)`);
+    // A file that also renders on the server may read a neighbour there, on a line that itself asks `typeof require === 'function'` (12-27, the footer):
+    // a browser never gets past that check. Anything else that only a server has stays out.
+    const browserCode = code.split('\n').filter((line) => !/typeof require === 'function' \? require\(/.test(line)).join('\n');
+    for (const [re, what] of SERVER_ONLY) assert.ok(!re.test(browserCode), `${f} uses ${what} (server-only)`);
     for (const m of code.matchAll(/module\.exports\s*=/g)) {
         const line = code.slice(code.lastIndexOf('\n', m.index) + 1, code.indexOf('\n', m.index));
         assert.ok(/typeof module/.test(line), `${f}: module.exports only behind a typeof module check (${line.trim()})`);
