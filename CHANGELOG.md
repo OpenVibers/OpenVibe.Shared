@@ -1,5 +1,10 @@
 # Changelog
 
+## 4.541.0 — 2026-12-26
+
+- A page on this computer's own address does not call the real network (#1215)
+- Capture: a page says whether it wants the room or a voice (#1219)
+
 ## 4.540.0 — 2026-12-26
 
 - Phone: the bar at the bottom never covers the end of a page (#1214)
