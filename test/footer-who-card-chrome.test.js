@@ -86,7 +86,7 @@ const read = `(async () => {
             await h.eventually(async () => {
                 const r = await p.evaluate(read);
                 assert.ok(r && r.chips === 4 && r.guests === 3, `${variant} ${mode}: the open card draws four members and three guests (${JSON.stringify(r)})`);
-                assert.equal(r.border, 'solid', `${variant} ${mode}: footer.css gives the open card its surface`);
+                assert.equal(r.border, 'none', `${variant} ${mode}: footer.css keeps the expanded row unboxed`);
                 assert.equal(r.vw, 390, `${variant} ${mode}: nothing widens the phone's 390 px layout`);
                 assert.ok(r.cardL >= 0 && r.cardR <= r.vw, `${variant} ${mode}: the card is inside the 390 px window (${r.cardL}..${r.cardR} of ${r.vw})`);
                 assert.ok(!r.sideways, `${variant} ${mode}: the page does not scroll sideways`);

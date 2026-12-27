@@ -1,4 +1,4 @@
-@import url("./ov-small-actions.css?v=afb05806e8fc");
+@import url("./ov-small-actions.css?v=fff62c73e80c");
 /* openvibe-shared/ov-home.css — the look ov-home.js uses, loaded beside it so a strict style-src shows it. */
 .ovh { list-style: none; padding: 2px 4px 6px; }
 .ovh-sec { display: flex; align-items: center; gap: 8px; padding: 10px 6px 4px; font-size: 12px; font-weight: 800; letter-spacing: .07em; text-transform: uppercase; color: var(--text-muted, #93a0b4); }
@@ -24,31 +24,6 @@
 .ovh-ic > .ov-icon { --ovi-size: 74.4%; display: grid; place-items: center; }
 /* 4.415.0: All apps as an app library (the owner 12-12: "like a phone where you can group things … an app drawer"; "why
    the plus"): Groups | A–Z, each group a card with its first apps one tap away, no badge unless arranging Home. */
-.ovh-libbar { display: flex; gap: 6px; margin: 2px 4px 12px; }
-.ovh-libbar button { flex: 1 1 0; min-height: 38px; border-radius: 999px; border: 1px solid var(--border, rgba(255,255,255,.12)); background: none; color: var(--text-secondary, #a8b3c4); font: 650 13.5px/1 Inter, system-ui, sans-serif; cursor: pointer; transition: background .18s, color .18s, border-color .18s; }
-.ovh-libbar button[aria-pressed="true"] { background: color-mix(in srgb, var(--accent, #3b82f6) 22%, transparent); border-color: color-mix(in srgb, var(--accent, #3b82f6) 55%, transparent); color: var(--text-primary, #e6edf7); }
-.ovh-lib-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; padding: 0 4px 6px; }
-@media (min-width: 720px) { .ovh-lib-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-.ovh-lib-card { display: grid; gap: 6px; min-width: 0; padding: 8px 8px 6px; border-radius: 20px; background: color-mix(in srgb, var(--text-primary, #e8ecf3) 5%, transparent); box-shadow: inset 0 0 0 1px var(--border, rgba(255,255,255,.08));
-  animation: ovh-lib-in .34s cubic-bezier(.2, .9, .3, 1.12) both; animation-delay: calc(var(--i, 0) * 32ms); }
-@keyframes ovh-lib-in { from { opacity: 0; transform: translateY(10px) scale(.97); } }
-html[data-ov-motion=off] .ovh-lib-card { animation: none; }
-.ovh-lib-head { display: flex; align-items: center; gap: 6px; min-width: 0; min-height: 32px; padding: 0 4px; border: 0; border-radius: 10px; background: none; color: var(--text-primary, #e6edf7); font: 700 13.5px/1.2 Inter, system-ui, sans-serif; cursor: pointer; text-align: left; }
-.ovh-lib-head:hover, .ovh-lib-head:focus-visible { background: color-mix(in srgb, var(--text-primary, #e8ecf3) 7%, transparent); }
-.ovh-lib-head b { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ovh-lib-head .ovh-sec-ic { flex: none; }
-.ovh-lib-n { flex: none; font-size: 12px; font-weight: 650; color: var(--text-muted, #7386a3); font-variant-numeric: tabular-nums; }
-.ovh-lib-cells { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 2px; }
-.ovh-lib-cells .ovh-app { min-width: 0; padding: 4px 0; }
-.ovh-lib-cells .ovh-ic { width: 52px; height: 52px; border-radius: 16px; background: linear-gradient(150deg, hsl(var(--ovh-h, 215) 72% 58% / .34), hsl(var(--ovh-h, 215) 70% 38% / .18)); box-shadow: inset 0 0 0 1px hsl(var(--ovh-h, 215) 70% 64% / .28), 0 4px 14px hsl(var(--ovh-h, 215) 70% 30% / .18); overflow: hidden; }
-.ovh-lib-cells .ovh-name { font-size: 11.5px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ovh-lib-more { display: grid; justify-items: center; align-content: start; gap: 4px; border: 0; background: none; color: var(--text-secondary, #a8b3c4); cursor: pointer; font: inherit; }
-.ovh-lib-mini { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3px; width: 52px; height: 52px; padding: 5px; box-sizing: border-box; border-radius: 16px; background: color-mix(in srgb, var(--text-primary, #e8ecf3) 6%, transparent); box-shadow: inset 0 0 0 1px var(--border, rgba(255,255,255,.1)); }
-.ovh-lib-mini > span { position: relative; overflow: hidden; border-radius: 6px; background: linear-gradient(150deg, hsl(var(--ovh-h, 215) 72% 58% / .45), hsl(var(--ovh-h, 215) 70% 38% / .22)); }
-.ovh-lib-mini .ov-icon { position: absolute; inset: 0; width: 100%; height: 100%; display: block; --ovi-glyph: hsl(var(--ovh-h, 215) 90% 84%); color: hsl(var(--ovh-h, 215) 90% 84%); }
-.ovh-lib-mini .ov-icon svg { position: absolute; left: -13%; top: -13%; width: 126%; height: 126%; margin: 0; }
-.ovh-lib-mini .ovi-ring, .ovh-lib-mini .ovi-bg, .ovh-lib-mini .ovi-comet, .ovh-lib-mini .ovi-prog { display: none; }
-.ovh-lib-cells .ovh-ic .ovi-ring, .ovh-lib-cells .ovh-ic .ovi-bg, .ovh-lib-cells .ovh-ic .ovi-comet, .ovh-lib-cells .ovh-ic .ovi-prog { display: none; }
 .ovh-lib .ovh-app { -webkit-touch-callout: none; user-select: none; }
 .ovh-app.is-added .ovh-ic { animation: ovh-added .5s cubic-bezier(.2, 1.4, .4, 1); }
 @keyframes ovh-added { 40% { transform: scale(.86); } 100% { transform: scale(1); } }
@@ -154,12 +129,15 @@ html[data-ov-motion=off] .ovh-head-t { animation: none; }
 @media (min-width: 560px) { .ovh-actor.is-invite { grid-template-columns: 48px minmax(0, 1fr) auto; } .ovh-actor.is-invite .ovh-acts { grid-column: auto; } }
 .ovh-skel { display: block; height: 14px; margin: 10px 8px; border-radius: 7px; background: color-mix(in srgb, var(--text-primary, #e8ecf3) 8%, transparent); }
 .ovh-note { margin: 2px 8px 6px; font-size: 12.5px; color: var(--text-muted, #93a0b4); }
-.ovh-today { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin: 4px 4px 6px; }
-.ovh-stat { display: grid; gap: 2px; align-content: start; min-width: 0; padding: 10px; border-radius: 14px; background: color-mix(in srgb, var(--text-primary, #e8ecf3) 4%, transparent); }
-.ovh-stat b { font-size: 18px; font-variant-numeric: tabular-nums; }
-.ovh-stat small { font-size: 12px; color: var(--text-muted, #93a0b4); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ovh-stat svg { width: 100%; height: 18px; color: var(--accent, #3b82f6); }
-@media (max-width: 380px) { .ovh-today { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.ovh-today { display: grid; grid-template-columns: repeat(var(--n, 4), minmax(0, 1fr)); gap: 4px; margin: 2px 4px 8px; }
+/* 2026-12-26 (the owner: "needs more and smaller stats cards"): the number and its two weeks on one line, its word under it. */
+.ovh-stat { box-sizing: border-box; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 1px 8px; min-width: 0; min-height: 46px; padding: 6px 9px; border-radius: 12px; color: inherit; text-decoration: none; background: color-mix(in srgb, var(--text-primary, #e8ecf3) 4%, transparent); transition: background-color .15s; }
+.ovh-stat b { font-size: 15px; line-height: 1.2; font-weight: 800; font-variant-numeric: tabular-nums; }
+.ovh-stat small { grid-column: 1 / -1; font-size: 12px; line-height: 1.25; color: var(--text-muted, #93a0b4); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ovh-stat svg { justify-self: end; width: 100%; max-width: 56px; height: 14px; color: var(--accent-light, var(--accent, #3b82f6)); opacity: .8; }
+@media (hover: hover) and (pointer: fine) { a.ovh-stat:hover { background: color-mix(in srgb, var(--text-primary, #e8ecf3) 9%, transparent); } }
+a.ovh-stat:focus-visible { outline: 2px solid var(--accent-light, var(--accent, #60a5fa)); outline-offset: 1px; }
+@container ovh (max-width: 440px) { .ovh-stat svg { max-width: 32px; height: 12px; } .ovh-stat { padding: 6px 8px; gap: 1px 6px; } }
 .ovh-wall { list-style: none; margin: 0; padding: 0; }
 .ovh-entry { display: flex; gap: 12px; align-items: flex-start; min-height: 56px; padding: 10px 8px; border-radius: 14px; color: inherit; text-decoration: none; }
 .ovh-entry + .ovh-entry { margin-top: 2px; }
@@ -320,7 +298,9 @@ html[data-ov-motion=off] .ovh-tab-n { animation: none; }
 .ovh-acct-i svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; color: var(--text-secondary, #a8b3c4); }
 .ovh-acct-i:hover, .ovh-acct-i:focus-visible { background: color-mix(in srgb, var(--text-primary, #e6edf7) 8%, transparent); }
 .ovh-acct-i.is-danger, .ovh-acct-i.is-danger svg { color: var(--danger-text, var(--danger, #f87171)); }
-.ovh-own-apps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; padding: 2px; margin-bottom: 4px; padding-bottom: 10px; border-bottom: 1px solid color-mix(in srgb, var(--text-primary, #e6edf7) 7%, transparent); }
+/* Yours on this site stand first, in tiles like the rest and in line with them. */
+.ovh-own-apps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px 2px; padding: 2px 0 0; }
+.ovh-own-apps .ovh-app { min-height: 0; padding: 6px 0 8px; gap: 7px; }
 .ovh-own-ic { color: hsl(var(--ovh-h, 220) 80% 72%); }
 .ovh-own-ic svg { width: 46%; height: 46%; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
 html[data-ov-motion=off] .ovh-mebox .ovh-acct svg { transition: none; }
@@ -854,8 +834,16 @@ html[data-ov-motion=off] .ovfd-reel-i{animation:none}
 
 /* 12-11: reply and share are icons in the card's top corner, not a row of their own (the owner: "more compact in the corner"). */
 .ovfd-post{position:relative}
-.ovfd-post>.ovfd-acts{position:static;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:2px;padding:2px 6px 4px;margin:0 6px;border-top:1px solid color-mix(in srgb,var(--text-primary,#e8ecf3) 7%,transparent);background:none}
-.ovfd-post>.ovfd-acts .ovfd-act-b{min-height:44px;min-width:44px;padding:0 6px;justify-content:center;gap:4px;font-size:13px;margin:0}
+.ovfd-post>.ovfd-acts{position:static;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:2px;padding:0 0 4px;margin:0 6px;border-top:0;background:none}
+/* The card's foot (2026-12-26, the owner: "i hate how these buttons look instead of blending in minimalistic to the bottom of each card"):
+   a glyph and its number in the quiet colour, no plate and no line; what is pressed, and what you did, is lit. */
+.ovfd-post>.ovfd-acts .ovfd-act-b{min-height:34px;min-width:34px;padding:0 6px;justify-content:center;gap:5px;font-size:12.5px;font-weight:600;font-variant-numeric:tabular-nums;color:var(--text-secondary,#a8b3c4);background:none;margin:0;border-radius:10px;transition:color .15s,background-color .15s,transform .18s cubic-bezier(.3,1.4,.4,1)}
+.ovfd-post>.ovfd-acts .ovfd-act-b .ovfd-gl{width:17px;height:17px}
+@media (hover:hover) and (pointer:fine){.ovfd-post>.ovfd-acts .ovfd-act-b:not(.is-static):hover{color:var(--text-primary,#e8ecf3);background:color-mix(in srgb,var(--text-primary,#e8ecf3) 6%,transparent)}}
+.ovfd-post>.ovfd-acts .ovfd-act-b:focus-visible{outline:2px solid var(--accent-light,var(--accent,#60a5fa));outline-offset:-2px}
+.ovfd-post>.ovfd-acts .ovfd-like.is-on{color:var(--danger-text,#f87171)}
+.ovfd-post>.ovfd-acts .is-done{color:var(--success-text,var(--accent-light,#4ade80))}
+@media (pointer:coarse){.ovfd-post>.ovfd-acts .ovfd-act-b{min-height:44px;min-width:44px;font-size:13px}.ovfd-post>.ovfd-acts .ovfd-act-b .ovfd-gl{width:19px;height:19px}}
 .ovfd-post>.ovfd-acts .ovfd-act-b[hidden]{display:none}
 .ovfd-post>.ovfd-acts .ovfd-act-metric{position:relative;white-space:nowrap}
 .ovfd-post:has(.ovfd-act-metric:is(:hover,:focus-visible,.is-showing)){overflow:visible;z-index:1}
@@ -1034,8 +1022,65 @@ html[data-ov-motion=off] .ovfd-aiwork>.ovfd-card:hover{transform:none}
 html[data-ov-motion=reduced] .ovfd-blog-more>li{animation-name:ovfd-blog-fade;animation-duration:.3s}
 @media (prefers-reduced-motion:reduce){html:not([data-ov-motion]) .ovfd-blog-more>li{animation-name:ovfd-blog-fade;animation-duration:.3s}}
 html[data-ov-motion=off] .ovfd-blog-more>li{animation:none}
+/* A folder open where it stands (ov-home.js tray): its apps under its own row, a small notch pointing at the folder. */
+.ovh-tray { position: relative; grid-column: 1 / -1; margin: 6px 0 10px; padding: 8px 6px 4px; border-radius: 18px; background: color-mix(in srgb, var(--accent, #3b82f6) 9%, var(--bg-secondary, #121826)); }
+.ovh-tray::before { content: ''; position: absolute; top: -6px; left: var(--at, 50%); width: 14px; height: 14px; margin-left: -7px; border-radius: 4px 0 0 0; transform: rotate(45deg); background: inherit; }
+.ovh-tray-foot { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; }
+.ovh-app.is-open .ovh-ic { box-shadow: inset 0 0 0 2px var(--accent, #3b82f6); }
+.ovh-app.is-open .ovh-name { color: var(--accent-light, var(--accent, #60a5fa)); }
+html:not([data-ov-motion="off"]) .ovh-tray .ovh-app { animation: ovh-tray-in .3s cubic-bezier(.2, 1, .3, 1) both; }
+html:not([data-ov-motion="off"]) .ovh-tray .ovh-app:nth-child(n + 5) { animation-delay: 30ms; }
+html:not([data-ov-motion="off"]) .ovh-tray .ovh-app:nth-child(n + 9) { animation-delay: 60ms; }
+@keyframes ovh-tray-in { from { opacity: 0; transform: translateY(calc(-8px * var(--ov-move, 1))) scale(.94); } }
+.ovh-sec .ovh-allbtn span { font-weight: 700; }
+.ovh-sec .ovh-allbtn b { opacity: .6; }
+.ovh-sec .ovh-allbtn { white-space: nowrap; }
+.ovh-sec > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 480px) { .ovh-sec .ovh-allbtn b { display: none; } }
+
+/* ── 2026-12-26: the Feed's box, and You's head in one size ──
+   The box is a quiet field of the page's own ink (it was a blue plate on every theme): your face, the words, the tools, and
+   Post, which lights up once there is something to post. */
+#ovh-feed-composer.ovc-v2.ovt-composer { --ovc-surface: color-mix(in srgb, var(--text-primary, #e6edf7) 5%, transparent); --ovc-line: transparent; --ovc-radius: 20px; }
+#ovh-feed-composer.ovc-v2.ovt-composer.ovc-folded { padding: 5px 6px 5px 8px; }
+@media (hover: hover) and (pointer: fine) { #ovh-feed-composer.ovc-v2.ovt-composer:not(:focus-within):hover { --ovc-surface: color-mix(in srgb, var(--text-primary, #e6edf7) 8%, transparent); } }
+#ovh-feed-composer.ovc-folded .ovc-body { gap: 10px; min-height: 44px; }
+#ovh-feed-composer.ovc-folded .ovc-head { display: flex; flex: none; margin: 0; padding: 0; }
+#ovh-feed-composer.ovc-folded .ovc-head > :not(.ovc-av) { display: none; }
+#ovh-feed-composer.ovc-folded .ovc-av { width: 34px; height: 34px; margin: 0; }
+#ovh-feed-composer.ovc-folded .ovc-body > textarea { font-size: 15px; line-height: 24px; min-height: 0; height: 24px; padding: 0; margin: 0; }
+#ovh-feed-composer.ovc-folded .ovt-c-tools { padding: 0; margin: 0; gap: 0; }
+#ovh-feed-composer.ovc-folded .ovt-c-tools > .ovt-btn { width: 40px; min-width: 40px; height: 40px; min-height: 40px; }
+#ovh-feed-composer.ovc-v2.ovc-folded .ovt-c-tools > .ovt-btn > svg { width: 20px; height: 20px; }
+/* the + fills its whole drawing, the microphone does not: drawn alike, they look alike */
+#ovh-feed-composer.ovc-v2.ovc-folded .ovt-c-tools > .ovt-btn.ovc-more > svg.ovc-plus { width: 16px; height: 16px; }
+#ovh-feed-composer .ovt-send { min-height: 36px; height: 36px; padding: 0 16px; font-size: 14px; }
+#ovh-feed-composer .ovt-send:disabled { opacity: 1; background: color-mix(in srgb, var(--text-primary, #e6edf7) 8%, transparent); color: var(--text-muted, #93a0b4); box-shadow: none; }
+@media (pointer: coarse) { #ovh-feed-composer .ovt-send, #ovh-feed-composer.ovc-folded .ovt-c-tools > .ovt-btn { min-height: 44px; height: 44px; } #ovh-feed-composer.ovc-folded .ovt-c-tools > .ovt-btn { width: 44px; min-width: 44px; } }
+/* You: two cards of one height and one ground, every button in them and beside the tabs one size with one glyph size. */
+.ovh-youcard .ovh-me, .ovh-youcard .ovh-notice > .ovh-actor:not(.is-invite) { box-sizing: border-box; height: 60px; min-height: 60px; padding: 0 8px 0 10px; gap: 10px; border-radius: 16px; background: color-mix(in srgb, var(--text-primary, #e6edf7) 5%, transparent); box-shadow: none; }
+.ovh-youcard .ovh-who { min-height: 44px; padding: 0; gap: 10px; }
+.ovh-youcard .ovh-av, .ovh-youcard .ovh-notice .ovh-actor:not(.is-invite) .ovh-face { width: 40px; height: 40px; }
+.ovh-youcard .ovh-who-txt b, .ovh-youcard .ovh-actor:not(.is-invite) .ovh-actor-txt b { font-size: 15px; line-height: 1.3; }
+.ovh-youcard .ovh-who-txt small, .ovh-youcard .ovh-actor:not(.is-invite) .ovh-actor-txt small { font-size: 12.5px; line-height: 1.35; }
+.ovh-youcard .ovh-me .ovh-ib, .ovh-youcard .ovh-actor:not(.is-invite) .ovh-go.is-ic, .ovh-tabrow .ovh-edit:not(.is-done), .ovh-tabrow .ovh-allbtn { box-sizing: border-box; display: grid; place-items: center; flex: none; width: 40px; min-width: 40px; height: 40px; min-height: 40px; padding: 0; margin: 0; border-radius: 12px; color: var(--text-secondary, #a8b3c4); background: color-mix(in srgb, var(--text-primary, #e6edf7) 6%, transparent); box-shadow: none; }
+.ovh-youcard .ovh-me .ovh-ib svg, .ovh-youcard .ovh-actor:not(.is-invite) .ovh-go.is-ic svg, .ovh-tabrow .ovh-edit:not(.is-done) svg, .ovh-tabrow .ovh-allbtn svg { display: block; width: 24px; height: 24px; margin: 0; }
+.ovh-youcard .ovh-me { gap: 6px; }
+.ovh-tabrow { padding: 3px 4px; gap: 6px; }
+.ovh-tabrow .ovh-tabs { height: 44px; box-sizing: border-box; padding: 3px; border-radius: 14px; box-shadow: none; }
+.ovh-tabrow .ovh-tab { min-height: 38px; height: 38px; }
+.ovh-tabrow .ovh-tab svg { width: 24px; height: 24px; }
+.ovh-tabrow .ovh-edit:not(.is-done), .ovh-tabrow .ovh-allbtn { width: 44px; min-width: 44px; height: 44px; min-height: 44px; }
+@media (pointer: coarse) { .ovh-youcard .ovh-me .ovh-ib, .ovh-youcard .ovh-actor:not(.is-invite) .ovh-go.is-ic { width: 44px; min-width: 44px; height: 44px; min-height: 44px; } }
+@container ovh (min-width: 600px) {
+  .ovh-youcard:has(> .ovh-notice > *) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /* What runs for you takes both columns, two beside each other. */
+  .ovh-youcard:has(> .ovh-notice > *) > .ovs-active { grid-column: 1 / -1; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  .ovh-youcard > .ovs-active > .ovs-active-h { grid-column: 1 / -1; }
+}
 
 /* A card's product destinations stay separate from its shared interaction row. */
 .ovfd-destinations{display:flex;flex-wrap:wrap;gap:0 16px;padding:0 14px 4px;font-size:13px}
 .ovfd-destinations a{display:inline-flex;align-items:center;min-height:44px;color:var(--text-secondary);text-decoration:none}
 .ovfd-destinations a:hover,.ovfd-destinations a:focus-visible{color:var(--text-primary);text-decoration:underline}
+.ovfd-aiwork-result{display:flex;align-items:center;gap:12px;min-height:56px;margin-top:8px;padding:12px 16px;color:var(--text-primary);font-size:14px;line-height:1.5;text-decoration:none}.ovfd-aiwork-result:hover{text-decoration:underline}.ovfd-aiwork-result img{flex:none;width:80px;height:56px;border-radius:8px;object-fit:cover}.ovfd-aiwork-result:focus-visible{outline:2px solid var(--accent);outline-offset:2px}

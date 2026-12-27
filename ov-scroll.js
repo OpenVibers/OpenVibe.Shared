@@ -316,21 +316,31 @@
     }
     root.OpenVibeScroll = { attach, scan, detach: (el) => { const h = handles.get(el); if (h) h.detach(); }, handleOf: (el) => handles.get(el) || null, version: 1 };
     if (doc.readyState === 'loading') doc.addEventListener('DOMContentLoaded', () => scan(), { once: true }); else scan();
-    // Markup drawn later (an SPA's route, a feed's page): new candidates attach as they come.
+    // Markup drawn later (an SPA's route, a feed's page): new candidates attach as they come. Only the parts that changed are
+    // looked at (2026-12-26): the whole page, with a computed style for every strip in it, after each change anywhere was a
+    // good part of what made the menu open slowly.
     if (typeof MutationObserver === 'function') {
-        let soon = 0;
+        let soon = 0, parts = new Set();
+        const MANY = 40;
         new MutationObserver((records) => {
-            if (soon) return;
             // New nodes, or an unhandled element gaining a scroller class / data-ov-scroll (review #918
             // (3): late implicit scrollers). Scroll-driven class toggles on handled elements and
             // detach's own removals never retrigger a scan.
             const sel = `[data-ov-scroll], ${STRIP_SELECTOR}`;
-            const relevant = records.some((r) =>
-                (r.addedNodes && r.addedNodes.length)
-                || (r.type === 'attributes' && r.target.nodeType === 1 && !handles.has(r.target) && !detached.has(r.target)
-                    && typeof r.target.matches === 'function' && r.target.matches(sel)));
-            if (!relevant) return;
-            soon = setTimeout(() => { soon = 0; scan(doc, stripsWanted ? { strips: true } : undefined); }, 250);
+            for (const r of records) {
+                if (r.type === 'attributes') {
+                    const el = r.target;
+                    if (el.nodeType === 1 && !handles.has(el) && !detached.has(el) && typeof el.matches === 'function' && el.matches(sel)) parts.add(el);
+                } else if (r.addedNodes) for (const n of r.addedNodes) if (n.nodeType === 1) parts.add(n);
+            }
+            if (soon || !parts.size) return;
+            soon = setTimeout(() => {
+                soon = 0;
+                const now = [...parts], o = stripsWanted ? { strips: true } : undefined;
+                parts = new Set();
+                if (now.length > MANY) { scan(doc, o); return; }
+                for (const el of now) if (el.isConnected) scan(el, o);
+            }, 250);
         }).observe(doc.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'data-ov-scroll'] });
     }
 })(typeof window !== 'undefined' ? window : globalThis);

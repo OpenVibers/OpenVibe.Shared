@@ -12,7 +12,7 @@
 //                      log should load it itself)
 //   preloadTags()      stylesheet preloads for the Frame, using the same URLs as the browser loaders
 //   NAMES              the Frame's one name on every layer, and the old names kept only as listed compatibility aliases
-const footerModule = require('./footer');
+const footerModule = require('./footer-server');
 const navbarModule = require('./navbar');
 const glyphs = require('./glyphs');
 const mark = require('./mark');
@@ -41,7 +41,7 @@ const NAMES = Object.freeze({
 
 const SITES = [['Live', 'https://openvibe.live/'], ['Tools', 'https://openvibe.tools/'], ['Community', 'https://openvibe.community/'], ['Games', 'https://openvibe.games/'], ['Media', 'https://openvibe.media/'], ['Network', 'https://openvibe.network/']];
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const FRAME_CSS_REV = { 'navbar.css': 'b74876acf0d7', 'ov-mark.css': '15b6b1d313c4', 'ov-glyphs.css': 'a183c98b2164', 'bottom.css': '3f34bff93cec', 'appbar.css': '33c84a15bcd4' };
+const FRAME_CSS_REV = { 'navbar.css': '253cc82a98da', 'ov-mark.css': '15b6b1d313c4', 'ov-glyphs.css': 'a183c98b2164', 'bottom.css': '3f34bff93cec', 'appbar.css': '33c84a15bcd4' };
 
 function preloadTags({ base = '/shared' } = {}) {
     const dir = esc(String(base).replace(/\/+$/, ''));
