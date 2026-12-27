@@ -10,24 +10,24 @@ const ROOT = path.join(__dirname,'..');
 if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('feed-rich-cards-chrome: skipped (no Chrome)'); process.exit(0); }
 const cols = ['light','dark','black'];
 const grouped = {...items[4],id:'f:live:video:100',title:'Two recordings',group:{count:2,items:[
- {id:'f:live:video:101',url:'https://openvibe.live/replay/101',title:'Recording one',media:thumb('group-video-1',16/9,{preview:'https://feed-pictures.test/group-video-1.mp4',length:15})},
- {id:'f:live:video:102',url:'https://openvibe.live/replay/102',title:'Recording two',media:thumb('group-video-2',16/9,{preview:'https://feed-pictures.test/group-video-2.mp4',length:25})},
+ {id:'f:live:video:101',visibility:'public',url:'https://openvibe.live/replay/101',title:'Recording one',media:thumb('group-video-1',16/9,{preview:'https://feed-pictures.test/group-video-1.mp4',length:15})},
+ {id:'f:live:video:102',visibility:'public',url:'https://openvibe.live/replay/102',title:'Recording two',media:thumb('group-video-2',16/9,{preview:'https://feed-pictures.test/group-video-2.mp4',length:25})},
 ]}};
 const play = [items[3], {...items[3], id:'f:live:live:99', title:'Second live', media:thumb('second-live',16/9,{preview:'https://feed-pictures.test/second-live.mp4'})}, items[4],items[5],grouped];
 const bytes = new Map();
-function page(list, theme) {
+function page(list, theme, feed = {}) {
  const light=theme==='light', black=theme==='black';
  const color=light?'#f8f9fb':black?'#000':'#0d1420', text=light?'#20242a':'#e8ecf3';
  return `<!doctype html><html data-theme-mode="${theme}" data-ov-motion="full" data-ov-data="full"><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,"><style>:root{--text-primary:${text};--text-secondary:${light?'#384250':'#a8b3c4'};--text-muted:${light?'#4b5563':'#a0aabc'};--bg-primary:${color};--bg-card:${color};--bg-tertiary:${light?'#e3e7ed':'#202836'};--accent:#3370c6;color-scheme:${light?'light':'dark'}}body{margin:0;background:${color};color:${text};font:15px/1.5 system-ui}#feed{width:100%;max-width:100%;box-sizing:border-box;padding:8px}</style><script>
  window.__shifts=[]; new PerformanceObserver(list=>{for(const e of list.getEntries())if(!e.hadRecentInput)window.__shifts.push({t:e.startTime,value:e.value})}).observe({type:'layout-shift',buffered:true});
  window.__list=${JSON.stringify(list).replace(/</g, '\\u003c')};window.__apiBytes=0; navigator.sendBeacon=()=>true;
  window.fetch=(url)=>{const u=String(url); const j=u.includes('/feed/examples')?{examples:[]} : u.startsWith('/api/v1/feed?')?{items:window.__list,next_cursor:null}:{};window.__apiBytes+=new TextEncoder().encode(JSON.stringify(j)).length;return Promise.resolve({ok:true,json:async()=>j});};
- </script><script src="/ov-home.js"></script></head><body><main id="feed"></main><script>OpenVibeHome.feed(document.getElementById('feed'),{frameBase:'/api/v1',siteLines:false,masonry:302});</script></body></html>`;
+ </script><script src="/ov-home.js"></script></head><body><main id="feed"></main><div style="height:4000px"></div><script>window.__ui=OpenVibeHome.feed(document.getElementById('feed'),Object.assign({frameBase:'/api/v1',siteLines:false,masonry:302},${JSON.stringify(feed)}));</script></body></html>`;
 }
 let activeKey='';
 const server=http.createServer((req,res)=>{
  const u=new URL(req.url,'http://local'); let body,type,code=200;
- if(u.pathname==='/') { body=Buffer.from(page(u.searchParams.has('mixed')?['avatar','banner','pic','meme'].map(kind=>mixedPictures(kind,'first')):u.searchParams.has('play')?play:items,u.searchParams.get('theme')||'dark'));type='text/html'; }
+ if(u.pathname==='/') { const scoped=u.searchParams.has('scoped'); body=Buffer.from(page(scoped?[items[3],items[4],items[5]]:u.searchParams.has('mixed')?['avatar','banner','pic','meme'].map(kind=>mixedPictures(kind,'first')):u.searchParams.has('play')?play:items,u.searchParams.get('theme')||'dark',scoped?{kinds:['live','video','clip'],glimpse:2,masonry:0}:{}));type='text/html'; }
  else if(['/ov-home.js','/ov-home.css','/shared/ov-home.css','/ov-embeds.js'].includes(u.pathname)) {const f=path.basename(u.pathname);body=fs.readFileSync(path.join(ROOT,f));type=f.endsWith('.js')?'application/javascript':'text/css';}
  else {body=Buffer.alloc(0);type='text/plain';code=404;}
  bytes.set(activeKey,(bytes.get(activeKey)||0)+body.length);
@@ -114,5 +114,30 @@ async function intercept(p,key,{hold=false}={}){
    assert.equal(await p.evaluate(`document.querySelectorAll('.ovfd-video').length`),0,'Saver stops previews');
    console.log('feed-rich-cards playback: actual muted media, one active, recording hover, clip hold, grouped recording hover, Calm and Saver stop');
   }finally{await p.close();await ctx.dispose();}
+  // A scoped feed expanded, searched while its live preview plays, then cleared: the search takes the card out (the
+  // preview stops, its box is no longer watched) and the clear puts the same card back. It plays again, and again after
+  // being scrolled away and back.
+  { const ctx=await browser.newContext(), p=await h.openPage(browser,ctx,{width:1280,height:900});
+    try {
+     activeKey='scoped'; await intercept(p,activeKey);
+     await p.goto(`${base}/?scoped=1&theme=dark`,{maxMs:8000});
+     const live=`document.querySelector('[data-feed-id="f:live:live:4"] .ovfd-media')`;
+     const playing=`(() => {const v=${live}?.querySelector('.ovfd-video');return document.querySelectorAll('.ovfd-video').length===1&&!!v&&!v.paused})()`;
+     await h.eventually(async()=>assert.ok(await p.evaluate(`!!document.querySelector('.ovfd-glimpse-more')`),'the glimpse offers more'));
+     await p.evaluate(`document.querySelector('.ovfd-glimpse-more').click()`);
+     await h.eventually(async()=>assert.ok(await p.evaluate(playing),'the live preview plays in the expanded feed'));
+     const box=await p.evaluate(`(window.__box=${live}, !!window.__box)`); assert.ok(box);
+     await p.evaluate(`window.__ui.search('nothing matches this')`);
+     await h.eventually(async()=>assert.ok(await p.evaluate(`!window.__box.isConnected&&document.querySelectorAll('.ovfd-video').length===0`),'the search takes the card out and stops its preview'));
+     await p.evaluate(`window.__ui.search('')`);
+     await h.eventually(async()=>assert.ok(await p.evaluate(`${live}===window.__box`),'the clear puts the same card back'));
+     await h.eventually(async()=>assert.ok(await p.evaluate(playing),'the restored live preview plays again'));
+     await p.evaluate(`window.scrollTo(0,document.documentElement.scrollHeight)`);
+     await h.eventually(async()=>assert.equal(await p.evaluate(`document.querySelectorAll('.ovfd-video').length`),0,'scrolled away: stopped'));
+     await p.evaluate(`window.scrollTo(0,0)`);
+     await h.eventually(async()=>assert.ok(await p.evaluate(playing),'scrolled back: it plays again'));
+     console.log('feed-rich-cards scoped search: the restored card is watched again, plays, stops away, plays back');
+    } finally {await p.close(); await ctx.dispose();}
+  }
  }finally{if(browser)await browser.close();server.close();fs.rmSync(tmpDir,{recursive:true,force:true});}
 })().catch(e=>{console.error(e);process.exitCode=1;});

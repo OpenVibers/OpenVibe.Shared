@@ -3,10 +3,10 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { parseHTML } = require('linkedom');
-const { items, mixedPictures } = require('./helpers/feed-rich-cards');
+const { items, mixedPictures, networkRun } = require('./helpers/feed-rich-cards');
 const { document } = parseHTML('<html><head></head><body></body></html>');
 const root = {};
-const source = fs.readFileSync(path.join(__dirname,'..','ov-home.js'),'utf8').replace('root.OpenVibeHome = {','root.OpenVibeHome = { _card: feedCard, _load: loadFeed,');
+const source = fs.readFileSync(path.join(__dirname,'..','ov-home.js'),'utf8').replace('root.OpenVibeHome = {','root.OpenVibeHome = { _card: feedCard, _load: loadFeed, _project: visibleMediaGroup,');
 let nextItem;
 new Function('fetch','globalThis','document','location','navigator','matchMedia','setTimeout','clearTimeout',source)(async()=>({ok:true,json:async()=>({items:[nextItem]})}),root,document,{href:'https://openvibe.network/feed',origin:'https://openvibe.network'}, {},()=>({matches:false}),()=>0,()=>{});
 const draw = (n) => root.OpenVibeHome._card(items[n-1],{});
@@ -46,6 +46,46 @@ for (const n of [8,9,10]) {
 }
 assert.equal(draw(10).querySelector('.ovfd-reel-more').textContent,'+1');
 console.log('feed-rich-cards: safe supplied article/reply/facts, own-shape gallery links, no empty cover or privacy expansion');
+
+// Network's own run (groupItem: no visibility on a child; the fold ignores visibility). A follower sees what a run showed
+// before this change: three rows of profile pictures or banners, never a fourth tile, and a still for every grouped
+// recording or clip. The same run whose children say they are public gets the grid and the previews. With an
+// IntersectionObserver here, a box that would play says so with data-preview (watchPreview).
+{
+    const io = []; const IO = class { constructor() { io.push(this); } observe() {} unobserve() {} };
+    const withIO = {};
+    new Function('fetch','globalThis','document','location','navigator','matchMedia','setTimeout','clearTimeout','IntersectionObserver','MutationObserver',source)(async()=>({ok:false}),withIO,document,{href:'https://openvibe.network/feed',origin:'https://openvibe.network'},{},()=>({matches:false}),()=>0,()=>{},IO,undefined);
+    const card = (x) => withIO.OpenVibeHome._card(x, {});
+    const flagged = (run) => ({ ...run, group:{ ...run.group, items:run.group.items.map((x) => ({ ...x, visibility:'public' })) } });
+    for (const kind of ['avatar', 'banner']) {
+        const run = networkRun(kind, 4), c = card(run);
+        assert.equal(c.querySelectorAll('.ovfd-reel-i').length, 0, `${kind}: an unflagged run gets no grid of four`);
+        assert.equal(c.querySelectorAll('.ovfd-group-i').length, 3, `${kind}: the three rows a run showed before`);
+        assert.doesNotMatch(c.outerHTML, /followers-only/, `${kind}: the fourth, followers-only picture is not drawn`);
+        assert.equal(c.querySelector('.ovfd-card').tagName.toLowerCase(), 'a', `${kind}: the card stays one link`);
+        assert.equal(card(flagged(run)).querySelectorAll('.ovfd-reel-i').length, 4, `${kind}: children that say public get the grid`);
+    }
+    for (const kind of ['video', 'clip']) {
+        const run = networkRun(kind, 2, { preview:true }), c = card(run);
+        assert.equal(c.querySelectorAll('.ovfd-reel-i').length, 2, `${kind}: the run's stills stay`);
+        assert.equal(c.querySelectorAll('.ovfd-reel [data-preview]').length, 0, `${kind}: no grouped preview without a public child`);
+        assert.doesNotMatch(c.outerHTML, /followers-only-1\.mp4/, `${kind}: the followers-only preview is not set`);
+        assert.equal(card(flagged(run)).querySelectorAll('.ovfd-reel [data-preview]').length, 2, `${kind}: public children keep their previews`);
+    }
+    // A run cut to one by a flagged child (visibleMediaGroup): the child left leads, and it is not the lead, so its
+    // visibility is unknown: a still. The same child saying it is public keeps its preview.
+    const cut = networkRun('video', 2, { preview:true, followers:[] });
+    cut.group.items[0].visibility = 'followers';
+    const lone = withIO.OpenVibeHome._project(cut);
+    assert.equal(lone.id, cut.group.items[1].id); assert.equal(lone.group, undefined);
+    assert.equal(card(lone).querySelectorAll('[data-preview]').length, 0, 'a child of unknown visibility leads as a still');
+    cut.group.items[1].visibility = 'public';
+    assert.equal(card(withIO.OpenVibeHome._project(cut)).querySelectorAll('[data-preview]').length, 1, 'a public child leads with its preview');
+    // A lone followers-only recording (not folded) carries its own flag: still, as before.
+    assert.equal(card({ ...items[4], visibility:'followers' }).querySelectorAll('[data-preview]').length, 0);
+    assert.equal(card(items[4]).querySelectorAll('[data-preview]').length, 1);
+    console.log('feed-rich-cards: Network-shaped runs (no child visibility) show no fourth profile picture and no grouped preview');
+}
 
 (async () => {
  for (const kind of ['avatar','banner','pic','meme']) for (const order of ['last','first','one','only','absent']) {
