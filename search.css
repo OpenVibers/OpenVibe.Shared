@@ -1,5 +1,5 @@
 /* openvibe-shared/search.css — the look search.js uses, loaded beside it so a strict style-src shows it. */
-.ovs { position: fixed; inset: 0; z-index: 10020; display: none; background: rgba(3, 6, 12, .55); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; color: var(--text-primary, #e8ecf3); }
+.ovs { position: fixed; inset: 0; z-index: 10020; display: none; background: rgba(3, 6, 12, .62); font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; color: var(--text-primary, #e8ecf3); }
 .ovs.is-open { display: block; animation: ovs-in .14s ease-out; }
 /* The button becomes its tab (4.200.0): the flight layer above everything, its parts drawn from the two buttons. */
 .ovs-fly { position: fixed; inset: 0; z-index: 2147483600; pointer-events: none; }
@@ -470,8 +470,8 @@ html[data-ov-motion=off] .ovs-gans, html[data-ov-motion=off] .ovs-gans-t.is-in {
 /* It grows out of the button that was pressed (4.195.0; the owner: "go … to the proper element … what you clicked on"): its
    origin is that button's centre, wherever the panel was clamped to (it unfolded from its left corner, though the button is at
    the right since 4.193.0), on the dropdown's own curve. */
-.ovs.ovs-anchored .ovs-panel { --ovs-pl: clamp(8px, var(--ovs-left, 12px), calc(100vw - min(720px, calc(100vw - 16px)) - 8px)); top: 8px; left: var(--ovs-pl); transform: none; transform-origin: calc(var(--ovs-cx, 40px) - var(--ovs-pl)) 0; max-height: calc(100dvh - var(--ovs-top, 0px) - 24px); animation: ovs-drop .26s cubic-bezier(.2, 1.25, .3, 1); }
-@keyframes ovs-drop { from { opacity: 0; transform: translateY(-6px) scale(.9); } to { opacity: 1; transform: none; } }
+.ovs.ovs-anchored .ovs-panel { --ovs-pl: clamp(8px, var(--ovs-left, 12px), calc(100vw - min(720px, calc(100vw - 16px)) - 8px)); top: 8px; left: var(--ovs-pl); transform: none; transform-origin: calc(var(--ovs-cx, 40px) - var(--ovs-pl)) 0; max-height: calc(100dvh - var(--ovs-top, 0px) - 24px); will-change: transform, opacity; animation: ovs-drop .3s cubic-bezier(.2, 1, .3, 1) both; }
+@keyframes ovs-drop { from { opacity: 0; transform: translateY(calc(-10px * var(--ov-move, 1))) scale(calc(1 - .04 * var(--ov-move, 1))); } to { opacity: 1; transform: none; } }
 @media (max-width: 640px) {
   /* The whole screen on a phone (the owner, 11-07: "make full use of the height, not compensate for the navbar"),
      opening as a circle that grows from the button that opened it. */
@@ -610,7 +610,7 @@ html[data-ov-motion=off] .ovs-recent, html[data-ov-motion=off] .ovs-recent-row {
   display: grid; gap: 8px; padding: 10px; border-radius: 22px; background: var(--bg-elevated, var(--bg-secondary, #141a26));
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text-primary, #e6edf7) 9%, transparent), 0 24px 60px -18px rgba(0, 0, 0, .75); transform-origin: 32px 0; animation: ovs-drop .24s cubic-bezier(.2, .8, .2, 1); }
 .ovs-youpanel[hidden] { display: none; }
-@keyframes ovs-drop { from { opacity: 0; transform: translateY(-8px) scale(.96); } }
+@keyframes ovs-youdrop { from { opacity: 0; transform: translateY(-8px) scale(.96); } }
 html[data-ov-motion=off] .ovs-youpanel { animation: none; }
 @media (max-width: 640px) { .ovs-bar { gap: 8px; padding: 0 4px 0 8px; } .ovs-tools { gap: 0; } .ovs-tool { width: 36px; height: 36px; } }
 /* One size for every button in the field (4.284.0; the owner, 11-16: "make sure all sizes of things are consistent across
@@ -626,6 +626,12 @@ html[data-ov-motion=off] .ovs-youpanel { animation: none; }
 .ovs-bar .ovs-place > span > img { width: 20px; height: 20px; }
 .ovs-bar .ovs-tools, .ovs-bar .ovs-acts { gap: 0; }
 .ovs-bar .ovs-tools + .ovs-acts { margin-left: -6px; }
+/* Close is the last tool of the row: the same box, the same glyph size, the same line (2026-12-26, "so many misaligned icons"). */
+.ovs-bar > .ovs-x { box-sizing: border-box; align-self: center; display: grid; place-items: center; flex: none; width: 40px; height: 40px; margin: 0; padding: 0; line-height: 0; }
+.ovs-bar > .ovs-x svg { display: block; width: 20px; height: 20px; stroke-width: 2; }
+.ovs-bar > .ovs-tools, .ovs-bar > .ovs-acts { align-self: center; }
+.ovs-bar > .ovs-acts:empty { display: none; }
+.ovs-bar > .ovs-tools + .ovs-x, .ovs-bar > .ovs-acts + .ovs-x { margin-left: -10px; }
 .ovs-orb { display: none; }
 .ovs-foot kbd svg { display: block; width: 12px; height: 12px; }
 @media (max-width: 640px) {

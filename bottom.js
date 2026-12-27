@@ -122,7 +122,7 @@
 
     // The bottom of the flowing content, not its footer/card's surrounding padding. Fixed
     // controls and overlays do not count as page content. Existing tail space is usable room.
-    function tail(el) {
+    function tail(el, port) {
         if (!el) return null;
         const cs = getComputedStyle(el), rect = el.getBoundingClientRect();
         if (cs.display === 'none' || cs.visibility === 'hidden' || cs.position === 'fixed' || cs.position === 'absolute' ||
@@ -144,7 +144,9 @@
             const contentBottom = rect.bottom - number(cs.paddingBottom) - number(cs.borderBottomWidth);
             if (bottom == null || contentBottom > bottom) bottom = contentBottom;
         }
-        return bottom;
+        // What a box cuts off is not seen: a folded part of the footer (its words laid out, its height 0) made the page end
+        // a whole screen later (2026-12-27, the owner on a phone: "why so much empty space at the end after the page").
+        return !port && /^(hidden|clip|auto|scroll|overlay)$/.test(cs.overflowY) ? Math.min(bottom, rect.bottom) : bottom;   // (the page's own scroller shows its end when scrolled)
     }
 
     // Room between the content's end and the end of what its scrollport can scroll to.
@@ -189,8 +191,10 @@
             if (!needed) continue; // the page already sizes its scroll viewport above the bar
             const oldPad = number(getComputedStyle(pad).paddingBottom);
             const oldScrollPad = number(getComputedStyle(port).scrollPaddingBottom);
-            const contentEnd = tail(pad);
             const maxScroll = Math.max(0, port.scrollHeight - port.clientHeight);
+            // Nothing ends later than what can be scrolled to.
+            const last = p.viewport && maxScroll ? port.scrollHeight - port.scrollTop : Infinity;
+            let contentEnd = tail(pad, true); if (contentEnd > last) contentEnd = last;
             // On a short page that already ends above the bar there is nothing to scroll.
             // Otherwise use the real extent, not viewport slack on a short page that ends under it.
             const alreadyVisible = !maxScroll && contentEnd != null && contentEnd <= top;

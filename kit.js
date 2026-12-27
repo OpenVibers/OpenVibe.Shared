@@ -28,7 +28,7 @@
  *   kit.stats([[1234, 'messages this week'], …])                 a strip of numbers (scrolls sideways on phones)
  *   kit.empty({ title, text, action: { href, label } }) · kit.notice({ kind, text }) · kit.more({ label, items })
  *   kit.gone({ title, text, actions: [{ href, label }] })   a missing thing's page body (the site answers 404)
- *   kit.button({ href | type, label, icon, kind }) · kit.share({ title, url, kind, id }) · kit.askAgent({ text }) · kit.iconButton(…) · kit.chips(…) · kit.seg(…) · kit.segmented(…) · kit.icon(name)
+ *   kit.button({ href | type, label, icon, kind }) · kit.share({ title, url, kind, id, isOwner }) · kit.askAgent({ text }) · kit.iconButton(…) · kit.chips(…) · kit.seg(…) · kit.segmented(…) · kit.icon(name)
  *   kit.mark({ name, src, hue, square }) · kit.when(ts) → { iso, text } · kit.esc(text) · kit.ICONS (names)
  *   kit.mediaW(url, width)                                      a Media object at a resize width (64/96/160/320/480/640)
  *   kit.sidebar({ id, label, action, find, nav, sections, foot }) · kit.sidebarButton({ id }) · kit.withSidebar({ sidebar,
@@ -406,12 +406,12 @@
     /**
      * The one Share button (4.114.0, docs/share.md): it opens the network's Share sheet (ov-share.js, which the navbar
      * loads on the first press). url is what is shared (else the page's address); kind and id add "Who can open it" for
-     * the owner, where the service mounts openvibe-sdk/share's router.
+     * the owner, where the service mounts openvibe-sdk/share's router. Pass isOwner: false for a link-only button.
      */
-    function share({ title = '', url: link = null, text = '', image = null, embed = null, kind = null, id = null, label = 'Share', small = false, quiet = true } = {}) {
+    function share({ title = '', url: link = null, text = '', image = null, embed = null, kind = null, id = null, isOwner = true, label = 'Share', small = false, quiet = true } = {}) {
         return button({ type: 'button', label, icon: 'upload', kind: quiet ? 'quiet' : 'primary', small,
             attrs: { 'data-ov-share-sheet': true, 'data-title': title || null, 'data-url': link ? url(link) : null, 'data-text': text || null,
-                'data-image': image ? url(image) : null, 'data-embed': embed ? url(embed) : null, 'data-kind': kind || null, 'data-id': id || null } });
+                'data-image': image ? url(image) : null, 'data-embed': embed ? url(embed) : null, 'data-kind': isOwner === true ? kind || null : null, 'data-id': isOwner === true ? id || null : null } });
     }
     /**
      * "Ask your agent" (4.135.0, plan Z3): one chip any page can carry. A tap opens the person's Vibe in the Dock with the

@@ -420,7 +420,8 @@
             .openvibe-notif-dock .openvibe-nv-bar .openvibe-nv-unread:hover { color: var(--text-primary, #ececf1); }
             .openvibe-notif-dock .openvibe-nv-bar { gap: 2px; min-height: 40px; padding: 0 0 4px; border-top: 0; }
             @media (pointer: coarse) { .openvibe-notif-dock .openvibe-nv-bar .openvibe-nv-unread { height: 40px !important; } }
-            @media (max-width: 400px) { .openvibe-notif-dock .openvibe-nv-bar .ovn-bar-b { padding: 0 8px; } .openvibe-notif-dock .openvibe-nv-bar [data-role="status"] { font-size: 12px; } }
+            @media (max-width: 400px) { .openvibe-notif-dock .openvibe-nv-bar .ovn-bar-b { padding: 0 8px; } .openvibe-notif-dock .openvibe-nv-bar [data-role="status"] { font-size: 12px; }
+            }
 /* 4.419.0: on a phone the bar holds the count, Unread, the read button and Inbox in one row (390 px): the button says
    "Read all" there, its full words in its name and title. */
 .ovn-l-short { display: none; }

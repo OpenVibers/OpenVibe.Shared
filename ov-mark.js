@@ -268,6 +268,9 @@
     }
     function mount(root) {
         (root || document).querySelectorAll('.ov-mark').forEach(el => {
+            // The server's mark (frame.inlineIcons, openvibe-shared/mark) is a still picture with none of the V's strokes
+            // a state moves: it is drawn here like any other, at the same size, so busy, ok, no and error can show.
+            if (el.getAttribute('data-ov') === 'server' && !el.__ovm) el.removeAttribute('data-ov');
             if (!el.hasAttribute('data-ov')) {
                 el.setAttribute('data-ov', '1');
                 const size = Math.max(0, parseInt(el.getAttribute('data-size'), 10) || 0);

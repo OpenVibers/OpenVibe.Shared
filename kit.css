@@ -1,4 +1,4 @@
-@import url("./ov-small-actions.css?v=afb05806e8fc");
+@import url("./ov-small-actions.css?v=fff62c73e80c");
 /* openvibe-shared/kit.css — the OpenVibe Kit's look (kit.js builds the markup; docs/kit.md describes every piece).
  *
  * Phone first: a page fits the screen it is on. The head and its tabs stick under the navbar, the dock (a conversation's
@@ -717,6 +717,8 @@ html[data-ov-motion=off] .ovk-gone-card, html[data-ov-motion=off] .ovk-gone-ring
    so Calm keeps it; with motion off the loader gives it no length. */
 @view-transition { navigation: auto; }
 :where(:root)::view-transition-old(root), :where(:root)::view-transition-new(root) { animation-duration: .18s; }
+html[data-ov-motion=reduced]::view-transition-old(root), html[data-ov-motion=reduced]::view-transition-new(root) { animation-duration: .09s; }
+html[data-ov-motion=off]::view-transition-old(root), html[data-ov-motion=off]::view-transition-new(root) { animation-duration: 0s; }
 #navbar-mount, .openvibe-navbar { view-transition-name: ov-navbar; }
 /* One element carries a name: a navbar inside its mount would be a second ov-navbar, and the browser skips the whole
    transition on a duplicate name ("Unexpected duplicate view-transition-name: ov-navbar", every site's navigation, 11-15). */

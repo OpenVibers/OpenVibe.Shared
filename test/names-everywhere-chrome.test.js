@@ -28,7 +28,7 @@ const page = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>
         if (u.includes('/api/frame/items/equipped?')) {
             const subs = decodeURIComponent(new URL(u).searchParams.get('subjects') || '').split(',');
             const fx = { '${A}': 'name-fx-rainbow', '${B}': 'name-fx-fire', '${C}': 'name-fx-ice' };
-            return J({ equipped: subs.map((s) => ({ subject: s, slots: fx[s] ? { 'live.name_effect:name_effect': { instance_id: 'inv_' + s.slice(-2), definition_id: 'itd_1', token: fx[s] } } : {} })) });
+            return J({ equipped: subs.map((s) => ({ subject: s, username: s === '${B}' ? 'alex' : null, display_name: s === '${B}' ? 'Alex' : null, slots: fx[s] ? { 'live.name_effect:name_effect': { instance_id: 'inv_' + s.slice(-2), definition_id: 'itd_1', token: fx[s] } } : {} })) });
         }
         if (u.includes('/api/frame/people/subjects?')) {
             const names = decodeURIComponent(new URL(u).searchParams.get('usernames') || '').split(',');
@@ -64,9 +64,10 @@ const server = http.createServer((req, res) => {
         assert.ok(await wait(fx('n1', 'name-fx-rainbow')), 'a name on the page at load wears its effect');
         await p.evaluate(`(() => { const li = document.createElement('li'); li.innerHTML = '<b id="n2" data-ov-subject="${C}">Cy</b> hi'; document.getElementById('chat').append(li); return true; })()`);
         assert.ok(await wait(fx('n2', 'name-fx-ice')), 'a name a script adds later wears it too, with no call from the page');
-        await p.evaluate(`(() => { const li = document.createElement('li'); li.innerHTML = '<b id="n3" data-ov-user="Alex">Alex</b> yo'; document.getElementById('chat').append(li); return true; })()`);
+        await p.evaluate(`(() => { const li = document.createElement('li'); li.innerHTML = '<b id="n3" data-ov-user="alex">@alex</b> yo'; document.getElementById('chat').append(li); return true; })()`);
         assert.ok(await wait(fx('n3', 'name-fx-fire')), 'a name known only by its username is looked up and dressed');
         assert.strictEqual(await p.evaluate(`document.getElementById('n3').dataset.ovSubject`), B, 'it carries its subject now');
+        assert.strictEqual(await p.evaluate(`document.getElementById('n3').textContent`), '@Alex', 'the same equipment answer restores display spelling');
         await p.evaluate(`(() => { const b = document.createElement('b'); b.id = 'n4'; b.textContent = 'Late'; document.getElementById('chat').append(b); return true; })()`);
         await new Promise((ok) => setTimeout(ok, 150));
         await p.evaluate(`document.getElementById('n4').setAttribute('data-ov-subject', '${A}'), true`);
