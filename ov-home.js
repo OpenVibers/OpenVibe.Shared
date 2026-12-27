@@ -3117,15 +3117,23 @@
                 }
                 const info = h('span', 'ovfd-achievement-info');
                 // A single level/item already has its title in the heading.
-                if (c.kind === 'quest' || items.length > 1 || item.title !== c.title) {
+                const titled = c.kind === 'quest' || items.length > 1 || item.title !== c.title;
+                if (titled) {
                     const title = h('b', 'ovfd-achievement-title', String(item.title || '').slice(0, 200)); title.title = title.textContent; info.append(title);
                 }
                 const words = (Array.isArray(item.rewards) ? item.rewards : []).slice(0, 8).map(achievementReward).filter(Boolean).join(' · ');
                 if (words) { const rewards = h('small', 'ovfd-achievement-rewards', words); rewards.title = words; info.append(rewards); }
                 row.append(sign, info);
                 if (target) {
-                    const go = h('span', 'ovfd-achievement-try', item.kind === 'quest' ? 'Try it' : 'View');
+                    const action = item.kind === 'quest' ? 'Try it' : 'View';
+                    const go = h('span', 'ovfd-achievement-try', action);
                     go.append(glyph('chev')); go.setAttribute('aria-hidden', 'true'); row.append(go);
+                    // The sign and the go label are for the eye only, so a row whose title sits in the heading (a single
+                    // level, badge or item) would be a link with no name when it has no rewards. Name it here instead.
+                    if (!titled || !info.textContent.trim()) {
+                        const named = String(item.title || c.title || '').replace(/\s+/g, ' ').trim().slice(0, 200);
+                        row.setAttribute('aria-label', [[named, words].filter(Boolean).join(', '), action].filter(Boolean).join(' – '));
+                    }
                 }
                 return row;
             };

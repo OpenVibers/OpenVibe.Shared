@@ -41,4 +41,26 @@ assert.equal(invalid.querySelector('.ovfd-achievement-sign img'),null,'foreign l
 const held = draw('https://openvibe.network',{...card,achievements:[card.achievements[0],{...card.achievements[1],visibility:'followers'}]});
 assert.equal(held.querySelectorAll('.ovfd-achievement-item').length,1);
 assert.doesNotMatch(held.outerHTML,/Go exploring|quest-1\.svg/);
-console.log('achievement-card-compact: profile header, whole row links, canonical badge sources, reward wording, withheld control passed');
+// A link's accessible name as a screen reader gets it: aria-label, else the text of every child that is not aria-hidden.
+const nameOf = (el) => el.hasAttribute('aria-label') ? el.getAttribute('aria-label').trim()
+    : [...el.childNodes].map(n => n.nodeType === 3 ? n.textContent : n.nodeType === 1 && n.getAttribute('aria-hidden') !== 'true' ? nameOf(n) : '').join(' ').replace(/\s+/g, ' ').trim();
+assert.equal(nameOf(rows[0]),'Play a game 25 XP · Slot Holder badge · 5 OpenCoins offered','a quest row keeps its title and rewards as its name');
+assert.equal(rows[0].hasAttribute('aria-label'),false,'a row that shows its title is named by what it shows');
+// A single Games level or Inventory item with no rewards (Network sends rewards []): its title is only in the heading.
+for (const [kind, url, title] of [['level','https://openvibe.games/levels/fixture-5','Reached level 5'],['item','https://openvibe.inventory/items/fixture-hat','Got the Fixture Hat']]) {
+    const single = draw('https://openvibe.network',{...card,id:'f:games:'+kind+':fixture',kind,site:'games',site_name:'Games',title,url,
+        achievements:[{id:kind+'-1',kind,title,url,image:null,rewards:[]}]});
+    const [row, ...more] = single.querySelectorAll('.ovfd-achievement-list > .ovfd-achievement-item');
+    assert.equal(more.length,0);
+    assert.equal(row.tagName,'A'); assert.equal(row.getAttribute('href'),url);
+    assert.equal(row.querySelector('.ovfd-achievement-title'),null,`${kind}: the title stays visually left out of the row`);
+    assert.equal(nameOf(row),title+' – View',`${kind}: the rewardless row link has a name`);
+    const rewarded = draw('https://openvibe.network',{...card,id:'f:games:'+kind+':fixture',kind,site:'games',site_name:'Games',title,url,
+        achievements:[{id:kind+'-1',kind,title,url,image:null,rewards:['25 XP']}]}).querySelector('.ovfd-achievement-item');
+    assert.equal(nameOf(rewarded),title+', 25 XP – View',`${kind}: a single rewarded row is named by its title too, not by its reward alone`);
+}
+// Two levels with rewards: each row shows its title and keeps the name it shows.
+const levels = draw('https://openvibe.network',{...card,id:'f:games:level:two',kind:'level',site:'games',site_name:'Games',title:'Reached 2 levels',url:'https://openvibe.games/levels',
+    achievements:[{id:'l1',kind:'level',title:'Level 4',url:'https://openvibe.games/levels/4',rewards:['Badge: Climber']},{id:'l2',kind:'level',title:'Level 5',url:'https://openvibe.games/levels/5',rewards:['10 XP']}]});
+assert.deepEqual([...levels.querySelectorAll('.ovfd-achievement-item')].map(nameOf),['Level 4 Climber badge','Level 5 10 XP']);
+console.log('achievement-card-compact: profile header, whole row links, canonical badge sources, reward wording, withheld control, row link names passed');
