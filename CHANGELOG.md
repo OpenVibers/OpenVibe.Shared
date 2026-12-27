@@ -1,5 +1,11 @@
 # Changelog
 
+## 4.549.0 — 2026-12-27
+
+- Somebody who is not signed in is an anon, in every word people read (#1238)
+- Feed cards show the thing itself: the page, the picture, the post, right in the card (#1229)
+- Build the accessible phone deck with Mute always visible, using the layouts API (#1240)
+
 ## 4.548.0 — 2026-12-27
 
 - Render finished navbar on the first paint (#1242)
