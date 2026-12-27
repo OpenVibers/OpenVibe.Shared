@@ -58,7 +58,7 @@ const item = (bucket, id) => ({
     assert.strictEqual(badge('running').textContent, '1', 'running badge counts its list');
     assert.strictEqual(badge('scheduled').textContent, '', 'an empty list has no badge');
     assert.strictEqual(badge('done').textContent, '99+', 'a long list caps the badge text');
-    assert.strictEqual(badge('done').parentNode.getAttribute('aria-label'), 'Done, 105', 'and says the exact length');
+    assert.strictEqual(badge('done').parentNode.getAttribute('aria-label'), 'Done today, 105', 'and says the exact length');
     assert.strictEqual(badge('failed').textContent, '', 'failed badge counts its (empty) list');
 
     // The first tab is the first list with something in it, and it renders exactly its badge's number.

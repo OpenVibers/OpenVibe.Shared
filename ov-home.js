@@ -95,7 +95,7 @@
         return true;
     };
 
-    const CSS_REV = { 'ov-home.css': '42ee9f394121' };
+    const CSS_REV = { 'ov-home.css': '04b1a33e34af' };
     // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function cssLink(id, file, rev, d) {
@@ -2616,18 +2616,18 @@
         const m = /^f:([a-z][a-z0-9-]{0,39}):([a-z][a-z0-9_-]{0,39}):([A-Za-z0-9._:~-]{1,160})$/.exec(String((c && c.id) || ''));
         return m ? { service: m[1], type: m[2], id: m[3] } : null;
     }
-    function commentSheet(c, url, o, onCount) {
+    function commentSheet(c, url, o, onCount, inline = null) {
         const ref = cardRef(c);
         if (!ref || typeof fetch !== 'function') return false;
         feedStyles();
         const base = `${o.frameBase || FRAME}/comments`;
         const auth = () => (signedIn(o) ? { Authorization: `Bearer ${o.token}` } : {});
-        const old = document.querySelector('.ovfd-sheet-wrap'); if (old) old.remove();
-        const wrap = h('div', 'ovfd-sheet-wrap');
+        const old = inline ? inline.querySelector('.ovfd-inline') : document.querySelector('.ovfd-sheet-wrap'); if (old) { old.remove(); if (inline) return true; }
+        const wrap = h('div', inline ? 'ovfd-inline' : 'ovfd-sheet-wrap');
         const scrim = h('div', 'ovfd-sheet-scrim');
-        const sheet = h('section', 'ovfd-sheet'); sheet.setAttribute('role', 'dialog'); sheet.setAttribute('aria-modal', 'true'); sheet.setAttribute('aria-label', 'Comments');
+        const sheet = h('section', 'ovfd-sheet'); sheet.setAttribute('role', inline ? 'region' : 'dialog'); if (!inline) sheet.setAttribute('aria-modal', 'true'); sheet.setAttribute('aria-label', 'Comments');
         const head = h('div', 'ovfd-sheet-h');
-        const title = h('b', 'ovfd-sheet-t', String(c.title || 'Comments').replace(/\s+/g, ' ').slice(0, 140));
+        const title = h('b', 'ovfd-sheet-t', String(inline ? 'Replies' : c.title || 'Comments').replace(/\s+/g, ' ').slice(0, 140));
         const open = h('a', 'ovfd-sheet-ib'); open.href = url; open.setAttribute('aria-label', 'Open the post'); open.title = 'Open the post'; open.append(glyph('out'));
         const x = h('button', 'ovfd-sheet-ib'); x.type = 'button'; x.setAttribute('aria-label', 'Close'); x.title = 'Close'; x.append(glyph('x'));
         head.append(title, open, x);
@@ -2641,7 +2641,15 @@
         const err = h('p', 'ovfd-sheet-err'); err.hidden = true;
         const field = h('div', 'ovfd-sheet-field'); field.append(box, send);
         form.append(to, field, err);
-        sheet.append(head, list, form); wrap.append(scrim, sheet); document.body.append(wrap);
+        sheet.append(head, list, form); if (!inline) wrap.append(scrim); wrap.append(sheet); (inline || document.body).append(wrap);
+        if (inline) {
+            form.setAttribute('data-ovc-compose', ''); form.setAttribute('data-ovc-no-files', ''); form.setAttribute('action', `#reply-${c.id}`);
+            box.setAttribute('data-ovt-text', ''); send.setAttribute('data-ovt-send', ''); err.setAttribute('data-ovt-note', '');
+            const tools = h('div', 'ovt-c-tools'); tools.setAttribute('data-ovc-tools', ''); form.prepend(tools);
+            const enhance = () => root.OpenVibeComposer && root.OpenVibeComposer.enhance(form);
+            if (root.OpenVibeComposer) enhance();
+            else { let script = document.getElementById('ov-composer-script'); if (!script) { script = h('script'); script.id = 'ov-composer-script'; script.src = new URL('ov-composer.js', CSS_SELF || location.href).href; document.head.append(script); } script.addEventListener('load', enhance, { once: true }); }
+        }
         requestAnimationFrame(() => wrap.classList.add('is-in'));
         // The layer manager (OVSurfaces) dismisses its top layer on Escape, in the capture phase and before any listener added
         // later: the sheet joins it, so Escape (and a swipe down) closes the sheet alone, never the menu under it. Its own
@@ -2650,7 +2658,7 @@
         let shut = false;
         // The wrapper holds the scrim and the sheet: promoting the wrapper keeps the dock/centre flex layout and the
         // outside-click scrim above the page, while the sheet itself stays its own swiping/translating element.
-        const layer = S && typeof S.sheet === 'function' ? S.sheet({ el: sheet, header: head, body: list, close: () => close(true), promoteEl: wrap }) : null;
+        const layer = !inline && S && typeof S.sheet === 'function' ? S.sheet({ el: sheet, header: head, body: list, close: () => close(true), promoteEl: wrap }) : null;
         const esc = (e) => { if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); close(); } };
         const close = (fromLayer) => {
             if (shut) return; shut = true;
@@ -2658,11 +2666,11 @@
             if (layer) { if (fromLayer !== true) layer.close(); layer.destroy(); }
             wrap.classList.remove('is-in'); wrap.classList.add('is-leaving'); setTimeout(() => wrap.remove(), 200);
         };
-        if (layer) layer.open(); else document.addEventListener('keydown', esc, true);
+        if (layer) layer.open(); else if (!inline) document.addEventListener('keydown', esc, true);
         scrim.addEventListener('click', () => close()); x.addEventListener('click', () => close());
         box.addEventListener('input', () => { send.disabled = !box.value.trim(); box.style.height = 'auto'; box.style.height = `${Math.min(box.scrollHeight, 160)}px`; });
         box.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (!send.disabled) form.requestSubmit ? form.requestSubmit() : form.dispatchEvent(new Event('submit', { cancelable: true })); } });
-        let thread = null, parent = null, total = 0;
+        let thread = null, parent = null, total = 0, readRevision = 0, sending = false, readWhileSending = false;
         const replyTo = (m) => { parent = m; to.hidden = false; to.textContent = ''; const name = String(ovAccountLabel(m) || ovAccountLabel(m.author) || 'them').slice(0, 60); to.append(h('span', '', `Replying to ${name}`)); const un = h('button', 'ovfd-sheet-un', 'Cancel'); un.type = 'button'; un.addEventListener('click', () => { parent = null; to.hidden = true; }); to.append(un); box.focus(); };
         function row(m, nested) {
             const li = h('article', `ovfd-cm${nested ? ' is-reply' : ''}`);
@@ -2700,52 +2708,82 @@
             if (Array.isArray(m.replies) && m.replies.length) { const rs = h('div', 'ovfd-cm-replies'); m.replies.forEach((r) => rs.append(row(r, true))); wrapRow.append(rs); }
             return wrapRow;
         }
-        const fallback = () => { wrap.remove(); document.removeEventListener('keydown', esc, true); try { location.assign(`${url}#comments`); } catch { /* */ } };
-        (async () => {
+        const fallback = () => { if (inline) { list.textContent = ''; list.append(h('p', 'ovh-note', 'Comments could not load. Close and reopen to retry.')); return; } wrap.remove(); document.removeEventListener('keydown', esc, true); try { location.assign(`${url}#comments`); } catch { /* */ } };
+        const loadComments = async (focus = false) => {
+            const revision = ++readRevision, token = o.token;
+            const current = () => revision === readRevision && token === o.token && wrap.isConnected && !shut;
+            // A refresh while a reply is on its way leaves the box as the send left it (closed until the answer).
+            box.disabled = !signedIn(o) || sending; box.placeholder = signedIn(o) ? 'Write a reply' : 'Sign in to reply';
             try {
                 const r = await ovFetch(`${base}/resolve`, { method: 'POST', credentials: 'omit', headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...auth() }, body: JSON.stringify({ ref }) });
+                if (!current()) return;
                 if (!r.ok) return fallback();
                 // Network answers { created, thread: { id, … } } (Community's resolve). Read it there: the old read took the
                 // id from the top, found none and left for the item's page on every card (the owner's phone, 12-12: the
                 // comment button "doesn't work"; the tests' fakes answered a shape Network never sends).
                 const got = await r.json();
+                if (!current()) return;
                 thread = got && got.thread && typeof got.thread === 'object' ? got.thread : null;
                 if (!thread || !/^cth_/.test(String(thread.id || ''))) return fallback();
                 const t = await ovFetch(`${base}/threads/${encodeURIComponent(thread.id)}?sort=old&limit=50`, { credentials: 'omit', headers: { Accept: 'application/json', ...auth() } });
+                if (!current()) return;
                 if (!t.ok) return fallback();
                 const d = await t.json();
+                if (!current()) return;
                 const items = Array.isArray(d.comments) ? d.comments : [];
                 total = Number(d.thread && d.thread.comment_count) || items.length;
+                // Community counts the whole thread but lists one page of it: whether this count already holds the reply
+                // on its way cannot be told from the rows, so its answer must not add to it.
+                if (sending) readWhileSending = true;
+                if (typeof onCount === 'function') onCount(total);
                 list.textContent = '';
                 if (!items.length) list.append(h('p', 'ovh-note ovfd-sheet-none', 'No comments yet. Say the first thing.'));
                 items.forEach((m) => list.append(row(m)));
                 const forum = d.thread && typeof d.thread.forum_url === 'string' && /^\/forum\//.test(d.thread.forum_url) ? `https://openvibe.community${d.thread.forum_url}` : '';
                 if (forum) { open.href = forum; open.setAttribute('aria-label', 'Open the forum post'); open.title = 'Open the forum post'; }
-                if (signedIn(o)) box.focus({ preventScroll: true });
-            } catch { fallback(); }
-        })();
+                if (focus && signedIn(o)) box.focus({ preventScroll: true });
+            } catch { if (current()) fallback(); }
+        };
+        loadComments(true);
+        if (inline) inline.addEventListener('ov-achievement-refresh', () => { if (wrap.isConnected) loadComments(); });
         form.addEventListener('submit', async (e) => {
             e.preventDefault();
-            const message = box.value.trim();
-            if (!message || !thread) return;
+            const typed = box.value, message = typed.trim();
+            if (!message || !thread || sending) return;
+            // The reply goes where it was aimed when sent, whatever is picked while it travels.
+            const aim = parent;
+            ++readRevision; sending = true; readWhileSending = false;
             send.disabled = true; box.disabled = true; err.hidden = true;
             try {
                 const r = await ovFetch(`${base}/threads/${encodeURIComponent(thread.id)}/comments`, { method: 'POST', credentials: 'omit', headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...auth() },
-                    body: JSON.stringify({ message, ...(parent ? { parent_id: parent.id } : {}) }) });
+                    body: JSON.stringify({ message, ...(aim ? { parent_id: aim.id } : {}) }) });
                 const j = await r.json().catch(() => ({}));
                 if (!r.ok) throw new Error(j.detail || j.error || 'That did not send');
-                const none = list.querySelector('.ovfd-sheet-none'); if (none) none.remove();
-                const mine = { username: o.user && o.user.username, display_name: (o.user && (ovAccountLabel(o.user))) || 'You', author: o.user ? { avatar_url: o.user.avatar_url } : null, created_at: new Date().toISOString(), my_vote: 0, upvotes: 0, ...j, message: j.message || message };
-                if (parent) {
-                    const at = [...list.querySelectorAll('.ovfd-cm-wrap')].find((w) => w.__id === parent.id);
-                    let rs = at && at.querySelector(':scope > .ovfd-cm-replies');
-                    if (at && !rs) { rs = h('div', 'ovfd-cm-replies'); at.append(rs); }
-                    (rs || list).append(row(mine, !!rs));
-                } else list.append(row(mine));
-                box.value = ''; box.style.height = ''; parent = null; to.hidden = true;
-                total += 1; if (typeof onCount === 'function') onCount(total);
+                const posted = j.comment && typeof j.comment === 'object' ? j.comment : j;
+                // A read that started while the reply travelled may predate it: it no longer paints. A read that finished
+                // already shows it (and counts it): the answer then adds no second row and no second count.
+                ++readRevision;
+                const shown = posted.id != null && [...list.querySelectorAll('.ovfd-cm-wrap')].some((w) => String(w.__id) === String(posted.id));
+                if (!shown) {
+                    const none = list.querySelector('.ovfd-sheet-none'); if (none) none.remove();
+                    const mine = { username: o.user && o.user.username, display_name: (o.user && (ovAccountLabel(o.user))) || 'You', author: o.user ? { avatar_url: o.user.avatar_url } : null, created_at: new Date().toISOString(), my_vote: 0, upvotes: 0, ...posted, message: posted.message || message };
+                    if (aim) {
+                        const at = [...list.querySelectorAll('.ovfd-cm-wrap')].find((w) => String(w.__id) === String(aim.id));
+                        let rs = at && at.querySelector(':scope > .ovfd-cm-replies');
+                        if (at && !rs) { rs = h('div', 'ovfd-cm-replies'); at.append(rs); }
+                        (rs || list).append(row(mine, !!rs));
+                    } else list.append(row(mine));
+                    // Counted once: only when no read painted during the send. After one that did, the count stays the read's
+                    // (it may already hold this reply, e.g. past the 50 rows it lists) until the refresh below reads it again.
+                    if (!readWhileSending) { total += 1; if (typeof onCount === 'function') onCount(total); }
+                }
+                // Only the text that was sent is cleared: a newer draft typed meanwhile stays.
+                if (box.value === typed) { box.value = ''; box.style.height = ''; }
+                if (parent === aim) { parent = null; to.hidden = true; }
+                if (inline) refreshAchievements(c.id);
                 list.scrollTop = list.scrollHeight;
             } catch (x2) { err.hidden = false; err.textContent = (x2 && x2.message) || 'That did not send. Try again.'; }
+            sending = false;
             box.disabled = !signedIn(o); send.disabled = !box.value.trim();
             box.focus();
         });
@@ -2792,7 +2830,7 @@
         reply.setAttribute('aria-label', Number(n.comments) > 0 ? `${num(n.comments)} comments` : 'Comment'); reply.title = 'Comment';
         reply.addEventListener('click', (e) => {
             if (e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;   // a new tab, as asked
-            if (commentSheet(c, url, o, (total) => { reply.lastChild.textContent = count(total); reply.setAttribute('aria-label', `${num(total)} comments`); })) e.preventDefault();
+            if (commentSheet(c, url, o, (total) => { reply.lastChild.textContent = count(total); reply.setAttribute('aria-label', `${num(total)} comments`); }, Array.isArray(c.achievements) ? reply.closest('.ovfd-post') : null)) e.preventDefault();
         });
         if (talk) row.append(reply);
         // 4.456.0: a heart on every card that is one thing (likeButton); a card that is not keeps its likes as a number.
@@ -2872,9 +2910,13 @@
         const destinations = pictureDestinations(c); if (destinations) post.append(destinations);
         return post;
     }
-    // The likes a person gave on this page (card id → { on, n }), so a card drawn again (the menu's feed, then the page's)
-    // says the same.
+    // The likes a person gave on this page (card id → { on, n, viewer }), so a card drawn again (the menu's feed, then the
+    // page's) says the same, for the same viewer only. `likeEras` counts each card id's refusals: a like answer that
+    // started before one belongs to the card that was refused and is dropped, never kept for the card made public again.
     const likedHere = new Map();
+    const likeEras = new Map();
+    const likeViewers = new WeakMap();   // each heart → the viewer it was drawn for
+    const keptLike = (key, viewer) => { const kept = likedHere.get(key); return kept && viewer && kept.viewer === viewer ? kept : null; };
     /** A burst of little hearts from a button (4.456.0): Calm moves them less, Off draws none. */
     function burst(btn) {
         if (typeof document === 'undefined') return;
@@ -2898,11 +2940,11 @@
     function likeButton(c, o) {
         const ref = cardRef(c);
         const key = String(c.id || '');
-        const kept = likedHere.get(key);
+        const kept = keptLike(key, o.token);
         let on = kept ? kept.on : (c.liked === true || Number(c.counts && c.counts.liked) > 0);
         let total = kept ? kept.n : Math.max(0, Number(c.counts && c.counts.likes) || 0);
         let busy = false;
-        const b = h('button', 'ovfd-act-b ovfd-like'); b.type = 'button';
+        const b = h('button', 'ovfd-act-b ovfd-like'); b.type = 'button'; likeViewers.set(b, o.token);
         const n = h('span', 'ovfd-act-n');
         b.append(glyph('heart'), n);
         const paint = () => {
@@ -2924,6 +2966,7 @@
             }
             busy = true;
             const was = { on, total };
+            const viewer = o.token, at = likeEras.get(key) || 0;
             on = !on; total = Math.max(0, total + (on ? 1 : -1)); paint();
             if (on) burst(b);
             const base = `${o.frameBase || FRAME}/comments`;
@@ -2936,13 +2979,190 @@
                 const v = await ovFetch(`${base}/threads/${encodeURIComponent(thread.id)}/section-reactions`, { method: 'POST', credentials: 'omit', headers,
                     body: JSON.stringify({ section_id: 'item', value: on ? 1 : 0 }) });
                 if (!v.ok) throw new Error(String(v.status));
-                likedHere.set(key, { on, n: total });
+                // Changed while it waited (another account, or the card refused since): this answer says nothing now.
+                if (o.token !== viewer || (likeEras.get(key) || 0) !== at) return;
+                likedHere.set(key, { on, n: total, viewer });
+                if (Array.isArray(c.achievements)) refreshAchievements(c.id);
             } catch {
                 on = was.on; total = was.total; paint();
                 b.title = 'That did not go through: try again';
             } finally { busy = false; }
         });
         return b;
+    }
+    // One rendering for the feed, Quest, Chat and Community. Discussion stays in Community.
+    const achievementCards = new Set();
+    let achievementStream = null;
+    function refreshAchievements(id) {
+        for (const entry of achievementCards) {
+            if (!entry.el.isConnected) { achievementCards.delete(entry); continue; }
+            if (!id || entry.id === id) entry.refresh();
+        }
+    }
+    function watchAchievements() {
+        if (achievementStream || typeof root.EventSource !== 'function' || document.hidden) return;
+        achievementStream = new root.EventSource('https://openvibe.events/realtime/stream?topics=community.achievement.changed,quest.completed');
+        achievementStream.onmessage = (message) => {
+            let event; try { event = JSON.parse(message.data).event; } catch { return; }
+            if (!event || event.visibility !== 'public') return;
+            const p = event.payload || {};
+            if (event.source === 'community' && event.event_type === 'community.achievement.changed' && p.ref) refreshAchievements(`f:${p.ref.service}:${p.ref.type}:${p.ref.id}`);
+            if (event.source === 'quest' && event.event_type === 'quest.completed' && p.group_id) {
+                for (const entry of achievementCards) if (entry.id === `f:quest:achievement:${p.group_id}`) entry.grow(p.achievement);
+            }
+        };
+        achievementStream.addEventListener('gap', () => refreshAchievements());
+        achievementStream.onopen = () => refreshAchievements();
+    }
+    // Hooked when the first achievement card is made, so a page (or a stubbed test) without one adds no listener.
+    let achievementHooks = false;
+    function hookAchievements() {
+        if (achievementHooks) return; achievementHooks = true;
+        document.addEventListener('visibilitychange', () => {
+            if (document.hidden && achievementStream) { achievementStream.close(); achievementStream = null; }
+            else if (!document.hidden && achievementCards.size) { watchAchievements(); refreshAchievements(); }
+        });
+        root.addEventListener('openvibe-auth-changed', () => refreshAchievements());
+    }
+    function achievementCard(c, options = {}) {
+        // Main's rich-card rule (richAllowed): a card or achievement that is not public shows no named list, picture or reward.
+        if (!richAllowed(c) || !Array.isArray(c.achievements) || !c.achievements.some(richAllowed)) return null;
+        feedStyles(); hookAchievements();
+        const o = { ...options };
+        // Pages use the same Network viewer token as the menu. It is never sent to a third party.
+        if (!Object.prototype.hasOwnProperty.call(options, 'token')) {
+            Object.defineProperty(o, 'token', { get: () => root.OpenVibeNavbar?.viewerToken?.() || null });
+            Object.defineProperty(o, 'user', { get: () => o.token ? {} : null });
+        } else if (o.token && !o.user) o.user = {};
+        const url = safe(c.url); if (!url) return null;
+        const body = h('div', 'ovfd-achievement');
+        const heading = h('h3');
+        const meta = h('small', 'ovfd-achievement-meta');
+        joinMeta(meta, [brandOf(c), timeEl(c.at, { relative: true, site: c.site_name || c.site })]);
+        const list = h('div', 'ovfd-achievement-list');
+        body.append(heading, meta, list);
+        // Network's answer for this ref, once it has refused it (no longer public, deleted, or every achievement withheld):
+        // the card keeps its place but no longer names anyone or anything, until a later read finds it public again.
+        let withheld = false;
+        const draw = () => {
+            if (withheld) { heading.textContent = 'This achievement is no longer shared'; list.textContent = ''; return; }
+            const items = c.achievements.filter(richAllowed);
+            const name = c.actor && (c.actor.name || c.actor.display_name || c.actor.username);
+            const expanded = !!list.querySelector('details[open]');
+            heading.textContent = c.kind === 'quest' ? `${name || 'A member'} finished ${items.length === 1 ? 'a quest' : `${items.length} quests`}` : (name ? `${name} · ${c.title}` : c.title);
+            list.textContent = '';
+            const itemRow = (item) => {
+                const row = h('div', 'ovfd-achievement-item');
+                const sign = h('span', 'ovfd-achievement-sign'); sign.append(glyph(item.kind === 'item' ? 'gift' : 'star'));
+                const picture = safe(item.image);
+                if (picture && /^https:/.test(picture)) { const img = mediaImage(picture, 1); img.onerror = () => img.remove(); sign.append(img); }
+                const info = h('div', 'ovfd-achievement-info');
+                // A single level/item already has its title in the heading.
+                if (c.kind === 'quest' || items.length > 1 || item.title !== c.title) info.append(h('b', '', String(item.title || '').slice(0, 200)));
+                const rewards = h('ul', 'ovfd-achievement-rewards');
+                for (const reward of (item.rewards || []).slice(0, 8)) rewards.append(h('li', '', String(reward).slice(0, 160)));
+                info.append(rewards);
+                const target = safe(item.url);
+                if (target) { const a = h('a', 'ovfd-achievement-try', item.kind === 'quest' ? 'Try it' : 'View'); a.href = target; info.append(a); }
+                row.append(sign, info); return row;
+            };
+            items.slice(0, 3).forEach((item) => list.append(itemRow(item)));
+            if (items.length > 3) { const more = h('details'); more.open = expanded; more.append(h('summary', '', `and ${items.length - 3} more`)); items.slice(3).forEach((item) => more.append(itemRow(item))); list.append(more); }
+        };
+        draw();
+        const el = withTalk(body, c, url, o, c.kind || 'quest');
+        el.classList.add('ovfd', 'ovfd-achievement-card');
+        // A refusal clears everything the public card had mounted: its names, its open discussion (rows, forum link, draft
+        // box) and its action row with the counts it read. Any read still on its way belongs to the old card (`era`) and
+        // paints nothing; only a later public read builds the row again, from that read's own counts.
+        let era = 0;
+        const born = o.token;   // c.liked, if the item came with one, is this viewer's
+        const withhold = () => {
+            const key = String(c.id || '');
+            withheld = true; era += 1; c.achievements = []; c.counts = {}; delete c.liked;
+            likedHere.delete(key); likeEras.set(key, (likeEras.get(key) || 0) + 1);
+            el.querySelectorAll('.ovfd-inline, .ovfd-acts').forEach((x) => x.remove());
+            draw();
+        };
+        let busy = false, pending = false;
+        const refresh = async () => {
+            if (busy) { pending = true; return; } busy = true;
+            try {
+                const token = o.token, at = era;
+                const current = () => el.isConnected && o.token === token && era === at && !withheld;
+                // Another account since the heart was drawn: it says nothing of the old viewer's like, even if Community
+                // does not answer now.
+                const heart = el.querySelector('.ovfd-like');
+                if (heart && likeViewers.get(heart) !== token) {
+                    if (token !== born) { delete c.liked; if (c.counts) delete c.counts.liked; }
+                    heart.replaceWith(likeButton(c, o));
+                }
+                const headers = { Accept: 'application/json', 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) };
+                const base = `${o.frameBase || FRAME}/comments`;
+                const ref = cardRef(c);
+                // Every achievement card (a Quest group, a Games level or unlock, an Inventory item) is read again from
+                // Network's public ref: 404 is its answer for anything withdrawn, made private or whose person is gone.
+                // That answer is sent without a token, so it clears the card even after an account switch or once the card
+                // has left the page. A failed read (5xx, no network) is not a refusal: the last confirmed card stays.
+                const canonical = ref ? await ovFetch(`https://openvibe.network/api/v1/feed/items/ref?${new URLSearchParams(ref)}`, { credentials: 'omit', cache: 'no-store' }) : null;
+                const refused = !!canonical && [403, 404, 410].includes(canonical.status);
+                const item = canonical?.ok ? (await canonical.json())?.item : null;
+                if (refused || (item && !richAllowed(item))) { withhold(); return; }
+                if (item && Array.isArray(item.achievements) && item.achievements.length) {
+                    const merged = [...new Map([...(withheld ? [] : c.achievements), ...item.achievements].map((a) => [a.id, a])).values()].slice(0, 100);
+                    if (!merged.some(richAllowed)) { withhold(); return; }
+                    if (el.isConnected && o.token === token && era === at) {
+                        const back = withheld;
+                        withheld = false; c.achievements = merged;
+                        if (item.by) c.actor = { ...c.actor, name: item.by };
+                        draw();
+                        if (back && !el.querySelector(':scope > .ovfd-acts')) body.after(actsOf(c, url, o));
+                    }
+                }
+                if (withheld) return;
+                const res = await ovFetch(`${base}/resolve`, { method: 'POST', credentials: 'omit', headers, body: JSON.stringify({ ref: cardRef(c) }) });
+                if (!res.ok) return;
+                const data = await res.json(); const thread = data.thread;
+                if (!current() || !thread || !/^cth_/.test(thread.id)) return;
+                const reply = el.querySelector('.ovfd-reply'); const n = Number(thread.comment_count) || 0;
+                if (reply) { reply.lastChild.textContent = n ? count(n) : ''; reply.setAttribute('aria-label', n ? `${num(n)} comments` : 'Comment'); }
+                const votes = await ovFetch(`${base}/threads/${encodeURIComponent(thread.id)}/section-reactions`, { credentials: 'omit', headers });
+                if (votes.ok) {
+                    const v = (await votes.json()).sections?.item || {}; const total = Number(v.up) || 0;
+                    if (!current()) return;
+                    c.counts = { ...c.counts, likes: total, comments: n }; likedHere.set(String(c.id), { on: v.mine === 1, n: total, viewer: token });
+                    const old = el.querySelector('.ovfd-like'); if (old) old.replaceWith(likeButton(c, o));
+                }
+                if (current()) el.dispatchEvent(new Event('ov-achievement-refresh'));
+            } catch { /* A failed read leaves the last confirmed counts; a reconnect retries. */ }
+            finally { busy = false; if (pending) { pending = false; refresh(); } }
+        };
+        el.addEventListener('ov-achievement-data', (event) => {
+            const next = event.detail;
+            if (withheld || next?.id !== c.id || !Array.isArray(next.achievements)) return;
+            // The same rule as a new card: data that is not public, or names nothing public, withholds this one.
+            if (!richAllowed(next) || !next.achievements.some(richAllowed)) { withhold(); return; }
+            c.achievements = next.achievements.slice(0, 100); c.actor = next.actor; draw();
+        });
+        // A completion that arrives after Network refused the group does not bring its names back; only a public read does.
+        achievementCards.add({ el, id: c.id, refresh, grow: (item) => { if (!withheld && item && c.achievements.length < 100 && !c.achievements.some((x) => x.id === item.id)) { c.achievements.push(item); draw(); } } });
+        // The caller inserts the returned node synchronously.
+        setTimeout(() => { if (el.isConnected) { refresh(); watchAchievements(); } }, 0);
+        return el;
+    }
+    function enhanceAchievements(scope = document) {
+        if (!scope || typeof scope.querySelectorAll !== 'function') return;
+        scope.querySelectorAll('[data-ov-achievement-card]').forEach((host) => {
+            if (host.dataset.ovAchievementReady) return;
+            let card; try { card = JSON.parse(host.getAttribute('data-ov-achievement-card')); } catch { return; }
+            if (!card || !Array.isArray(card.achievements) || !card.achievements.length) return;
+            const el = achievementCard(card); if (!el) return;
+            host.dataset.ovAchievementReady = '1'; host.replaceChildren(el);
+        });
+    }
+    if (typeof document.addEventListener === 'function') {
+        if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => enhanceAchievements()); else if (document.querySelector?.('[data-ov-achievement-card]')) setTimeout(() => enhanceAchievements(), 0);
+        document.addEventListener('ov:boost:load', () => enhanceAchievements());
     }
     const storyCard = (c, kind) => ['wiki', 'news', 'article'].includes(kind) || isBlogPost(c);
     const cleanFact = (v, max = 80) => typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max) : '';
@@ -3028,6 +3248,7 @@
         const footer = post.querySelector(':scope > .ovfd-acts'); post.insertBefore(audio, footer || null); return post;
     }
     function feedCard(c, o) {
+        if (Array.isArray(c.achievements) && c.achievements.length) { const card = achievementCard(c, o); if (card) return card; }
         const kind = isRundown(c) ? 'rundown' : String(c.kind || 'post');
         const url = safe(c.url);
         if (!url) return null;
@@ -3576,7 +3797,7 @@
                 if (pulses.has(k)) { pulses.get(k).ovfdPulse.push(x); continue; }
                 const e = { ovfdPulse: [x] }; pulses.set(k, e); rest.push(e); continue;
             }
-            if (!nobody(x) && ['game', 'quest', 'member', 'follow', 'avatar', 'banner'].includes(String(x.kind)) && !x.group) {
+            if (!nobody(x) && ['game', 'quest', 'member', 'follow', 'avatar', 'banner'].includes(String(x.kind)) && !x.group && !x.achievements?.length) {
                 const k = `${dayOf(at)}|${x.kind}|${x.site}|${sameWords(x)}`;
                 const e = sames.get(k);
                 if (e && !e.ovfdSame.some((y) => y.actor && x.actor && y.actor.name === x.actor.name)) { e.ovfdSame.push(x); continue; }
@@ -4184,5 +4405,5 @@
         if (typeof o.look === 'function') { try { o.look(box); } catch { /* the Display button stays a link */ } }
     }
     // glimpse: true says feed() takes { glimpse } (4.329.0); a page checks it before asking for one.
-    root.OpenVibeHome = { home, wallTop, timeline, feed, loadPulse, youCard, actorCard: (box, o) => actor(box, o), _defaultHome: defaultHome, _groups: { mineOf, groupInto, takeOut, storeOf, layoutFrom }, _plans: { rows: plansRows, in: plansIn }, glimpse: true };
+    root.OpenVibeHome = { home, wallTop, timeline, feed, loadPulse, card: achievementCard, enhanceAchievements, youCard, actorCard: (box, o) => actor(box, o), _defaultHome: defaultHome, _groups: { mineOf, groupInto, takeOut, storeOf, layoutFrom }, _plans: { rows: plansRows, in: plansIn }, glimpse: true };
 })(typeof window !== 'undefined' ? window : globalThis);

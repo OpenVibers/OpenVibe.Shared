@@ -55,11 +55,14 @@ const HONEYPOT_PATHS = ['/wp-login.php', '/xmlrpc.php', '/wp-admin', '/.env', '/
 /** Requests per client in the current + previous minute above which a "human" is reclassified as a bot. */
 const HIGH_REQUEST_RATE = 60;
 
+const MAX_UA_LENGTH = 512;
+
 /** The family name of the first bot pattern the user agent matches, or null. */
 function botName(ua) {
     if (!ua) return null;
+    const s = String(ua).slice(0, MAX_UA_LENGTH);
     for (const re of BOT_USER_AGENTS) {
-        if (re.test(ua)) return re.source.toLowerCase().replace(/[^a-z0-9]+/g, '') || 'bot';
+        if (re.test(s)) return re.source.toLowerCase().replace(/[^a-z0-9]+/g, '') || 'bot';
     }
     return null;
 }
@@ -100,10 +103,15 @@ const UA_CLASS_RE = /^(none|bot:[a-z0-9]+|[a-z]+\/[a-z]+\/[a-z]+)$/;
  */
 function uaClass(ua) {
     if (ua == null || ua === '') return 'none';
-    const s = String(ua);
+    const s = String(ua).slice(0, MAX_UA_LENGTH);
     if (UA_CLASS_RE.test(s)) return s;
     const bot = botName(s);
     if (bot) return `bot:${bot}`;
+    const who = agents.classify(s);
+    if (who.who !== 'person') {
+        const name = String(who.agent || who.who).toLowerCase().replace(/[^a-z0-9]+/g, '') || 'bot';
+        return `bot:${name}`;
+    }
     const p = parseUserAgent(s);
     return `${p.browser}/${p.os}/${p.device}`;
 }

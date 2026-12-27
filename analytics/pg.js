@@ -23,9 +23,11 @@
 const crypto = require('crypto');
 const { AnalyticsTrackerCore, sqlTime, dayOf, hourOf } = require('./core');
 const privacy = require('./privacy');
+const { checkDays, DEFAULT_BATCH } = require('./retention');
 
 const MAX_BUFFER = 5000;
 const MAX_BOT_API_KEYS = 1000;   // 1000 rows x 6 values stays one INSERT; beyond it a call keeps its raw row
+const MAX_SALT_DAYS = 4;         // keeps recent UTC days cached so midnight-spanning batches do not thrash
 const DAY = 86400000;
 /**
  * A page view: a page somebody was shown. A request answered 4xx or 5xx showed none; it is an error (error_count).
@@ -223,7 +225,7 @@ class AnalyticsTrackerPg extends AnalyticsTrackerCore {
         await this.db.query('INSERT INTO analytics_day_salts (service, day, salt) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING',
             [this.service, day, crypto.randomBytes(32).toString('hex')]);
         const salt = await this.db.value('SELECT salt FROM analytics_day_salts WHERE service = $1 AND day = $2', [this.service, day]);
-        this._salts.clear();
+        if (this._salts.size >= MAX_SALT_DAYS) this._salts.delete(this._salts.keys().next().value);
         this._salts.set(day, salt);
         return salt;
     }
@@ -429,7 +431,7 @@ class AnalyticsTrackerPg extends AnalyticsTrackerCore {
         const rangeCutoff = sqlTime(nowMs - rangeMs);
         const isSubDay = hours && hours < 24;
         const bucketMin = hours <= 1 ? 5 : hours <= 12 ? 15 : 30;
-        const bucketExpr = `substr(created_at, 1, 14) || ((substr(created_at, 15, 2)::int / ${bucketMin}) * ${bucketMin})::text`;
+        const bucketExpr = `substr(created_at, 1, 14) || lpad(((substr(created_at, 15, 2)::int / ${bucketMin}) * ${bucketMin})::text, 2, '0')`;
         const all = (sql, p) => this.db.many(sql, p);
         const get = (sql, p) => this.db.maybe(sql, p);
         const safe = async (fn, fallback) => { try { return (await fn()) || fallback; } catch { return fallback; } };
@@ -563,17 +565,21 @@ class AnalyticsTrackerPg extends AnalyticsTrackerCore {
         return { period_days: days, totals: totals || {}, services, dailyTrend, realtime };
     }
 
-    async getBotAnalysis(days = 30) {
+    async getBotAnalysis(days = 30, options = {}) {
         const windowDays = Math.min(Math.max(1, days), 365);
+        const svc = options && options.service ? options.service : null;
         const since = sqlTime(this._now() - windowDays * DAY);
+        const svcClause = svc ? ' AND service = $2' : '';
+        const params = svc ? [since, svc] : [since];
         const topBotIPs = await this.db.many(`SELECT NULL AS ip, user_agent AS ua_class, bot_type, COUNT(*) AS hits, COUNT(DISTINCT session_id) AS sessions,
                 MIN(created_at) AS first_seen, MAX(created_at) AS last_seen
-            FROM analytics_events WHERE is_bot = 1 AND created_at >= $1 GROUP BY user_agent, bot_type ORDER BY hits DESC LIMIT 25`, [since]);
+            FROM analytics_events WHERE is_bot = 1 AND created_at >= $1${svcClause} GROUP BY user_agent, bot_type ORDER BY hits DESC LIMIT 25`, params);
+        const trendParams = svc ? [since.slice(0, 10), svc] : [since.slice(0, 10)];
         const botTrend = await this.db.many(`SELECT date, (SUM(pageviews) + SUM(api_calls))::bigint AS human_hits, SUM(bot_hits)::bigint AS bot_hits
-            FROM analytics_daily WHERE date >= $1 GROUP BY date ORDER BY date ASC`, [since.slice(0, 10)]);
-        const botApi = await this._botApiRange({ days: windowDays });
+            FROM analytics_daily WHERE date >= $1${svcClause} GROUP BY date ORDER BY date ASC`, trendParams);
+        const botApi = await this._botApiRange(svc ? { days: windowDays, service: svc } : { days: windowDays });
         const botTypes = await this.db.many(`SELECT bot_type, COUNT(*) AS hits, NULL AS unique_ips, COUNT(DISTINCT session_id) AS unique_sessions
-            FROM analytics_events WHERE is_bot = 1 AND created_at >= $1 GROUP BY bot_type ORDER BY hits DESC`, [since]);
+            FROM analytics_events WHERE is_bot = 1 AND created_at >= $1${svcClause} GROUP BY bot_type ORDER BY hits DESC`, params);
         // Counted bot API calls have no raw row: add their families to the breakdown (and keep families whose raw
         // rows were pruned while their counters stayed).
         const byFamily = new Map();
@@ -586,10 +592,12 @@ class AnalyticsTrackerPg extends AnalyticsTrackerCore {
         }
         for (const [bot_type, hits] of byFamily) botTypes.push({ bot_type, hits, unique_ips: null, unique_sessions: null });
         botTypes.sort((x, y) => Number(y.hits) - Number(x.hits));
+        const suspSince = sqlTime(this._now() - 7 * DAY);
+        const suspParams = svc ? [suspSince, svc] : [suspSince];
         const suspiciousIPs = await this.db.many(`SELECT NULL AS ip, session_id, COUNT(*) AS total_hits, COUNT(*) FILTER (WHERE status_code >= 400) AS error_hits,
                 COUNT(DISTINCT path) AS unique_paths, MIN(created_at) AS first_seen, MAX(created_at) AS last_seen
-            FROM analytics_events WHERE created_at >= $1 AND is_bot = 0 AND session_id IS NOT NULL
-            GROUP BY session_id HAVING COUNT(*) > 500 ORDER BY total_hits DESC LIMIT 20`, [sqlTime(this._now() - 7 * DAY)]);
+            FROM analytics_events WHERE created_at >= $1${svcClause} AND is_bot = 0 AND session_id IS NOT NULL
+            GROUP BY session_id HAVING COUNT(*) > 500 ORDER BY total_hits DESC LIMIT 20`, suspParams);
         return { topBotIPs, botTrend, botTypes, suspiciousIPs, botApi };
     }
 
@@ -603,27 +611,42 @@ class AnalyticsTrackerPg extends AnalyticsTrackerCore {
 }
 
 /** ADR-021's raw-event retention on PostgreSQL: rows older than `days` go, in batches; the rollups stay. */
-async function pruneRawEventsPg(db, { days = 30, botDays = days, now = Date.now, batch = 5000 } = {}) {
-    const cutoff = sqlTime(now() - days * DAY);
+async function pruneRawEventsPg(db, { days = 30, botDays = days, service = null, now = Date.now, batch = DEFAULT_BATCH } = {}) {
+    const validDays = checkDays(days);
+    const validBotDays = checkDays(botDays);
+    if (!Number.isInteger(batch) || batch < 1) {
+        throw new RangeError('batch must be a positive integer');
+    }
+    const cutoff = sqlTime(now() - validDays * DAY);
+    const svcClause = service ? ' AND service = $2' : '';
+    const limitParam = service ? '$3' : '$2';
+    const baseParams = service ? [cutoff, service, batch] : [cutoff, batch];
     let removed = 0;
     for (;;) {
-        const n = await db.exec(`DELETE FROM analytics_events WHERE id IN (SELECT id FROM analytics_events WHERE created_at < $1 LIMIT ${batch})`, [cutoff]);
+        const n = await db.exec(`DELETE FROM analytics_events WHERE id IN (SELECT id FROM analytics_events WHERE created_at < $1${svcClause} LIMIT ${limitParam})`, baseParams);
         removed += n;
         if (n < batch) break;
     }
     // Bot rows can go sooner (botDays): they are in the hourly and daily rollups once their day closes, and are half or
     // more of the raw table (Live 1.49M of 2.47M rows on 2026-10-22, Network 1.22M of 2.46M on 10-23).
-    if (botDays < days) {
-        const botCutoff = sqlTime(now() - botDays * DAY);
+    if (validBotDays < validDays) {
+        const botCutoff = sqlTime(now() - validBotDays * DAY);
+        const botParams = service ? [botCutoff, service, batch] : [botCutoff, batch];
         for (;;) {
-            const n = await db.exec(`DELETE FROM analytics_events WHERE id IN (SELECT id FROM analytics_events WHERE is_bot = 1 AND created_at < $1 LIMIT ${batch})`, [botCutoff]);
+            const n = await db.exec(`DELETE FROM analytics_events WHERE id IN (SELECT id FROM analytics_events WHERE is_bot = 1 AND created_at < $1${svcClause} LIMIT ${limitParam})`, botParams);
             removed += n;
             if (n < batch) break;
         }
     }
     const today = dayOf(now());
-    await db.exec('DELETE FROM analytics_visitor_days WHERE day < $1', [dayOf(now() - DAY)]);
-    await db.exec('DELETE FROM analytics_day_salts WHERE day < $1', [today]);
+    const vdayCutoff = dayOf(now() - DAY);
+    if (service) {
+        await db.exec('DELETE FROM analytics_visitor_days WHERE day < $1 AND service = $2', [vdayCutoff, service]);
+        await db.exec('DELETE FROM analytics_day_salts WHERE day < $1 AND service = $2', [today, service]);
+    } else {
+        await db.exec('DELETE FROM analytics_visitor_days WHERE day < $1', [vdayCutoff]);
+        await db.exec('DELETE FROM analytics_day_salts WHERE day < $1', [today]);
+    }
     return { removed, cutoff };
 }
 

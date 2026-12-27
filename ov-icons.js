@@ -408,6 +408,7 @@ html[data-ov-motion=off] .ov-icon .ovi-comet{display:none}`;
                         if (n.nodeType !== 1) return;
                         if (n.classList.contains('ov-appicon') && n.hasAttribute('data-icon')) { fillApp(n); return; }
                         if (n.classList.contains('ov-icon')) { mountOne(n); return; }
+                        if (n.matches && n.matches('.ovf-glyph[data-ovf-pending]')) { drawPlaces(n.parentNode || document); return; }
                         if (n.querySelector) { n.querySelectorAll('.ov-appicon[data-icon]').forEach(fillApp); n.querySelectorAll('.ov-icon').forEach(mountOne); drawPlaces(n); }
                     });
                 }
