@@ -3,7 +3,7 @@
 // site names the OpenVibe organization by one @id and itself as a WebSite it publishes; the footer's section headings
 // are h2, so a page with no h2 of its own never skips from h1 to h3.
 const assert = require('assert');
-const footer = require('../footer.js');
+const footer = require('../footer-server');
 
 // The footer's structured data is microdata (4.336.0): the organization by one itemid, the site as a WebSite it publishes.
 const site = (html) => {

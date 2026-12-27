@@ -18,7 +18,7 @@ const h = require('../browser-harness');
 if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('frame-targets-more-chrome: skipped (no Chrome; set CHROME_BIN)'); process.exit(0); }
 
 const ROOT = path.join(__dirname, '..');
-const footer = require('../footer');
+const footer = require('../footer-server');
 const READ = {
     updated: '2026-11-10T10:00:00.000Z', members: 2, guests: 2, total: 4, more: 0,
     people: [{ name: 'Ann', username: 'ann', avatar: '', site: 'Live' }, { name: 'Bob', username: 'bob', avatar: '', site: 'Games' }],

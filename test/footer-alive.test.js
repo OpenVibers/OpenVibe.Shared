@@ -13,7 +13,7 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 
-const {CSS} = require('../footer');
+const {CSS} = require('../footer-server');
 const SRC = fs.readFileSync(path.join(__dirname, '..', 'footer.js'), 'utf8');
 function load(host = 'openvibe.live') {
     const ctx = vm.createContext({ console, URLSearchParams });
@@ -67,7 +67,7 @@ function load(host = 'openvibe.live') {
     assert.ok(!f.buildHTML({ service: 'live', variant: 'full', pulse: false }).includes('data-ovf-pulse'), 'pulse: false leaves it out');
     const net = full.slice(full.indexOf('aria-label="The OpenVibe network"'));
     assert.strictEqual((net.match(/data-ovf-site=/g)||[]).length, require('../crawl-sites.json').sites.length, 'all public sites in the network directory');
-    const ssr = require('../footer.js').ssr({ service: 'live', variant: 'compact' });
+    const ssr = require('../footer-server').ssr({ service: 'live', variant: 'compact' });
     assert.ok(ssr.includes('data-variant="compact"') && ssr.includes('More from OpenVibe'), 'server-rendered too, so crawlers and no-script visitors get it');
 }
 

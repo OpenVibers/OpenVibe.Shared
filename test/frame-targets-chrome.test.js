@@ -20,7 +20,7 @@ const h = require('../browser-harness');
 if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('frame-targets-chrome: skipped (no Chrome; set CHROME_BIN)'); process.exit(0); }
 
 const ROOT = path.join(__dirname, '..');
-const footer = require('../footer');
+const footer = require('../footer-server');
 // Live's own rule for the signed-in picture (OpenVibe.Live public/css/style.css), which outranks a plain
 // .openvibe-navbar rule; the bar's target must hold under it.
 const LIVE_RULE = '.openvibe-navbar.navbar .openvibe-navbar-avatar { width: 36px; height: 36px; border-radius: 50%; cursor: pointer; object-fit: cover; }';

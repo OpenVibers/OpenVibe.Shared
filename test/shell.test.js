@@ -70,7 +70,7 @@ const withFooter = shell.scripts({ name: 'v', footer: { service: 'media-hub', va
 assert.ok(withFooter.includes('OpenVibeFooter.init({"service":"media-hub","variant":"full","brandName":"OpenVibe.Video"})'), 'with the page\'s own footer config');
 const footerSrc = fs.readFileSync(path.join(__dirname, '..', 'footer.js'), 'utf8');
 assert.ok(/_mounted = el;\s*\/\/[^\n]*\n\s*try \{ el\.setAttribute\('data-ovf-live', ''\); \}/.test(footerSrc), 'a started footer says so');
-assert.ok(require('../footer').CSS.includes('.ovf-compact-links{justify-content:center}'), 'the compact row centres its links under the brand');
+assert.ok(require('../footer-server').CSS.includes('.ovf-compact-links{justify-content:center}'), 'the compact row centres its links under the brand');
 const evil = shell.page({ name: 'x', features: { a: '</script><script>alert(1)</script>' } });
 assert.ok(!evil.includes('</script><script>alert(1)'), 'a feature name cannot break out of the boot script');
 assert.ok(evil.includes('\\u003c/script>'), 'the boot escapes <');

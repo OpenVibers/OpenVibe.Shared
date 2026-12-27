@@ -4,7 +4,7 @@
 // script and every crawler still has all the links; on a desktop the heading reads and behaves as a heading; on a
 // phone each column is a 48 px row with a chevron.
 const assert = require('assert');
-const footer = require('../footer');
+const footer = require('../footer-server');
 
 const links = [
     { heading: 'Watch', items: [{ name: 'Live now', url: '/browse' }, { name: 'Clips', url: '/clips' }] },

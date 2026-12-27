@@ -1,7 +1,7 @@
 'use strict';
 // The calmer footer keeps the old information, not the old nested tiles. Four known stats use one stable row.
 const assert=require('node:assert/strict'), fs=require('node:fs'), path=require('node:path');
-const footer=require('../footer'); const css=footer.CSS, file=fs.readFileSync(path.join(__dirname,'..','footer.css'),'utf8');
+const footer=require('../footer-server'); const css=footer.CSS, file=fs.readFileSync(path.join(__dirname,'..','footer.css'),'utf8');
 for(const src of [css,file]){
  assert.match(src,/\.ovf-numbers\{[^}]*grid-template-columns:repeat\(4,minmax\(0,1fr\)\)/,'four plain stat links');
  assert.match(src,/\.ovf-numbers\{grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/,'two columns on phones');

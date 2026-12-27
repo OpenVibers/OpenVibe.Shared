@@ -43,7 +43,7 @@
     "./config-pg": "./config-pg.js",
     "./egress": "./egress.js",
     "./files": "./files.js",
-    "./footer": "./footer.js",
+    "./footer": "./footer-server.js",
     "./frame": "./frame.js",
     "./network-origin": "./network-origin.js",
     "./history": "./history.js",

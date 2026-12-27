@@ -5,7 +5,7 @@
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
-const footer = require('../footer');
+const footer = require('../footer-server');
 const rooms = require('../rooms');
 const showcase = require('../showcase');
 

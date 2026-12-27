@@ -12,7 +12,7 @@ const { parseHTML } = require('linkedom');
 const { hashAsset } = require('../assets');
 
 const SRC = fs.readFileSync(path.join(__dirname, '..', 'footer.js'), 'utf8');
-const SSR_CSS = require('../footer').CSS;
+const SSR_CSS = require('../footer-server').CSS;
 const FILE_CSS = fs.readFileSync(path.join(__dirname, '..', 'footer.css'), 'utf8');
 function load(host = 'openvibe.live') {
     const ctx = vm.createContext({ console, URLSearchParams });

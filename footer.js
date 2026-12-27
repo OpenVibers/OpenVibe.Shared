@@ -207,14 +207,15 @@
     const siteKey = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9-]/g, '');
     const mark = (id, size = 18) => `<span class="ov-mark" data-size="${size}" data-wide data-variant="${esc(siteKey(id))}" data-static="1" aria-hidden="true"></span>`;
     // The footer owns the 18px slot; the menu owns the artwork, not this element.
-    const serverIcons = typeof module === 'object' && module.exports && typeof require === 'function' ? require('./ov-icons') : null;
+    // On a server footer-server.js hands over the drawings and the stylesheet's text: this file is a browser's and reads no other file.
+    let onServer = null;
     // The short product colour list is checked against icons/product-colors.json.
     const productInk = {ai:'#a77bff',actor:'#7c8cff',bot:'#38bdf8',codes:'#2dd4bf',community:'#4ade80',compare:'#d4e157',games:'#ffb347',live:'#ff4d6d',video:'#ff8a5c',services:'#f472b6',exchange:'#c084fc'};
     function placeGlyph(id) {
         const key = siteKey(id) || 'network';
         let h = 7; for (const ch of key) h = (h * 31 + ch.charCodeAt(0)) % 360;
         const ink = productInk[key === 'media-hub' ? 'video' : key] || `hsl(${h} 65% 55%)`;
-        const icons = serverIcons || root.OpenVibeIcons;
+        const icons = onServer?.icons || root.OpenVibeIcons;
         const svg = icons?.bareGlyph?.(key);
         return `<i class="ovf-glyph" data-icon="${key}"${svg ? '' : ' data-ovf-pending'} aria-hidden="true" style="--ink:${ink}">${svg || esc(key[0].toUpperCase())}</i>`;
     }
@@ -540,10 +541,8 @@
     // ── Styles (injected once) ─────────────────────────────────
     // Send the stylesheet once. SSR includes the same real sheet client-only pages already
     // link; loading footer.js must not transfer a second copy of it beside the product artwork.
-    let serverCSS;
     function footerCSS() {
-        const files = typeof window === 'undefined' && typeof module === 'object' && typeof require === 'function' ? require('node:fs') : null;
-        if (files) return serverCSS ??= files.readFileSync(module.path + '/footer.css', 'utf8');
+        if (onServer) return onServer.css;
         const here = typeof document !== 'undefined' && document.getElementById?.('ovf-css');
         if (here?.tagName === 'STYLE') return here.textContent;
         const base = /^(https?:\/\/[^?#]*\/)/.exec(CSS_SELF);
@@ -1058,5 +1057,5 @@
         return `<style id="ovf-css">${footerCSS()}</style><footer id="${id}" class="ovf" data-variant="${c.variant === 'compact' ? 'compact' : 'full'}">${buildHTML(c)}</footer>${c.structuredData === false ? '' : structuredData(c)}`;
     }
 
-    return { init, ssr, setVariant, claim, buildHTML, render, structuredData, siteUrlOf, get CSS() { return footerCSS(); }, NETWORK, LEGAL, SOCIAL, detectService, pulseHTML, onlineHTML, cleanOnline, accountHTML, autoFor, get config() { return { ..._cfg }; }, get variant() { return shownVariant(_cfg.variant); } };
+    return { forServer(given) { onServer = given; }, init, ssr, setVariant, claim, buildHTML, render, structuredData, siteUrlOf, get CSS() { return footerCSS(); }, NETWORK, LEGAL, SOCIAL, detectService, pulseHTML, onlineHTML, cleanOnline, accountHTML, autoFor, get config() { return { ..._cfg }; }, get variant() { return shownVariant(_cfg.variant); } };
 });

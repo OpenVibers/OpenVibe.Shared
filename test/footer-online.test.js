@@ -146,7 +146,7 @@ assert.ok(f.buildHTML({ service: 'live', variant: 'full' }).includes('<div class
 // 4.439.0: busy only while it is read (it waits below the fold; a loading region that is not loading held agents' ready checks).
 assert.ok(!/data-ovf-pulse aria-busy/.test(f.buildHTML({ service: 'live', variant: 'full' })), 'not busy before it is read');
 assert.ok(/reading\(\);\s*readNetwork\(\);/.test(SRC) && SRC.includes("el.setAttribute('aria-busy', 'true')"), 'busy once the reader nears it and the read starts');
-assert.ok(require('../footer').CSS.includes('.ovf-pulse.is-waiting{min-height:100px}') && require('../footer').CSS.includes('.ovf-pulse.is-waiting{min-height:56px}'), 'fixed responsive slot before numbers arrive');
+assert.ok(require('../footer-server').CSS.includes('.ovf-pulse.is-waiting{min-height:100px}') && require('../footer-server').CSS.includes('.ovf-pulse.is-waiting{min-height:56px}'), 'fixed responsive slot before numbers arrive');
 assert.ok(SRC.includes("}).catch(() => { pulseFailed(); });") && SRC.includes("if (!p || typeof p !== 'object') { pulseFailed(); return; }"), 'a failed read clears the waiting state');
 assert.ok(SRC.includes("el.classList.add('is-empty')") && !SRC.includes('sessionStorage.setItem(PULSE_H_KEY'), 'unknown leaves the reserved space without remembering an open card height');
 assert.ok(SRC.includes('const ONLINE_URL = `${NETWORK_URL}/api/frame/online`'));

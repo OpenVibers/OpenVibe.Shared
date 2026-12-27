@@ -1,6 +1,6 @@
 'use strict';
 const assert=require('node:assert/strict'), fs=require('node:fs'), os=require('node:os'), path=require('node:path'), http=require('node:http');
-const h=require('../browser-harness'), footer=require('../footer'), directory=require('../crawl-sites.json');
+const h=require('../browser-harness'), footer=require('../footer-server'), directory=require('../crawl-sites.json');
 const root=path.resolve(__dirname,'..'), cfg={service:'report',brandName:'OpenVibe.Report',variant:'full',structuredData:false,links:[{heading:'On this site',items:[{name:'Own page',url:'/own'}]}]};
 const sites=directory.sites.map(s=>({...s,tagline:s.description,icon:s.id}));
 const frame={nav:sites,groups:directory.groups,footer:{blurb:'',discover:[{name:'New recordings',url:'https://openvibe.video/recordings',tagline:'Recordings to watch'},{name:'Community discussion',url:'https://openvibe.community/topics',tagline:'Talk about it'},{name:'Tools for your page',url:'https://openvibe.tools/',tagline:'Tools for this page'},{name:'Unknown',url:'https://example.invalid/unknown'}],popular:[],legal:{terms:'https://openvibe.report/terms',privacy:'https://openvibe.report/privacy',dmca:'https://openvibe.report/dmca'}}};
