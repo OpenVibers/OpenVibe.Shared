@@ -11,10 +11,10 @@ const modules = fs.readdirSync(ROOT).filter((f) => f.endsWith('.js'))
     .concat(fs.readdirSync(path.join(ROOT, 'analytics')).filter((f) => f.endsWith('.js')).map((f) => `analytics/${f}`));
 const targets = new Set(Object.values(pkg.exports).map((t) => t.replace(/^\.\//, '')));
 // The terms browser asset is a private factory in Node; its separate server adapter is the public subpath.
-// The footer is served to browsers directly; Node exports its server adapter instead.
 // The browser analytics collector is a standalone /shared script whose transport is configured by the site.
 // The Chrome watchdog and the agent-layer/limits coordination module are private implementation dependencies.
 // The devblog browser file is served as-is; its subpath is the server entry that loads the title kit beside it.
+// So is the footer's: './footer' is footer-server.js, which hands footer.js its stylesheet's text.
 const privateModules = ['config-core.js', 'analytics/core.js', 'ov-terms.js', 'ov-analytics.js', 'browser-process.js', 'agent-routing.js', 'devblog.js', 'footer.js'];
 for (const f of modules) if (!privateModules.includes(f)) assert.ok(targets.has(f), `${f} is exported`);
 assert.strictEqual(require.resolve('openvibe-shared/footer'), path.join(ROOT, 'footer-server.js'));
