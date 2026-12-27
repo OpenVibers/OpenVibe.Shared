@@ -693,7 +693,7 @@ function appRow({ service, frame, extras = [], order = [] } = {}) {
     const brands = require('./brands');
     const icons = require('./ov-icons');
     const glyphs = require('./glyphs');
-    const social = require('./footer').SOCIAL.map(({ icon, name, url }) => ({
+    const social = require('./footer-server').SOCIAL.map(({ icon, name, url }) => ({
         id: icon, name, url, brand: icon, desc: icon === 'github' ? 'Explore the source code' : 'Talk with the community',
     }));
     const all = { id: 'all', name: 'All apps', url: 'https://openvibe.network/sites', glyph: 'grid', desc: 'Browse every OpenVibe app' };

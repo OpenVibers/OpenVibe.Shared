@@ -52,7 +52,7 @@
     }
     // END username helpers
 
-    const CSS_REV = { 'user-card.css': '0cf2cc610268', 'ov-user.js': '6227b5f2ccc1' };
+    const CSS_REV = { 'user-card.css': '096c77d99b3a', 'ov-user.js': '222142ccb867' };
     // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function cssLink(id, file, rev, d) {

@@ -422,7 +422,10 @@
         if (!b) return;
         b.i = 0;
         b.line.textContent = '';
-        show(input);
+        // Measured with the next frame: whoever calls this is in the middle of drawing (the menu opening), and measuring
+        // there made the browser lay the page out twice.
+        if (b.wait) return;
+        b.wait = (root.requestAnimationFrame || ((fn) => setTimeout(fn, 16)))(() => { b.wait = 0; if (boxes.get(input) === b) show(input); });
     }
 
     function tick() {

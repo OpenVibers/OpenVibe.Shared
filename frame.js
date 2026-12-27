@@ -12,8 +12,11 @@
 //                      log should load it itself)
 //   preloadTags()      stylesheet preloads for the Frame, using the same URLs as the browser loaders
 //   NAMES              the Frame's one name on every layer, and the old names kept only as listed compatibility aliases
-const footerModule = require('./footer');
+const footerModule = require('./footer-server');
 const navbarModule = require('./navbar');
+const glyphs = require('./glyphs');
+const mark = require('./mark');
+const brands = require('./brands');
 
 // The Frame's names (the owner, 2026-09-24: "the OpenVibe Frame", never "chrome"). Each layer has one current name. An
 // old name lives on only as an alias listed here, with who keeps it, why and when it goes; README "Frame names and old
@@ -38,11 +41,11 @@ const NAMES = Object.freeze({
 
 const SITES = [['Live', 'https://openvibe.live/'], ['Tools', 'https://openvibe.tools/'], ['Community', 'https://openvibe.community/'], ['Games', 'https://openvibe.games/'], ['Media', 'https://openvibe.media/'], ['Network', 'https://openvibe.network/']];
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const FRAME_CSS_REV = { 'navbar.css': 'b74876acf0d7', 'ov-mark.css': '15b6b1d313c4', 'ov-glyphs.css': 'a183c98b2164', 'bottom.css': '3f34bff93cec', 'appbar.css': '33c84a15bcd4' };
+const FRAME_CSS_REV = { 'navbar.css': '253cc82a98da', 'ov-mark.css': '15b6b1d313c4', 'ov-glyphs.css': 'a183c98b2164', 'bottom.css': '3f34bff93cec', 'appbar.css': '33c84a15bcd4' };
 
 function preloadTags({ base = '/shared' } = {}) {
     const dir = esc(String(base).replace(/\/+$/, ''));
-    return Object.entries(FRAME_CSS_REV)
+    return `<link rel="preload" as="font" type="font/woff2" crossorigin href="${dir}/ov-brand.woff2?v=3b4e6a8a5878">\n` + Object.entries(FRAME_CSS_REV)
         .map(([file, rev]) => `<link rel="preload" as="style" href="${dir}/${file}?v=${rev}" data-ov-frame-css="${file}">`)
         .join('\n');
 }
@@ -53,16 +56,81 @@ function noscriptNav({ name, home = '/', links = [] } = {}) {
     return `<noscript><nav aria-label="Site" style="display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px;padding:12px 20px;border-bottom:1px solid rgba(255,255,255,.1);font:500 14px/1.4 system-ui,sans-serif"><a href="${esc(home)}" style="font-weight:700;color:inherit;text-decoration:none">${esc(name || 'OpenVibe')}</a>${own}<span style="flex:1"></span>${net}</nav></noscript>`;
 }
 
-// The client navbar replaces this node on its first render. Keeping configured links in the same
-// mount makes the page useful to crawlers before any JavaScript runs.
+/** Draw a glyph in the response, without waiting for the browser icon loader. */
+function icon(name, { size = 24, title = '' } = {}) {
+    const key = glyphs.path(name) ? name : glyphs.fromFa(name) || 'circle';
+    return glyphs.svg(key, { size, title });
+}
+
+/** Upgrade the icon placeholders in server-authored HTML before it leaves the server. */
+function inlineIcons(html) {
+    let markId = 0;
+    return String(html || '')
+        // data-ov-drawn names what was drawn, so ov-glyphs.js keeps this drawing only while the element still asks for it.
+        .replace(/<i\b([^>]*\bdata-ov-icon="([a-z0-9-]+)"[^>]*)><\/i>/gi, (_all, attrs, name) => `<i ${attrs} data-ov-drawn="icon:${name}">${icon(name)}</i>`)
+        .replace(/<i\b([^>]*\bclass="[^"]*\bfa-[a-z0-9-]+[^"]*"[^>]*)><\/i>/gi, (all, attrs) => {
+            const names = /\bfa-[a-z0-9-]+\b/g;
+            const name = [...attrs.matchAll(names)].map(x => x[0]).find(x => glyphs.fromFa(x));
+            // The server draws no data-fa-transform: an icon that carries one is left for ov-glyphs.js to draw.
+            return name && !/\bdata-fa-transform="[^"]+"/.test(attrs) ? `<i ${attrs} data-ov-drawn="fa:${name.slice(3)}">${icon(name)}</i>` : all;
+        })
+        .replace(/<i\b([^>]*\bdata-ov-brand="([a-z0-9-]+)"[^>]*)><\/i>/gi, (all, attrs, name) => {
+            const drawn = brands.svg(name);
+            return drawn ? `<i ${attrs} data-ov-drawn="brand:${name}">${drawn}</i>` : all;
+        })
+        .replace(/<span\b([^>]*\bclass="[^"]*\bov-mark\b[^"]*"[^>]*)><\/span>/gi, (_all, attrs) => {
+            const wide = /\bdata-wide\b/.test(attrs);
+            const size = Number(/\bdata-size="(\d+)"/.exec(attrs)?.[1] || 42);
+            return `<span ${attrs} data-ov="server">${mark.svg({ wide, size, id: `ovm-first-${markId++}` })}</span>`;
+        });
+}
+
+// The geometry visible before navbar.css arrives. Theme variables are already set by the inline theme boot.
+const SERVER_NAV_CSS = `<style data-ov-first-nav>@font-face{font-family:'OV Brand';src:url('/shared/ov-brand.woff2?v=3b4e6a8a5878') format('woff2');font-weight:700 900;font-display:swap}
+.ovnav-skip{position:fixed;left:8px;top:8px;z-index:2147483646;transform:translateY(calc(-100% - 16px));opacity:0;pointer-events:none}.ovnav-skip:focus-visible{transform:none;opacity:1;pointer-events:auto}
+#navbar-mount{position:sticky;top:0;z-index:10000}.openvibe-navbar[data-ov-hydrate]{box-sizing:border-box;position:sticky;top:0;z-index:10000;height:52px;display:flex;align-items:center;gap:6px;padding:0 clamp(8px,1.6vw,16px);overflow-x:clip;background:var(--bg-secondary,#252530);border-bottom:1px solid var(--border,#333340);color:var(--text-primary,#e0e0e0);font-family:Inter,-apple-system,BlinkMacSystemFont,sans-serif;--ovn-tld:var(--accent-light,var(--accent,#60a5fa));--ovn-core:var(--text-secondary,#a8b3c4)}
+.openvibe-navbar[data-ov-hydrate] .openvibe-navbar-brand{display:flex;align-items:center;gap:6px;padding:2px;border-radius:12px;min-width:0;flex:none}.openvibe-navbar[data-ov-hydrate] .ovnav-brand{all:unset;box-sizing:border-box;display:inline-flex;align-items:center;gap:10px;height:44px;padding:0 12px 0 4px;border-radius:12px;cursor:pointer;color:inherit}.openvibe-navbar[data-ov-hydrate] .flame{display:inline-grid;place-items:center;width:44px;min-width:44px;height:44px;line-height:0}.openvibe-navbar[data-ov-hydrate] .name{font:800 19px 'OV Brand',Nunito,Inter,sans-serif;letter-spacing:-.25px;white-space:nowrap}.openvibe-navbar[data-ov-hydrate] .name .b-core{color:var(--text-primary,#e6edf7)}.openvibe-navbar[data-ov-hydrate] .name .b-tld{color:var(--ovn-tld)}.openvibe-navbar[data-ov-hydrate] .name .b-dot{opacity:.5}.openvibe-navbar[data-ov-hydrate] .ov-mark{display:inline-grid;place-items:center;width:42px;aspect-ratio:94/57;line-height:0}.openvibe-navbar[data-ov-hydrate] .ov-mark svg{max-width:100%;max-height:100%}
+.openvibe-navbar[data-ov-hydrate] .openvibe-navbar-links{display:flex;align-items:center;gap:2px;margin-left:2px}.openvibe-navbar[data-ov-hydrate] .openvibe-navbar-links>*{flex:none;white-space:nowrap}.openvibe-navbar[data-ov-hydrate] .openvibe-navbar-links>.ovnav-mi{display:contents}.openvibe-navbar[data-ov-hydrate] .openvibe-navbar-links a{box-sizing:border-box;display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:0 13px;border-radius:12px;font-size:14.5px;font-weight:600;line-height:1;color:var(--text-secondary,#b0b0b8);text-decoration:none}.openvibe-navbar[data-ov-hydrate] .openvibe-navbar-links a.active{background:color-mix(in srgb,var(--accent,#3b82f6) 14%,transparent);color:var(--accent-light,#60a5fa)}.openvibe-navbar[data-ov-hydrate] .icon{display:inline-grid;place-items:center;width:20px;height:20px}.openvibe-navbar[data-ov-hydrate] .icon svg{width:20px;height:20px}.openvibe-navbar[data-ov-hydrate] .openvibe-navbar-spacer{flex:1}.openvibe-navbar[data-ov-hydrate] .openvibe-navbar-right{display:flex;align-items:center;gap:6px;flex:none}.openvibe-navbar[data-ov-hydrate] .ovnav-orb.ovnav-burger{all:unset;box-sizing:border-box;display:inline-grid;place-items:center;width:34px;height:34px;border-radius:11px;cursor:pointer;color:var(--text-secondary,#a8b3c4)}:where(.openvibe-navbar[data-ov-hydrate]) :is(.ovnav-drawer,.ovnav-dd-menu){display:none}.openvibe-navbar[data-ov-hydrate] .openvibe-navbar-avatar{width:44px;height:44px;object-fit:cover;border-radius:50%;border:2px solid var(--border,#333340)}.openvibe-navbar[data-ov-hydrate] .ovnav-avatar-wrap{position:relative;display:inline-flex}.openvibe-navbar[data-ov-hydrate] .ovnav-avatar-count[hidden]{display:none}
+.openvibe-navbar[data-ov-hydrate] .openvibe-navbar-avatar{box-sizing:border-box}.openvibe-navbar[data-ov-hydrate] .openvibe-navbar-login{box-sizing:border-box;display:inline-grid;place-items:center;flex:none;width:44px;height:44px;border-radius:50%;background:var(--accent-strong,#1d4ed8);color:var(--on-accent-strong,#fff);text-decoration:none}.openvibe-navbar[data-ov-hydrate] .ovsi{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+@media(max-width:860px){.openvibe-navbar[data-ov-hydrate] .openvibe-navbar-links,.openvibe-navbar[data-ov-hydrate] .openvibe-navbar-spacer{display:none}.openvibe-navbar[data-ov-hydrate] .openvibe-navbar-right{margin-left:auto}}@media(max-width:400px){.openvibe-navbar[data-ov-hydrate] .openvibe-navbar-right{gap:1px}.openvibe-navbar[data-ov-hydrate] .ovnav-orb.ovnav-burger{width:44px;height:44px}}</style>`;
+
+function finishedNav({ name, service, home = '/', links, navbar = {}, url } = {}) {
+    let serverUrl = url;
+    try { serverUrl = new URL(url || home, 'https://openvibe.network').href; } catch { serverUrl = 'https://openvibe.network/'; }
+    const target = new URL(serverUrl);
+    const printed = navbarModule.serverHTML({ ...navbar, service: service || navbar.service || name,
+        brandName: navbar.brandName || name, links: links || navbar.links,
+        serverHost: target.hostname, serverPath: target.pathname, serverUrl });
+    // Without JavaScript the printed bar is hidden and this list is the way round: the same links the bar was given,
+    // a dropdown's places too.
+    const source = Array.isArray(links) ? links : Array.isArray(navbar.links) ? navbar.links
+        : navbarModule._defaults.linksFor(service || navbar.service);
+    return `${SERVER_NAV_CSS}<div id="navbar-mount">${inlineIcons(printed)}<noscript><style>.openvibe-navbar[data-ov-hydrate]{display:none}</style></noscript>${noscriptNav({ name: name || navbar.brandName, home, links: reachable(source) })}</div>`;
+}
+
+/** Bring a hand-written document onto the same server bar as shell.page. */
+function finishDocument(html, options) {
+    const source = String(html || '');
+    const mount = /<div id="navbar-mount">(?:<nav\b[^>]*>[\s\S]*?<\/nav>)?<\/div>/;
+    if (!mount.test(source)) throw new Error('finishDocument requires one navbar-mount');
+    const preloaded = source.includes('data-ov-frame-css=') ? source : source.replace(/<\/head>/i, `${preloadTags()}\n</head>`);
+    const replaced = preloaded.replace(mount, finishedNav(options));
+    return inlineIcons(replaced);
+}
+
+// 4.480.0: a dropdown's places are links too (OpenVibe.Video's Studio holds Record, Your videos and Playlists): the bar
+// without JavaScript lists every one, once.
+function reachable(source) {
+    const flat = source.flatMap(l => (l && Array.isArray(l.children) ? [l, ...l.children] : [l]));
+    return flat.filter((l, i) => l && (l.href || l.url) && (l.label || l.name)
+        && flat.findIndex(x => x && (x.href || x.url) === (l.href || l.url) && (x.label || x.name) === (l.label || l.name)) === i)
+        .map(l => ({ href: l.href || l.url, label: l.label || l.name }));
+}
+
+// Legacy rendering stays available while sites opt into the finished first paint.
 function serverNav({ name, service, home = '/', links } = {}) {
     const source = Array.isArray(links) ? links : navbarModule._defaults.linksFor(service);
-    // 4.480.0: a dropdown's places are links too (OpenVibe.Video's Studio holds Record, Your videos and Playlists): the bar
-    // without JavaScript lists every one, once.
-    const flat = source.flatMap(l => (l && Array.isArray(l.children) ? [l, ...l.children] : [l]));
-    const items = flat.filter((l, i) => l && (l.href || l.url) && (l.label || l.name)
-        && flat.findIndex(x => x && (x.href || x.url) === (l.href || l.url) && (x.label || x.name) === (l.label || l.name)) === i);
-    const own = items.map(l => `<a data-ov-nav-link="true" href="${esc(l.href || l.url)}">${esc(l.label || l.name)}</a>`).join('');
+    const own = reachable(source).map(l => `<a data-ov-nav-link="true" href="${esc(l.href)}">${esc(l.label)}</a>`).join('');
     const brand = `<a href="${esc(home)}" style="font-weight:700;color:inherit;text-decoration:none">${esc(name || 'OpenVibe')}</a>`;
     return `<div id="navbar-mount"><nav class="openvibe-navbar" aria-label="Site" data-ov-server-nav="true" style="box-sizing:border-box;display:flex;align-items:center;gap:8px;padding:0 16px;min-height:52px;font:500 14px/1.4 system-ui,sans-serif">${brand}${own}</nav></div>`;
 }
@@ -106,4 +174,4 @@ function shippedScript({ base = NETWORK } = {}) {
     return `<script src="${esc(String(base).replace(/\/+$/, ''))}/shared/shipped.js${v ? `?v=${v}` : ''}" defer></script>`;
 }
 
-module.exports = { footer: (cfg) => footerModule.ssr(cfg), noscriptNav, serverNav, shipped, updatesBody, shippedScript, preloadTags, NAMES };
+module.exports = { footer: (cfg) => footerModule.ssr(cfg), noscriptNav, serverNav, finishedNav, finishDocument, icon, inlineIcons, shipped, updatesBody, shippedScript, preloadTags, NAMES };

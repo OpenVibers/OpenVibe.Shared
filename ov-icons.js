@@ -264,6 +264,12 @@ html[data-ov-motion=off] .ov-icon .ovi-comet{display:none}`;
         return registry[n] ? n : (registry[ALIASES[n]] ? ALIASES[n] : 'ov');
     }
 
+    // The product drawing without its surrounding ring, for small labels. Use exactly the
+    // same shape, solid variant and optical centre as the menu tile.
+    function bareGlyph(name) {
+        const key = resolve(name), def = registry[key], [dx, dy] = def.offset || OFFSETS[key] || [0, 0];
+        return `<svg viewBox="${-dx} ${-dy} 24 24" aria-hidden="true">${glyphMarkup(key, def, false)}</svg>`;
+    }
     /** Markup for one icon (usable server-side: no DOM needed). Glyph is scaled 24→22 and centred in the 48 box. */
     function svg(name, size) {
         const key = resolve(name); const def = registry[key];
@@ -313,7 +319,18 @@ html[data-ov-motion=off] .ov-icon .ovi-comet{display:none}`;
         applyProgress(el);
     }
 
-    function mount(rootEl) { (rootEl || document).querySelectorAll('.ov-appicon[data-icon]').forEach(fillApp); (rootEl || document).querySelectorAll('.ov-icon').forEach(mountOne); }
+    // The footer a server printed holds a letter where each site's mark goes (footer.js, placeGlyph): the marks are drawn in their place,
+    // and nothing else is touched (somebody may have a group open or a link focused).
+    function drawPlaces(rootEl) {
+        rootEl.querySelectorAll('.ovf-glyph[data-ovf-pending]').forEach((el) => {
+            const mark = bareGlyph(el.dataset.icon);
+            if (mark) { el.innerHTML = mark; el.removeAttribute('data-ovf-pending'); }
+        });
+    }
+    function mount(rootEl) {
+        const at = rootEl || document;
+        at.querySelectorAll('.ov-appicon[data-icon]').forEach(fillApp); at.querySelectorAll('.ov-icon').forEach(mountOne); drawPlaces(at);
+    }
 
     /** A site's (or an app's) steady hue: the same on every page and device (the menu's and Home's own). */
     function hue(id) { let x = 7; const t = String(id || 'ov'); let i = 0; while (i < t.length) { x = (x * 31 + t.charCodeAt(i)) % 360; i++; } return x; }
@@ -370,7 +387,7 @@ html[data-ov-motion=off] .ov-icon .ovi-comet{display:none}`;
         if (typeof document !== 'undefined') document.querySelectorAll(`.ov-icon[data-icon="${name}"]`).forEach((el) => { el.removeAttribute('data-ovi'); mountOne(el); });
     }
 
-    const api = { names: () => Object.keys(registry), register, mount, set, svg, sprite, use, resolve, app, appHtml, hue, CSS, APP_CSS };
+    const api = { names: () => Object.keys(registry), register, mount, set, svg, bareGlyph, sprite, use, resolve, app, appHtml, hue, CSS, APP_CSS };
     root.OpenVibeIcons = api;
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     if (typeof document === 'undefined') return;
@@ -378,6 +395,7 @@ html[data-ov-motion=off] .ov-icon .ovi-comet{display:none}`;
     function init() {
         cssLink('ov-icons-css', 'ov-icons.css', CSS_REV['ov-icons.css']);
         mount();
+        if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function' && typeof Event === 'function') window.dispatchEvent(new Event('openvibe-icons-ready'));
         try {
             new MutationObserver((muts) => {
                 for (const m of muts) {
@@ -390,7 +408,7 @@ html[data-ov-motion=off] .ov-icon .ovi-comet{display:none}`;
                         if (n.nodeType !== 1) return;
                         if (n.classList.contains('ov-appicon') && n.hasAttribute('data-icon')) { fillApp(n); return; }
                         if (n.classList.contains('ov-icon')) { mountOne(n); return; }
-                        if (n.querySelector) { n.querySelectorAll('.ov-appicon[data-icon]').forEach(fillApp); n.querySelectorAll('.ov-icon').forEach(mountOne); }
+                        if (n.querySelector) { n.querySelectorAll('.ov-appicon[data-icon]').forEach(fillApp); n.querySelectorAll('.ov-icon').forEach(mountOne); drawPlaces(n); }
                     });
                 }
             }).observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-icon', 'data-progress'] });

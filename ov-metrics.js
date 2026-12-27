@@ -19,7 +19,7 @@
     else root.OVMetrics = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this, function (doc) {
     'use strict';
-    const CSS_REV = { 'ov-metrics.css': '30da5d293118' };
+    const CSS_REV = { 'ov-metrics.css': 'f4077bec7f16' };
     // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function cssLink(id, file, rev, d) {
@@ -52,6 +52,7 @@
 
     // ── The look: theme tokens only ──
     const CSS = [
+        '.ovm-tiles--plain .ovm-tile{border:0;background:transparent;padding:0}.ovm-stack-grid{display:grid;grid-template-columns:48px minmax(0,1fr);gap:8px;height:220px}.ovm-stack-scale{display:flex;flex-direction:column;justify-content:space-between;text-align:right;font-size:12px;color:var(--text-secondary,#b7c0d3)}.ovm-stack-plot{display:flex;gap:3px;align-items:stretch;min-width:0;border-bottom:1px solid var(--border,#2a3346);background:repeating-linear-gradient(to top,transparent 0,transparent calc(50% - 1px),var(--border,#2a3346) 50%)}.ovm-stack-plot:focus-visible{outline:2px solid var(--accent,#5b8cff);outline-offset:4px}.ovm-stack-bin{flex:1;min-width:0;display:flex;flex-direction:column-reverse;justify-content:flex-start}.ovm-stack-bin i{display:block;width:100%}.ovm-stack-bin.is-selected{outline:2px solid var(--text-primary,#e6edf7);outline-offset:1px}.ovm-stack-axis{display:flex;justify-content:space-between;margin:8px 0 0 56px;font-size:12px;color:var(--text-secondary,#b7c0d3)}.ovm-stack-controls{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:10px;font-size:12px;color:var(--text-secondary,#b7c0d3)}.ovm-stack-controls button{min-width:44px;min-height:44px;border:1px solid var(--border,#2a3346);border-radius:50%;color:inherit;background:transparent;font-size:20px;cursor:pointer}.ovm-stack-controls button:disabled{opacity:.4;cursor:default}.ovm-stack-detail{display:block;min-height:104px;margin-top:10px;font-size:13px;line-height:1.6}.ovm-stack-detail>b{display:block;font-size:14px}.ovm-stack-detail>span{display:flex;flex-wrap:wrap;gap:4px 16px}.ovm-stack-detail i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px}',
         '.ovm-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:10px}',
         '.ovm-tile{display:grid;gap:4px;align-content:start;padding:12px 14px;border:1px solid var(--border,#2a3346);border-radius:14px;background:var(--bg-card,transparent);min-width:0;color:inherit;text-decoration:none}',
         'a.ovm-tile:hover,a.ovm-tile:focus-visible{border-color:var(--accent,#5b8cff)}',
@@ -118,9 +119,9 @@
         return svg;
     }
 
-    function tiles(items) {
+    function tiles(items, o = {}) {
         style();
-        const box = el('div', 'ovm-tiles', [], { role: 'list' });
+        const box = el('div', `ovm-tiles${o.plain ? ' ovm-tiles--plain' : ''}`, [], { role: 'list' });
         for (const it of Array.isArray(items) ? items : []) {
             const value = el('span', 'ovm-value', [String(it.value == null ? DASH : it.value), it.unit ? el('small', '', [it.unit]) : null]);
             const kids = [el('span', 'ovm-label', [it.label]), value];
@@ -133,6 +134,69 @@
             box.append(el(it.href ? 'a' : 'div', 'ovm-tile', kids, { role: 'listitem', href: it.href || null }));
         }
         return box;
+    }
+
+    /** Stacked time bins. One large pointer target plus keyboard/previous/next controls, even on a phone. */
+    function stacked(rows, series, o = {}) {
+        style();
+        const data = Array.isArray(rows) ? rows : [], keys = Array.isArray(series) ? series : [];
+        // A count that is missing, not a number or negative is unknown, never a measured zero: it draws nothing and reads "unknown".
+        // Only a number or a numeric string counts; num() alone reads false, true, ' ' and [] as 0 or 1.
+        const known = (r, k) => {
+            const v = r && r.values && r.values[k.key];
+            const n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() ? Number(v) : NaN;
+            return Number.isFinite(n) && n >= 0 ? n : null;
+        };
+        const value = (r, k) => known(r, k) || 0;
+        const total = (r) => keys.reduce((n, k) => n + value(r, k), 0);
+        const count = (r, k) => { const n = known(r, k); return n == null ? 'unknown' : n.toLocaleString(); };
+        const sum = (r) => {
+            const missing = keys.filter((k) => known(r, k) == null).length;
+            if (keys.length && missing === keys.length) return `${r.label}: no count known`;
+            return `${r.label}: ${total(r).toLocaleString()} ${missing ? 'counted, some counts unknown' : 'total'}`;
+        };
+        const max = Math.max(1, ...data.map(total));
+        const root = el('div', 'ovm-stacked');
+        if (!data.length) { root.append(el('p', '', ['No observations for this period.'])); return root; }
+        const scale = el('div', 'ovm-stack-scale', [max, max / 2, 0].map((n) => el('span', '', [n.toLocaleString()])), { 'aria-hidden': 'true' });
+        const plot = el('div', 'ovm-stack-plot', [], { role: 'slider', tabindex: '0', 'aria-label': o.label || 'Work over time',
+            'aria-valuemin': '1', 'aria-valuemax': String(data.length), 'aria-orientation': 'horizontal' });
+        const bars = data.map((r) => {
+            const bar = el('span', 'ovm-stack-bin', [], { 'aria-hidden': 'true' });
+            keys.forEach((k) => { const part = el('i', '', [], { title: k.label }); part.style.height = `${value(r, k) / max * 100}%`; part.style.background = k.color; bar.append(part); });
+            plot.append(bar); return bar;
+        });
+        const detail = el('output', 'ovm-stack-detail', [], { 'aria-live': 'polite', 'aria-atomic': 'true' });
+        // The registry's arrow-left and arrow-right (glyphs.js), drawn here: a chart page need not load ov-glyphs.js.
+        const arrow = (d) => { const s = svgEl('svg', { viewBox: '0 0 24 24', width: '20', height: '20', fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true', focusable: 'false' }); s.append(svgEl('path', { d })); return s; };
+        const previous = el('button', '', [arrow('M20.8 12H4M10.3 5.7l-6.3 6.3l6.3 6.3')], { type: 'button', 'aria-label': 'Previous time interval' });
+        const next = el('button', '', [arrow('M3.2 12h16.7M13.7 5.7l6.3 6.3l-6.3 6.3')], { type: 'button', 'aria-label': 'Next time interval' });
+        let selected = data.length - 1;
+        function select(i) {
+            selected = Math.max(0, Math.min(data.length - 1, i));
+            const r = data[selected], summary = sum(r);
+            bars.forEach((b, j) => b.classList.toggle('is-selected', j === selected));
+            plot.setAttribute('aria-valuenow', String(selected + 1));
+            plot.setAttribute('aria-valuetext', summary + '. ' + keys.map((k) => `${k.label}: ${count(r, k)}`).join('; '));
+            detail.replaceChildren(el('b', '', [summary]), el('span', '', keys.map((k) => {
+                const item = el('span', '', [`${k.label}: ${count(r, k)}`]);
+                const dot = el('i', '', [], { 'aria-hidden': 'true' }); dot.style.background = k.color; item.prepend(dot); return item;
+            })));
+            previous.disabled = selected === 0; next.disabled = selected === data.length - 1;
+        }
+        plot.addEventListener('keydown', (e) => {
+            const i = { ArrowLeft: selected - 1, ArrowDown: selected - 1, ArrowRight: selected + 1, ArrowUp: selected + 1, Home: 0, End: data.length - 1 }[e.key];
+            if (i != null) { e.preventDefault(); select(i); }
+        });
+        function point(e) { const r = plot.getBoundingClientRect(); select(Math.floor((e.clientX - r.left) / r.width * data.length)); }
+        plot.addEventListener('pointermove', (e) => { if (e.pointerType !== 'touch') point(e); });
+        plot.addEventListener('click', point);
+        previous.addEventListener('click', () => select(selected - 1)); next.addEventListener('click', () => select(selected + 1));
+        root.append(el('div', 'ovm-stack-grid', [scale, plot]),
+            el('div', 'ovm-stack-axis', [data[0], data.at(-1)].map((r) => el('span', '', [r.short || r.label])), { 'aria-hidden': 'true' }),
+            el('div', 'ovm-stack-controls', [previous, el('span', '', ['Hover, tap or use the arrow keys']), next]), detail);
+        select(selected);
+        return root;
     }
 
     function bars(rows, o = {}) {
@@ -214,5 +278,5 @@
         return el('div', 'ovm-table-wrap', [t]);
     }
 
-    return { format, tiles, spark, bars, percentiles, split, table, CSS };
+    return { format, tiles, spark, stacked, bars, percentiles, split, table, CSS };
 });
