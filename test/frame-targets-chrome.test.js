@@ -88,7 +88,8 @@ const MEASURE = `(() => {
     for (const [g, sel] of Object.entries(GROUPS)) {
         const els = [...document.querySelectorAll(sel)].filter(shown);
         const boxes = els.map((el) => { const r = el.getBoundingClientRect(); return { el, n: name(el), w: +r.width.toFixed(1), h: +r.height.toFixed(1), r }; });
-        const small = boxes.filter((b) => b.w < 43.5 || b.h < 43.5).map((b) => b.n + ' ' + b.w + 'x' + b.h);
+        const min = g === 'footer' && !matchMedia('(pointer:coarse)').matches && innerWidth >= 700 ? 31.5 : 43.5;
+        const small = boxes.filter((b) => b.w < min || b.h < min).map((b) => b.n + ' ' + b.w + 'x' + b.h);
         const overlaps = [];
         for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
             const a = boxes[i], b = boxes[j];
@@ -142,7 +143,7 @@ for (const width of [390, 1280]) for (const theme of ['paper', 'vibe']) for (con
                     assert.ok(m.navbar.count >= 3 && m.side.count >= 2 && m.wide.count >= 2 && m.footer.count >= 3, `everything is drawn: ${JSON.stringify(m)}`);
                     assert.strictEqual(m.member, c.who === 'member', 'the bar shows the member picture only when signed in');
                     assert.strictEqual(m.compact, c.variant, 'the footer variant');
-                    if (c.who === 'member' && c.variant === 'full') assert.ok(m.account >= 3, 'the member footer has its signed-in links');
+                    if (c.who === 'member' && c.variant === 'full') assert.equal(m.account, 0, 'the menu owns signed-in links; no second footer account row');
                     assert.ok(m.plus && m.plus.side && m.plus.wide, 'the Plus is drawn in both chats');
                     assert.strictEqual(m.theme, c.theme, 'the page is painted in the theme under test');
                     assert.ok(m.band, 'the site\'s word is drawn in the bar');

@@ -56,7 +56,7 @@ function load(host = 'openvibe.live') {
     const full = f.buildHTML({ service: 'live', variant: 'full' });
     assert.ok(/<details class="ovf-expand"><summary>More from OpenVibe<\/summary>/.test(compact), 'a "More from OpenVibe" disclosure');
     const inside = compact.slice(compact.indexOf('<details'));
-    assert.ok(inside.includes('The OpenVibe network') && inside.includes('Legal'), 'with the network and legal columns');
+    assert.ok(inside.includes('The OpenVibe network') && compact.includes('aria-label="Legal"'), 'the disclosure has the network and compact line has its legal links');
     const links = (h) => (h.match(/href="https:\/\/[a-z.]*openvibe\.[a-z]+[^"]*"/g) || []).length;
     assert.ok(links(compact) >= links(full) - 6, `a compact page links the network nearly as a full one does (${links(compact)} vs ${links(full)})`);
     assert.strictEqual((compact.match(/data-ov-shipped/g) || []).length, 1, 'one shipped line');
@@ -65,7 +65,7 @@ function load(host = 'openvibe.live') {
     assert.ok(full.includes('data-ovf-pulse') && inside.includes('data-ovf-pulse'), 'the pulse slot');
     assert.ok(!f.buildHTML({ service: 'live', variant: 'full', pulse: false }).includes('data-ovf-pulse'), 'pulse: false leaves it out');
     const net = full.slice(full.indexOf('aria-label="The OpenVibe network"'));
-    assert.ok((net.slice(0, net.indexOf('</nav>')).match(/<a /g) || []).length >= 9, 'eight sites and "Everything else"');
+    assert.strictEqual((net.match(/data-ovf-site=/g)||[]).length, require('../crawl-sites.json').sites.length, 'all public sites in the network directory');
     const ssr = require('../footer.js').ssr({ service: 'live', variant: 'compact' });
     assert.ok(ssr.includes('data-variant="compact"') && ssr.includes('More from OpenVibe'), 'server-rendered too, so crawlers and no-script visitors get it');
 }

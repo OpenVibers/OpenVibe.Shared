@@ -46,7 +46,7 @@ assert.match(f.CSS, /\.ovf-sr\{position:absolute;width:1px;height:1px;[^}]*clip:
 
 // (1) The mounted footer links footer.css (never the inline CSS the server writes): it carries the same eye rules, the
 // 5 px between the eye and its count included, and its URL changes with it (FOOTER_REV is its current hash).
-for (const sel of ['.ovf-pulse-watch', '.ovf-pulse-watch svg', '.ovf-sr', '.ovf-now>.ovf-who[open]~.ovf-tiles>.ovf-tile>.ovf-pulse-watch']) {
+for (const sel of ['.ovf-pulse-watch', '.ovf-pulse-watch svg', '.ovf-sr', '.ovf-network-pulse .ovf-live-note']) {
     const rule = new RegExp(`(^|\\n)${sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\{[^}]*\\}`).exec(f.CSS);
     assert.ok(rule, `${sel} has a rule in footer.js`);
     assert.ok(rule && FILE_CSS.includes(rule[0].trim()), `footer.css carries ${rule ? rule[0].trim() : sel}`);
@@ -132,8 +132,8 @@ const PULSE = { live_now: 2, watching: 8, sites: 40, views_7d: 1500 };
         p.answers.online.push(ONLINE);
         await p.seen();
         assert.ok(!p.box().hidden && !p.box().hasAttribute('aria-busy') && !p.box().classList.contains('is-waiting'), 'normal: shown, not busy');
-        assert.ok(p.text().includes('2Live41 watching') && !p.text().includes('live now'), `normal: "2 Live", eye, "41 watching": ${p.text()}`);
-        assert.ok(p.box().querySelector('.ovf-tile.is-live .ovf-pulse-watch svg[aria-hidden="true"]'), 'normal: the eye is drawn');
+        assert.ok(p.text().includes('2 Live41 watching') && !p.text().includes('live now'), `normal: "2 Live", eye, "41 watching": ${p.text()}`);
+        assert.ok(p.box().querySelector('.ovf-live-note .ovf-pulse-watch svg[aria-hidden="true"]'), 'normal: the eye is drawn');
     }
     // Cold: the online read fails; the old line answers (fallback), "2 Live · 8 watching".
     {
@@ -156,7 +156,7 @@ const PULSE = { live_now: 2, watching: 8, sites: 40, views_7d: 1500 };
         assert.ok(p.text().startsWith('5 Live · 90 watching'), `refresh: the fresh fallback shows, not the cached online counts: ${p.text()}`);
         p.answers.online.push({ ...ONLINE, live: { channels: 3, watching: 7, first: [] } });
         await p.minute();
-        assert.ok(p.text().includes('3Live7 watching') && !p.text().includes('90 watching'), `recovery: the online read again: ${p.text()}`);
+        assert.ok(p.text().includes('3 Live7 watching') && !p.text().includes('90 watching'), `recovery: the online read again: ${p.text()}`);
     }
     // Zero: nobody live and nobody watching: the quiet line, no eye.
     {
@@ -173,14 +173,14 @@ const PULSE = { live_now: 2, watching: 8, sites: 40, views_7d: 1500 };
         await p.seen();
         assert.deepStrictEqual(p.asked, ['online', 'pulse'], 'an empty online answer asks the old line');
         assert.ok(!p.box().hasAttribute('aria-busy'), 'unknown: not left busy');
-        assert.ok(p.box().hidden && !p.box().classList.contains('is-waiting'), 'unknown: the empty box goes, as on a failure');
+        assert.ok(!p.box().hidden && p.box().classList.contains('is-empty') && !p.box().classList.contains('is-waiting'), 'unknown: the empty box goes, as on a failure');
     }
     {
         const p = page();
         p.answers.online.push(500); p.answers.pulse.push({ live_now: null, watching: null, sites: null, views_7d: null });
         await p.seen();
         assert.ok(!p.box().hasAttribute('aria-busy'), 'unknown fallback (200, every count null): not left busy');
-        assert.ok(p.box().hidden && !p.box().classList.contains('is-waiting'), 'unknown fallback: the box goes');
+        assert.ok(!p.box().hidden && p.box().classList.contains('is-empty') && !p.box().classList.contains('is-waiting'), 'unknown fallback: the box goes');
     }
     console.log('footer-pulse-chip: "2 Live" + eye + "8 watching" read out, in footer.css too; normal, cold, refresh/recovery, zero and unknown');
 })().catch((e) => { console.error(e); process.exit(1); });

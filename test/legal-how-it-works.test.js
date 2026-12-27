@@ -104,7 +104,7 @@ setTimeout(() => assert.ok(sent && sent.includes('How OpenVibe works'), 'the han
 // Every footer links to the network's copy.
 const footer = fs.readFileSync(path.join(__dirname, '..', 'footer.js'), 'utf8');
 assert.match(footer, /const HOW = '<a href="https:\/\/openvibe\.network\/how-it-works">How OpenVibe works<\/a>';/);
-assert.strictEqual((footer.match(/\$\{HOW\}/g) || []).length, 3, 'in each of the footer\'s legal rows');
+assert.strictEqual((footer.match(/\$\{HOW\}/g) || []).length, 1, 'one shared legal row for either footer variant');
 // 12-13 (the owner: "official vs community … the page that describes … what host we use to use data directly from our
 // current config and nodes … how everything is hella open"): the machines live, official and community said plainly.
 {

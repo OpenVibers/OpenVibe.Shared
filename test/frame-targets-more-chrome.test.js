@@ -27,7 +27,7 @@ const READ = {
     counts: [{ id: 'joined', label: 'Joined this week', value: 23, icon: 'members', url: 'https://openvibe.network/stats' }],
     items: [{ label: 'Clips', icon: 'clapper', link: 'https://openvibe.live/clips', value: 1284 }],
 };
-const STRIP = footer.onlineHTML(footer.cleanOnline(READ));
+const STRIP = footer.onlineHTML(footer.cleanOnline(READ), true);
 const LOG = { entries: [{ service: 'wiki', sha: 'c'.repeat(40), subject: 'three', deployed_at: '2026-12-20T10:00:00.000Z', kind: 'better' }], next: 'CUR', posts: [], sites: [{ service: 'wiki' }] };
 
 function page(css, folds) {
@@ -37,7 +37,7 @@ function page(css, folds) {
 <script src="/shared/theme-loader.js"></script>${look}
 <style>body{margin:0;font:16px/1.5 system-ui;background:var(--bg-primary);color:var(--text-primary)} #bells,#log{margin:16px}</style>
 </head><body><div id="bells"></div><div id="log"></div>
-<footer id="ov-footer" class="ovf"><div class="ovf-pulse">${STRIP}</div></footer>
+<footer id="ov-footer" class="ovf"><div class="ovf-status"><div class="ovf-pulse">${STRIP}</div></div></footer>
 <script>
   ${folds === 'open' ? "for (const d of document.querySelectorAll('#ov-footer details')) d.open = true;" : ''}
   window.fetch = async (url) => String(url).includes('changelog') ? new Response(${JSON.stringify(JSON.stringify(LOG))}, { status: 200, headers: { 'content-type': 'application/json' } }) : new Response('{}', { status: 404 });
@@ -67,7 +67,7 @@ const server = http.createServer((req, res) => {
 const MEASURE = `(() => {
     const GROUPS = {
         who: '#ov-footer .ovf-who > summary, #ov-footer .ovf-who-list a, #ov-footer .ovf-who-each > summary, #ov-footer .ovf-who-guests a',
-        tiles: '#ov-footer a.ovf-tile',
+        tiles: '#ov-footer a.ovf-stat, #ov-footer a.ovf-live-note',
         more: '#log .ov-shipped-more',
         bell: '#bells .openvibe-bell',
     };

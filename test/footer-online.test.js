@@ -56,8 +56,8 @@ assert.match(html, /<a class="ovf-tile is-live" href="https:\/\/openvibe\.live\/
 assert.ok(html.indexOf('ovf-who') < html.indexOf('is-live'), 'who is online comes first; live is among the tiles');
 assert.ok(html.includes('<b>56</b><span>sites, one account</span>') && html.includes('<b>81k</b><span>page views this week</span>'), 'the old facts are kept, as tiles');
 assert.ok(html.includes('href="https://openvibe.network/sites"') && html.includes('href="https://openvibe.report/stats"'), 'the counts open the sites list and every site\'s numbers (4.249.0)');
-assert.ok(html.includes('<details class="ovf-who">') && html.includes('<b>10</b> online</span>') && html.includes('data-ov-tip="In the last 30 minutes" data-ov-tip-sub="3 members · 7 guests"'), 'shorthand: the count, with when and who in its tooltip');
-assert.ok(html.includes('<p class="ovf-who-when">In the last 30 minutes · 3 members · 7 guests</p>'), 'a press opens the same words (a finger never sees a tooltip)');
+assert.ok(html.includes('<details class="ovf-who">') && html.includes('<b>10</b> online</span>') && html.includes('data-ov-tip="In the last 30 minutes" data-ov-tip-sub="3 members · 7 anons"'), 'shorthand: the count, with when and who in its tooltip');
+assert.ok(html.includes('<p class="ovf-who-when">In the last 30 minutes · 3 members · 7 anons</p>'), 'a press opens the same words (a finger never sees a tooltip)');
 assert.ok(!/online in the last 30 min/.test(html), 'the strip itself stays short');
 assert.ok(/class="ovf-who-faces" aria-hidden="true"><img src="https:\/\/openvibe\.network\/avatar\/ann\?s=64"[^>]*><i aria-hidden="true">B<\/i>/.test(html), 'a few faces beside the count: a picture, or a first letter where there is none');
 assert.ok(html.includes('href="https://openvibe.network/@ann"') && html.includes('https://openvibe.network/avatar/ann?s=64') && html.includes('<small class="ovf-who-what">on Live</small>'), 'a named member links to their profile with neutral presence place copy');
@@ -122,12 +122,12 @@ assert.ok(!f.onlineHTML(f.cleanOnline({ ...read, live: { channels: 0, watching: 
             { label: 'Guest 0193', site: null, doing: 'looking around', url: null },
             { label: '<b>x</b>', site: 'Evil', doing: 'x', url: 'javascript:alert(1)' },
         ] }));
-    assert.ok(g.includes('<p class="ovf-who-gh">Guests by site</p>') && g.indexOf('Members here') < g.indexOf('Guests by site'), 'members first, then guests by site in the open card');
-    assert.ok(g.includes('<span class="ovf-who-g"> · <b>7</b> guests</span>'), 'the head: 10 online · 7 guests');
+    assert.ok(g.includes('<p class="ovf-who-gh">Anons by site</p>') && g.indexOf('Members here') < g.indexOf('Anons by site'), 'members first, then guests by site in the open card');
+    assert.ok(g.includes('<span class="ovf-who-g"> · <b>7</b> anons</span>'), 'the head: 10 online · 7 guests');
     // 4.422.0 (the owner, 12-13: "compact and consolidate"): folded under one line that says how many it lists.
-    assert.ok(g.includes('<details class="ovf-who-each"><summary>See each guest <b>7</b> <small>the newest 2</small></summary><ul class="ovf-who-guests">'), 'each guest folded, the line says how many');
+    assert.ok(g.includes('<details class="ovf-who-each"><summary>See each anon <b>7</b> <small>the newest 2</small></summary><ul class="ovf-who-guests">'), 'each guest folded, the line says how many');
     assert.ok(/<\/ul><\/details>/.test(g));
-    assert.ok(g.includes('<a href="https://openvibe.deals/" aria-label="Guest 4821, browsing deals on Deals"><b>#4821</b><span>Deals</span><small>browsing deals</small></a>'), 'a guest by number, opening their site');
+    assert.ok(g.includes('<a href="https://openvibe.deals/" aria-label="Anon 4821, browsing deals on Deals"><b>#4821</b><span>Deals</span><small>browsing deals</small></a>'), 'a guest by number, opening their site');
     assert.ok(g.includes('<span><b>#0193</b><span>OpenVibe</span><small>looking around</small></span>'), 'no site: a chip that opens nothing');
     assert.ok(!g.includes('javascript:') && !g.includes('<b>x</b>'), 'only labels that are a guest number');
 }
@@ -146,9 +146,9 @@ assert.ok(f.buildHTML({ service: 'live', variant: 'full' }).includes('<div class
 // 4.439.0: busy only while it is read (it waits below the fold; a loading region that is not loading held agents' ready checks).
 assert.ok(!/data-ovf-pulse aria-busy/.test(f.buildHTML({ service: 'live', variant: 'full' })), 'not busy before it is read');
 assert.ok(/reading\(\);\s*readNetwork\(\);/.test(SRC) && SRC.includes("el.setAttribute('aria-busy', 'true')"), 'busy once the reader nears it and the read starts');
-assert.ok(SRC.includes('.ovf-pulse.is-waiting{min-height:var(--ovf-pulse-h,96px)'), 'its height is kept while it waits');
-assert.ok(SRC.includes("}).catch(() => { pulseFailed(); });") && SRC.includes("if (!p || typeof p !== 'object') { pulseFailed(); return; }"), 'a failed read takes the box away');
-assert.ok(/requestAnimationFrame\(\(\) => \{? ?keepPulseHeight\(el\)/.test(SRC) && SRC.includes("sessionStorage.setItem(PULSE_H_KEY"), 'the painted height is remembered for the next page');
+assert.ok(SRC.includes('.ovf-pulse.is-waiting{min-height:100px}') && SRC.includes('.ovf-pulse.is-waiting{min-height:56px}'), 'fixed responsive slot before numbers arrive');
+assert.ok(SRC.includes("}).catch(() => { pulseFailed(); });") && SRC.includes("if (!p || typeof p !== 'object') { pulseFailed(); return; }"), 'a failed read clears the waiting state');
+assert.ok(SRC.includes("el.classList.add('is-empty')") && !SRC.includes('sessionStorage.setItem(PULSE_H_KEY'), 'unknown leaves the reserved space without remembering an open card height');
 assert.ok(SRC.includes('const ONLINE_URL = `${NETWORK_URL}/api/frame/online`'));
 assert.ok(SRC.includes('readNetwork()') && SRC.includes('setInterval(readNetwork, PULSE_MS)'), 'read when the footer is in view, every minute while it is');
 assert.ok(SRC.includes('readPulse(); return;'), 'the old pulse line when the new read does not answer');

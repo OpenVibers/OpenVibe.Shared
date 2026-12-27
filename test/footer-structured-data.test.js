@@ -27,7 +27,7 @@ assert.strictEqual(site(trickyHtml).name, '&quot;&gt;&lt;script&gt;alert(1)&lt;/
 assert.ok(!trickyHtml.includes('<script>alert'), 'and never becomes markup');
 
 const html = footer.ssr({ service: 'bot', variant: 'full' });
-assert.ok(/<summary><h2>Network<\/h2>/.test(html) && !/<h3>/.test(html), 'the footer\'s headings are h2');
+assert.ok(/<header><h2>The network<\/h2>/.test(html) && !/<h3>/.test(html), 'the footer\'s headings are h2');
 console.log('footer-structured-data: 6 checks passed (microdata)');
 
 // A page that asks not to be indexed (a signed-in page) carries no structured data (OpenRestream's private pages, 11-21).
