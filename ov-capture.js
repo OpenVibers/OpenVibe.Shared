@@ -11,9 +11,12 @@
  * copy of this file cannot be refused that way.
  *
  * Using it:
- *   OVCapture.open({ mode, facing, lens, mic, resolution }) → a MediaStream. mode: 'camera' (both), 'camera_only',
+ *   OVCapture.open({ mode, facing, lens, mic, resolution, sound }) → a MediaStream. mode: 'camera' (both), 'camera_only',
  *                                                            'mic_only'. Runs the strategies in order, each with its
  *                                                            own time limit; the first that opens wins.
+ *     sound: 'room' (default for recordings/streams: echo, noise and gain processing off), 'voice' (calls/dictation:
+ *            all three on), or { echoCancellation, noiseSuppression, autoGainControl } booleans; only optional
+ *            browser wishes. A chosen setting can follow the person; camera-only never asks for sound.
  *   OVCapture.screen({ audio, frameRate })                  → a MediaStream of a screen, a window or a tab.
  *   OVCapture.photo(stream, { type, quality, mirror })      → a Blob: the camera's picture now.
  *   OVCapture.record(stream, { maxSeconds, mimeType })      → { stop() → Promise<Blob>, cancel(), seconds(), mimeType }.
@@ -51,11 +54,11 @@
  *                                                            this browser. `instead` adds a last step of the site's own
  *                                                            (Live: "go live with your screen instead").
  *   OVCapture.settings.load() / .save(partial)              → the person's choices: facing, lens, mic, resolution,
- *                                                            mirror, effects (the 'store' part; this browser first).
+ *                                                            mirror, effects, sound (the 'store' part; this browser first).
  *   OVCapture.settings.sync({ load, save })                 → unsync(): the choices that are the same on every device
  *                                                            (the 'portable' part: facing, resolution, mirror,
- *                                                            effects) follow the person through a remote store, such
- *                                                            as OpenVibe.Cam's camera settings. Camera and microphone
+ *                                                            effects, sound when chosen) follow the person through a remote store
+ *                                                            that accepts those choices. Camera and microphone
  *                                                            ids stay on the device that has them.
  *
  * Changing it:
@@ -76,14 +79,25 @@
  */
 (function (root) {
     'use strict';
-    const VERSION = 5;   // 3 (12-11): guard(); 4 (12-12): light(); 5 (12-22): recordType(), sound codec only for live sound
+    const VERSION = 6;   // 5 (12-22): recordType(); 6 (12-26): room/voice sound preferences
     if (!root || (root.OVCapture && Number(root.OVCapture.version) >= VERSION)) return;
     const nav = () => root.navigator || {};
     const doc = () => root.document || null;
 
+    const soundFields = ['echoCancellation', 'noiseSuppression', 'autoGainControl'];
+    const soundChoice = sound => sound === 'voice' ? 'voice'
+        : sound && typeof sound === 'object' && !Array.isArray(sound)
+            ? Object.fromEntries(soundFields.map(k => [k, sound[k] === true])) : 'room';
+    const soundWishes = sound => {
+        const choice = soundChoice(sound);
+        return Object.fromEntries(soundFields.map(k => [k, { ideal: choice === 'voice' || (typeof choice === 'object' && choice[k]) }]));
+    };
+    // An unchosen default is effective only when opening; don't send an extra field to a legacy settings adapter.
+    const chosenSound = o => { if (o.sound !== undefined) o.sound = soundChoice(o.sound); return o; };
+
     // ── Parts: each one plain, each one replaceable with use(). ─────────────────────────────────────────────────────
     const parts = {
-        /** What to ask the browser for, from the options (facing, lens, mic, resolution). */
+        /** What to ask the browser for, from the options (facing, lens, mic, resolution, sound). */
         constraints(o = {}) {
             const height = Number(o.resolution) || 720;
             const video = o.video === false ? false : {
@@ -91,7 +105,10 @@
                 ...(o.lens && o.lens !== 'main' && o.lens !== 'default' ? { deviceId: { ideal: o.lens } } : {}),
                 width: { ideal: Math.round(height * 16 / 9) }, height: { ideal: height },
             };
-            const audio = o.audio === false ? false : (o.mic && o.mic !== 'default' ? { deviceId: { ideal: o.mic } } : true);
+            const audio = o.audio === false ? false : {
+                ...(o.mic && o.mic !== 'default' ? { deviceId: { ideal: o.mic } } : {}),
+                ...soundWishes(o.sound),
+            };
             return { video, audio };
         },
         getUserMedia: (constraints) => nav().mediaDevices.getUserMedia(constraints),
@@ -251,7 +268,7 @@
             save(settings) { try { root.localStorage.setItem(this.key, JSON.stringify(settings)); } catch { /* private mode */ } },
         },
         /** The choices that mean the same on any device, so they may follow the person (settings.sync). */
-        portable: ['facing', 'resolution', 'mirror', 'effects'],
+        portable: ['facing', 'resolution', 'mirror', 'effects', 'sound'],
         explain: null,   // set below (explainFailure): the plain words for a failure, by browser
         timeoutMs: 10000,
     };
@@ -277,7 +294,7 @@
     const defaults = [
         {
             name: 'preferred',
-            note: 'Camera and microphone together, as chosen (facing, lens, microphone, resolution).',
+            note: 'Camera and microphone together, as chosen (facing, lens, microphone, resolution, sound).',
             open: (o, c) => c.part('getUserMedia')(c.part('constraints')({ ...o, ...wants(o) })),
         },
         {
@@ -294,8 +311,11 @@
         },
         {
             name: 'basic',
-            note: 'Any camera and any microphone, nothing asked of them.',
-            open: (o, c) => c.part('getUserMedia')(wants(o)),
+            note: 'Any camera and microphone; keep only the optional room or voice wishes.',
+            open(o, c) {
+                const w = wants(o);
+                return c.part('getUserMedia')({ ...w, audio: w.audio && soundWishes(o.sound) });
+            },
         },
     ];
     let order = defaults.slice();
@@ -328,6 +348,7 @@
         const md = nav().mediaDevices;
         if (!md || !md.getUserMedia) throw noApi('camera');
         const o = { ...capture.settings.load(), ...options };
+        o.sound = soundChoice(o.sound);
         let worst = null;
         for (const s of order) {
             emit('opening', { strategy: s.name, options: o });
@@ -540,9 +561,9 @@
     const pick = (o, keys) => Object.fromEntries(keys.filter((k) => o && o[k] !== undefined).map((k) => [k, o[k]]));
     let remote = null;
     const settings = {
-        load: () => ({ ...DEFAULTS, ...parts.store.load() }),
+        load: () => chosenSound({ ...DEFAULTS, ...parts.store.load() }),
         save(partial) {
-            const next = { ...settings.load(), ...(partial || {}) };
+            const next = chosenSound({ ...settings.load(), ...(partial || {}) });
             parts.store.save(next);
             emit('settings', { settings: next });
             const r = remote;
@@ -559,7 +580,7 @@
             const mine = store;
             Promise.resolve().then(() => store.load()).then((theirs) => {
                 if (remote !== mine || !theirs || typeof theirs !== 'object') return;
-                const next = { ...settings.load(), ...pick(theirs, parts.portable) };
+                const next = chosenSound({ ...settings.load(), ...pick(theirs, parts.portable) });
                 parts.store.save(next);
                 emit('settings', { settings: next });
                 emit('synced', { settings: next });
