@@ -1,0 +1,81 @@
+'use strict';
+// The crawler check lists what a page is missing (the owner, 12-27: "improve agent parsing and readability"): a good page
+// has no problems, a broken one is named problem by problem, the Markdown twin must carry the page's words and links,
+// and a running site is read one request a second.
+//   node test/crawler-readability-lists-what-is-missing.test.js
+const assert = require('node:assert/strict');
+const audit = require('../scripts/crawler-readability');
+
+const words = 'The recording of the stream, its clips, the chat log and the Rundown are all here. '.repeat(12);
+const ld = (list) => list.map((n) => '<script type="application/ld+json">' + JSON.stringify(n) + '</script>').join('\n');
+const good = '<!doctype html><html><head><title>A recording</title>'
+    + '<link rel="canonical" href="https://openvibe.video/watch?v=1">'
+    + '<link rel="alternate" type="text/markdown" href="/watch.md?v=1">'
+    + '<link rel="alternate" type="application/rss+xml" href="/feed.xml">'
+    + ld([
+        { '@context': 'https://schema.org', '@type': 'Organization', '@id': 'https://openvibe.network/#org', name: 'OpenVibe', sameAs: ['https://github.com/OpenVibers', 'https://openvibe.live'] },
+        { '@context': 'https://schema.org', '@type': 'WebSite', '@id': 'https://openvibe.video/#site', name: 'OpenVibe.Video', url: 'https://openvibe.video/', publisher: { '@id': 'https://openvibe.network/#org' } },
+        { '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: [{ '@type': 'ListItem', position: 1, name: 'Home', item: 'https://openvibe.video/' }, { '@type': 'ListItem', position: 2, name: 'A recording', item: 'https://openvibe.video/watch?v=1' }] },
+        { '@context': 'https://schema.org', '@type': 'VideoObject', name: 'A recording of the stream', description: 'The recording of the stream, its clips, the chat log and the Rundown are all here.', thumbnailUrl: 'https://openvibe.media/t.jpg', uploadDate: '2026-12-01T10:00:00Z', duration: 'PT3600S', transcript: 'The recording of the stream', contentUrl: 'https://openvibe.media/v.mp4', clip: [{ '@type': 'Clip', name: 'A clip', startOffset: 10, endOffset: 40 }], author: { '@type': 'Person', name: 'Ada' } },
+    ])
+    + '</head><body><main><h1>A recording of the stream</h1><p>' + words + '</p>'
+    + '<p>Published <time datetime="2026-12-01T10:00:00Z">1 December 2026</time> by Ada.</p>'
+    + '<table><caption>Parts</caption><tr><th>Part</th><th>Length</th></tr><tr><td>One</td><td>10 s</td></tr></table>'
+    + '<img src="/t.jpg" alt="The stream">'
+    + '<a href="https://openvibe.community/p/abc">The post about it</a></main></body></html>';
+
+const clean = audit.page(good, { url: 'https://openvibe.video/watch?v=1', type: 'video' });
+assert.deepStrictEqual(clean.problems, [], 'a page that has everything is clean: ' + JSON.stringify(clean.problems));
+assert.equal(clean.found, 'video');
+
+const broken = audit.page('<html><head><title>x</title></head><body><h1>One</h1><h1>Two</h1><h3>Skipped</h3>'
+    + '<p>Short.</p><p>Written on 3 March 2026.</p><table><tr><td>a</td><td>b</td></tr></table><img src="/a.png">'
+    + '<script type="application/ld+json">{ not json </script>'
+    + ld([{ '@context': 'https://schema.org', '@type': 'Product', name: 'A thing nobody can see here', offers: { price: '1', priceCurrency: 'USD' } }])
+    + '</body></html>', { url: 'https://openvibe.deals/x', type: 'video' });
+const codes = new Set(broken.problems.map((p) => p.code));
+for (const code of ['many-h1', 'heading-order', 'no-main', 'thin', 'img-no-alt', 'date-not-time', 'table-no-headers', 'no-canonical', 'no-markdown-link', 'no-feed-link', 'structured-data-broken', 'no-website', 'no-organization', 'no-breadcrumbs', 'wrong-type', 'schema-not-on-page', 'no-related-links']) {
+    assert.ok(codes.has(code), 'the check names ' + code);
+}
+assert.ok(broken.problems.every((p) => typeof p.message === 'string' && p.message.length > 5), 'every problem says what is wrong');
+
+const md = '# A recording of the stream\n\n' + words + '\n\n[The post about it](https://openvibe.community/p/abc)\n';
+assert.deepStrictEqual(audit.twin({ html: good, markdown: md, url: 'https://openvibe.video/watch?v=1', type: 'video' }).problems, []);
+const thinTwin = audit.twin({ html: good, markdown: '# A recording of the stream', url: 'https://openvibe.video/watch?v=1', type: 'video' }).problems.map((p) => p.code);
+assert.ok(thinTwin.includes('markdown-twin-thin') && thinTwin.includes('markdown-twin-links'), 'a twin with only the title is named');
+assert.ok(audit.twin({ html: good, markdown: '', url: 'https://openvibe.video/watch?v=1' }).problems.some((p) => p.code === 'markdown-twin-missing'));
+
+(async () => {
+    const asked = [];
+    const files = {
+        '/robots.txt': { type: 'text/plain', body: 'User-agent: *\nAllow: /\n' },
+        '/llms.txt': { type: 'text/plain', body: '# OpenVibe.Video\n\n## The rest of OpenVibe\n' + Array.from({ length: 30 }, (_, i) => '- [Site ' + i + '](https://openvibe.s' + i + '.test/): x. Map: https://openvibe.s' + i + '.test/llms.txt').join('\n') + '\n\n## What an agent can do here\n' },
+        '/sitemap.xml': { type: 'application/xml', body: '<urlset><url><loc>https://openvibe.video/</loc><lastmod>2026-12-27</lastmod></url><url><loc>https://openvibe.video/watch?v=1</loc></url></urlset>' },
+        '/': { type: 'text/html', body: good, etag: '"a"' },
+        '/watch?v=1': { type: 'text/html', body: good, etag: '"b"' },
+    };
+    const fake = async (url, opts) => {
+        const u = new URL(url);
+        asked.push(u.pathname + u.search);
+        const file = files[u.pathname + u.search];
+        if (!file) return { status: 404, url, headers: { get: () => null }, text: async () => '' };
+        const markdown = opts && /text\/markdown/.test((opts.headers && opts.headers.accept) || '');
+        return { status: 200, url, headers: { get: (h) => (h === 'content-type' ? (markdown ? 'text/markdown' : file.type) : h === 'etag' ? (file.etag || '') : null) }, text: async () => (markdown ? md : file.body) };
+    };
+    const result = await audit.site({ base: 'https://openvibe.video', pages: ['/', '/watch?v=1:video'], gapMs: 0, fetch: fake });
+    assert.deepStrictEqual(result.problems, [], 'the site files are all there: ' + JSON.stringify(result.problems));
+    const watch = result.pages[1];
+    assert.deepStrictEqual(result.pages[0].problems, [], 'the home page is clean');
+    assert.ok(watch.problems.some((p) => p.code === 'sitemap-no-lastmod'), 'the sitemap entry without a lastmod is named');
+    assert.ok(asked.includes('/robots.txt') && asked.includes('/llms.txt') && asked.includes('/sitemap.xml'), 'every discovery file is read');
+    files['/llms.txt'] = { type: 'text/plain', body: '# OpenVibe.Video\n' };
+    const worse = await audit.site({ base: 'https://openvibe.video', pages: ['/'], gapMs: 0, fetch: async (url, opts) => {
+        const r = await fake(url, opts);
+        if (opts && /text\/markdown/.test((opts.headers && opts.headers.accept) || '')) return { ...r, headers: { get: (h) => (h === 'content-type' ? 'text/html' : '"a"') } };
+        return r;
+    } });
+    const siteCodes = worse.problems.map((p) => p.code);
+    assert.ok(siteCodes.includes('llms-no-tail') && siteCodes.includes('llms-no-account'), 'a thin llms.txt is named');
+    assert.ok(worse.pages[0].problems.some((p) => p.code === 'markdown-twin-missing'), 'a page that answers HTML to Accept: text/markdown is named');
+    console.log('crawler readability: a good page is clean, a broken one is named problem by problem');
+})().catch((e) => { console.error(e); process.exit(1); });

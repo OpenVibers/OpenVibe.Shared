@@ -350,7 +350,8 @@
     /** One place, now: its words asked of the Search Fabric and matched against shared terms. → how many. */
     async function fill(place, opts) {
         const o = opts || {};
-        if (!place || place.__ovrl) return 0;
+        // A place the server already drew (openvibe-shared/related) keeps its links: they are in the HTML for crawlers.
+        if (!place || place.__ovrl || place.getAttribute('data-ov-ssr') !== null) return 0;
         place.__ovrl = true;
         const q = String(place.getAttribute('data-q') || '').replace(/\s+/g, ' ').trim().slice(0, 200);
         const termsAttr = String(place.getAttribute('data-terms') || '').replace(/\s+/g, ' ').trim().slice(0, 300);
@@ -385,7 +386,7 @@
         if (typeof document === 'undefined') return;
         const places = (scope || document).querySelectorAll ? (scope || document).querySelectorAll('[data-ov-related]') : [];
         for (const place of places) {
-            if (place.__ovrlSeen) continue;
+            if (place.__ovrlSeen || place.getAttribute('data-ov-ssr') !== null) continue;
             place.__ovrlSeen = true;
             if (typeof root.IntersectionObserver !== 'function') { fill(place); continue; }
             const io = new root.IntersectionObserver((entries) => { if (entries.some((e) => e.isIntersecting)) { io.disconnect(); fill(place); } }, { rootMargin: '600px 0px' });

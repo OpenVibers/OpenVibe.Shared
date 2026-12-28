@@ -372,8 +372,13 @@ function llmsTxt({ name, summary, details, sections = [], markdown = false, opti
     const href = (l) => (markdown && !l.html && twinnable(l.url, base) ? require('./agent-layer').twinUrl(l.url) : l.url);
     // Every llms.txt says what an agent can do and where the rest of OpenVibe is (4.462.0), before the Optional links
     // (llmstxt.org keeps Optional last). `agents` may be the site's agent descriptor, true, or false to leave it out.
-    const forAgents = agents && !sections.some((x) => x && x.title === 'For AI agents')
-        ? [require('./agent-hospitality').llmsSection({ descriptor: typeof agents === 'object' ? agents : {}, base })] : [];
+    // The tail (the account of what an agent can do here, then every other OpenVibe site from crawl-sites.json) is
+    // the same on every site, so one agent that reads one llms.txt knows the whole network.
+    const descriptor = agents && typeof agents === 'object' ? agents : {};
+    const hospitality = agents ? require('./agent-hospitality') : null;
+    const titled = (title) => sections.some((x) => x && x.title === title);
+    const forAgents = agents && !titled('For AI agents') ? [hospitality.llmsSection({ descriptor, base })] : [];
+    const tail = agents ? hospitality.llmsTail({ descriptor, base }).filter((sec) => !titled(sec.title) && !forAgents.some((x) => x.title === sec.title)) : [];
     // A Markdown reader must get back the exact title and destination: escape the brackets a title can
     // carry, angle-wrap a destination whose parentheses would otherwise end the link, and never emit a
     // link with a blank title.
@@ -382,10 +387,13 @@ function llmsTxt({ name, summary, details, sections = [], markdown = false, opti
         const s = String(u == null ? '' : u);
         return /[()\s]/.test(s) && !/[<>\s]/.test(s) ? `<${s}>` : s.replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)');
     };
-    for (const sec of [...sections, ...forAgents, ...(optional.length ? [{ title: 'Optional', links: optional }] : [])]) {
-        if (!sec || !sec.links || !sec.links.length) continue;
+    for (const sec of [...sections, ...forAgents, ...tail, ...(optional.length ? [{ title: 'Optional', links: optional }] : [])]) {
+        const lines = sec && Array.isArray(sec.lines) ? sec.lines : [];
+        if (!lines.length && (!sec || !sec.links || !sec.links.length)) continue;
         out.push(`## ${sec.title}`, '');
-        for (const l of sec.links) {
+        // A section may be written lines (the shared tail is), links, or both.
+        if (lines.length) out.push(...lines.map((line) => String(line)), '');
+        for (const l of sec.links || []) {
             const title = mdTitle(l.title);
             if (!title) continue;
             out.push(`- [${title}](${mdDest(href(l))})${l.html ? ' (HTML)' : ''}${l.note ? `: ${String(l.note).replace(/\s+/g, ' ').trim()}` : ''}`);

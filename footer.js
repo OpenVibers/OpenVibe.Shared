@@ -191,13 +191,13 @@
     const AGENTS_LINK = { id: 'agents', name: 'For AI agents', url: `${NETWORK_URL}/agents`, desc: '' };
     // crawl-sites.json is the public directory snapshot: SSR has no network, and the live Frame replaces it.
     const DIRECTORY = {
-        "watch": "live media-hub~Video~https://openvibe.video/ pics download tours cam stream~Restream~https://openre.stream/",
+        "watch": "live media-hub~Video~https://openvibe.video/ media party pics download tours cam stream~Restream~https://openre.stream/",
         "talk": "community chat tips vip~VIP network help mail~Email~https://openvibe.email/",
         "play": "games fun inventory~https://openvibe.my/inventory casino surf quest meme",
         "read": "news report blog wiki vision today search~https://search.openvibe.network/",
         "shop": "coupons deals reviews trade rent work shoes~https://open.shoes/",
         "tools": "tools design host food domains image~Studio~https://openvibe.studio/ lock~Locker~https://openvibe.locker/",
-        "make": "bot space actor codes computer connect~https://connect.openvibe.link/",
+        "make": "bot space actor codes computer link connect~https://connect.openvibe.link/",
         "build": "exchange services events run zone watch git~https://git.openvibe.codes/",
     };
     const directorySites = () => Object.entries(DIRECTORY).flatMap(([group, list]) => list.split(' ').map(entry => {

@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Every site's llms.txt ends with the same two sections: what an agent can do there (without signing in, with a key, as a person, and how to hear of changes) and every other OpenVibe site from the directory, with its own llms.txt address
+- OpenVibe.Media, OpenVibe.Party and OpenVibe.Link join the public directory the footer prints
+- `openvibe-shared/related` prints an item's relatives on the other sites in the HTML the server sends; ov-related.js leaves a server-drawn place alone
+- `openvibe-shared/crawler-readability` (scripts/crawler-readability.js) reads a page as a crawler and lists what is missing, for a site's own tests and for a run over every site
+
 ## 4.556.0 — 2026-12-27
 
 - Menu: My's Display and theme row stands in line with the rows above it (#1293)
