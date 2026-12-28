@@ -92,7 +92,7 @@
     }
     // END username helpers
 
-    const CSS_REV = { 'search.css': 'e9a6c9acae67' };
+    const CSS_REV = { 'search.css': 'c49d96c90d2a' };
     // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function cssLink(id, file, rev, d) {
@@ -3556,6 +3556,8 @@
             // shortcut (/ or Ctrl+K, opts.keys; never on a phone) or a query puts the cursor in the box; Enter on the button
             // opens the menu.
             if (opts.q || opts.search || (opts.keys && !phoneSheet() && !tucked)) { openFocus = true; try { input.focus(); } finally { openFocus = false; } return; }
+            // Somebody was quicker (a click into the box right after opening): what they went to keeps the cursor.
+            if (document.activeElement !== el && el.contains(document.activeElement)) return;
             // When looking at a tucked Feed, focus the same Close a person can see and tap.
             const dismiss = phoneSheet() ? orbEl : tucked ? closeEl : null;
             if (dismiss && dismiss.isConnected && dismiss.getClientRects().length) { dismiss.focus({ preventScroll: true }); return; }

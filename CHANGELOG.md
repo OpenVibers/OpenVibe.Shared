@@ -1,5 +1,12 @@
 # Changelog
 
+## 4.558.0 — 2026-12-28
+
+- Main is red: the menu offers its box's suggestion on every opening (#1316)
+- Menu: drawn once and then only changed, places edge to edge, any size on a computer (#1314)
+- Send again starts one run; uploads that may be saved are not re-sent; recent searches stay with their person (#1298)
+- Menu: whoever goes to the search box right after opening keeps the cursor there (#1324)
+
 ## 4.557.0 — 2026-12-28
 
 - Feed runs: no fourth picture or preview from a child whose visibility is unknown (#1301)
