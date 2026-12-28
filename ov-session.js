@@ -708,6 +708,20 @@
         return out;
     }
 
+    // One Idempotency-Key for one composed message (the owner, audit 12-24). When the answer to a start is lost (a
+    // dropped connection, a 502 on the way back) and the same person sends the same words, files and choice again, the
+    // same key goes with the files already stored, so the service answers with the run it started instead of starting
+    // (and billing) a second one. A run that comes back, a plain refusal (4xx), or any change to what is sent makes a
+    // new key. The person is the token's account (sub) when it reads as one, so a refreshed token keeps the key and
+    // another account never gets it.
+    const whoOf = (t) => { try { const p = JSON.parse(atob(String(t).split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))); if (p && (p.sub || p.id)) return `u:${p.sub || p.id}`; } catch { /* not a JWT */ } return String(t || ''); };
+    const filesSig = (files) => [...(files || [])].map((f) => (f ? [f.name, f.size, f.type, f.lastModified] : null));
+    const refused = (err) => !!(err && err.status >= 400 && err.status < 500 && ![408, 409, 425, 429].includes(err.status));
+    function sendOnce(slot, sig, prefix) {
+        if (!slot.once || slot.once.sig !== sig) slot.once = { sig, key: `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`, attachments: null };
+        return slot.once;
+    }
+
     function mount(host, o = {}) {
         if (!root.OVFace) need(o, 'ov-face.js', 'OVFace');
         const actorFaces = [];   // faces drawn before your Actor loaded: painted again with its face when it does
@@ -3467,10 +3481,12 @@
             (files || []).forEach((f, k) => { if (echoed[k].kind === 'image') previewOf(f).then((src) => { if (!src) return; echoed[k].preview = src; if (state.gen >= gen) paint(); }); });
             paint(); paintCtx();
             let run;
+            const once = sendOnce(state, JSON.stringify([whoOf(tokenOf()), how, text.slice(0, 16000), filesSig(files)]), 'ovse');
             try {
-                const attachments = files && files.length ? await uploadFiles(files) : [];
-                run = await api('/runs', { method: 'POST', headers: { 'Idempotency-Key': `ovse-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}` }, body: JSON.stringify({ ...how, ...(attachments.length ? { attachments } : {}), text: text.slice(0, 16000) }) });
+                const attachments = once.attachments || (once.attachments = files && files.length ? await uploadFiles(files) : []);
+                run = await api('/runs', { method: 'POST', headers: { 'Idempotency-Key': once.key }, body: JSON.stringify({ ...how, ...(attachments.length ? { attachments } : {}), text: text.slice(0, 16000) }) });
             } catch (err) {
+                if (refused(err) && state.once === once) state.once = null;
                 if (gen !== state.gen) return false;
                 state.pending = false;
                 blank(holdOf(choice));
@@ -3478,6 +3494,7 @@
                 flash(err.status === 401 ? 'Sign in to start a session.' : (err && err.message) || 'That did not start. Try again.');
                 return false;
             }
+            if (state.once === once) state.once = null;
             state.pending = false;
             if (gen !== state.gen) return true;
             emit('session.started', { ref: run.ref || run.id, run });

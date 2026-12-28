@@ -298,6 +298,7 @@
             return;
         }
 
+        if (String(getActiveId() || '') !== String(target.id)) forgetSearches();
         localStorage.setItem(TOKEN_KEY, target.token);
         setActiveId(target.id);
         setAuthCookie(target.token);
@@ -380,6 +381,7 @@
             // Also keep legacy key for backward compat
             localStorage.setItem(ANON_KEY, anonToken);
 
+            if (String(getActiveId() || '') !== realId) forgetSearches();
             localStorage.removeItem(TOKEN_KEY);
             setActiveId(realId);
             clearAuthCookie();
@@ -412,6 +414,7 @@
             const realId = anonUser.anon_number ? `anon_${anonUser.anon_number}` : 'anon';
             setAnonToken(realId, anonToken);
 
+            forgetSearches();
             localStorage.removeItem(TOKEN_KEY);
             localStorage.setItem(ANON_KEY, anonToken);
             setActiveId(realId);
@@ -428,6 +431,11 @@
     function serverLogout() {
         try { ovFetch(`${_config.apiBase}/api/auth/logout`, { method: 'POST', credentials: 'include', keepalive: true }).catch(() => {}); } catch { /* */ }
         try { localStorage.setItem('ov_sso_hint', 'guest'); } catch { /* */ }
+        forgetSearches();
+    }
+    /** This browser's recent searches (search.js's ov_search_recent) go with the person: never shown to the next one. */
+    function forgetSearches() {
+        try { localStorage.removeItem('ov_search_recent'); } catch { /* */ }
     }
 
     function logout() {
