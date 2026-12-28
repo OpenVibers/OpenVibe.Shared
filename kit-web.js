@@ -24,7 +24,7 @@
  *                  the same list on that page (by its id) brings its items and its own next link. Without JavaScript,
  *                  or when a load fails, the link is the plain way on (same site only).
  *   card previews  .ovk-card video[data-src]: a muted loop while the card is hovered or focused (pointers only, never
- *                  under reduced motion; the file loads only then)
+ *                  under reduced motion or Data: Saver; the file loads only then)
  *   hold           .ovk-btn[data-hold="1200"]: press and hold to confirm (the fill runs; letting go early cancels; Enter or
  *                  Space held works the same); the click goes through only after the hold
  *   busy(button, work)   shows the work on the button: busy (the words stay, the wait beside them, aria-busy), then a
@@ -548,11 +548,19 @@
                 }, () => {});
             });
         });
-        // Card previews: a muted loop while hovered or focused, on computers only, never under reduced motion.
+        // Card previews: a muted loop while hovered or focused, on computers only, never under reduced motion. Data
+        // (html[data-ov-data], theme-loader.js), as Menu Home's cards (ov-home.js): Saver loads no preview, Full plays it
+        // under the browser's Save-Data, Auto follows the browser. Asked at each hover, so a later pick counts.
+        const saver = () => {
+            const d = document.documentElement.getAttribute('data-ov-data');
+            if (d === 'saver') return true;
+            if (d === 'full') return false;
+            try { const n = typeof navigator !== 'undefined' && navigator.connection; return !!(n && (n.saveData || /^(slow-2g|2g)$/.test(String(n.effectiveType || '')))); } catch (e) { return false; }
+        };
         if (fine) all('.ovk-card').forEach((c) => {
             const v = c.querySelector('video.ovk-card-video[data-src]');
             if (!v || !once(c, 'ovkPeek')) return;
-            const on = () => { if (still()) return; if (!v.src) v.src = v.getAttribute('data-src'); c.classList.add('is-playing'); const p = v.play(); if (p && p.catch) p.catch(() => {}); };
+            const on = () => { if (still() || saver()) return; if (!v.src) v.src = v.getAttribute('data-src'); c.classList.add('is-playing'); const p = v.play(); if (p && p.catch) p.catch(() => {}); };
             const off = () => { c.classList.remove('is-playing'); try { v.pause(); } catch (e) { /* not started */ } };
             c.addEventListener('mouseenter', on); c.addEventListener('mouseleave', off);
             c.addEventListener('focusin', on); c.addEventListener('focusout', off);

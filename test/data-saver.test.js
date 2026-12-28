@@ -93,4 +93,98 @@ const look = read('ov-look.js');
 assert.ok(/row\('data', 'Data', \[\['auto', 'Auto'\], \['full', 'Full'\], \['saver', 'Saver'\]\]\)/.test(look));
 assert.ok(/Still pictures, no previews\. A video plays when you tap it\./.test(look));
 assert.ok(/@media \(pointer:coarse\)\{\.ovlk \.ovlk-seg button\{min-height:44px\}\}/.test(read('ov-look.css')));
-console.log('data-saver: ok');
+
+// 7. Every site's kit cards (kit-web.js) make the same choice as Menu Home: a hover under Saver loads no preview, Full
+//    plays it under the browser's Save-Data, Auto follows the browser. The choice is asked at the hover, so a pick made
+//    after the page loaded counts.
+function kitCard(mark, connection) {
+    const kit = require('../kit.js');
+    const { window, document } = parseHTML('<html><body>' + kit.card({ title: 'A clip', href: '/c/1', image: 'https://openvibe.live/t.jpg', video: 'https://openvibe.live/p.mp4' }) + '</body></html>');
+    if (mark) document.documentElement.setAttribute('data-ov-data', mark);
+    const c = { window, document, navigator: { connection }, matchMedia: () => ({ matches: true, addEventListener() {} }), setTimeout, clearTimeout, requestAnimationFrame: () => 0, cancelAnimationFrame() {}, ResizeObserver: class { observe() {} }, IntersectionObserver: class { observe() {} }, console, URL, module: { exports: {} } };
+    c.globalThis = c;
+    vm.createContext(c);
+    vm.runInContext(read('kit-web.js'), c);
+    c.module.exports.enhance(document);
+    const card = document.querySelector('.ovk-card'), v = card.querySelector('video');
+    v.play = () => { v.playing = true; return Promise.resolve(); }; v.pause = () => { v.playing = false; };
+    const hover = () => { v.playing = false; card.dispatchEvent(new window.Event('mouseenter')); return { src: v.src || '', playing: !!v.playing }; };
+    return { hover, html: document.documentElement };
+}
+const NONE = { src: '', playing: false }, PLAYS = { src: 'https://openvibe.live/p.mp4', playing: true };
+assert.deepStrictEqual(kitCard('saver', { saveData: false }).hover(), NONE, 'Saver: a hovered card loads no preview');
+assert.deepStrictEqual(kitCard('', { saveData: true }).hover(), NONE, 'Auto under Save-Data: no preview');
+assert.deepStrictEqual(kitCard('', { effectiveType: '2g' }).hover(), NONE, 'Auto on 2G: no preview');
+assert.deepStrictEqual(kitCard('full', { saveData: true }).hover(), PLAYS, 'Full: the preview plays under Save-Data');
+assert.deepStrictEqual(kitCard('', { saveData: false, effectiveType: '4g' }).hover(), PLAYS, 'Auto on a fast link: unchanged');
+assert.deepStrictEqual(kitCard('', undefined).hover(), PLAYS, 'no connection info: unchanged');
+{
+    const k = kitCard('', { saveData: false });
+    k.html.setAttribute('data-ov-data', 'saver');
+    assert.deepStrictEqual(k.hover(), NONE, 'Saver picked after the page loaded: the next hover loads nothing');
+}
+
+(async () => {
+    // 8. A player already on the page follows a later Data pick (ov:display, sent by theme-loader.js for the Look panel
+    //    and for another tab): Saver stops a paused HLS video's loading; a Play still loads and a playing video is never
+    //    stopped; once the video is gone the pick reaches it no more.
+    class Hls {
+        static isSupported() { return true; }
+        static Events = { DESTROYING: 'destroying', ERROR: 'error', MANIFEST_PARSED: 'parsed' };
+        static ErrorTypes = { NETWORK_ERROR: 'net', MEDIA_ERROR: 'media' };
+        constructor(config) { this.config = config; this.events = {}; this.starts = 0; this.stops = 0; }
+        on(e, fn) { this.events[e] = fn; }
+        startLoad() { this.starts++; }
+        stopLoad() { this.stops++; }
+        loadSource(url) { this.url = url; }
+        attachMedia(v) { this.video = v; }
+        destroy() { if (this.events.destroying) this.events.destroying(); }
+    }
+    {
+        const { window, document } = parseHTML('<html><body></body></html>');
+        const context = { window, document, navigator: { connection: { effectiveType: '4g', addEventListener() {}, removeEventListener() {} } }, URL, console, setTimeout, clearTimeout };
+        delete globalThis.OpenVibePlayer; delete window.OpenVibePlayer;
+        document.documentElement.setAttribute('data-ov-data', 'full');
+        vm.runInNewContext(read('player.js'), context);
+        P = window.OpenVibePlayer;
+        const html = document.documentElement;
+        const pick = (v) => { if (v) html.setAttribute('data-ov-data', v); else html.removeAttribute('data-ov-data'); window.dispatchEvent(new window.Event('ov:display')); };
+        const video = document.createElement('video'); document.body.append(video);
+        Object.defineProperty(video, 'paused', { configurable: true, writable: true, value: true });
+        const hls = P.attachHls(video, Hls, 'https://media.openvibe.live/v.m3u8');
+        assert.strictEqual(hls.config.autoStartLoad, true, 'Full on a fast link: the video loads ahead');
+        pick('saver');
+        assert.strictEqual(hls.stops, 1, 'Saver picked later: the paused video stops loading');
+        assert.strictEqual(video.preload, 'none', 'and shows its poster until a tap');
+        pick('saver');
+        assert.strictEqual(hls.stops, 1, 'the same pick again stops nothing twice');
+        video.dispatchEvent(new window.Event('play'));
+        assert.strictEqual(hls.starts, 1, 'a Play under Saver still loads');
+        video.paused = false; pick('saver');
+        assert.strictEqual(hls.stops, 1, 'a playing video is never stopped');
+        hls.destroy();
+        video.paused = true; pick('full'); pick('saver');
+        assert.deepStrictEqual([hls.starts, hls.stops], [1, 1], 'a video that is gone hears no later pick');
+    }
+
+    // 9. A card warm under way stops when Saver is picked: the policy is asked again before each request and chunk.
+    {
+        const { window, document } = parseHTML('<html><body></body></html>');
+        const asked = [];
+        const body = (text) => { const bytes = new TextEncoder().encode(text); let sent = false; return { getReader: () => ({ read: async () => (sent ? { done: true } : (sent = true, { done: false, value: bytes })), cancel: async () => {} }) }; };
+        let onManifest = () => {};
+        const fetch = async (u) => { asked.push(String(u)); if (/\.m3u8$/.test(u)) onManifest(); return { ok: true, body: body(/\.m3u8$/.test(u) ? '#EXTM3U\n#EXTINF:2,\nseg0.ts\n#EXT-X-ENDLIST\n' : 'x') }; };
+        const context = { window, document, navigator: { connection: { effectiveType: '4g' } }, URL, console, setTimeout, clearTimeout, fetch, TextDecoder, TextEncoder, Uint8Array };
+        delete globalThis.OpenVibePlayer; delete window.OpenVibePlayer;
+        vm.runInNewContext(read('player.js'), context);
+        const W = window.OpenVibePlayer;
+        assert.strictEqual(await W.warmHls('https://media.openvibe.live/a/v.m3u8'), true, 'Auto on a fast link: a card warms');
+        assert.deepStrictEqual(asked, ['https://media.openvibe.live/a/v.m3u8', 'https://media.openvibe.live/a/seg0.ts']);
+        asked.length = 0;
+        onManifest = () => document.documentElement.setAttribute('data-ov-data', 'saver');   // picked while the warm waits
+        assert.strictEqual(await W.warmHls('https://media.openvibe.live/b/v.m3u8'), false, 'Saver picked mid-warm: the warm stops');
+        assert.deepStrictEqual(asked, ['https://media.openvibe.live/b/v.m3u8'], 'and fetches no segment');
+    }
+
+    console.log('data-saver: ok');
+})().catch((e) => { console.error(e); process.exitCode = 1; });

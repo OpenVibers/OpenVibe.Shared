@@ -466,6 +466,10 @@
         };
         video.addEventListener('play', start);
         if (nav.connection && nav.connection.addEventListener) nav.connection.addEventListener('change', update);
+        // A Data pick made after the attach (the Look panel, another tab: ov:display from theme-loader.js) counts the same
+        // as a slower link: Saver stops a paused video's loading; a Play still loads, and a playing video is never stopped.
+        const onDisplay = typeof window !== 'undefined' && window.addEventListener ? window : null;
+        if (onDisplay) onDisplay.addEventListener('ov:display', update);
         // getBattery is optional and async; register only while this attachment is alive.
         let disposed = false, power = null;
         if (nav.getBattery) Promise.resolve().then(() => nav.getBattery()).then((b) => {
@@ -518,6 +522,7 @@
             if (video._ovHlsSource === url) video._ovHlsSource = null;
             disposed = true; if (netTimer) { clearTimeout(netTimer); netTimer = null; } video.removeEventListener('play', start); video.removeEventListener('playing', resetRetries);
             if (nav.connection && nav.connection.removeEventListener) nav.connection.removeEventListener('change', update);
+            if (onDisplay) onDisplay.removeEventListener('ov:display', update);
             if (power) { power.removeEventListener('levelchange', update); power.removeEventListener('chargingchange', update); }
         });
         hls.loadSource(url); hls.attachMedia(video);
@@ -540,7 +545,11 @@
         if (warmed.has(source) || warmed.size >= 20) return false;
         warmed.set(source, now);
         let remaining = 2 * 1024 * 1024;
+        // The policy is asked again before each request and each chunk: a Saver pick (or a slow link) while a warm is
+        // under way stops it there.
+        const allowed = () => { if (!playbackPolicy().warm) throw new Error('Warming is off'); };
         const read = async (u, manifest = false) => {
+            allowed();
             const response = await fetch(u, { signal, credentials: 'same-origin', cache: 'force-cache' });
             if (!response.ok || !response.body) throw new Error('Not cacheable');
             const reader = response.body.getReader(), chunks = [];
@@ -548,6 +557,7 @@
             try {
                 for (;;) {
                     const { done, value } = await reader.read(); if (done) break;
+                    allowed();
                     size += value.byteLength; remaining -= value.byteLength;
                     if (remaining < 0 || (manifest && size > 65536)) throw new Error('Warm budget');
                     if (manifest) chunks.push(value);
