@@ -2844,7 +2844,9 @@
         if (!html) return;
         if (html.getAttribute('data-ov-viewer') !== tag) html.setAttribute('data-ov-viewer', tag);
         if (html.getAttribute('data-ov-rank') !== v.rank) html.setAttribute('data-ov-rank', v.rank);
-        const key = `${tag}|${v.rank}|${v.id || ''}`;
+        // The name too (12-27): a person without a usr_ subject is told apart by it, so one such account after another is
+        // a change (the composer's drafts and settings follow this event).
+        const key = `${tag}|${v.rank}|${v.id || ''}|${v.username || ''}`;
         if (key === _viewerKey) return;
         _viewerKey = key;
         try { root.dispatchEvent(new CustomEvent('openvibe-viewer', { detail: v })); } catch { /* */ }
