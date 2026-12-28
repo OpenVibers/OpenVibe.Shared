@@ -260,7 +260,7 @@
     // names the same organization by one @id, and itself as a WebSite it publishes. Google reads JSON-LD anywhere in the
     // page, and also when a script adds it, so the server footer carries it and init() adds the WebSite where it is
     // missing.
-    const ORG_ID = `${NETWORK_URL}/#organization`;
+    const ORG_ID = `${NETWORK_URL}/#org`;   // the id seo.jsonLd.organization() uses: one organization, wherever a page names it
     const ORG = { '@type': 'Organization', '@id': ORG_ID, name: 'OpenVibe', url: `${NETWORK_URL}/`, logo: `${NETWORK_URL}/assets/logo-512.png`, sameAs: ['https://github.com/OpenVibers'] };
     // Sites whose address is not openvibe.<service>.
     const SITE_URLS = { openre: 'https://openre.stream', shoes: 'https://open.shoes', search: 'https://search.openvibe.network', ai: 'https://ai.openvibe.services', mail: 'https://openvibe.email', inventory: 'https://openvibe.my/inventory', play: 'https://play.openvibe.games' };
@@ -282,7 +282,7 @@
         const url = siteUrlOf(c);
         const org = (inner) => `<div itemscope itemtype="https://schema.org/Organization" itemid="${ORG_ID}"${inner ? ' itemprop="publisher"' : ''}><meta itemprop="name" content="${esc(ORG.name)}">`
             + (inner ? '' : `<link itemprop="url" href="${esc(ORG.url)}"><link itemprop="logo" href="${esc(ORG.logo)}">${ORG.sameAs.map((s) => `<link itemprop="sameAs" href="${esc(s)}">`).join('')}`) + '</div>';
-        const site = url ? `<div itemscope itemtype="https://schema.org/WebSite" itemid="${esc(url)}/#website"><meta itemprop="name" content="${esc(c.brandName || brandFor(c.service))}"><link itemprop="url" href="${esc(url)}/"><meta itemprop="inLanguage" content="en">${org(true)}</div>` : '';
+        const site = url ? `<div itemscope itemtype="https://schema.org/WebSite" itemid="${esc(url)}/#site"><meta itemprop="name" content="${esc(c.brandName || brandFor(c.service))}"><link itemprop="url" href="${esc(url)}/"><meta itemprop="inLanguage" content="en">${org(true)}</div>` : '';
         return `<div class="ovf-ld" data-ovf-ld hidden>${org(false)}${site}</div>`;
     }
 
@@ -1040,9 +1040,11 @@
         _mounted = el;
         // Started: shell.page's own start (after the site's scripts) leaves a footer the site started alone.
         try { el.setAttribute('data-ovf-live', ''); } catch { /* */ }
-        // The structured data, when the server did not write it (a page that mounts the footer with no SSR).
+        // The structured data, when neither the server wrote it (a page that mounts the footer with no SSR) nor the page's
+        // own JSON-LD names OpenVibe and the site.
         try {
-            if (_cfg.structuredData !== false && !document.querySelector('[data-ovf-ld]')) el.insertAdjacentHTML('afterend', structuredData(_cfg));
+            const said = [...document.querySelectorAll('script[type="application/ld+json"]')].some(s => s.textContent.includes(`"${ORG_ID}"`) && s.textContent.includes('"WebSite"'));
+            if (_cfg.structuredData !== false && !said && !document.querySelector('[data-ovf-ld]')) el.insertAdjacentHTML('afterend', structuredData(_cfg));
         } catch { /* a page without the DOM API needed: no structured data */ }
         render();
         if (!_authWatch) {
