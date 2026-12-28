@@ -1,5 +1,15 @@
 # Changelog
 
+## 4.557.0 — 2026-12-28
+
+- Feed runs: no fourth picture or preview from a child whose visibility is unknown (#1301)
+- Test runner: pass stops on to the tests' groups, and reap them if the runner dies (#1303)
+- TV mode: follow boosted page moves, and let up and down leave the player (#1304)
+- Person card alerts offer: readable button, focus kept in the card (#1306)
+- Menu button: an optional badge for your newest unread session report (#1305)
+- Make the AI work and daily metrics feed cards plain and steady (#1299)
+- Add shared rich paste preview renderer (#1313)
+
 ## 4.556.0 — 2026-12-27
 
 - Menu: My's Display and theme row stands in line with the rows above it (#1293)

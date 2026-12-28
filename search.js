@@ -34,7 +34,7 @@
  * Content-Security-Policy lets the navbar reach openvibe.network. History is GET /api/history (the person's own token,
  * read once a panel opening, kept two minutes). Text is always set with textContent; links are https or same-site paths
  * only. Recent searches (4.252.0) are kept on the account when signed in (Network's history, kind `search`: the same on
- * every site) and in localStorage (ov_search_recent, eight at most) for this browser; the first tab shows them under the
+ * every site), and signed out in localStorage (ov_search_recent, eight at most) for this browser; the first tab shows them under the
  * site's pages, and Clear empties both.
  */
 (function (root) {
@@ -355,7 +355,8 @@
     /**
      * Recent searches (4.252.0, plan §AB.34: "search history … across all sites"): signed in, they are kept on the account
      * (Network's history, kind `search`) and the same on every site; this browser's own list (localStorage, per site) is
-     * kept beside them for anonymous use. Clear empties both.
+     * kept beside them for anonymous use only: a signed-in search is never written to it (the owner, audit 12-24), and
+     * signing out or switching accounts removes it (navbar.js, account-switcher.js). Clear empties both.
      */
     const signedIn = () => !!(ctx && ctx.token && ctx.user && !ctx.user.is_anon);
     const historyApi = (path) => `${(ctx && ctx.apiBase) || 'https://openvibe.network'}/api/history${path || ''}`;
@@ -368,8 +369,10 @@
             return out.slice(0, 8);
         },
         add(q) {
-            try { const list = [q, ...recent.local().filter((x) => !sameText(x, q))].slice(0, 8); localStorage.setItem(RECENT_KEY, JSON.stringify(list)); } catch { /* private mode */ }
-            if (!signedIn()) return;
+            if (!signedIn()) {
+                try { const list = [q, ...recent.local().filter((x) => !sameText(x, q))].slice(0, 8); localStorage.setItem(RECENT_KEY, JSON.stringify(list)); } catch { /* private mode */ }
+                return;
+            }
             if (mine && Array.isArray(mine.searches)) mine.searches = [q, ...mine.searches.filter((x) => !sameText(x, q))].slice(0, 8);
             try { if (historyKey()) sessionStorage.removeItem(historyKey()); } catch { /* */ }
             try {
@@ -709,8 +712,12 @@
             });
         };
         repaintRecent = paintRecent;
-        input.addEventListener('focus', paintRecent);
-        input.addEventListener('input', paintRecent);
+        // ov-trending attaches after this, so its own focus and input listeners put its line back only after these have
+        // looked: a menu just opened (the line hidden while it was closed) showed "Suggested" on one opening and not the
+        // next, and an emptied box never (12-28). Look again in the next frame, before it is drawn.
+        const paintRecentNow = () => { paintRecent(); try { requestAnimationFrame(paintRecent); } catch { /* no frames */ } };
+        input.addEventListener('focus', paintRecentNow);
+        input.addEventListener('input', paintRecentNow);
         input.addEventListener('blur', () => { recentEl.hidden = true; });
         // Back closes the search first (12-11): the box in use is a layer of the menu (layerOpen below).
         // The box the menu opened on (a shortcut, a query) is the menu itself: one Back closes it. Only a box the person
@@ -904,13 +911,43 @@
         b.insertAdjacentHTML('beforeend', ICON.go); const t = document.createElement('span'); t.textContent = f.label; b.appendChild(t);
         li.appendChild(b); return li;
     }
+    /**
+     * The list's parts put on screen, keeping every part that says what it said before (12-27, the owner: "less
+     * flashing/loading of shit multiple times and blinking stuff, update stuff in better ways"). Opening the menu drew the
+     * whole list four or five times: once, then again for the Apps, the tools, the live numbers and the news, each time
+     * emptied and built anew, so its pictures, entrances and scroll began again. A part is a row or a block; what it said
+     * is its markup when it was built, without its place in the list. A kept row is only given its new number.
+     */
+    const saysOf = (n) => n.outerHTML.replace(/ (?:id="ovs-o\d+"|data-i="\d+")/g, '');
+    function settle(parts) {
+        const had = new Map();
+        for (const n of listEl.children) if (n.__ovsSays) { const l = had.get(n.__ovsSays); if (l) l.push(n); else had.set(n.__ovsSays, [n]); }
+        const now = parts.map((n) => {
+            // The Apps, the home screen, the feed: each its own keeper. A part that fills itself for one person (the notices)
+            // is never taken for an older one: it says the same before its answer comes, whoever is signed in.
+            if (n.__ovsView || n.parentNode === listEl) return n;
+            // Only within one opening: a card may hold what somebody typed into it, and somebody else may open the menu next.
+            const says = `${openSeq}\n${saysOf(n)}`, same = (had.get(says) || []).shift();
+            if (!same) { n.__ovsSays = says; return n; }
+            const was = same.querySelectorAll('.ovs-opt');
+            n.querySelectorAll('.ovs-opt').forEach((o, i) => { if (was[i]) { was[i].id = o.id; was[i].setAttribute('data-i', o.getAttribute('data-i')); } });
+            // What a box holds is not in its markup.
+            const boxes = same.querySelectorAll('input');
+            n.querySelectorAll('input').forEach((o, i) => { if (boxes[i] && boxes[i].checked !== o.checked) boxes[i].checked = o.checked; });
+            return same;
+        });
+        const keep = new Set(now);
+        for (const n of [...listEl.children]) if (!keep.has(n)) n.remove();
+        let at = listEl.firstChild;
+        for (const n of now) { if (n === at) at = at.nextSibling; else listEl.insertBefore(n, at); }
+    }
     function paint(groups, note) {
         items = [];
-        listEl.textContent = '';
+        const parts = [];
         if (doorMount && !door) { try { doorMount.destroy(); } catch { /* */ } doorMount = null; }
         groups.filter((g) => (g.items && g.items.length) || ['note', 'loading', 'route', 'fold', 'card', 'signin', 'display', 'feeds', 'home', 'appshome', 'walltop', 'wall', 'dock-activity', 'notifications'].includes(g.as)).forEach((g) => {
             if (g.as === 'notifications') {
-                const li = document.createElement('li'); li.className = 'ovs-notifications'; li.setAttribute('role', 'presentation'); li.setAttribute('data-sec', 'notifications');
+                const li = document.createElement('li'); li.className = 'ovs-notifications'; li.__ovsView = true; li.setAttribute('role', 'presentation'); li.setAttribute('data-sec', 'notifications');
                 const host = document.createElement('div'); host.className = 'ovs-notifications-host'; li.appendChild(host);
                 const N = root.OpenVibeNotifications;
                 // 4.201.0's look: the section's head says what it is and how many wait, and Show all sits in it.
@@ -924,38 +961,38 @@
                 let compact = null;
                 try { compact = N.renderMenuNotifications(host, (total) => { if (total > 3) { more.textContent = `Show all ${total}`; more.hidden = false; } }); } catch { host.textContent = 'Notifications are unavailable right now.'; }
                 more.addEventListener('click', () => { if (compact) compact.showAll(); more.hidden = true; });
-                listEl.appendChild(li); return;
+                parts.push(li); return;
             }
             if (g.as === 'appshome') {
                 const H = root.OpenVibeHome; if (!H) return;
                 const optsA = () => Object.assign({}, homeOpts(), { only: 'apps', startTab: 'apps' });
                 const keptA = homeViews.appshome;
-                if (keptA) { if (keptA.api && keptA.api.update) { try { keptA.api.update(optsA()); } catch { /* keep what shows */ } } listEl.appendChild(keptA.li); drawerIfAsked(keptA.api); return; }
+                if (keptA) { if (keptA.api && keptA.api.update) { try { keptA.api.update(optsA()); } catch { /* keep what shows */ } } parts.push(keptA.li); drawerIfAsked(keptA.api); return; }
                 const li = document.createElement('li'); li.setAttribute('role', 'presentation'); li.className = 'ovs-appshome';
                 let apiA = null;
                 try { apiA = H.home(li, optsA()); } catch { return; }
-                homeViews.appshome = { li, api: apiA };
-                listEl.appendChild(li);
+                homeViews.appshome = { li, api: apiA }; li.__ovsView = true;
+                parts.push(li);
                 drawerIfAsked(apiA);
                 return;
             }
             if (g.as === 'home' || g.as === 'walltop' || g.as === 'wall') {
                 const H = root.OpenVibeHome; if (!H) return;
                 const kept = homeViews[g.as];
-                if (kept) { if (kept.api && kept.api.update) { try { kept.api.update(g.as === 'home' ? youOpts() : homeOpts()); } catch { /* keep what shows */ } } listEl.appendChild(kept.li); if (g.as === 'home') drawerIfAsked(kept.api); return; }
+                if (kept) { if (kept.api && kept.api.update) { try { kept.api.update(g.as === 'home' ? youOpts() : homeOpts()); } catch { /* keep what shows */ } } parts.push(kept.li); if (g.as === 'home') drawerIfAsked(kept.api); return; }
                 const li = document.createElement('li'); li.setAttribute('role', 'presentation');
                 let api = null;
                 try { api = (g.as === 'home' ? H.home : g.as === 'walltop' ? H.wallTop : (H.feed || H.timeline))(li, g.as === 'home' ? youOpts() : homeOpts()); } catch { return; }
-                homeViews[g.as] = { li, api };
-                listEl.appendChild(li);
+                homeViews[g.as] = { li, api }; li.__ovsView = true;
+                parts.push(li);
                 if (g.as === 'home') drawerIfAsked(api);
                 return;
             }
             if (g.as === 'route') {
-                const r = document.createElement('li'); r.className = 'ovs-route'; r.setAttribute('role', 'presentation'); r.textContent = g.text; listEl.appendChild(r);
+                const r = document.createElement('li'); r.className = 'ovs-route'; r.setAttribute('role', 'presentation'); r.textContent = g.text; parts.push(r);
                 return;
             }
-            if (g.as === 'fold') { listEl.appendChild(foldButton(g.fold, g.section)); return; }
+            if (g.as === 'fold') { parts.push(foldButton(g.fold, g.section)); return; }
             if (g.as === 'feeds') {
                 const li = document.createElement('li'); li.className = 'ovs-feeds'; li.setAttribute('role', 'presentation'); li.setAttribute('data-sec', 'feeds');
                 const onCount = g.items.filter((x) => x.on).length;
@@ -972,7 +1009,7 @@
                     li.appendChild(row);
                 });
                 const note = document.createElement('p'); note.className = 'ovs-feeds-note'; note.textContent = 'Every feed shows unless you turn it off; the arrows set the order.'; li.appendChild(note);
-                listEl.appendChild(li);
+                parts.push(li);
                 return;
             }
             if (g.as === 'signin') {
@@ -985,13 +1022,13 @@
                 const line = document.createElement('p'); line.className = 'ovs-guest-line'; line.textContent = 'Free, and one account for every OpenVibe site.';
                 const go = document.createElement('a'); go.className = 'ovs-guest-go'; go.href = href; go.textContent = 'Sign in';
                 go.addEventListener('click', () => close());
-                body.append(head, line, go); li.appendChild(body); listEl.appendChild(li);
+                body.append(head, line, go); li.appendChild(body); parts.push(li);
                 return;
             }
             if (g.as === 'display') {
                 const li = document.createElement('li'); li.className = 'ovs-displayrow'; li.setAttribute('role', 'presentation'); li.setAttribute('data-sec', 'display');
                 try { ctx.display(li); } catch { return; }
-                listEl.appendChild(li);
+                parts.push(li);
                 return;
             }
             if (g.as === 'card') {
@@ -1000,9 +1037,9 @@
                     g.card.render(body, { close, here: here(), user: ctx.user || null, signedIn: !!(ctx.user && !ctx.user.is_anon) });
                 } catch { return; }
                 if (!body.childNodes.length) return;
-                if (g.title) { const h = document.createElement('li'); h.className = 'ovs-group'; h.setAttribute('role', 'presentation'); h.setAttribute('data-sec', g.section); h.textContent = g.title; listEl.appendChild(h); }
+                if (g.title) { const h = document.createElement('li'); h.className = 'ovs-group'; h.setAttribute('role', 'presentation'); h.setAttribute('data-sec', g.section); h.textContent = g.title; parts.push(h); }
                 const li = document.createElement('li'); li.className = 'ovs-card'; li.setAttribute('role', 'presentation'); li.setAttribute('data-sec', g.section);
-                li.appendChild(body); listEl.appendChild(li);
+                li.appendChild(body); parts.push(li);
                 return;
             }
             const h = document.createElement('li');
@@ -1016,13 +1053,13 @@
             if (g.clear) { const b = document.createElement('button'); b.type = 'button'; b.textContent = 'Clear'; b.setAttribute('data-ovs-clear', ''); h.appendChild(b); }
             if (g.more && g.more.href) { const m = document.createElement('a'); m.className = 'ovs-more'; m.href = safeUrl(g.more.href) || '#'; m.textContent = g.more.label; h.appendChild(m); }
             else if (g.more) { const b = document.createElement('button'); b.type = 'button'; b.textContent = g.more.label; b.setAttribute('data-ovs-tab', g.more.tab); h.appendChild(b); }
-            if (g.title) listEl.appendChild(h);
+            if (g.title) parts.push(h);
             const as = g.as || 'rows';
             if (as === 'note' || as === 'loading') {
                 const n = document.createElement('li'); n.setAttribute('role', 'presentation');
                 if (as === 'loading') { n.className = 'ovs-skels'; n.setAttribute('aria-label', g.text || 'Looking'); for (let k = 0; k < (g.rows || 3); k++) { const sk = document.createElement('span'); sk.className = 'ovs-skel'; n.appendChild(sk); } }
                 else { n.className = 'ovs-note'; n.textContent = g.text; }
-                listEl.appendChild(n);
+                parts.push(n);
                 return;
             }
             if (as === 'rows') {
@@ -1051,7 +1088,7 @@
                     if (it.locked) { const lk = document.createElement('span'); lk.className = 'ovs-lock'; lk.innerHTML = ICON.lock; a.appendChild(lk); a.setAttribute('aria-label', `${it.title}: ${it.meta}. Sign in to open it`); }
                     const q = input.value.trim();
                     if (q && view !== 'results' && (it.kind === 'results' || (items.length === 1 && exact(it, q)))) { const k = document.createElement('span'); k.className = 'ovs-key'; k.textContent = 'Enter'; a.appendChild(k); }
-                    li.appendChild(a); listEl.appendChild(li);
+                    li.appendChild(a); parts.push(li);
                 });
                 return;
             }
@@ -1119,10 +1156,11 @@
                 a.append(ic, txt);
                 box.appendChild(a);
             });
-            listEl.appendChild(box);
-            if (g.fold) listEl.appendChild(foldButton(g.fold, g.section));
+            parts.push(box);
+            if (g.fold) parts.push(foldButton(g.fold, g.section));
         });
-        if (note) { const n = document.createElement('li'); n.className = 'ovs-note'; n.setAttribute('role', 'presentation'); n.textContent = note; listEl.appendChild(n); }
+        if (note) { const n = document.createElement('li'); n.className = 'ovs-note'; n.setAttribute('role', 'presentation'); n.textContent = note; parts.push(n); }
+        settle(parts);
         active = items.length && input.value.trim() && view !== 'results' ? 0 : -1;
         paintActive();
         if (typeof ctx.icons === 'function') { try { ctx.icons(listEl); } catch { /* the icons are optional */ } }
@@ -2313,6 +2351,32 @@
         if (bar) { bar.classList.remove('is-revealed'); void bar.offsetWidth; bar.classList.add('is-revealed'); }
         try { input.focus(); } catch { /* */ }
     }
+    /**
+     * What changes on the places while the menu is open: which one is chosen, the live dot after Feed's word, Feed's count
+     * and your unread on the icon's corner (4.237.0). Only what differs is touched; the row was built anew for each.
+     */
+    function markTabs(live, fresh) {
+        const red = ctx.token && root.OpenVibeNotifications && root.OpenVibeNotifications.unread ? Number(root.OpenVibeNotifications.unread()) || 0 : 0;
+        for (const b of tabsEl.children) {
+            const id = b.getAttribute('data-tab');
+            const on = String(b.hasAttribute('data-dock') ? door === id : !door && tab === id);
+            if (b.getAttribute('aria-selected') !== on) b.setAttribute('aria-selected', on);
+            const want = id === 'feed' && live ? ['i', 'ovs-tabdot', '', 'live now']
+                : id === 'feed' && fresh ? ['b', 'ovs-tabnew', fresh > 9 ? '9+' : String(fresh), `${fresh} new since you last looked`]
+                    : id === 'you' && red ? ['b', 'ovs-tabnew ovs-tabnew-red', red > 99 ? '99+' : String(red), `${red} unread notifications`] : null;
+            const was = b.querySelector('.ovs-tabdot, .ovs-tabnew');
+            if (was && want && was.className === want[1]) {
+                if (was.textContent !== want[2]) was.textContent = want[2];
+                if (was.getAttribute('aria-label') !== want[3]) was.setAttribute('aria-label', want[3]);
+                continue;
+            }
+            if (was) was.remove();
+            if (!want) continue;
+            const n = document.createElement(want[0]); n.className = want[1]; n.textContent = want[2]; n.setAttribute('aria-label', want[3]);
+            const at = want[0] === 'i' ? b.querySelector(':scope > span:not(.ovs-tab-ic)') : b.querySelector('.ovs-tab-ic');
+            (at || b).appendChild(n);
+        }
+    }
     function paintTabs() {
         hintsMoved();
         syncBarTuck();
@@ -2321,7 +2385,6 @@
         tabsEl.hidden = false;
         tabsEl.setAttribute('role', 'tablist');
         tabsEl.setAttribute('aria-label', 'Menu');
-        tabsEl.textContent = '';
         const live = pulseLiveCount(pulseData) > 0;
         const fresh = tab === 'feed' ? 0 : feedNew();
         try { localStorage.setItem(FEED_COUNT, String(fresh)); } catch { /* */ }
@@ -2339,6 +2402,10 @@
         const doors = typeof ctx.dock === 'function' ? [['chats', 'Chat'], ['vibe', 'Vibe']] : [];
         const row = [TABS[0], TABS[1], ...doors.map(([id, label]) => [id, label, true]), TABS[2]];
         tabsEl.classList.toggle('has-doors', doors.length > 0);
+        const says = JSON.stringify([row.map(([id, label]) => [id, label]), siteId, ctx.service || '', here(), me && me.avatar_url || '', typeof ctx.icons === 'function']);
+        if (tabsEl.__ovsSays === says && tabsEl.children.length === row.length) { markTabs(live, fresh); rollSchedule(); return; }
+        tabsEl.__ovsSays = says;
+        tabsEl.textContent = '';
         for (const [id, label, isDoor] of row) {
             const b = document.createElement('button');
             b.type = 'button'; b.className = 'ovs-tab'; b.setAttribute('role', 'tab');
@@ -2368,16 +2435,10 @@
             else if (TAB_SVG[id]) ic.innerHTML = TAB_SVG[id];
             if (ic.firstChild) b.appendChild(ic);
             const t = document.createElement('span'); t.textContent = id === 'here' ? (ctx.service === 'chat' && doors.length ? 'Rooms' : here()) : label; b.appendChild(t);
-            // 4.237.0 (the owner, 11-13): the live dot after the word, a count on the icon's corner, never a third line.
-            if (id === 'feed' && live) { const d = document.createElement('i'); d.className = 'ovs-tabdot'; d.setAttribute('aria-label', 'live now'); t.appendChild(d); }
-            else if (id === 'feed' && fresh) { const n = document.createElement('b'); n.className = 'ovs-tabnew'; n.textContent = fresh > 9 ? '9+' : String(fresh); n.setAttribute('aria-label', `${fresh} new since you last looked`); (b.querySelector('.ovs-tab-ic') || b).appendChild(n); }
-            if (id === 'you' && ctx.token && root.OpenVibeNotifications) {
-                const count = Number(root.OpenVibeNotifications.unread ? root.OpenVibeNotifications.unread() : 0) || 0;
-                if (count) { const n = document.createElement('b'); n.className = 'ovs-tabnew ovs-tabnew-red'; n.textContent = count > 99 ? '99+' : String(count); n.setAttribute('aria-label', `${count} unread notifications`); (b.querySelector('.ovs-tab-ic') || b).appendChild(n); }
-            }
             tabsEl.appendChild(b);
         }
         if (typeof ctx.icons === 'function') { try { ctx.icons(tabsEl); } catch { /* the glyphs come with ov-icons.js */ } }
+        markTabs(live, fresh);
         if (!tabsEl.__ovsRollWired) { tabsEl.__ovsRollWired = true; tabsEl.addEventListener('pointerdown', rollStop, true); tabsEl.addEventListener('keydown', rollStop, true); }
         rollSchedule();
     }
@@ -2388,7 +2449,7 @@
      * opens, then every 40 s while it is open and nobody is typing or pointing at the tabs. Calm rolls once an opening;
      * Off never. Its accessible name stays its own, and a press stops it at once.
      */
-    let rollTimer = 0, rollRun = 0, rolledOpen = false;
+    let rollTimer = 0, rollRun = 0, rolledOpen = false, calmRolled = -1;
     function rollSteps() {
         try {
             const b0 = basis();
@@ -2465,14 +2526,16 @@
         try { requestAnimationFrame(() => fitDoor(tabsEl && tabsEl.querySelector('.ovs-tab[data-tab="here"]'))); } catch { /* */ }
         if (rolledOpen) return;
         rolledOpen = true;
-        setTimeout(() => { if (el && el.classList.contains('is-open') && !input.value) rollHere(); }, 1400);
+        // Not as the menu opens (12-27: "less flashing … and blinking stuff"): the first one comes once it has stood open for twelve seconds.
         clearInterval(rollTimer);
-        rollTimer = setInterval(() => {
+        const turn = () => {
             if (!el || !el.classList.contains('is-open')) { clearInterval(rollTimer); rolledOpen = false; return; }
             if (document.hidden || input.value || tabsEl.matches(':hover, :focus-within')) return;
-            if (document.documentElement.getAttribute('data-ov-motion') === 'reduced') return;
+            // Calm sees it once an opening (it came as the menu opened, until 12-27).
+            if (document.documentElement.getAttribute('data-ov-motion') === 'reduced') { if (calmRolled === openSeq) return; calmRolled = openSeq; }
             rollHere();
-        }, 40000);
+        };
+        rollTimer = setTimeout(() => { rollTimer = setInterval(turn, 40000); turn(); }, 12000);
     }
     const bsvg = (d) => `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
     /** The app each door of the tab row is (its glyph and hue in the grid): Chat, Vibe. */
@@ -2790,10 +2853,12 @@
         if (homeLoading || typeof ctx.sibling !== 'function') return null;
         homeLoading = true;
         try {
-            const sc = document.createElement('script'); sc.src = ctx.sibling('ov-home.js'); sc.async = true;
+            let sc = document.getElementById('ov-home-loader'); const mine0 = !sc;
+            if (mine0) { sc = document.createElement('script'); sc.id = 'ov-home-loader'; sc.src = ctx.sibling('ov-home.js'); sc.async = true; }
             // The first door only redraws its list (the Apps arrive): the doors stay as they are, a roll in them too.
-            sc.onload = () => { if (el && el.classList.contains('is-open') && !input.value) { if (tab === 'you' || tab === 'feed') render(''); else if (tab === 'here' && !door) { try { renderTab(); } catch { render(''); } } } };
-            document.head.appendChild(sc);
+            sc.addEventListener('load', () => { if (el && el.classList.contains('is-open') && !input.value) { if (tab === 'you' || tab === 'feed') render(''); else if (tab === 'here' && !door) { try { renderTab(); } catch { render(''); } } } });
+            sc.addEventListener('error', () => { sc.remove(); homeLoading = false; });
+            if (mine0) document.head.appendChild(sc);
         } catch { /* the old tabs stand */ }
         return null;
     }
@@ -3280,6 +3345,83 @@
         document.addEventListener('pointerdown', () => { lastPointerAt = Date.now(); }, true);
     } catch { /* no document */ }
 
+    /**
+     * The menu's own size on a computer (12-27, the owner: "make this whole interface resizable on desktop"). Its free side,
+     * its foot and the corner between them are dragged; the corner also takes the arrow keys, and a double press gives the
+     * size it came with back. Kept in this browser. The side at the button stays where it is.
+     */
+    const SIZE_KEY = 'ov-menu-size', SIZE_MIN = { w: 380, h: 340 };
+    // The edge at the button stands still for the whole opening (is-right: its right edge, --ovs-fix from the window's), so the
+    // other one has the room up to 8 px from its side of the window. Before a side is known (it is opening): the whole window.
+    const sizeRoom = (opening) => {
+        const n = (k) => parseFloat(el.style.getPropertyValue(k)) || 0, right = el.classList.contains('is-right');
+        return { w: innerWidth - 8 - (opening ? 8 : Math.max(8, right ? n('--ovs-fix') : n('--ovs-left'))), h: innerHeight - n('--ovs-top') - 24 };
+    };
+    function setSize(size, keep, opening) {
+        const room = sizeRoom(opening);
+        const fit = (v, lo, hi) => Math.round(Math.max(Math.min(lo, hi), Math.min(hi, v)));
+        el.classList.toggle('has-size', !!size);
+        if (!size) { el.style.removeProperty('--ovs-w'); el.style.removeProperty('--ovs-h'); if (keep) try { localStorage.removeItem(SIZE_KEY); } catch { /* */ } return; }
+        // As wide as it stands is always allowed: a pull at its height never narrows it.
+        const w = fit(size.w, SIZE_MIN.w, Math.max(room.w, el.querySelector('.ovs-panel').offsetWidth)), h = fit(size.h, SIZE_MIN.h, room.h);
+        el.style.setProperty('--ovs-w', `${w}px`); el.style.setProperty('--ovs-h', `${h}px`);
+        if (keep) try { localStorage.setItem(SIZE_KEY, JSON.stringify({ w, h })); } catch { /* a private window */ }
+    }
+    /** Which side can move, once an opening: the panel starts at its button unless the window's right edge stops it; then its right edge is the fixed one. */
+    function freeSide() {
+        el.classList.remove('is-right');   // measured where it would stand by itself
+        const panel = el.querySelector('.ovs-panel'), left = parseFloat(el.style.getPropertyValue('--ovs-left'));
+        const right = (Number.isFinite(left) ? left : 12) + panel.offsetWidth + 8 >= innerWidth - 1;
+        el.style.setProperty('--ovs-fix', `${Math.max(8, innerWidth - (panel.offsetLeft + panel.offsetWidth))}px`);   // offsets: the opening move's transform is not in them
+        el.classList.toggle('is-right', right);
+    }
+    function sizeMenu() {
+        const panel = el.querySelector('.ovs-panel');
+        if (!panel) return;
+        el.classList.remove('is-right');   // asked again for this opening's button
+        let saved = null;
+        try { saved = JSON.parse(localStorage.getItem(SIZE_KEY)); } catch { /* */ }
+        setSize(saved && Number.isFinite(saved.w) && Number.isFinite(saved.h) ? saved : null, false, true);
+        // Its free side is the one away from the button: known once it stands where it opens.
+        requestAnimationFrame(() => { if (el.classList.contains('is-open')) freeSide(); });
+        if (panel.querySelector('.ovs-size')) return;
+        let wide = innerWidth;   // the listener is made once, as the grips are; only another width can move a side
+        window.addEventListener('resize', () => { if (innerWidth === wide) return; wide = innerWidth; if (el.classList.contains('is-open')) freeSide(); });
+        for (const way of ['x', 'y', 'xy']) {
+            const grip = document.createElement(way === 'xy' ? 'button' : 'div');
+            grip.className = `ovs-size ovs-size--${way}`; grip.setAttribute('data-ovs-size', way);
+            if (way === 'xy') { grip.type = 'button'; grip.setAttribute('aria-label', 'Resize the menu: drag, or use the arrow keys'); } else grip.setAttribute('aria-hidden', 'true');
+            grip.addEventListener('pointerdown', (e) => {
+                if (e.button !== 0) return;
+                e.preventDefault(); e.stopPropagation();
+                const r = panel.getBoundingClientRect(), right = el.classList.contains('is-right');   // the side the grip is drawn on, also at full width
+                const from = { x: e.clientX, y: e.clientY, w: r.width, h: r.height };
+                let next = null, frame = 0;
+                try { grip.setPointerCapture(e.pointerId); } catch { /* */ }
+                el.classList.add('is-sizing');
+                const move = (m) => {
+                    next = { w: way === 'y' ? from.w : from.w + (right ? from.x - m.clientX : m.clientX - from.x), h: way === 'x' ? from.h : from.h + (m.clientY - from.y) };
+                    if (!frame) frame = requestAnimationFrame(() => { frame = 0; if (next) setSize(next); });
+                };
+                const done = () => {
+                    grip.removeEventListener('pointermove', move); grip.removeEventListener('pointerup', done); grip.removeEventListener('pointercancel', done);
+                    el.classList.remove('is-sizing');
+                    if (next) setSize(next, true);
+                };
+                grip.addEventListener('pointermove', move); grip.addEventListener('pointerup', done); grip.addEventListener('pointercancel', done);
+            });
+            grip.addEventListener('dblclick', () => { setSize(null, true); freeSide(); });
+            if (way === 'xy') grip.addEventListener('keydown', (e) => {
+                const out = el.classList.contains('is-right') ? -24 : 24;   // the free edge goes where the arrow points
+                const step = { ArrowLeft: [-out, 0], ArrowRight: [out, 0], ArrowUp: [0, -24], ArrowDown: [0, 24] }[e.key];
+                if (!step) return;
+                e.preventDefault(); e.stopPropagation();
+                const r = panel.getBoundingClientRect();
+                setSize({ w: r.width + step[0], h: r.height + step[1] }, true);
+            });
+            panel.appendChild(grip);
+        }
+    }
     function open(opts = {}) {
         homeViews = {}; pulseReady = null;   // a fresh home screen and wall each time the menu opens
         if (typeof document === 'undefined') return;
@@ -3347,6 +3489,7 @@
             const put = () => { if (listEl && listEl.scrollTop < want) listEl.scrollTop = want; };
             requestAnimationFrame(put); setTimeout(put, 250); setTimeout(put, 700);
         }
+        sizeMenu();
         // Opened from the navbar's orb: the menu drops from it, under the bar; otherwise centred.
         const at = opts.anchor;
         el.classList.toggle('ovs-anchored', !!at);
@@ -3408,10 +3551,11 @@
         // A phone keeps its 11-08 rule whatever opened it: the orb, never the keyboard, unless there is something to type.
         setTimeout(() => {
             if (!el.classList.contains('is-open') || closing) return;
-            const li = root.__ovLastInput;
-            const byKeys = li && li.at ? li.by === 'key' : lastKeyAt > lastPointerAt;
             const tucked = el.classList.contains('ovs-bar-tucked');
-            if (opts.q || opts.search || (byKeys && !phoneSheet() && !tucked)) { openFocus = true; try { input.focus(); } finally { openFocus = false; } return; }
+            // 12-27 (the owner: "dont start focus in search bar cause this recent search shit gets in the way"): only a search
+            // shortcut (/ or Ctrl+K, opts.keys; never on a phone) or a query puts the cursor in the box; Enter on the button
+            // opens the menu.
+            if (opts.q || opts.search || (opts.keys && !phoneSheet() && !tucked)) { openFocus = true; try { input.focus(); } finally { openFocus = false; } return; }
             // When looking at a tucked Feed, focus the same Close a person can see and tap.
             const dismiss = phoneSheet() ? orbEl : tucked ? closeEl : null;
             if (dismiss && dismiss.isConnected && dismiss.getClientRects().length) { dismiss.focus({ preventScroll: true }); return; }

@@ -209,6 +209,86 @@ const end = Date.now() + 3000;
     assert.deepStrictEqual(descendants('10 1 500\r\n11 10 2000\r\n12 11 2100\r\n13 10 900\r\n14 7 2200\r\n\r\n', 10, 1000), [11, 12]);
     assert.deepStrictEqual(descendants('10 10 2000\n11 12 2000\n12 11 2000', 10, 1000), [], 'nothing of its own, and no endless walk');
     assert.deepStrictEqual(descendants(null, 10, 0), [], 'no listing');
+    // What reaches the runner's own group reaches the tests in theirs. Each case starts a runner the way a terminal
+    // does (a group of its own), with a test that writes its pid and its child's to a file, and one that runs a nested
+    // run() whose test does the same; then the runner's group is signalled, or a test is killed at its limit.
+    if (process.platform !== 'win32') {
+        const { spawn } = require('child_process');
+        const runnerPath = JSON.stringify(path.join(__dirname, '..', 'test-runner.js'));
+        const until = async (fn, ms) => { const end = Date.now() + ms; while (!fn() && Date.now() < end) await new Promise((ok) => setTimeout(ok, 25)); return fn(); };
+        const pidsIn = (file) => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8').trim().split(' ').filter(Boolean).map(Number) : []);
+        const stage = (name, timeoutMs, { hangs: outerHangs = true } = {}) => {
+            const at = path.join(dir, name), inner = path.join(at, 'inner'), tests = path.join(at, 'tests');
+            fs.mkdirSync(inner, { recursive: true }); fs.mkdirSync(tests, { recursive: true });
+            const pids = { outer: path.join(at, 'outer-pids'), inner: path.join(at, 'inner-pids') };
+            // Each one ends by itself a minute on, so a run that fails here leaves nothing running for long.
+            const hangs = (file) => `const c = require('child_process').spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000); setTimeout(() => process.exit(), 60000)'], { stdio: 'inherit' });
+require('fs').writeFileSync(${JSON.stringify(file)}, process.pid + ' ' + c.pid); setInterval(() => {}, 1000); setTimeout(() => process.exit(), 60000);\n`;
+            fs.writeFileSync(path.join(inner, 'i-hangs.test.js'), hangs(pids.inner));
+            if (outerHangs) fs.writeFileSync(path.join(tests, 'a-hangs.test.js'), `process.on('SIGINT', () => { require('fs').writeFileSync(${JSON.stringify(path.join(at, 'cleaned'))}, '1'); process.exit(1); });\n${hangs(pids.outer)}`);
+            fs.writeFileSync(path.join(tests, 'b-nested.test.js'), `require('fs').writeFileSync(${JSON.stringify(path.join(at, 'nested-pid'))}, String(process.pid));
+require(${runnerPath}).run({ dir: ${JSON.stringify(inner)}, argv: [], timeoutMs: 600000, log: () => {} });\n`);
+            const runner = spawn(process.execPath, ['-e', `require(${runnerPath}).main({ dir: ${JSON.stringify(tests)}, argv: [], parallel: 2, timeoutMs: ${timeoutMs}, log: () => {} })`], { detached: true, stdio: 'ignore' });
+            const ended = new Promise((ok) => runner.on('exit', (code, signal) => ok(code ?? signal)));
+            return { at, pids, runner, ended, all: () => [...pidsIn(pids.outer), ...pidsIn(pids.inner)] };
+        };
+        const ready = (s, n) => until(() => s.all().length === n, 60000);
+        const allGone = async (s, label) => {
+            const pids = s.all();
+            const left = (await until(() => pids.every((p) => !alive(p)), 10000)) ? [] : pids.filter(alive);
+            for (const p of left) { try { process.kill(p, 'SIGKILL'); } catch { /* gone */ } }
+            assert.deepStrictEqual(left, [], `${label}: every test and child ended`);
+        };
+        // Ctrl-C: a test still gets its SIGINT and cleans up (it used to be SIGKILLed first), a nested run passes it on,
+        // and the runner ends 130.
+        let s = stage('sig-int', 600000);
+        assert.ok(await ready(s, 4), 'Ctrl-C: the tests started');
+        process.kill(-s.runner.pid, 'SIGINT');
+        assert.strictEqual(await s.ended, 130, 'Ctrl-C: the runner ends 130');
+        assert.ok(fs.existsSync(path.join(s.at, 'cleaned')), 'Ctrl-C: the test ran its own SIGINT cleanup');
+        await allGone(s, 'Ctrl-C');
+        // A SIGKILL to the runner's group, which nothing can catch (timeout -s KILL, a CI that kills the job): its tests,
+        // in groups of their own, used to run on for ever.
+        s = stage('sig-kill', 600000);
+        assert.ok(await ready(s, 4), 'SIGKILL: the tests started');
+        process.kill(-s.runner.pid, 'SIGKILL');
+        await s.ended;
+        await allGone(s, 'SIGKILL to the runner');
+        // A test that calls run() itself, killed the way its limit kills it (SIGKILL to its group): the nested run's
+        // tests used to run on for ever.
+        s = stage('nested-limit', 600000, { hangs: false });
+        assert.ok(await ready(s, 2), 'nested: the inner test started');
+        const nested = Number(fs.readFileSync(path.join(s.at, 'nested-pid'), 'utf8'));
+        process.kill(-nested, 'SIGKILL');
+        assert.strictEqual(await s.ended, 1, 'nested: the killed test fails the run');
+        await allGone(s, 'a nested run killed');
+        // A test that ignores Ctrl-C, and a second Ctrl-C half a second on (npm passes one on too): the grace is not cut
+        // short and not made longer, the test is killed when it ends, and the file waiting its turn never starts, not even
+        // in the slot a test that did stop has freed.
+        const at = path.join(dir, 'sig-twice'), tests = path.join(at, 'tests'), pidsFile = path.join(at, 'pids'), late = path.join(at, 'late-started');
+        fs.mkdirSync(tests, { recursive: true });
+        fs.writeFileSync(path.join(tests, 'a-deaf.test.js'), `process.on('SIGINT', () => {}); const c = require('child_process').spawn(process.execPath, ['-e', "process.on('SIGINT', () => {}); setInterval(() => {}, 1000); setTimeout(() => process.exit(), 60000)"], { stdio: 'inherit' });
+require('fs').writeFileSync(${JSON.stringify(pidsFile)}, process.pid + ' ' + c.pid); setInterval(() => {}, 1000); setTimeout(() => process.exit(), 60000);\n`);
+        // b-stops ends at Ctrl-C, and leaves a child that ignores it and holds none of its output: that goes too.
+        const leftFile = path.join(at, 'left-pid');
+        fs.writeFileSync(path.join(tests, 'b-stops.test.js'), `const c = require('child_process').spawn(process.execPath, ['-e', "process.on('SIGINT', () => {}); setInterval(() => {}, 1000); setTimeout(() => process.exit(), 60000)"], { stdio: 'ignore' });
+require('fs').writeFileSync(${JSON.stringify(leftFile)}, String(c.pid)); setInterval(() => {}, 1000); setTimeout(() => process.exit(), 60000);\n`);
+        fs.writeFileSync(path.join(tests, 'c-late.test.js'), `require('fs').writeFileSync(${JSON.stringify(late)}, '1');\n`);
+        const runner = spawn(process.execPath, ['-e', `require(${runnerPath}).main({ dir: ${JSON.stringify(tests)}, argv: [], parallel: 2, timeoutMs: 600000, log: () => {} })`], { detached: true, stdio: 'ignore' });
+        const ended = new Promise((ok) => runner.on('exit', (code, signal) => ok(code ?? signal)));
+        assert.ok(await until(() => pidsIn(pidsFile).length === 2, 60000), 'twice: the test started');
+        assert.ok(await until(() => pidsIn(leftFile).length === 1, 60000), 'twice: b-stops started beside it');
+        await new Promise((ok) => setTimeout(ok, 200));   // its child sets its handler
+        const stoppedAt = Date.now();
+        process.kill(-runner.pid, 'SIGINT');
+        await new Promise((ok) => setTimeout(ok, 500));
+        process.kill(-runner.pid, 'SIGINT');
+        assert.strictEqual(await ended, 130, 'twice: the runner ends 130');
+        const took = Date.now() - stoppedAt;
+        assert.ok(took >= 1900 && took < 5000, `twice: it gave the test its grace, once (${took} ms)`);
+        await allGone({ all: () => [...pidsIn(pidsFile), ...pidsIn(leftFile)] }, 'a test that ignores Ctrl-C, and what one left');
+        assert.ok(!fs.existsSync(late), 'twice: nothing new started while it stopped');
+    }
     // A character split across two writes (and so two chunks), on stdout and stderr, passing and failing: kept whole.
     const split = (stream, fail) => `const b = Buffer.from('é ✓ 🎉\\n'); const s = process.${stream};
 s.write(b.subarray(0, 1)); setTimeout(() => { s.write(b.subarray(1, 5)); setTimeout(() => { s.write(b.subarray(5));${fail ? ' process.exitCode = 1;' : ''} }, 30); }, 30);\n`;

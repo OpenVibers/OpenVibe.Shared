@@ -6,6 +6,8 @@
             [data-ov-status="running"] > .ovnav-st { width: 10px; min-width: 10px; height: 10px; padding: 0; top: 1px; right: 1px; }
             /* 4.295.0: waiting carries its number (the owner: "What is this yellow dot trying to indicate?"). */
             [data-ov-status="waiting"] > .ovnav-st { min-width: 18px; height: 18px; padding: 0 5px; top: -5px; right: -5px; color: #2b1a00; }
+            /* DESK-04: a new session report carries its number in the theme's accent, still (nothing is running). */
+            [data-ov-status="report"] > .ovnav-st { min-width: 18px; height: 18px; padding: 0 5px; top: -5px; right: -5px; }
             .ovnav-callout { position: fixed; z-index: 2147483000; max-width: min(280px, calc(100vw - 16px)); padding: 9px 13px; border: 0; border-radius: 14px; cursor: pointer;
                 font: 650 13.5px/1.3 var(--font-sans, system-ui, sans-serif); color: #2b1a00; background: var(--warning, #f5a524); box-shadow: 0 12px 28px -12px rgba(0, 0, 0, .6);
                 animation: ovnav-callout-in .32s cubic-bezier(.3, 1.4, .4, 1) both; transition: opacity .25s, transform .25s; }
