@@ -38,6 +38,14 @@ when the app bar is hidden, including typing, sheets, fullscreen, desktop and em
 other fixed parts can use the same variable. Its geometry is refreshed on layout/visibility
 changes, not on every scroll.
 
+It measures only when something moved (12-28; a clock in `<main>` made it let the padding go and write it again every
+second). A `ResizeObserver` watches the bars, each scrollport, each main landmark and its last children; a text or an
+element changing deeper inside costs nothing unless it changes one of their sizes. A size change is first only read:
+when the room below the content is still what the last measurement left, nothing is written. The padding is let go
+and measured again only when the window, the bar, a class on `<html>` or `<body>`, the hash or the page in `<main>`
+changes. `test/bottom-rests-chrome.test.js` counts it: a ticking clock for 5 s, no writes and at most two restyles a
+second.
+
 `navbar.js` loads `bottom.js` on every page before the bar and the small player draw. Every rule that uses
 these variables keeps its old value as the fallback, so a page that did not get `bottom.js` keeps the bar it had.
 
