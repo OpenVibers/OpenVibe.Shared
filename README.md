@@ -1343,6 +1343,9 @@ GitHub, Discord and All apps have the IDs `github`, `discord` and `all`. A sidew
 Vertical scrolling belongs to the page. Focusing a link glides it to the center by the shortest route, or centers it immediately with motion Off.
 The buttons beside the name step one app at a time, and Pause stops the drift until it is pressed again. They appear once
 the script runs; without it the row scrolls natively. The device's reduced-motion setting counts only when motion is Auto.
+The row steps on by itself only while someone is there: the first 8 seconds after opening, or a pointer, touch,
+scroll, wheel or key in the last 8 seconds. Then it finishes its step and rests on the app it shows, with nothing
+running; the next sign of a person starts it again at once. Off the screen and in a background tab it does nothing.
 
 Include `ov-icons.css` and `ov-app-row.css` in the head and defer `ov-app-row.js`, using `serve.url()` for
 each asset. The script mounts server-rendered rows automatically. For a row inserted later,
