@@ -159,7 +159,9 @@ const OWN = { 'player.js': { name: 'CREDENTIALS_REV', files: ['credentials.js'] 
     // 12-23 (plan 46): two tables no release refreshed; OVFloat.ui's had kept a sheet two releases old.
     'ov-float-ui.js': { name: 'CSS_REV', files: ['ov-float-ui.css'] },
     'ov-view-switch.js': { name: 'CSS_REV', files: ['ov-view-switch.css'] },
-    'ov-card-preview.js': { name: 'CSS_REV', files: ['ov-card-preview.css'] } };
+    'ov-card-preview.js': { name: 'CSS_REV', files: ['ov-card-preview.css'] },
+    // 4.566.0: a page without a navbar gets the player of animated names from items.js.
+    'items.js': { name: 'MOTION_REV', files: ['name-motion.js'] } };
 const table = (name, files) => `    const ${name} = { ${files.map((f) => `'${f}': '${hashAsset(fs.readFileSync(path.join(ROOT, f)))}'`).join(', ')} };`;
 function writeOwn() {
     for (const [file, { name, files }] of Object.entries(OWN)) {

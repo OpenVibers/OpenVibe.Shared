@@ -304,12 +304,13 @@
     const doc = root.document;
     const self = (doc && doc.currentScript && doc.currentScript.src) || '';
     const FX_RUN = /^(nameFx|ovHatWarp$|openvibe-rainbow$)/;
+    const MOTION_REV = { 'name-motion.js': '6dd9c82ff77f' };
     function nameMotion(e) {
         if (e && !FX_RUN.test(e.animationName || '')) return;
         doc.removeEventListener('animationstart', nameMotion, true);
         if (root.__ovNameMotionAsked) return;
         root.__ovNameMotionAsked = true;
-        try { const sc = doc.createElement('script'); sc.src = new URL('name-motion.js', self).href; sc.async = true; doc.head.appendChild(sc); } catch { /* they stand still */ }
+        try { const sc = doc.createElement('script'); sc.src = new URL('name-motion.js?v=' + MOTION_REV['name-motion.js'], self).href; sc.async = true; doc.head.appendChild(sc); } catch { /* they stand still */ }
     }
     if (self && doc && doc.addEventListener) {
         doc.addEventListener('animationstart', nameMotion, true);
