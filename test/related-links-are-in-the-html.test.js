@@ -65,6 +65,19 @@ assert.deepStrictEqual(related.render({ items: variants, here: 'https://openvibe
 assert.deepStrictEqual(OVR.pick(variants, { here: 'https://openvibe.community/p/abc/#top' }).map((c) => c.title), ['Another clip', 'A third clip'], 'the browser leaves this page out however it is written');
 assert.deepStrictEqual(OVR.pick(variants).map((c) => c.title), ['A post', 'Another clip', 'A third clip'], 'the browser shows one card per page');
 
+// PR #1317 review (2): the documented search() -> render() path keeps each card's kind: render() reads cards() output
+// again, so "Clip" stays "Clip" in the meta line and the big text, the same as rendering the raw rows.
+const picked = related.cards(rows, { site: 'openvibe.wiki' });
+assert.deepStrictEqual(picked.map((c) => c.kind), ['Clip', 'Post'], 'cards() names the kinds');
+const fromCards = related.render({ items: picked, q: 'A clip of the stream', site: 'openvibe.wiki' });
+assert.match(fromCards, /<span class="ovrl-s">Clip · OpenVibe\.Video<\/span>/, 'a card rendered again keeps its kind in the meta line');
+assert.match(fromCards, /<span class="ovrl-big">Post<\/span>/, 'and in the big text');
+assert.strictEqual(fromCards, html, 'rendering the cards is rendering the rows');
+const everyKind = ['paste', 'vod', 'tld', 'pic', 'track', 'wiki'].map((type, i) => ({ url: 'https://openvibe.video/k' + i, title: 'K' + i, type }));
+assert.deepStrictEqual(related.cards(related.cards(everyKind)).map((c) => c.kind), related.cards(everyKind).map((c) => c.kind), 'every kind survives a second pass (Domain, Picture, Song too)');
+assert.deepStrictEqual(related.cards([{ url: 'https://openvibe.video/c', title: 'C', type: 'Clip' }]).map((c) => c.kind), ['Clip'], 'a kind in any case');
+assert.deepStrictEqual(OVR.pick([{ url: 'https://openvibe.video/c', title: 'C', type: 'Clip' }, { url: 'https://openvibe.video/d', title: 'D', type: 'clip' }]).map((c) => c.kind), ['Clip', 'Clip'], 'the browser reads a kind in any case too');
+
 const marked = related.render({ items: [{ url: 'https://openvibe.video/x', title: '<img src=x onerror=alert(1)>' }] });
 assert.ok(!marked.includes('<img') && marked.includes('&lt;img'), 'a title is text, never markup');
 
@@ -89,6 +102,8 @@ process.on('exit', (code) => { if (!finished && !code) { console.error('related:
     // PR #1317 review (3): the minute's answer is shared, the choice is per caller: a page is never its own relative.
     let asked = 0;
     const fetchVariants = async () => { asked++; return { ok: true, json: async () => ({ results: variants }) }; };
+    const searched = await related.search('a clip', { site: 'openvibe.wiki', fetch: fetchOk });
+    assert.match(related.render({ items: searched, site: 'openvibe.wiki' }), /<span class="ovrl-s">Clip · OpenVibe\.Video<\/span>/, 'search() then render(), as the module documents, keeps the kind');
     const elsewhere = await related.search('one post', { site: 'openvibe.wiki', here: 'https://openvibe.wiki/a', fetch: fetchVariants });
     assert.ok(elsewhere.some((c) => c.url === 'https://openvibe.community/p/abc'), 'another page shows the post');
     const onThePost = await related.search('one post', { site: 'openvibe.wiki', here: 'https://openvibe.community/p/abc', fetch: fetchVariants });

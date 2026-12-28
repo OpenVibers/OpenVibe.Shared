@@ -76,6 +76,23 @@ assert.ok(!hostile.includes('<img') && hostile.includes('&lt;img'), 'a subject i
 assert.ok(!hostile.includes('javascript:'), 'a link is https or nothing');
 const noDate = ssr.logHtml({ entries: [entry({ deployed_at: 'not a date' }), entry({})] }, {});
 assert.equal((noDate.match(/ov-shipped-entry/g) || []).length, 1, 'a row without a usable date is left out');
+// PR #1317 review (4): a feature whose words start "Pin Shared" is a feature: shown in the short list and in the log,
+// never folded as housekeeping, as shipped.js shows it. A true pin line or a library bump stays out of the short list.
+const pinFeature = entry({ sha: '2222222222222222222222222222222222222222', short: '2222222', subject: 'Pin Shared tabs while reading (#40)', plain: 'Pin Shared tabs while reading', kind: 'new' });
+const pinLine = entry({ sha: '3333333333333333333333333333333333333333', short: '3333333', subject: 'Pin Shared to 4.547.0 (#41)', plain: 'Pin Shared to 4.547.0', kind: 'better' });
+const pinData = { entries: [pinFeature, pinLine, data.entries[1]] };
+assert.deepStrictEqual(ssr.forVisitors(pinData.entries, 5).map((e) => e.plain), ['Pin Shared tabs while reading'], 'the feature is kept, the pin and the bump are not');
+assert.match(ssr.listHtml(pinData), /Pin Shared tabs while reading<\/a>/, 'the short list shows the feature');
+const pinLog = ssr.logHtml(pinData);
+const shownPart = pinLog.split('<details class="ov-shipped-house">')[0];
+assert.ok(shownPart.includes('Pin Shared tabs while reading'), 'the log shows the feature, not folded');
+assert.match(pinLog, /<summary>1 housekeeping change /, 'only the library bump is folded');
+const browserShipped = require('../shipped');
+for (const e of pinData.entries) {
+    const folded = !pinLog.split('<details class="ov-shipped-house">')[0].includes(e.plain);
+    assert.strictEqual(folded, browserShipped.isHousekeeping(e), 'the server folds what the browser folds: ' + e.plain);
+}
+
 // ── the cached answer: one request, kept a minute, never a throw ──
 (async () => {
     let asked = 0;

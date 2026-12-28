@@ -48,4 +48,29 @@ assert.strictEqual((inGraph.match(/"@type":"WebSite"/g) || []).length, 1, 'a sit
 assert.strictEqual((inGraph.match(/application\/ld\+json/g) || []).length, 1, 'one script');
 assert.match(inGraph, /"@type":"Organization"/, 'the organization joins the graph');
 
+// PR #1317 review (3): an Organization that is not OpenVibe (the maker a page is about) does not stand in for OpenVibe.
+const ldOf = (html) => [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)]
+    .flatMap((m) => { const j = JSON.parse(m[1]); return Array.isArray(j['@graph']) ? j['@graph'] : [j]; });
+const maker = { '@context': 'https://schema.org', '@type': 'Organization', name: 'Valve', url: 'https://www.valvesoftware.com/' };
+const aboutMaker = ldOf(seo.headTags({ title: 'Valve', canonical: 'https://openvibe.wiki/wiki/Valve', jsonLd: [maker] }));
+assert.ok(aboutMaker.some((n) => n['@id'] === 'https://openvibe.network/#org'), 'a page naming another organization still gets OpenVibe');
+assert.ok(aboutMaker.some((n) => n['@type'] === 'WebSite' && n['@id'] === 'https://openvibe.wiki/#site'), 'and its own site');
+assert.ok(aboutMaker.some((n) => n.name === 'Valve'), "the page's own organization stays");
+const siteAndMaker = ldOf(seo.headTags({ title: 'Home', canonical: 'https://openvibe.wiki/', jsonLd: [seo.jsonLd.website({ name: 'OpenVibe.Wiki', url: 'https://openvibe.wiki/' }), maker] }));
+const publisher = siteAndMaker.find((n) => n['@type'] === 'WebSite').publisher['@id'];
+assert.ok(siteAndMaker.some((n) => n['@id'] === publisher), "the WebSite's publisher @id resolves to a node on the page");
+// OpenVibe's own Organization, written by the page, is not named twice.
+const ownOrg = ldOf(seo.headTags({ title: 'Home', canonical: 'https://openvibe.wiki/', jsonLd: [seo.jsonLd.website({ name: 'OpenVibe.Wiki', url: 'https://openvibe.wiki/' }), seo.jsonLd.organization()] }));
+assert.strictEqual(ownOrg.filter((n) => n['@type'] === 'Organization').length, 1, 'never twice');
+const plainOrg = ldOf(seo.headTags({ title: 'X', canonical: 'https://openvibe.wiki/x', jsonLd: [{ '@context': 'https://schema.org', '@type': 'Organization', name: 'OpenVibe', url: 'https://openvibe.network/' }] }));
+assert.strictEqual(plainOrg.filter((n) => n['@type'] === 'Organization').length, 1, 'an Organization at openvibe.network is OpenVibe');
+// The crawler check reads the same rule: OpenVibe's organization is found behind another one, and another one alone is not it.
+const audit = require('../scripts/crawler-readability');
+const page = (nodes) => '<html><head><title>Valve</title><link rel="canonical" href="https://openvibe.wiki/wiki/Valve">'
+    + nodes.map((n) => '<script type="application/ld+json">' + JSON.stringify(n) + '</script>').join('') + '</head><body><main><h1>Valve</h1></main></body></html>';
+const sameAsMaker = { ...maker, sameAs: ['https://x.example/valve', 'https://y.example/valve'] };
+const orgProblem = (nodes) => audit.page(page(nodes), { url: 'https://openvibe.wiki/wiki/Valve' }).problems.some((p) => p.code === 'no-organization');
+assert.ok(!orgProblem([sameAsMaker, seo.jsonLd.organization()]), "OpenVibe's organization after another one is found");
+assert.ok(orgProblem([sameAsMaker]), 'another organization alone is not OpenVibe');
+
 console.log('every page names its site: site, organization and sameAs on every head');

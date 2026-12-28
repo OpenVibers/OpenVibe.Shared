@@ -124,7 +124,9 @@ function headTags(o = {}) {
     // What the page already names, counting the nodes inside a graph it writes.
     const nodesNamed = () => ld.flatMap((x) => (Array.isArray(x['@graph']) ? x['@graph'] : [x]));
     const names = (t) => nodesNamed().some((x) => types(x).includes(t));
-    const namesOpenVibe = () => nodesNamed().some((x) => types(x).includes('Organization') || x['@id'] === ORG['@id']);
+    // OpenVibe's own Organization, not any Organization: a page about a company, a game studio or a product's maker names
+    // that one too, and still needs OpenVibe's for its WebSite's publisher @id to resolve.
+    const namesOpenVibe = () => nodesNamed().some(isOpenVibeOrg);
     // One script, always: a page that writes one @graph keeps it and the nodes join it; a page that writes none gets
     // one graph of its own; a page that writes separate nodes keeps them. The new nodes go last, so a page's own first
     // node stays first for anything that reads it by position.
@@ -162,6 +164,15 @@ const ORG = {
         'https://openvibe.media', 'https://openvibe.video', 'https://openvibe.community', 'https://openvibe.space', 'https://openvibe.wiki', 'https://openvibe.blog',
         'https://openvibe.news', 'https://openvibe.services', 'https://openre.stream'],
 };
+
+// OpenVibe's Organization node: by its @id (this module's, or the footer's microdata id), or an Organization at openvibe.network.
+const ORG_IDS = new Set([ORG['@id'], 'https://openvibe.network/#organization']);
+function isOpenVibeOrg(x) {
+    if (!x || typeof x !== 'object') return false;
+    if (ORG_IDS.has(x['@id'])) return true;
+    if (![].concat(x['@type'] || []).includes('Organization') || typeof x.url !== 'string') return false;
+    try { return new URL(x.url).hostname.toLowerCase().replace(/^www\./, '') === 'openvibe.network'; } catch { return false; }
+}
 
 const jsonLd = {
     organization(extra = {}) { return { '@context': 'https://schema.org', ...ORG, ...extra }; },
@@ -682,7 +693,7 @@ function feedLinkTags({ rss, atom, json, title = 'Feed' } = {}) {
 const CRAWLER_RE = new RegExp(`bot|crawl|spider|slurp|archiver|facebookexternalhit|embedly|preview|headless|${AI_AND_SEARCH_BOTS.map((b) => b.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')}|cohere-ai|diffbot|omgili|timpibot|imagesift|petalbot|yandex|baiduspider|sogou|seznam|qwant|mojeek|kagi|brave|ahrefs|semrush|mj12|dotbot`, 'i');
 function isCrawler(ua) { return CRAWLER_RE.test(String(ua || '')); }
 
-module.exports = { headTags, noAi, mayTrain, jsonLd, jsonLdTag, sitemapXml, sitemapIndexXml, robotsTxt, llmsTxt, llmsFull, pageSummary, feedXml, feedJson, feedLinkTags, clip, esc, absolute, FEED_EPOCH, AI_AND_SEARCH_BOTS, isCrawler, NEVER_PAGES };
+module.exports = { headTags, noAi, mayTrain, jsonLd, jsonLdTag, isOpenVibeOrg, sitemapXml, sitemapIndexXml, robotsTxt, llmsTxt, llmsFull, pageSummary, feedXml, feedJson, feedLinkTags, clip, esc, absolute, FEED_EPOCH, AI_AND_SEARCH_BOTS, isCrawler, NEVER_PAGES };
 
 // Lazy server-only agent helpers; ordinary SEO rendering need not load the HTML parser.
 for (const name of ['agentManifest', 'markdownTwin', 'linkHeaderTags']) {

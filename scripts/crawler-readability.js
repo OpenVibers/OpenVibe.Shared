@@ -17,6 +17,7 @@
  * A problem is { code, message }. Codes are stable; a site test asserts the list it expects.
  */
 const { parseHTML } = require('linkedom');
+const { isOpenVibeOrg } = require('../seo');
 
 const UA = 'Mozilla/5.0 (compatible; OpenVibeCrawlerAudit/1.0; +https://openvibe.network/bot.json)';
 const THIN = 600;
@@ -148,7 +149,8 @@ function page(html, { url = '', type = null } = {}) {
     const noindex = /\bnoindex\b/i.test((robotsTag && robotsTag.getAttribute('content')) || '');
     if (!list.length && !noindex) add('no-structured-data', 'the page has no JSON-LD');
     const website = nodeOf(list, 'WebSite');
-    const org = nodeOf(list, 'Organization');
+    // OpenVibe's own Organization (seo.headTags's rule): a page that also names a company it is about is read by that one.
+    const org = list.find(isOpenVibeOrg);
     if (!noindex) {
         if (!website) add('no-website', 'no WebSite in the structured data');
         if (!org || !Array.isArray(org.sameAs) || org.sameAs.length < 2) add('no-organization', 'no Organization with its sameAs (OpenVibe) in the structured data');

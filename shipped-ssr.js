@@ -21,7 +21,9 @@ const REFRESH_MS = 60_000;
 const KINDS = { new: 'New', better: 'Improved', fixed: 'Fixed' };
 // "Pin Shared to 4.547.0", "Pin openvibe-sdk v0.512.0": a pin, one library, a version and nothing else.
 const PIN_LINE = /^pin\s+(?:openvibe[-.\s])?(?:shared|sdk|contracts|publishing|sw|codes-cli)(?:\s+library)?\s+(?:(?:to|at)\s+)?v?\d+\.\d+\.\d+(?:[-+][\w.-]+)?(?:\s*\(was\s+v?\d+\.\d+\.\d+\))?$/i;
-const PIN_BUMP = /^pin\s+(?:openvibe[-.\s])?(?:shared|sdk|contracts|publishing|sw|codes-cli)\b/i;
+// The bump pin-bump.js opens ("openvibe-shared v4.1.0 (was v4.0.0) (#34)"): housekeeping, as shipped.js reads it. A
+// change that only starts with "Pin Shared" ("Pin Shared tabs while reading") is a feature, shown and never folded.
+const PIN_BUMP = /^openvibe-[a-z][a-z0-9-]* v\d+\.\d+\.\d+ \(was v\d+\.\d+\.\d+\)/;
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const clamp = (n, lo, hi, d) => { const v = parseInt(n, 10); return Number.isFinite(v) ? Math.min(Math.max(v, lo), hi) : d; };
 const safeUrl = (u) => (/^https:\/\//.test(String(u || '')) ? String(u) : null);

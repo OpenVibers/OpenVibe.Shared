@@ -15,6 +15,10 @@
  * signature or password is refused, so a private address never reaches the page.
  */
 const KIND = { paste: 'Paste', thread: 'Thread', post: 'Post', vod: 'Video', video: 'Video', clip: 'Clip', tld: 'Domain', place: 'Place', product: 'Product', deal: 'Deal', page: 'Page', channel: 'Channel', game: 'Game', job: 'Job', recipe: 'Recipe', pic: 'Picture', meme: 'Meme', track: 'Song', episode: 'Episode', site: 'Site', feature: 'Feature', tool: 'Tool', concept: 'Concept', wiki: 'Wiki' };
+// The kind a row names, in any case, or the name a card already carries: render() reads cards() output again, so
+// "Clip" must stay "Clip" (ov-related.js keeps the same rule).
+const KIND_NAME = new Map([...Object.entries(KIND), ...Object.values(KIND).map((v) => [v.toLowerCase(), v])]);
+const kindOf = (v) => KIND_NAME.get(String(v == null ? '' : v).trim().toLowerCase()) || '';
 const QUERY = 'https://openvibe.network/api/frame/query';
 const MEDIA = /^https:\/\/openvibe\.media\/[^\s"'<>]+$/;
 // A parameter that carries a secret, however its name is spelled (token, accessToken, access-token, api_key, X-Amz-Signature,
@@ -79,7 +83,7 @@ function cards(rows, { site = '', here = '', limit = 6 } = {}) {
         const snippet = clean(r.snippet || r.description || r.summary, 180);
         out.push({
             url: u.href, title, site: SITE_NAME(host), image: typeof r.image === 'string' && MEDIA.test(r.image) ? r.image : '',
-            kind: KIND[String(r.type || r.kind || '')] || '', snippet: snippet.toLowerCase() === title.toLowerCase() ? '' : snippet,
+            kind: kindOf(r.type || r.kind), snippet: snippet.toLowerCase() === title.toLowerCase() ? '' : snippet,
             at: Date.parse(String(r.published_at || r.at || '')) || 0,
         });
         if (out.length >= max) break;

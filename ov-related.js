@@ -91,6 +91,9 @@
     };
     // A result's type as a word (Search's document types).
     const KIND = { paste: 'Paste', thread: 'Thread', post: 'Post', vod: 'Video', video: 'Video', clip: 'Clip', tld: 'Domain', place: 'Place', product: 'Product', deal: 'Deal', page: 'Page', channel: 'Channel', game: 'Game', job: 'Job', recipe: 'Recipe', pic: 'Picture', meme: 'Meme', track: 'Song', episode: 'Episode', site: 'Site', feature: 'Feature', tool: 'Tool', concept: 'Concept', wiki: 'Wiki' };
+    // The kind a row names, in any case, or a kind's own name (openvibe-shared/related keeps the same rule).
+    const KIND_NAME = new Map([...Object.entries(KIND), ...Object.values(KIND).map((v) => [v.toLowerCase(), v])]);
+    const kindOf = (v) => KIND_NAME.get(String(v == null ? '' : v).trim().toLowerCase()) || '';
     const ago = (t) => {
         if (!t) return '';
         const d = (Date.now() - t) / 86400000;
@@ -145,7 +148,7 @@
                 ? { name: r.author.name.trim().slice(0, 60), avatar: typeof r.author.avatar === 'string' && MEDIA.test(r.author.avatar) ? r.author.avatar : '' } : null;
             const views = r.views != null && Number.isFinite(Number(r.views)) && Number(r.views) >= 0 ? Math.round(Number(r.views)) : null;
             out.push({ url: u.href, title, site: SITE_NAME(host), image: typeof r.image === 'string' && MEDIA.test(r.image) ? r.image : '',
-                kind: KIND[String(r.type || '')] || '', snippet: snippet.toLowerCase() === title.toLowerCase() ? '' : snippet,
+                kind: kindOf(r.type), snippet: snippet.toLowerCase() === title.toLowerCase() ? '' : snippet,
                 at: Date.parse(String(r.published_at || '')) || 0, author, views });
             if (out.length >= limit) break;
         }
