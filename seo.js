@@ -121,21 +121,28 @@ function headTags(o = {}) {
     // A WebSite names its publisher by @id (OpenVibe's Organization). A page with a WebSite but no Organization gets the
     // node too, so the reference resolves on every site and search engines see one OpenVibe across the network.
     const types = (x) => [].concat(x && x['@type'] || []);
-    if (ld.some((x) => types(x).includes('WebSite')) && !ld.some((x) => types(x).includes('Organization') || x['@id'] === ORG['@id'])) ld.push(jsonLd.organization());
+    // What the page already names, counting the nodes inside a graph it writes.
+    const nodesNamed = () => ld.flatMap((x) => (Array.isArray(x['@graph']) ? x['@graph'] : [x]));
+    const names = (t) => nodesNamed().some((x) => types(x).includes(t));
+    const namesOpenVibe = () => nodesNamed().some((x) => types(x).includes('Organization') || x['@id'] === ORG['@id']);
+    // One script, always: a page that writes one @graph keeps it and the nodes join it; a page that writes none gets
+    // one graph of its own; a page that writes separate nodes keeps them, with the new ones in front.
+    const addNodes = (nodes) => {
+        if (ld.length === 1 && ld[0] && Array.isArray(ld[0]['@graph'])) ld[0] = { ...ld[0], '@graph': [...nodes, ...ld[0]['@graph']] };
+        else if (!ld.length) ld.push({ '@context': 'https://schema.org', '@graph': nodes.map(({ '@context': _context, ...node }) => node) });
+        else ld.unshift(...nodes);
+    };
+    if (names('WebSite') && !namesOpenVibe()) addNodes([jsonLd.organization()]);
     // Every page says which site it belongs to and that the site is part of OpenVibe (the owner, 12-27): a page that
     // names neither gets both, the site read from the public directory by its canonical address. `siteNodes: false` opts out.
-    if (o.siteNodes !== false && !ld.some((x) => types(x).includes('WebSite')) && !ld.some((x) => types(x).includes('Organization'))) {
+    if (o.siteNodes !== false && !names('WebSite') && !namesOpenVibe()) {
         let origin = '';
         try { origin = new URL(canonical).origin; } catch { origin = ''; }
         let site = null;
         try { site = origin ? (require('./crawl-sites.json').sites || []).find((s) => { try { return new URL(s.url).origin === origin; } catch { return false; } }) : null; } catch { site = null; }
         const nodes = [jsonLd.organization()];
         if (site) nodes.push(jsonLd.website({ name: /^Open/.test(site.name) ? site.name : `OpenVibe.${site.name}`, url: origin + '/', description: site.description }));
-        // One script, always: a page that writes one @graph keeps it and the nodes join it; a page that writes none
-        // gets one graph of its own; a page that writes separate nodes keeps them, with the two in front.
-        if (ld.length === 1 && ld[0] && Array.isArray(ld[0]['@graph'])) ld[0] = { ...ld[0], '@graph': [...nodes, ...ld[0]['@graph']] };
-        else if (!ld.length) ld.push({ '@context': 'https://schema.org', '@graph': nodes.map(({ '@context': _context, ...node }) => node) });
-        else ld.unshift(...nodes);
+        addNodes(nodes);
     }
     for (const item of ld) out.push(jsonLdTag(item));
     return out.join('\n');

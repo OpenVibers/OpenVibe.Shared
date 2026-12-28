@@ -38,5 +38,10 @@ assert.strictEqual((none.match(/application\/ld\+json/g) || []).length, 1, 'one 
 const alone = JSON.parse(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(none)[1]);
 assert.strictEqual(alone['@context'], 'https://schema.org');
 assert.ok(alone['@graph'].some((n) => n['@type'] === 'Organization') && alone['@graph'].some((n) => n['@type'] === 'WebSite'), 'the two nodes are in it');
+// A page that writes one @graph naming its own site keeps one WebSite, and gets the organization in the same script.
+const inGraph = seo.headTags({ title: 'Home', canonical: 'https://openvibe.wiki/', jsonLd: { '@context': 'https://schema.org', '@graph': [{ '@type': 'WebSite', '@id': 'https://openvibe.wiki/#site', name: 'Mine', url: 'https://openvibe.wiki/', publisher: { '@id': 'https://openvibe.network/#org' } }] } });
+assert.strictEqual((inGraph.match(/"@type":"WebSite"/g) || []).length, 1, 'a site named inside a graph is not named again');
+assert.strictEqual((inGraph.match(/application\/ld\+json/g) || []).length, 1, 'one script');
+assert.match(inGraph, /"@type":"Organization"/, 'the organization joins the graph');
 
 console.log('every page names its site: site, organization and sameAs on every head');
