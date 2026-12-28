@@ -3377,7 +3377,8 @@
         // Its free side is the one away from the button: known once it stands where it opens.
         requestAnimationFrame(() => { if (el.classList.contains('is-open')) freeSide(); });
         if (panel.querySelector('.ovs-size')) return;
-        window.addEventListener('resize', () => { if (el.classList.contains('is-open')) freeSide(); });   // once: the grips are made once
+        let wide = innerWidth;   // the listener is made once, as the grips are; only another width can move a side
+        window.addEventListener('resize', () => { if (innerWidth === wide) return; wide = innerWidth; if (el.classList.contains('is-open')) freeSide(); });
         for (const way of ['x', 'y', 'xy']) {
             const grip = document.createElement(way === 'xy' ? 'button' : 'div');
             grip.className = `ovs-size ovs-size--${way}`; grip.setAttribute('data-ovs-size', way);

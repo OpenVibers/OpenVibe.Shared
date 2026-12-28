@@ -116,6 +116,13 @@ const BOX = `(() => { const r = document.querySelector('.ovs-panel').getBounding
         // Its height alone, after that and in a window made narrower: the width stays what it is.
         const down = async () => { const from = await box(); await p.evaluate(`document.querySelector('.ovs-size--xy').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true })), true`); const to = await box(); assert.strictEqual(to.w, from.w, `only the height: ${JSON.stringify([from, to])}`); };
         await down();
+        // Made narrow and the window only lower: it stays where it is, its grip too.
+        await drag(out * -200, 0);
+        const slim = await box(), size = JSON.parse(await p.evaluate('JSON.stringify([innerWidth, innerHeight])'));
+        await p.send('Emulation.setDeviceMetricsOverride', { width: size[0], height: size[1] - 1, deviceScaleFactor: 1, mobile: false });
+        await wait(300);
+        const lower = await box();
+        assert.deepStrictEqual([lower.left, lower.w, lower.right_side], [slim.left, slim.w, slim.right_side], 'a lower window moves no side');
         await p.send('Emulation.setDeviceMetricsOverride', { width: 800, height: 800, deviceScaleFactor: 1, mobile: false });
         await wait(300);
         await down();
