@@ -30,20 +30,59 @@ function streams(n, people = ['Alex']) {
         media: { thumb: `https://openvibe.media/t/desk-${i}.jpg`, ...(i % 2 ? {} : { length: 3723 + i }) }, counts: { watchers: 3 + i },
     }));
 }
-const page = (items) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Feed</title><link rel="icon" href="data:,">
+// 12-28 (the review of #1333): a stream is its account's and its id's, whatever cards say it. Network's ended "went live"
+// (f:live:stream:<id>, kind live or stream) and its "N people watched" (f:live:watched:<id>) open /replay/<id>; a person
+// is their subject, never the name they show. Two accounts (made-up subjects) and streams 1..3, 75 minutes apart.
+const A = 'usr_00000000000000000000000AAA', B = 'usr_00000000000000000000000BBB';
+function cases() {
+    const t = Date.parse(streams(1)[0].at);
+    const at = (k) => new Date(t - k * 75 * MIN).toISOString();
+    const pic = (n) => ({ thumb: `https://openvibe.media/t/first-${n}.jpg` });
+    const went = (n, k, extra = {}) => ({ id: `f:live:stream:${n}`, kind: 'live', live_now: false, url: `https://openvibe.live/replay/${n}`, title: `Alex went live: Desk build ${n}`,
+        at: at(k), site: 'live', site_name: 'Live', actor: { name: 'Alex' }, subject: A, media: pic(n), counts: {}, ...extra });
+    const watched = (n, k, extra = {}) => ({ id: `f:live:watched:${n}`, kind: 'stream', url: `https://openvibe.live/replay/${n}`, title: '3 people watched Alex live',
+        at: at(k), site: 'live', site_name: 'Live', actor: { name: 'Alex' }, subject: A, media: pic(n), counts: { watchers: 3 }, ...extra });
+    return {
+        // C1: a newer ended "went live" and an older "watched" of another stream are two streams, newest first.
+        'mixed-unpaired-kind': [went(2, 0), watched(1, 1)],
+        'mixed-unpaired-kind-reversed': [watched(2, 0), went(1, 1)],
+        // Controls: one stream's two cards are one stream, as Network sends them (an ended "went live" is kind stream there).
+        'same-session-live': [watched(3, 0), went(3, 0.5, { url: 'https://openvibe.live/@alex' })],
+        'same-session-stream': [watched(3, 0), went(3, 0.5, { kind: 'stream' })],
+        // C2: two accounts that show one name are two people; one account under two names is one.
+        'same-label-distinct-people': [went(2, 0), went(1, 1, { subject: B })],
+        'same-person-different-name': [went(2, 0), went(1, 1, { actor: { name: 'Alexandra' } })],
+        // C3: the newest stream has no picture: the site's art, never another stream's picture over its link; its own
+        // other card's picture is its picture.
+        'missing-picture-session-match': [went(2, 0, { media: null }), watched(1, 1), went(0, 2, { media: null })],
+        'same-session-picture': [watched(2, 0, { media: null }), went(2, 0.5, { kind: 'stream' })],
+    };
+}
+// Every case its own feed in one page (one page a width and a theme): each asks /api/case/<name>/feed.
+const casesPage = () => {
+    const all = cases();
+    return page([], `<script>const CASES = ${JSON.stringify(all)};</script>`,
+        Object.keys(all).map((name) => `<div class="case" id="case-${name}"></div><script>OpenVibeHome.feed(document.getElementById('case-${name}'), { frameBase: '/api/case/${name}', siteLines: false, views: false, aiHighlight: false });</script>`).join(''));
+};
+const page = (items, head = '', body = '') => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Feed</title><link rel="icon" href="data:,">
 <script>localStorage.setItem('ov_display', JSON.stringify({ scheme: 'auto', at: Date.now() }));</script>
 <script src="/shared/theme-loader.js"></script>
 <style>body{margin:0;background:var(--bg-primary);color:var(--text-primary);font:15px/1.5 system-ui}#feed{max-width:1200px;margin:12px auto;padding:0 8px}</style>
 <script>
     const J = (data, ok = true, status = 200) => Promise.resolve({ ok, status, json: async () => data });
-    window.fetch = (url) => String(url).startsWith('/api/v1/feed?') ? J({ items: ${JSON.stringify(items)}, next_cursor: null }) : J({}, false, 404);
-</script>
+    window.fetch = (url) => { const c = /^\\/api\\/case\\/([a-z-]+)\\/feed\\?/.exec(String(url)); if (c) return J({ items: CASES[c[1]], next_cursor: null });
+        return String(url).startsWith('/api/v1/feed?') ? J({ items: ${JSON.stringify(items)}, next_cursor: null }) : J({}, false, 404); };
+</script>${head}
 <script src="/shared/ov-mark.js"></script><script src="/shared/ov-home.js"></script></head><body><div id="feed"></div>
-<script>OpenVibeHome.feed(document.getElementById('feed'), { frameBase: '/api/v1', siteLines: false, views: false, aiHighlight: false, masonry: 300 });</script>
+${body || `<script>OpenVibeHome.feed(document.getElementById('feed'), { frameBase: '/api/v1', siteLines: false, views: false, aiHighlight: false, masonry: 300 });</script>`}
 </body></html>`;
 const server = http.createServer((req, res) => {
     if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://x');
+    if (u.pathname === '/' && u.searchParams.get('cases')) {
+        res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+        return res.end(casesPage());
+    }
     if (u.pathname === '/') {
         const people = (u.searchParams.get('people') || 'Alex').split(',');
         res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
@@ -54,11 +93,12 @@ const server = http.createServer((req, res) => {
     res.writeHead(404); return res.end();
 });
 
-const READ = `(() => {
-    const card = document.querySelector('.ovfd-lives');
+const readIn = (sel) => `(() => {
+    const root = document.querySelector(${JSON.stringify(sel)});
+    const card = root.querySelector('.ovfd-lives');
     const box = (el) => { const r = el.getBoundingClientRect(); return { top: Math.round(r.top), left: r.left, right: r.right, width: r.width, height: r.height }; };
     const src = (img) => (img.dataset.ovfdSrc || img.getAttribute('src') || '').split('?')[0];   // the file, not the size asked
-    if (!card) return JSON.stringify({ card: null, posts: document.querySelectorAll('.ovfd-post').length, imgs: [...document.querySelectorAll('.ovfd-list img')].map(src) });
+    if (!card) return JSON.stringify({ card: null, posts: root.querySelectorAll('.ovfd-post').length, imgs: [...root.querySelectorAll('.ovfd-list img')].map(src) });
     const cs = getComputedStyle(card);
     const inner = card.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
     const hero = card.querySelector('.ovfd-lives-hero');
@@ -79,6 +119,7 @@ const READ = `(() => {
         strip: card.querySelectorAll('.ovfd-lives-pics .ovfd-media').length,
     });
 })()`;
+const READ = readIn('#feed');
 
 (async () => {
     await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
@@ -139,6 +180,35 @@ const READ = `(() => {
             const two = await open('?n=4&people=Ka,Lu');
             assert.ok(two.card && two.strip >= 2 && !two.hero && !two.chips.length, `${width} px ${mode}: two people keep their row of pictures (${JSON.stringify(two)})`);
             assert.deepStrictEqual(two.pills, ['Ka', 'Lu'], `${width} px ${mode}: and a chip each`);
+            // The review's cases (12-28), each its own feed in one page.
+            const R = 'https://openvibe.live/replay/', P = 'https://openvibe.media/t/first-';
+            const cp = await h.openPage(browser, await browser.newContext(), { width, height: 1000, block: ['*openvibe.media*'] });
+            await cp.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: mode }] });
+            await cp.goto(base + '?cases=1', { maxMs: 8000 });
+            assert.ok(await until(cp, `[...document.querySelectorAll('.case')].every((x) => x.querySelector('.ovfd-lives'))`), `${width} px ${mode}: every case draws its card`);
+            const drawn = {};
+            for (const name of Object.keys(cases())) drawn[name] = JSON.parse(await cp.evaluate(readIn(`#case-${name}`)));
+            await cp.close();
+            const oneCard = (name, { title, img, hero, chips }) => {
+                const got = drawn[name], where = `${width} px ${mode} ${name}`;
+                assert.ok(got.card && got.hero, `${where}: one person's card with one picture (${JSON.stringify(got)})`);
+                assert.strictEqual(got.title, title, `${where}: the heading counts each stream once`);
+                assert.deepStrictEqual(got.imgs, img ? [P + img] : [], `${where}: the picture is the newest stream's own, or the site's art`);
+                assert.strictEqual(got.hero.href, R + hero, `${where}: the picture opens the newest stream`);
+                assert.deepStrictEqual(got.chips.map((c) => c.href), chips.map((n) => R + n), `${where}: a chip for each other stream, newest first`);
+                assert.strictEqual(got.strip, 0, `${where}: no row of pictures`);
+            };
+            oneCard('mixed-unpaired-kind', { title: 'Alex went live twice', img: '2.jpg', hero: 2, chips: [1] });
+            oneCard('mixed-unpaired-kind-reversed', { title: 'Alex went live twice', img: '2.jpg', hero: 2, chips: [1] });
+            oneCard('same-session-live', { title: 'Alex went live', img: '3.jpg', hero: 3, chips: [] });
+            oneCard('same-session-stream', { title: 'Alex went live', img: '3.jpg', hero: 3, chips: [] });
+            oneCard('same-person-different-name', { title: 'Alex went live twice', img: '2.jpg', hero: 2, chips: [1] });
+            oneCard('missing-picture-session-match', { title: 'Alex went live 3 times', img: '', hero: 2, chips: [1, 0] });
+            oneCard('same-session-picture', { title: 'Alex went live', img: '2.jpg', hero: 2, chips: [] });
+            const alike = drawn['same-label-distinct-people'];
+            assert.ok(alike.card && !alike.hero && !alike.chips.length, `${width} px ${mode}: two people who show one name are two people (${JSON.stringify(alike)})`);
+            assert.deepStrictEqual(alike.imgs, [P + '2.jpg', P + '1.jpg'], `${width} px ${mode}: each one's picture`);
+            assert.deepStrictEqual(alike.pills, ['Alex', 'Alex'], `${width} px ${mode}: and a chip each`);
         }
         console.log('feed-one-picture-chrome: ok');
     } finally {

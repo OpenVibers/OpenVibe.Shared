@@ -33,8 +33,8 @@ const items = [
     { id: 'f:work:job:9', kind: 'work', url: 'https://openvibe.work/jobs/job_aaaaaaaaaa9', title: 'Night porter', at: at(4.5), site: 'work', site_name: 'Work', actor: null, label: 'Work', media: null },
     { id: 'f:live:stream:5', kind: 'live', live_now: false, url: 'https://openvibe.live/@dee', title: 'Dee went live: art', at: at(5), site: 'live', site_name: 'Live', actor: { name: 'Dee', avatar: BROKEN } },
     { id: 'f:live:stream:6', kind: 'live', live_now: false, url: 'https://openvibe.live/@eve', title: 'Eve went live: games', at: at(6), site: 'live', site_name: 'Live', actor: { name: 'Eve', avatar: BROKEN } },
-    // Eve again, and Network's "N people watched" card for it (11-30: a robot restarted four times drew eight chips).
-    { id: 'f:live:watched:7', kind: 'stream', url: 'https://openvibe.live/replay/7', title: '3 people watched Eve live', at: at(6.5), site: 'live', site_name: 'Live', actor: { name: 'Eve', avatar: BROKEN }, counts: { watchers: 3 } },
+    // Eve again, and Network's "N people watched" card for that stream (its id: 11-30, a robot restarted four times drew eight chips).
+    { id: 'f:live:watched:8', kind: 'stream', url: 'https://openvibe.live/replay/8', title: '3 people watched Eve live', at: at(6.5), site: 'live', site_name: 'Live', actor: { name: 'Eve', avatar: BROKEN }, counts: { watchers: 3 } },
     { id: 'f:live:stream:8', kind: 'live', live_now: false, url: 'https://openvibe.live/@eve', title: 'Eve went live: games', at: at(7), site: 'live', site_name: 'Live', actor: { name: 'Eve', avatar: BROKEN } },
 ];
 const server = http.createServer((req, res) => {
