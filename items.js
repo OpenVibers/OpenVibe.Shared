@@ -301,6 +301,8 @@
     // 12-28: a name effect stands still until name-motion.js plays it (items.css). navbar.js loads it; a page with no
     // navbar that draws its names with this file (Live's OBS chat, Chat's room embed) gets it from here, beside this file,
     // the first time a name effect's run starts or for one drawn before. Once a page, whichever of the two asks first.
+    // Its content hash, so a release gives it a new address (scripts/sibling-revs.js writes this line).
+    const MOTION_REV = { 'name-motion.js': '6dd9c82ff77f' };
     const doc = root.document;
     const self = (doc && doc.currentScript && doc.currentScript.src) || '';
     const FX_RUN = /^(nameFx|ovHatWarp$|openvibe-rainbow$)/;
@@ -309,7 +311,7 @@
         doc.removeEventListener('animationstart', nameMotion, true);
         if (root.__ovNameMotionAsked) return;
         root.__ovNameMotionAsked = true;
-        try { const sc = doc.createElement('script'); sc.src = new URL('name-motion.js', self).href; sc.async = true; doc.head.appendChild(sc); } catch { /* they stand still */ }
+        try { const sc = doc.createElement('script'); sc.src = new URL('name-motion.js', self).href + (MOTION_REV['name-motion.js'] ? `?v=${MOTION_REV['name-motion.js']}` : ''); sc.async = true; doc.head.appendChild(sc); } catch { /* they stand still */ }
     }
     if (self && doc && doc.addEventListener) {
         doc.addEventListener('animationstart', nameMotion, true);
