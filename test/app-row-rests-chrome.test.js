@@ -92,8 +92,9 @@ const MIDDLE = `(() => { const r = view.getBoundingClientRect(), c = r.left + r.
                 // Off the screen: nothing runs, also while someone scrolls and moves.
                 await p.evaluate('scrollTo(0, innerHeight * 1.2); true');
                 await h.eventually(async () => assert.equal(await p.evaluate('running().length'), 0, `${label}: off the screen nothing runs`), { timeout: 1500, every: 30 });
-                for (let i = 0; i < 8; i++) { await p.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 20 + i * 9, y: 300 }); await wait(500); }
-                assert.equal(await p.evaluate('running().length'), 0, `${label}: off the screen it stays still with someone there`);
+                let moved = 0;
+                for (let i = 0; i < 8; i++) { await p.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 20 + i * 9, y: 300 }); await wait(500); moved += await p.evaluate('running().length'); }
+                assert.equal(moved, 0, `${label}: off the screen it stays still with someone there`);
                 assert.deepEqual(p.state.errors, []);
             } finally {
                 await p.close();
