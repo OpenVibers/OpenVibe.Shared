@@ -76,7 +76,13 @@
         tip.textContent = text;
         const draw = rich.get(el);
         tip.classList.toggle('ovtip-preview', !!draw);
-        if (draw) { tip.textContent = ''; draw(tip); return; }
+        // A rich drawing that throws leaves the plain tip (its text and second line), never an empty or a stale card.
+        if (draw) {
+            try { tip.textContent = ''; draw(tip); return; } catch (err) {
+                tip.classList.remove('ovtip-preview'); tip.textContent = text;
+                if (typeof root.reportError === 'function') root.reportError(err);
+            }
+        }
         if (sub) { const s = document.createElement('span'); s.className = 'ovtip-sub'; s.textContent = sub; tip.appendChild(s); }
     }
 

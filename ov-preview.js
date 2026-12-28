@@ -3,8 +3,11 @@
     'use strict';
     if (!root.document || root.OvPreview) return;
     const doc = root.document;
+    // Each sibling by its content hash, so a release never meets a copy an edge cached before it (scripts/sibling-revs.js).
+    const PREVIEW_REV = { 'ov-preview.css': '5da6c81598ac', 'ov-tip.js': '18dcaa86bcb0', 'agent-session.js': 'e9a61e5de647' };
     const own = (doc.currentScript && doc.currentScript.src) || '';
     const base = /^(https?:\/\/[^?#]*\/)/.exec(own)?.[1] || '/shared/';
+    const at = (file) => base + file + (PREVIEW_REV[file] ? '?v=' + PREVIEW_REV[file] : '');
     const registry = new Map();
     let highlighterLoading = false;
     const highlighterPending = [];
@@ -13,7 +16,7 @@
 
     function sibling(file, done) {
         const script = doc.createElement('script');
-        script.src = base + file;
+        script.src = at(file);
         script.onload = done;
         script.onerror = done;
         (doc.head || doc.documentElement).appendChild(script);
@@ -21,7 +24,7 @@
     function style() {
         if (doc.getElementById('ov-preview-style')) return;
         const link = doc.createElement('link');
-        link.id = 'ov-preview-style'; link.rel = 'stylesheet'; link.href = base + 'ov-preview.css';
+        link.id = 'ov-preview-style'; link.rel = 'stylesheet'; link.href = at('ov-preview.css');
         (doc.head || doc.documentElement).appendChild(link);
     }
     const str = (value, max) => typeof value === 'string' ? value.slice(0, max) : '';
@@ -37,6 +40,7 @@
     const titleOf = (item) => str(item?.title, 120).trim() || 'Preview';
     const kindOf = (item) => str(item?.kind, 32).toLowerCase();
 
+    const plain = (body, item, ctx) => body.append(node('p', 'ovprev-excerpt', ctx.lines.join(' ').trim() || titleOf(item)));
     function register(kind, draw) {
         if (!/^[a-z][a-z0-9-]{0,31}$/.test(String(kind)) || typeof draw !== 'function') return false;
         registry.set(kind, draw);
@@ -53,7 +57,13 @@
         const body = node('div', 'ovprev-body');
         scene.append(head, body);
         const draw = registry.get(kind) || registry.get('fallback');
-        draw(body, item || {}, { large, lines: linesOf(item), node });
+        const ctx = { large, lines: linesOf(item), node };
+        // A site's own renderer that throws leaves a plain card, never the old picture or an empty tip.
+        try { draw(body, item || {}, ctx); } catch (err) {
+            body.replaceChildren();
+            plain(body, item || {}, ctx);
+            if (typeof root.reportError === 'function') root.reportError(err);
+        }
         if (!body.childNodes.length || !body.textContent.trim() && !body.querySelector('img')) {
             body.append(node('p', 'ovprev-empty', titleOf(item)));
         }
@@ -68,7 +78,11 @@
         if (root.OVTip?.register) bind();
         else {
             tipPending.push(bind);
-            if (!tipLoading) { tipLoading = true; sibling('ov-tip.js', () => { tipPending.splice(0).forEach((ready) => ready()); }); }
+            // A failed load is tried again by the next tip; what waits binds once one arrives.
+            if (!tipLoading) {
+                tipLoading = true;
+                sibling('ov-tip.js', () => { tipLoading = false; if (root.OVTip?.register) tipPending.splice(0).forEach((ready) => ready()); });
+            }
         }
         return true;
     }
@@ -123,15 +137,24 @@
         body.append(table);
     });
     register('log', (body, item, ctx) => ctx.lines.slice(0, 8).forEach((line) => body.append(node('div', 'ovprev-log-line', line))));
+    // A picture comes from this site or openvibe.media only: a backslash, a space or a control character can turn a path
+    // into another host (/\evil.example), so none is taken, and the parsed address must still be one of the two origins.
+    function imageSrc(src) {
+        if (!src || /[\\\s\u0000-\u001f\u007f]/.test(src)) return '';
+        if (!/^\/(?!\/)/.test(src) && !/^https:\/\/openvibe\.media\//i.test(src)) return '';
+        let url;
+        try { url = new URL(src, root.location.href); } catch { return ''; }
+        return url.origin === root.location.origin || url.origin === 'https://openvibe.media' ? url.href : '';
+    }
     register('image', (body, item) => {
-        const src = str(item.image || item.url, 600);
-        if (/^\/(?!\/)/.test(src) || /^https:\/\/openvibe\.media\//i.test(src)) {
+        const src = imageSrc(str(item.image || item.url, 600));
+        if (src) {
             const img = node('img', 'ovprev-image'); img.src = src; img.alt = titleOf(item); img.loading = 'lazy'; img.referrerPolicy = 'no-referrer';
             img.onerror = () => { img.remove(); body.append(node('p', 'ovprev-empty', titleOf(item))); };
             body.append(img);
         } else body.append(node('p', 'ovprev-empty', titleOf(item)));
     });
-    register('fallback', (body, item, ctx) => body.append(node('p', 'ovprev-excerpt', ctx.lines.join(' ').trim() || titleOf(item))));
+    register('fallback', plain);
     const api = { card, tip, register };
     root.OvPreview = api;
     root.OVPreview = api;
