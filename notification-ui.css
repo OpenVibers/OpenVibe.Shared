@@ -307,9 +307,12 @@
             .openvibe-notif-item .meta .sev, .openvibe-notif-item .meta .sev-dot { order: -2; }
             .openvibe-notif-item .meta .sev { display: inline-flex; align-items: center; gap: 6px; font-weight: 750; color: color-mix(in srgb, var(--ovn-tone, var(--accent, #3b82f6)) 72%, var(--text-primary, #ececf1)); }
             .openvibe-notif-item .meta .sev::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--ovn-tone, var(--accent, #3b82f6)); }
-            .openvibe-notif-item .meta .sev.is-firing::before { animation: ovn-sev-beat 1.8s ease-in-out infinite; }
-            @keyframes ovn-sev-beat { 0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ovn-tone, #f59e0b) 55%, transparent); } 60% { box-shadow: 0 0 0 calc(5px * var(--ov-move, 1)) transparent; } }
-            html[data-ov-motion=off] .openvibe-notif-item .meta .sev.is-firing::before { animation: none; }
+            /* 12-28 (heroes-hold-still): the beat is a ring of its own over the dot that grows and fades (transform, opacity:
+               the compositor draws it); its box-shadow keyframe restyled and repainted the open list every frame. */
+            .openvibe-notif-item .meta .sev.is-firing { position: relative; }
+            .openvibe-notif-item .meta .sev.is-firing::after { content: ''; position: absolute; left: 0; top: calc(50% - 3.5px); width: 7px; height: 7px; border-radius: 50%; background: color-mix(in srgb, var(--ovn-tone, #f59e0b) 55%, transparent); opacity: 0; pointer-events: none; animation: ovn-sev-beat 1.8s ease-in-out infinite; }
+            @keyframes ovn-sev-beat { 0%, 100% { transform: scale(1); opacity: 1; } 60% { transform: scale(calc(1 + 10 / 7 * var(--ov-move, 1))); opacity: 0; } }
+            html[data-ov-motion=off] .openvibe-notif-item .meta .sev.is-firing::after { animation: none; }
             .openvibe-notif-item.is-ops .ovn-glyph { border-radius: 14px; background: color-mix(in srgb, var(--ovn-tone, var(--accent, #3b82f6)) 15%, transparent); }
             .openvibe-notif-item.is-ops .ovn-glyph svg { width: 24px; height: 24px; }
             .openvibe-notif-item.is-ops:not(.is-resolved) .ovn-row { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ovn-tone, #f59e0b) 30%, transparent); }

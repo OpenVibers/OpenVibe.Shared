@@ -18,6 +18,15 @@ const ring = /@keyframes ovf-on\{([^@]*?)\}\}/.exec(footer)[1];
 assert.ok(!/box-shadow|background|width|height|border/.test(ring), `the ring's keyframes change only transform and opacity: ${ring}`);
 assert.ok(/transform:scale\(/.test(ring) && /opacity:0/.test(ring), 'it grows and fades');
 assert.ok(footer.includes('html[data-ov-motion=off] .ovf-who-dot::after{animation:none;opacity:0}'), 'motion off: no ring');
+// 12-28 (heroes-hold-still): the live dot's halo, the bar's status breath and the bell's firing beat were box-shadow
+// keyframes, restyled and repainted every frame (on openvibe.tips, below the fold, most of 15.9 % at rest). Each is now a
+// ring of its own that only grows and fades; the footer's two move only while the footer is seen (footer-rests-chrome).
+for (const [file, name] of [['footer.css', 'ovfLive'], ['dock.css', 'ovnav-st-breathe'], ['notification-ui.css', 'ovn-sev-beat']]) {
+    const frames = new RegExp(`@keyframes ${name} ?\\{(.*)`).exec(read(file))[1].split('@keyframes')[0];
+    assert.ok(!/box-shadow|width|height|background|border|inset|top|left/.test(frames), `${file} ${name} changes only transform and opacity: ${frames}`);
+}
+assert.ok(/\[data-ovf-awake\] \.ovf-who-dot::after\{animation:ovf-on/.test(footer) && /\[data-ovf-awake\] \.ovf-dot::after\{animation:ovfLive/.test(footer), 'the footer\'s rings move only while it is awake');
+assert.ok(/\.ovf-who-dot::after\{[^}]*opacity:0\}/.test(footer) && /\.ovf-dot::after\{[^}]*opacity:0\}/.test(footer), 'at rest each ring is on its last frame, faded out');
 
 const nav = read('navbar.css');
 // The menu's button rests still (2026-12-26): it moves when a hand is on it, while it opens, once when it is new, and while
