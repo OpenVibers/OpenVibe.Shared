@@ -3354,12 +3354,14 @@
         const fit = (v, lo, hi) => Math.round(Math.max(Math.min(lo, hi), Math.min(hi, v)));
         el.classList.toggle('has-size', !!size);
         if (!size) { el.style.removeProperty('--ovs-w'); el.style.removeProperty('--ovs-h'); if (keep) try { localStorage.removeItem(SIZE_KEY); } catch { /* */ } return; }
-        const w = fit(size.w, SIZE_MIN.w, room.w), h = fit(size.h, SIZE_MIN.h, room.h);
+        // As wide as it stands is always allowed: a pull at its height never narrows it.
+        const w = fit(size.w, SIZE_MIN.w, Math.max(room.w, el.querySelector('.ovs-panel').offsetWidth)), h = fit(size.h, SIZE_MIN.h, room.h);
         el.style.setProperty('--ovs-w', `${w}px`); el.style.setProperty('--ovs-h', `${h}px`);
         if (keep) try { localStorage.setItem(SIZE_KEY, JSON.stringify({ w, h })); } catch { /* a private window */ }
     }
     /** Which side can move, once an opening: the panel starts at its button unless the window's right edge stops it; then its right edge is the fixed one. */
     function freeSide() {
+        el.classList.remove('is-right');   // measured where it would stand by itself
         const panel = el.querySelector('.ovs-panel'), left = parseFloat(el.style.getPropertyValue('--ovs-left'));
         const right = (Number.isFinite(left) ? left : 12) + panel.offsetWidth + 8 >= innerWidth - 1;
         el.style.setProperty('--ovs-fix', `${Math.max(8, innerWidth - (panel.offsetLeft + panel.offsetWidth))}px`);   // offsets: the opening move's transform is not in them
@@ -3375,6 +3377,7 @@
         // Its free side is the one away from the button: known once it stands where it opens.
         requestAnimationFrame(() => { if (el.classList.contains('is-open')) freeSide(); });
         if (panel.querySelector('.ovs-size')) return;
+        window.addEventListener('resize', () => { if (el.classList.contains('is-open')) freeSide(); });   // once: the grips are made once
         for (const way of ['x', 'y', 'xy']) {
             const grip = document.createElement(way === 'xy' ? 'button' : 'div');
             grip.className = `ovs-size ovs-size--${way}`; grip.setAttribute('data-ovs-size', way);
@@ -3398,7 +3401,7 @@
                 };
                 grip.addEventListener('pointermove', move); grip.addEventListener('pointerup', done); grip.addEventListener('pointercancel', done);
             });
-            grip.addEventListener('dblclick', () => setSize(null, true));
+            grip.addEventListener('dblclick', () => { setSize(null, true); freeSide(); });
             if (way === 'xy') grip.addEventListener('keydown', (e) => {
                 const out = el.classList.contains('is-right') ? -24 : 24;   // the free edge goes where the arrow points
                 const step = { ArrowLeft: [-out, 0], ArrowRight: [out, 0], ArrowUp: [0, -24], ArrowDown: [0, 24] }[e.key];

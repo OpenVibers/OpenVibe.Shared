@@ -113,6 +113,14 @@ const BOX = `(() => { const r = document.querySelector('.ovs-panel').getBounding
         await h.eventually(async () => { const again = await box(); assert.deepStrictEqual([again.w, again.h], [small.w, small.h], 'the size is kept for the next opening'); }, { timeout: 4000 });
         await p.evaluate(`document.querySelector('.ovs-size--xy').dispatchEvent(new MouseEvent('dblclick', { bubbles: true })), true`);
         await h.eventually(async () => { const first = await box(); assert.deepStrictEqual([first.w, first.saved], [a.w, null], 'a double press gives the first size back'); });
+        // Its height alone, after that and in a window made narrower: the width stays what it is.
+        const down = async () => { const from = await box(); await p.evaluate(`document.querySelector('.ovs-size--xy').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true })), true`); const to = await box(); assert.strictEqual(to.w, from.w, `only the height: ${JSON.stringify([from, to])}`); };
+        await down();
+        await p.send('Emulation.setDeviceMetricsOverride', { width: 800, height: 800, deviceScaleFactor: 1, mobile: false });
+        await wait(300);
+        await down();
+        const narrow = await box();
+        assert.ok(narrow.left >= 0 && narrow.right <= 800, `inside the narrower window: ${JSON.stringify(narrow)}`);
         await p.evaluate('OpenVibeSearch.close(), true');
         await wait(500);
 
