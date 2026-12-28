@@ -46,6 +46,20 @@ const summary = audit.page('<html><head><title>A short page</title><meta name="d
     + '</head><body><main><h1>A short page</h1><p>' + words + '</p></main></body></html>', { url: 'https://openvibe.wiki/x' });
 assert.ok(!summary.problems.some((p) => p.code === 'schema-not-on-page'), 'the title and description count as words the page shows');
 
+// A page that states its summary for agents in its own head shows it; a post with no picture is not asked for an image, a
+// post that shows one is.
+const summaryPage = '<html><head><title>A page</title><meta name="ai-summary" content="A summary written for agents.">'
+    + '<link rel="canonical" href="https://openvibe.wiki/x">'
+    + ld([{ '@context': 'https://schema.org', '@type': 'WebPage', name: 'A page', description: 'A summary written for agents.' }])
+    + '</head><body><main><h1>A page</h1><p>' + words + '</p></main></body></html>';
+assert.ok(!audit.page(summaryPage, { url: 'https://openvibe.wiki/x' }).problems.some((p) => p.code === 'schema-not-on-page'), 'the summary a page writes for agents counts as words the page shows');
+const textOnly = '<html><head><title>A post</title><link rel="canonical" href="https://openvibe.blog/x">'
+    + ld([{ '@context': 'https://schema.org', '@type': 'BlogPosting', headline: 'A post', datePublished: '2026-12-01T10:00:00Z', dateModified: '2026-12-02T10:00:00Z', author: { '@type': 'Person', name: 'Ada' } }])
+    + '</head><body><main><article><h1>A post</h1><p>' + words + '</p></article></main></body></html>';
+assert.ok(!audit.page(textOnly, { url: 'https://openvibe.blog/x', type: 'blog' }).problems.some((p) => p.code === 'schema-incomplete'), 'a post with no picture is not asked for an image');
+const withPicture = textOnly.replace('<h1>A post</h1>', '<h1>A post</h1><img src="/p.jpg" alt="A picture">');
+assert.ok(audit.page(withPicture, { url: 'https://openvibe.blog/x', type: 'blog' }).problems.some((p) => p.code === 'schema-incomplete' && /image/.test(p.message)), 'a post that shows a picture names it');
+
 // A date inside a person's own words or code is theirs: only a short line the site writes is asked to be a <time>.
 const theirs = audit.page('<html><head><title>x</title></head><body><main><h1>A paste</h1><p>' + words + '</p>'
     + '<pre>invite code 8AKKY5 (2026-12-28 published)</pre>'

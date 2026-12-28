@@ -46,11 +46,12 @@ const RULES = {
     ProfilePage: { required: ['mainEntity'], wanted: [['the person\'s name', ['mainEntity.name']], ['dateModified', ['dateModified']]] },
 };
 
-/** The words a reader sees: scripts, styles and templates are not content. */
+/** The words a reader sees: scripts, styles and templates are not content, and neither are the words drawn inside an
+ *  illustration (an SVG's text is art, and a Markdown twin cannot carry it). */
 function visibleText(el) {
     if (!el) return '';
     const copy = el.cloneNode(true);
-    for (const s of [...copy.querySelectorAll('script,style,noscript,template')]) s.remove();
+    for (const s of [...copy.querySelectorAll('script,style,noscript,template,svg')]) s.remove();
     return copy.textContent || '';
 }
 const norm = (s) => String(s == null ? '' : s).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
@@ -156,12 +157,18 @@ function page(html, { url = '', type = null } = {}) {
     if (node && RULES[nodeType]) {
         const rule = RULES[nodeType];
         for (const need of rule.required) if (!need.split('|').some((d) => has(node, d))) add('schema-missing', nodeType + ' needs ' + need);
-        for (const [label, paths] of rule.wanted) if (!paths.some((d) => has(node, d))) add('schema-incomplete', nodeType + ' has no ' + label);
+        // A picture is asked for only where the page shows one: an article with no picture of its own has no image to name.
+        for (const [label, paths] of rule.wanted) {
+            if (label === 'image' && main && !main.querySelector('img')) continue;
+            if (!paths.some((d) => has(node, d))) add('schema-incomplete', nodeType + ' has no ' + label);
+        }
     }
-    // What the page shows: its words, and the title and description it states in its own head.
+    // What the page shows: its words, and what it states in its own head for a reader or an agent (the title, the
+    // description and the summary a page writes for agents).
     const head = document.querySelector('title');
     const meta = document.querySelector('meta[name="description"]');
-    const shown = norm([visibleText(document.body), head ? head.textContent : '', meta ? meta.getAttribute('content') : ''].join(' '));
+    const agentSummary = document.querySelector('meta[name="ai-summary"]');
+    const shown = norm([visibleText(document.body), head ? head.textContent : '', meta ? meta.getAttribute('content') : '', agentSummary ? agentSummary.getAttribute('content') : ''].join(' '));
     // The site and the organization describe the network, not the page: they are not held to the page's words.
     const describesSite = (n) => typesOf(n).some((t) => t === 'WebSite' || t === 'Organization');
     for (const n of list) {
@@ -211,7 +218,7 @@ function twin({ html, markdown, url = '', type = null }) {
     if (!md.trim()) problems.push({ code: 'markdown-twin-missing', message: 'the page has no Markdown twin' });
     else {
         const h1 = document.querySelector('h1');
-        if (h1 && !norm(md).includes(norm(h1.textContent).slice(0, 30))) problems.push({ code: 'markdown-twin-title', message: 'the Markdown twin does not carry the page h1' });
+        if (h1 && !norm(md).includes(norm(visibleText(h1)).slice(0, 30))) problems.push({ code: 'markdown-twin-title', message: 'the Markdown twin does not carry the page h1' });
         if (text.length > 200 && norm(md).length < text.length * 0.6) problems.push({ code: 'markdown-twin-thin', message: 'the Markdown twin has ' + norm(md).length + ' characters against ' + text.length + ' on the page' });
         if (dropsLinks) problems.push({ code: 'markdown-twin-links', message: 'the Markdown twin lacks ' + missing.length + ' of the page ' + links.length + ' links (for example ' + missing.slice(0, 2).join(', ') + ')' });
     }
