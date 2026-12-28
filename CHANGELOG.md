@@ -1,5 +1,10 @@
 # Changelog
 
+## 4.557.0 — 2026-12-27
+
+- Feed runs: no fourth picture or preview from a child whose visibility is unknown (#1301)
+- Test runner: pass stops on to the tests' groups, and reap them if the runner dies (#1303)
+
 ## 4.556.0 — 2026-12-27
 
 - Menu: My's Display and theme row stands in line with the rows above it (#1293)
