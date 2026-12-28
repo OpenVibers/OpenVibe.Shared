@@ -200,7 +200,11 @@ a.ovh-stat:focus-visible { outline: 2px solid var(--accent-light, var(--accent, 
 .ovh-card small { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 12px; color: var(--text-muted, #93a0b4); }
 .ovh-card small > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ovh-card.is-live { background: color-mix(in srgb, var(--live, #ef4444) 9%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--live, #ef4444) 40%, transparent); }
-.ovh-card.is-live .ovh-ic { animation: ovh-onair 2.4s ease-in-out infinite; }
+.ovh-card.is-live .ovh-ic { grid-column: 1; }
+/* On air: the glow is drawn once in the tile's cell, under the tile (which clips what is inside it), and only fades in
+   and out (openvibe-shared/endless-animations). */
+.ovh-card.is-live::before { content: ""; grid-area: 1 / 1 / 3 / 2; width: 40px; height: 40px; border-radius: 12px; pointer-events: none; opacity: 0;
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--live, #ef4444) 55%, transparent), 0 0 18px color-mix(in srgb, var(--live, #ef4444) 35%, transparent); animation: ov-ring 2.4s ease-in-out infinite; }
 .ovh-live { flex: none; padding: 2px 6px; border-radius: 6px; background: color-mix(in srgb, var(--live, #ef4444), #000 20%); color: #fff; font-size: 12px; font-weight: 800; letter-spacing: .05em; line-height: 1.2; }
 @media (hover: hover) { .ovh-card:hover { background: var(--bg-hover, rgba(255,255,255,.08)); } }
 @media (min-width: 861px) { .ovh-card { width: 232px; } }
@@ -220,7 +224,7 @@ a.ovh-stat:focus-visible { outline: 2px solid var(--accent-light, var(--accent, 
 .ovh-sec small { flex: none; font-size: 12px; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--text-muted, #93a0b4); }
 @keyframes ovh-rise { from { opacity: 0; transform: translateY(6px) scale(.98); } }
 @keyframes ovh-grow { from { transform: scaleX(0); } }
-@keyframes ovh-onair { 50% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--live, #ef4444) 55%, transparent), 0 0 18px color-mix(in srgb, var(--live, #ef4444) 35%, transparent); } }
+@keyframes ov-ring { 50% { opacity: var(--ov-ring-o, 1); transform: scale(var(--ov-ring-s, 1)); } }
 /* Calm is gentle, not still (the owner, 11-09): shorter travel, slower breath. */
 html[data-ov-motion=reduced] .ovh-card { animation-name: ovh-fade; animation-duration: .5s; }
 @keyframes ovh-fade { from { opacity: 0; } }
@@ -581,10 +585,10 @@ html[data-ov-motion=off] .ovh[data-enter] > :not(.ovh-top):not(.ovh-tabrow) { an
 .ovh-face.is-glyph .ovh-doing svg { width: 22px; height: 22px; }
 .ovh-doing.is-waiting { background: linear-gradient(140deg, #f59e0b, #ef4444); }
 .ovh-face.is-glyph:has(.is-waiting) { background: linear-gradient(140deg, #f59e0b, #ef4444); }
-.ovh-face.is-glyph:has(.is-working) { animation: ovh-breathe 2.4s ease-in-out infinite; }
-@keyframes ovh-breathe { 50% { box-shadow: 0 0 0 5px color-mix(in srgb, var(--accent, #3b82f6) 22%, transparent); } }
-html[data-ov-motion=reduced] .ovh-face.is-glyph:has(.is-working) { animation-duration: 5s; }
-html[data-ov-motion=off] .ovh-face.is-glyph:has(.is-working) { animation: none; }
+.ovh-face.is-glyph:has(.is-working)::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0;
+    box-shadow: 0 0 0 5px color-mix(in srgb, var(--accent, #3b82f6) 22%, transparent); animation: ov-ring 2.4s ease-in-out infinite; }
+html[data-ov-motion=reduced] .ovh-face.is-glyph:has(.is-working)::after { animation-duration: 5s; }
+html[data-ov-motion=off] .ovh-face.is-glyph:has(.is-working)::after { animation: none; }
 .ovh-actor .ovh-go.is-ic { flex: none; display: grid; place-items: center; width: 38px; height: 38px; padding: 0; border-radius: 50%; color: var(--accent-light, var(--accent, #60a5fa));
   background: color-mix(in srgb, var(--accent, #3b82f6) 14%, transparent); transition: transform .2s cubic-bezier(.3, 1.4, .4, 1), background-color .15s; }
 .ovh-actor .ovh-go.is-ic svg, .ovh-actor .ovh-go.is-answer svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
@@ -715,9 +719,8 @@ html[data-ov-motion=off] .ovfd-glimpse-more svg { transition: none; }
 .ovfd-line{display:inline-flex;align-items:center;gap:4px;margin-left:2px;padding:1px 7px;border-radius:999px;font-weight:600;font-size:12px;color:color-mix(in srgb,var(--accent,#5b8cff) 70%,var(--text-primary,#e6edf7));background:color-mix(in srgb,var(--accent,#5b8cff) 12%,transparent);white-space:nowrap}
 .ovfd-line::before{content:'';width:6px;height:6px;border-radius:50%;background:currentColor;opacity:.8}
 .ovfd-who small[data-ovfd-site]{flex-wrap:wrap;row-gap:3px}
-.ovfd-livechip{margin-left:auto;padding:2px 8px;border-radius:6px;background:color-mix(in srgb,var(--live,#ef4444),#000 20%);color:#fff;font-size:12px;font-weight:800;letter-spacing:.06em;animation:ovfd-onair 2.4s ease-in-out infinite}
+.ovfd-livechip{position:relative;margin-left:auto;padding:2px 8px;border-radius:6px;background:color-mix(in srgb,var(--live,#ef4444),#000 20%);color:#fff;font-size:12px;font-weight:800;letter-spacing:.06em}.ovfd-livechip::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;opacity:0;box-shadow:0 0 0 4px color-mix(in srgb,var(--live,#ef4444) 25%,transparent);animation:ov-ring 2.4s ease-in-out infinite}
 .ovfd-card.is-on{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--live,#ef4444) 45%,transparent);background:color-mix(in srgb,var(--live,#ef4444) 7%,transparent)}
-@keyframes ovfd-onair{50%{box-shadow:0 0 0 4px color-mix(in srgb,var(--live,#ef4444) 25%,transparent)}}
 .ovfd-faces{display:flex;flex:none}.ovfd-faces .ovfd-face{width:30px;height:30px;box-shadow:0 0 0 2px var(--bg-secondary,#141a24)}.ovfd-faces .ovfd-face+.ovfd-face{margin-left:-9px}
 .ovfd-lives-row{display:flex;flex-wrap:wrap;gap:6px}
 .ovfd-updates{gap:6px}
@@ -772,9 +775,9 @@ html[data-ov-motion=off] .ovfd-glimpse-more svg { transition: none; }
 .ovfd-badge svg.ovfd-gl{width:12px;height:12px;stroke-width:2.4}
 .ovfd-day{grid-column:1/-1;display:flex;align-items:center;gap:10px;margin:8px 2px 0;font-size:12px;font-weight:750;letter-spacing:.04em;color:var(--text-muted,#93a0b4)}
 .ovfd-day::after{content:"";flex:1;height:1px;background:var(--border,rgba(255,255,255,.1))}
-.ovfd-sec.is-live{color:var(--ovfd-live,#ef4444)}.ovfd-sec-dot{flex:none;width:8px;height:8px;border-radius:50%;background:currentColor;box-shadow:0 0 0 0 currentColor;animation:ovfd-pulse-dot 1.8s ease-out infinite}
-@keyframes ovfd-pulse-dot{0%{box-shadow:0 0 0 0 color-mix(in srgb,currentColor 55%,transparent)}70%,100%{box-shadow:0 0 0 7px transparent}}
-html[data-ov-motion=off] .ovfd-sec-dot{animation:none}
+.ovfd-sec.is-live{color:var(--ovfd-live,#ef4444)}.ovfd-sec-dot{position:relative;flex:none;width:8px;height:8px;border-radius:50%;background:currentColor}.ovfd-sec-dot::after{content:"";position:absolute;inset:0;border-radius:50%;pointer-events:none;opacity:0;background:color-mix(in srgb,currentColor 55%,transparent);--ov-ring-s:2.75;animation:ov-ripple 1.8s ease-out infinite}
+@keyframes ov-ripple{from{opacity:1}70%,to{opacity:0;transform:scale(var(--ov-ring-s,1))}}
+html[data-ov-motion=off] .ovfd-sec-dot::after{animation:none}
 .ovfd-pulse-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
 .ovfd-pulse-c{display:grid;align-content:start;gap:2px;min-width:0;padding:10px 12px;border-radius:12px;background:color-mix(in srgb,var(--text-primary,#e8ecf3) 4%,transparent);animation:ovfd-rise .35s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(var(--i,0) * 50ms)}
 .ovfd-pulse-h{font-size:12px;font-weight:750;letter-spacing:.05em;text-transform:uppercase;color:var(--text-muted,#8793a3);line-height:1.25;overflow-wrap:anywhere}
