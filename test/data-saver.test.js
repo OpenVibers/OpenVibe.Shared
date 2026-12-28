@@ -107,9 +107,14 @@ function kitCard(mark, connection) {
     vm.runInContext(read('kit-web.js'), c);
     c.module.exports.enhance(document);
     const card = document.querySelector('.ovk-card'), v = card.querySelector('video');
-    v.play = () => { v.playing = true; return Promise.resolve(); }; v.pause = () => { v.playing = false; };
+    // As in a browser, src is the attribute (linkedom keeps a loose property), and load() after dropping it stops the file.
+    Object.defineProperty(v, 'src', { configurable: true, get: () => v.getAttribute('src') || '', set: (x) => v.setAttribute('src', x) });
+    v.pauses = 0; v.loads = 0; v.load = () => { v.loads++; };
+    v.play = () => { v.playing = true; return Promise.resolve(); }; v.pause = () => { v.playing = false; v.pauses++; };
     const hover = () => { v.playing = false; card.dispatchEvent(new window.Event('mouseenter')); return { src: v.src || '', playing: !!v.playing }; };
-    return { hover, html: document.documentElement };
+    const state = () => ({ src: v.src, loads: v.loads, playing: !!v.playing, shown: card.classList.contains('is-playing'), pauses: v.pauses });
+    const pick = (mark) => { if (mark) document.documentElement.setAttribute('data-ov-data', mark); else document.documentElement.removeAttribute('data-ov-data'); window.dispatchEvent(new window.Event('ov:display')); };
+    return { hover, state, pick, html: document.documentElement };
 }
 const NONE = { src: '', playing: false }, PLAYS = { src: 'https://openvibe.live/p.mp4', playing: true };
 assert.deepStrictEqual(kitCard('saver', { saveData: false }).hover(), NONE, 'Saver: a hovered card loads no preview');
@@ -122,6 +127,28 @@ assert.deepStrictEqual(kitCard('', undefined).hover(), PLAYS, 'no connection inf
     const k = kitCard('', { saveData: false });
     k.html.setAttribute('data-ov-data', 'saver');
     assert.deepStrictEqual(k.hover(), NONE, 'Saver picked after the page loaded: the next hover loads nothing');
+}
+// active-kit-card-saver-pick: a card already playing its preview when Saver is picked (the Look panel, another tab:
+// ov:display) goes back to its still art at once and stops loading; Full and Auto picks leave it playing.
+{
+    const k = kitCard('full', { saveData: true });
+    assert.deepStrictEqual(k.hover(), PLAYS, 'Full: the hovered card plays');
+    k.pick('full');
+    assert.deepStrictEqual(k.state(), { src: 'https://openvibe.live/p.mp4', loads: 0, playing: true, shown: true, pauses: 0 }, 'a Full pick changes nothing');
+    k.pick('saver');
+    assert.deepStrictEqual(k.state(), { src: '', loads: 1, playing: false, shown: false, pauses: 1 }, 'Saver picked while it plays: still art, paused, no file loading');
+    k.pick('saver');
+    assert.strictEqual(k.state().pauses, 1, 'the same pick again pauses nothing twice');
+    k.pick('full');
+    assert.deepStrictEqual(k.hover(), PLAYS, 'back to Full: the next hover plays again');
+}
+{
+    const k = kitCard('', { saveData: false, effectiveType: '4g' });
+    assert.deepStrictEqual(k.hover(), PLAYS, 'Auto on a fast link: the hovered card plays');
+    k.pick('');
+    assert.deepStrictEqual(k.state(), { src: 'https://openvibe.live/p.mp4', loads: 0, playing: true, shown: true, pauses: 0 }, 'an Auto pick on a fast link changes nothing');
+    k.pick('saver');
+    assert.deepStrictEqual(k.state(), { src: '', loads: 1, playing: false, shown: false, pauses: 1 }, 'Saver from Auto: still art, paused');
 }
 
 (async () => {

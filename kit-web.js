@@ -194,6 +194,30 @@
         }
         if (!agoTimer && typeof setInterval === 'function') agoTimer = setInterval(() => refreshAgo(document), 60000);
     }
+    // Data (html[data-ov-data], theme-loader.js) for the card previews: Saver, or Auto under the browser's Save-Data or 2G.
+    function dataSaver() {
+        const d = document.documentElement.getAttribute('data-ov-data');
+        if (d === 'saver') return true;
+        if (d === 'full') return false;
+        try { const n = typeof navigator !== 'undefined' && navigator.connection; return !!(n && (n.saveData || /^(slow-2g|2g)$/.test(String(n.effectiveType || '')))); } catch (e) { return false; }
+    }
+    // A Saver pick made while a card's preview plays (the Look panel, another tab: ov:display) stops it there: the card
+    // goes back to its still art and the file stops loading (its src is dropped; a later hover under Full sets it again).
+    let peekWatch = false;
+    function watchPeekData() {
+        if (peekWatch || typeof window === 'undefined' || !window.addEventListener) return;
+        peekWatch = true;
+        window.addEventListener('ov:display', () => {
+            if (!dataSaver()) return;
+            Array.prototype.forEach.call(document.querySelectorAll('.ovk-card.is-playing'), (c) => {
+                c.classList.remove('is-playing');
+                const v = c.querySelector('video.ovk-card-video[data-src]');
+                if (!v) return;
+                try { v.pause(); } catch (e) { /* not started */ }
+                try { v.removeAttribute('src'); if (v.load) v.load(); } catch (e) { /* nothing loading */ }
+            });
+        });
+    }
     function enhance(rootEl) {
         try { refreshAgo(rootEl); } catch { /* times stay as drawn */ }
         if (typeof document === 'undefined') return;
@@ -550,17 +574,13 @@
         });
         // Card previews: a muted loop while hovered or focused, on computers only, never under reduced motion. Data
         // (html[data-ov-data], theme-loader.js), as Menu Home's cards (ov-home.js): Saver loads no preview, Full plays it
-        // under the browser's Save-Data, Auto follows the browser. Asked at each hover, so a later pick counts.
-        const saver = () => {
-            const d = document.documentElement.getAttribute('data-ov-data');
-            if (d === 'saver') return true;
-            if (d === 'full') return false;
-            try { const n = typeof navigator !== 'undefined' && navigator.connection; return !!(n && (n.saveData || /^(slow-2g|2g)$/.test(String(n.effectiveType || '')))); } catch (e) { return false; }
-        };
+        // under the browser's Save-Data, Auto follows the browser. Asked at each hover, so a later pick counts; a card
+        // already playing when Saver is picked stops at once (watchPeekData).
+        if (fine) watchPeekData();
         if (fine) all('.ovk-card').forEach((c) => {
             const v = c.querySelector('video.ovk-card-video[data-src]');
             if (!v || !once(c, 'ovkPeek')) return;
-            const on = () => { if (still() || saver()) return; if (!v.src) v.src = v.getAttribute('data-src'); c.classList.add('is-playing'); const p = v.play(); if (p && p.catch) p.catch(() => {}); };
+            const on = () => { if (still() || dataSaver()) return; if (!v.src) v.src = v.getAttribute('data-src'); c.classList.add('is-playing'); const p = v.play(); if (p && p.catch) p.catch(() => {}); };
             const off = () => { c.classList.remove('is-playing'); try { v.pause(); } catch (e) { /* not started */ } };
             c.addEventListener('mouseenter', on); c.addEventListener('mouseleave', off);
             c.addEventListener('focusin', on); c.addEventListener('focusout', off);
