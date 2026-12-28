@@ -533,8 +533,15 @@
         const title = o.title === '' ? '' : o.title || "What's new";
         const host = listHost(node, title);
         if (typeof document !== 'undefined') style();
+        // Rows the server printed (frame.shipped, data-ov-ssr) stay when the feed cannot be read: a failed request
+        // must not empty a page that already shows the changes.
+        const drawn = node.querySelector(':scope > .ov-shipped[data-ov-ssr]');
+        const ssr = drawn ? drawn.outerHTML : '';
         node.textContent = '';
-        if (!entries.length && !lead) { keepFocusPlace(() => showList(node, host, false)); return node; }
+        if (!entries.length && !lead) {
+            if (ssr) { node.innerHTML = ssr; keepFocusPlace(() => showList(node, host, true)); } else keepFocusPlace(() => showList(node, host, false));
+            return node;
+        }
         node.classList.add('ov-shipped');
         if (title && !host.heading) node.appendChild(el('h3', {}, title));
         if (lead) { node.appendChild(lead); if (typeof document !== 'undefined' && !o.plain) upgradeLead(lead, data.latest_devblog); }
