@@ -120,6 +120,7 @@ const BROWSER = Object.freeze([
     'soft.js',              // speculation-rule prefetch and cross-document view transitions (soft pages, 2026-11-10)
     'island.js',            // activity island
     'items.js',             // what people wear (OpenVibe.Inventory name effects, plan T21); draw with items.css
+    'name-motion.js',       // animated names move only while seen and someone is there (navbar.js loads it, 12-28)
     'profile-panel.js',     // a person's stuff on any site (worn items, badges, achievements), from the Network profile
     'quest.js',             // the daily quest card any site can show (OpenVibeQuest.mount); draw with quest.css
     'guide.js',             // the opaque quest step guide (OpenVibeQuestGuide.startFromLocation)

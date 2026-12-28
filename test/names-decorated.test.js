@@ -89,9 +89,10 @@ function stubElement(tag) {
         querySelector() { return null; }, querySelectorAll() { return []; },
     };
 }
-function load() {
+function load(drawn = false) {
     const scripts = [];
     const links = [];
+    const listeners = [];
     global.location = { hostname: 'openvibe.games', href: 'https://openvibe.games/', pathname: '/', protocol: 'https:' };
     global.window = { location: global.location };
     try { Object.defineProperty(global, 'navigator', { value: { userAgent: 'test' }, configurable: true }); } catch { /* */ }
@@ -101,10 +102,12 @@ function load() {
         cookie: '', title: 'T', readyState: 'complete', visibilityState: 'visible', documentElement: html, body: stubElement('body'),
         head: { appendChild(n) { if (String(n.tagName).toLowerCase() === 'script') scripts.push(n); else links.push(n); return n; } },
         getElementById: () => null,
-        querySelector: (sel) => (sel === 'link[data-ov-items-css]' ? (links[0] || null) : null),
+        querySelector: (sel) => (sel === 'link[data-ov-items-css]' ? (links[0] || null) : drawn && /\.ov-fx\b/.test(sel) ? {} : null),
         querySelectorAll: () => [],
         createElement: (tag) => stubElement(tag),
-        addEventListener() {}, removeEventListener() {}, dispatchEvent() {},
+        addEventListener(type, fn) { listeners.push([type, fn]); },
+        removeEventListener(type, fn) { const i = listeners.findIndex((l) => l[0] === type && l[1] === fn); if (i >= 0) listeners.splice(i, 1); },
+        dispatchEvent() {},
     };
     global.CustomEvent = class { constructor(t, i) { this.type = t; this.detail = i && i.detail; } };
     global.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
@@ -115,7 +118,7 @@ function load() {
     delete global.OpenVibeItems;
     delete require.cache[require.resolve(path.join(ROOT, 'navbar.js'))];
     const navbar = require(path.join(ROOT, 'navbar.js'));
-    return { navbar, scripts, links };
+    return { navbar, scripts, links, listeners };
 }
 const tick = () => new Promise((resolve) => setImmediate(resolve));
 // A scope: a part of a page. `withSubject` says whether a name with a subject is under it.
@@ -183,6 +186,26 @@ const scope = (withSubject) => ({
         assert.doesNotThrow(() => navbar.names(scope(true)), 'a failing inventory leaves the name plain');
         assert.doesNotThrow(() => navbar.names(null), 'no scope is no problem');
         assert.doesNotThrow(() => navbar.names({}), 'a scope without a query is no problem');
+    }
+
+    // 12-28: animated names stand still until name-motion.js plays them. The navbar loads it the first time a page draws
+    // one (its paused run still starts: animationstart), once a page, and for no other animation.
+    {
+        const { scripts, listeners } = load();
+        const motion = () => scripts.filter((s) => /name-motion\.js/.test(s.src)).length;
+        const start = listeners.find(([type]) => type === 'animationstart');
+        assert.ok(start, 'the navbar waits for the first animated name');
+        assert.strictEqual(motion(), 0, 'a page without an animated name does not load name-motion.js');
+        start[1]({ animationName: 'ovkShimmer' });
+        assert.strictEqual(motion(), 0, 'another animation does not load it');
+        start[1]({ animationName: 'nameFxRainbow' });
+        start[1]({ animationName: 'ovHatWarp' });
+        assert.strictEqual(motion(), 1, 'the first animated name loads it, once');
+        assert.ok(!listeners.includes(start), 'and the navbar stops listening');
+    }
+    {
+        const { scripts } = load(true);
+        assert.strictEqual(scripts.filter((s) => /name-motion\.js/.test(s.src)).length, 1, 'a name drawn before the navbar loads it too');
     }
 
     console.log('names-decorated: ok');

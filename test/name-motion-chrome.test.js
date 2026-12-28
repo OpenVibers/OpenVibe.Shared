@@ -1,0 +1,144 @@
+'use strict';
+// Animated names move while somebody looks at them (12-28: in a chat dozens of name effects repainted 60 times a second).
+// In a real headless Chrome, at 390 and 1280 px, a chat of 60 names wearing every effect (items.css's name-fx-*, the warp
+// hat, the old card's rainbow):
+//   - without name-motion.js every one stands still on its frame, and nothing runs;
+//   - with it, nothing moves until somebody is there; then the newest twelve on the screen move, starting from the frame
+//     they stood on, and the name under the pointer moves as well;
+//   - left alone, each plays on to that same frame and stops; off the screen they stop at once;
+//   - the chat grows: the new names are the newest twelve, found without a MutationObserver;
+//   - Calm plays them slower, Off and a print keep them still; one IntersectionObserver and one listener for the page.
+// Skipped (exit 0) without Chrome or with OV_SKIP_BROWSER=1.
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const http = require('node:http');
+const h = require('../browser-harness');
+const serveCss = require('./helpers/serve-css');
+
+if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('name-motion-chrome: skipped (no Chrome; set CHROME_BIN)'); process.exit(0); }
+
+const ROOT = path.join(__dirname, '..');
+const FX = ['rainbow', 'golden', 'neon', 'fire', 'ice', 'galaxy', 'glitch', 'hologram', 'toxic', 'blood', 'divine', 'shadow', 'void', 'vegas', 'twofat'];
+const row = (i) => {
+    const k = i % (FX.length + 1);
+    const name = k === FX.length ? `<b class="openvibe-name-fx-rainbow">Old card ${i}</b>` : `<a href="#n${i}" class="ov-fx name-fx-${FX[k]}">Name ${i}</a>`;
+    return `<p class="row">${i % 4 === 0 ? '<span class="ov-hat ov-hat-warp" aria-hidden="true">🎩</span>' : ''}${name}<span>: hello</span></p>`;
+};
+const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Names</title><link rel="icon" href="data:,">
+<link rel="stylesheet" href="/theme-loader.css"><link rel="stylesheet" href="/items.css"><link rel="stylesheet" href="/user-card.css">
+<style>body{margin:0;background:#0f1420;color:#eee;font:600 16px sans-serif}.row{display:flex;align-items:center;gap:4px;min-height:44px;margin:0;padding:0 12px}</style></head>
+<body><main id="chat">${Array.from({ length: 60 }, (_, i) => row(i + 1)).join('')}</main>
+<script>
+// What the file makes: observers and listeners, counted from before it loads.
+window.made = { io: 0, mo: 0, listeners: new Set() };
+const IO = IntersectionObserver, MO = MutationObserver, add = EventTarget.prototype.addEventListener;
+window.IntersectionObserver = class extends IO { constructor(...a) { super(...a); made.io++; } };
+window.MutationObserver = class extends MO { constructor(...a) { super(...a); made.mo++; } };
+EventTarget.prototype.addEventListener = function (type, fn, o) { if (window.counting) made.listeners.add(fn); return add.call(this, type, fn, o); };
+const OURS = /^(nameFx|ovHatWarp$|openvibe-rainbow$)/;
+const runs = (el) => el.getAnimations({ subtree: true }).filter((a) => OURS.test(a.animationName));
+window.rows = () => [...document.querySelectorAll('.row')];
+window.moving = () => rows().filter((r) => runs(r).some((a) => a.playState === 'running')).map((r) => r.querySelector('a, b').textContent);
+window.anyRunning = () => document.getAnimations().filter((a) => OURS.test(a.animationName || '') && a.playState === 'running').length;
+// The newest twelve names that are on the screen, by their place in the chat (each came after the one above it).
+window.newest = () => rows().filter((r) => { const b = r.querySelector('a, b').getBoundingClientRect(); return b.bottom > 0 && b.top < innerHeight; }).slice(-12).map((r) => r.querySelector('a, b').textContent);
+// Every painted value an effect moves, of every name, its hat and its reels.
+const PROPS = ['backgroundPosition', 'textShadow', 'filter', 'transform', 'color', 'opacity'];
+window.snap = () => rows().map((r) => [...r.querySelectorAll('.ov-hat, a, b')].flatMap((el) => [null, '::before', '::after'].map((p) => { const s = getComputedStyle(el, p); return PROPS.map((k) => s[k]).join('|') + (p ? '|' + s.content : ''); })).join('\\n'));
+const nums = (s) => (s.match(/-?\\d*\\.?\\d+(e-?\\d+)?/g) || []).map(Number);
+window.same = (a, b) => a.map((x, i) => { const y = b[i], p = nums(x), q = nums(y); return x.replace(/-?\\d*\\.?\\d+(e-?\\d+)?/g, '#') === y.replace(/-?\\d*\\.?\\d+(e-?\\d+)?/g, '#') && p.every((v, j) => Math.abs(v - q[j]) < 0.02) ? '' : rows()[i].textContent + ': ' + x + ' / ' + y; }).filter(Boolean);
+window.load = () => new Promise((ok, no) => { counting = true; const s = document.createElement('script'); s.src = '/shared/name-motion.js'; s.onload = () => { counting = false; ok(1); }; s.onerror = no; document.head.appendChild(s); });
+</script></body></html>`;
+
+const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
+    const u = req.url.split('?')[0];
+    if (u === '/shared/name-motion.js') { res.writeHead(200, { 'content-type': 'text/javascript' }); return res.end(fs.readFileSync(path.join(ROOT, 'name-motion.js'))); }
+    if (u === '/') { res.writeHead(200, { 'content-type': 'text/html' }); return res.end(PAGE); }
+    res.writeHead(404); res.end();
+});
+
+(async () => {
+    await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const browser = await h.launch({ tmpDir: fs.mkdtempSync(path.join(os.tmpdir(), 'ov-name-motion-')) });
+    try {
+        for (const width of [390, 1280]) {
+            const label = `${width}px`;
+            const p = await h.openPage(browser, await browser.newContext(), { width, height: width < 700 ? 844 : 860 });
+            const ev = (js) => p.evaluate(js);
+            const json = async (js) => JSON.parse(await ev(`JSON.stringify(${js})`));
+            const point = (x, y) => p.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+            try {
+                await p.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
+                await p.goto(base + '/');
+                await h.eventually(async () => assert.equal(await ev('document.getAnimations().length > 60'), true, `${label}: every effect has its run`), { timeout: 5000 });
+
+                // Without the script: every name stands still on its frame.
+                assert.equal(await ev('anyRunning()'), 0, `${label}: without name-motion.js no name moves`);
+                const still = await json('snap()');
+                await point(30, 30);
+                assert.equal(await ev('anyRunning()'), 0, `${label}: without name-motion.js a pointer moves nothing either`);
+
+                await ev('load()');
+                assert.deepEqual(await json('[made.io, made.mo, made.listeners.size]'), [1, 0, 1], `${label}: one IntersectionObserver, no MutationObserver, one listener`);
+                await h.eventually(async () => assert.equal(await ev('anyRunning()'), 0, `${label}: loaded, nothing moves while nobody is there`), { timeout: 2000 });
+
+                // Somebody is there: the newest twelve on the screen move, from the frame they stood on.
+                assert.deepEqual(await json(`(() => { const a = snap(); dispatchEvent(new MouseEvent('mousemove')); return same(a, snap()); })()`), [], `${label}: starting, no name jumps from its still frame`);
+                const newest = await json('newest()');
+                assert.equal(newest.length, 12, `${label}: more than twelve names are on the screen`);
+                assert.deepEqual(await json('moving()'), newest, `${label}: the newest twelve on the screen move`);
+                await h.eventually(async () => assert.notDeepEqual(await json('snap()'), still, `${label}: and they do move`), { timeout: 2000 });
+
+                // The pointer on an older name: it moves as well.
+                const older = await json(`(() => { const n = rows().find((r) => !moving().includes(r.querySelector('a, b').textContent) && r.getBoundingClientRect().top > 0).querySelector('a, b'); const b = n.getBoundingClientRect(); return [n.textContent, b.left + 4, b.top + b.height / 2]; })()`);
+                await point(older[1], older[2]);
+                await h.eventually(async () => assert.deepEqual((await json('moving()')).sort(), [...newest, older[0]].sort(), `${label}: the name under the pointer moves too`), { timeout: 2000 });
+
+                // Left alone (the pointer on empty space): each plays on to its frame and stops there.
+                await point(width - 4, 4);
+                await h.eventually(async () => assert.equal(await ev('anyRunning()'), 0, `${label}: left alone, the names come to rest`), { timeout: 20000, every: 250 });
+                assert.deepEqual(await json(`same(${JSON.stringify(still)}, snap())`), [], `${label}: each rests on the frame it started from`);
+
+                // The chat grows at the bottom: the new names are the newest twelve.
+                await ev(`(() => { scrollTo(0, document.documentElement.scrollHeight); document.getElementById('chat').insertAdjacentHTML('beforeend', ${JSON.stringify([61, 62, 63, 64].map(row).join(''))}); scrollTo(0, document.documentElement.scrollHeight); return 1; })()`);
+                await point(width - 6, 6);
+                await h.eventually(async () => assert.deepEqual(await json('moving()'), await json('newest()'), `${label}: after the chat grew, the newest twelve on the screen move`), { timeout: 3000 });
+                assert.ok((await json('moving()')).includes('Name 64'), `${label}: the newest name moves`);
+                assert.equal(await ev('made.mo'), 0, `${label}: new names are found without a MutationObserver`);
+
+                // Off the screen: they stop at once, on their frame.
+                await ev('scrollTo(0, 0); 1');
+                await point(width - 4, 4);
+                await h.eventually(async () => assert.deepEqual(await json('moving()'), await json('newest()'), `${label}: back at the top, only the names there move`), { timeout: 3000 });
+                assert.equal(await ev(`runs(rows().at(-1)).every((a) => a.playState !== 'running')`), true, `${label}: a name off the screen stands still`);
+
+                // Calm plays them slower.
+                await ev(`document.documentElement.setAttribute('data-ov-motion', 'reduced'); dispatchEvent(new CustomEvent('ov:display')); 1`);
+                await h.eventually(async () => assert.deepEqual(await json(`[...new Set(document.getAnimations().filter((a) => a.playState === 'running' && OURS.test(a.animationName || '')).map((a) => a.playbackRate))]`), [0.6], `${label}: Calm plays them at 0.6`), { timeout: 2000 });
+
+                // A print: every name on its still frame at once.
+                await ev(`dispatchEvent(new Event('beforeprint')); 1`);
+                assert.equal(await ev('anyRunning()'), 0, `${label}: a print stands still`);
+                await ev(`dispatchEvent(new Event('afterprint')); 1`);
+                await point(width - 6, 6);
+                await h.eventually(async () => assert.equal(await ev('anyRunning() > 0'), true, `${label}: after the print they move again`), { timeout: 2000 });
+
+                // Off: nothing moves, not even under the pointer.
+                await ev(`document.documentElement.setAttribute('data-ov-motion', 'off'); dispatchEvent(new CustomEvent('ov:display')); 1`);
+                assert.equal(await ev('anyRunning()'), 0, `${label}: Off stops every name`);
+                await point(older[1], older[2]);
+                assert.equal(await ev('anyRunning()'), 0, `${label}: Off keeps them still under the pointer`);
+            } finally {
+                await p.close();
+            }
+        }
+        console.log('name-motion-chrome: animated names move only on the screen while somebody is there, the newest twelve, and rest on their frame, at 390 and 1280 px');
+    } finally {
+        await browser.close();
+        server.close();
+    }
+})().catch((err) => { console.error(err); process.exit(1); });
