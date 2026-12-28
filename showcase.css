@@ -57,7 +57,9 @@
 html[data-ov-motion=off] .ov-parts-bar label{transition:none}
 /* The hero's visual (4.26.0): the aura (rings, dots, the mark) or an orbit of the site's places. */
 .sc-vis{position:relative;width:min(100%,380px);aspect-ratio:1;margin:0 auto;container-type:inline-size}
-.sc-aura-glow{position:absolute;inset:28%;border-radius:50%;background:radial-gradient(closest-side,color-mix(in srgb,var(--accent,#3b82f6) 42%,transparent),transparent);filter:blur(8px);animation:sc-breathe 6s ease-in-out infinite}
+.sc-aura-glow{position:absolute;inset:28%;border-radius:50%;background:radial-gradient(closest-side,color-mix(in srgb,var(--accent,#3b82f6) 42%,transparent),transparent);filter:blur(8px);transition:transform .35s var(--ov-ease-out,ease),opacity .35s var(--ov-ease-out,ease)}
+/* A hero holds still at rest (heroes-hold-still): the glow breathes only while someone is with the hero. */
+.sc-hero:hover .sc-aura-glow,.sc-hero:focus-within .sc-aura-glow,.sc-hero:active .sc-aura-glow{animation:sc-breathe 6s ease-in-out infinite}
 .sc-ring{position:absolute;border-radius:50%;border:1px dashed color-mix(in srgb,var(--accent-light,#60a5fa) 34%,transparent);}
 .sc-ring.r1{inset:24%}.sc-ring.r2{inset:12%;animation-duration:105s;animation-direction:reverse;opacity:.8}.sc-ring.r3{inset:1%;animation-duration:150s;opacity:.55}
 .sc-ring i{position:absolute;top:-5px;left:calc(50% - 5px);width:10px;height:10px;border-radius:50%;background:var(--accent,#3b82f6);box-shadow:0 0 14px var(--accent,#3b82f6)}
@@ -316,7 +318,7 @@ a.sc-stat:hover{border-color:var(--accent,#3b82f6)}
    the screen and a phone scrolled sideways. Clip the viewport's horizontal axis in the kit itself: nothing that
    fits is cut, and the page's own horizontal scrollers (tables, rails) keep working (2026-10-29). */
 html{overflow-x:clip}
-.sc-hero::before{content:'';position:absolute;z-index:-1;inset:-40px 0 auto;height:340px;pointer-events:none;background:radial-gradient(ellipse at 30% 20%,color-mix(in srgb,var(--accent,#3b82f6) 22%,transparent),transparent 62%),radial-gradient(ellipse at 80% 0%,color-mix(in srgb,var(--secondary,#22d3ee) 14%,transparent),transparent 58%);filter:blur(10px);opacity:.9}
+.sc-hero::before{content:'';position:absolute;z-index:-1;inset:-40px 0 auto;height:340px;pointer-events:none;background:radial-gradient(ellipse at 30% 20%,color-mix(in srgb,var(--accent,#3b82f6) 22%,transparent),transparent 62%),radial-gradient(ellipse at 80% 0%,color-mix(in srgb,var(--secondary,#22d3ee) 14%,transparent),transparent 58%);opacity:.9}
 @keyframes scPulse{50%{opacity:.35}}
 @supports (animation-timeline:view()){.sc-sec{animation:scRise linear both;animation-timeline:view();animation-range:entry 0% cover 18%}html[data-ov-motion=off] .sc-sec{animation:none}}
 @keyframes scRise{from{transform:translateY(calc(18px * var(--ov-move,1)))}to{transform:none}}
@@ -344,16 +346,20 @@ html{overflow-x:clip}
 /* 4.291.0: the network section is Live's (plan §AD.15): a deep surface, a slow aurora, twinkling points, the count, a
    chip per kind and every kind open (a grid on wide screens, one sideways row on a phone). */
 .sc-onenet{--on-ink:var(--text-primary,#e6edf7);--on-soft:var(--text-secondary,#a8b3c4);--on-mute:var(--text-muted,#7d8aa0);--on-card:color-mix(in srgb,var(--bg-card,#111a2b) 88%,transparent);--on-line:color-mix(in srgb,var(--text-primary,#fff) 9%,transparent);position:relative;isolation:isolate;overflow:hidden;padding:46px clamp(14px,4vw,40px) 34px;border-radius:24px;border:1px solid var(--on-line);background:radial-gradient(120% 80% at 10% 0%,color-mix(in srgb,#3b82f6 22%,transparent),transparent 60%),radial-gradient(90% 70% at 95% 10%,color-mix(in srgb,#a855f7 20%,transparent),transparent 60%),radial-gradient(80% 60% at 50% 110%,color-mix(in srgb,#14b8a6 14%,transparent),transparent 70%),var(--bg-secondary,#0c1322)}
-.sc-onenet::before{content:'';position:absolute;inset:-40% -20% auto;height:120%;z-index:-1;pointer-events:none;background:conic-gradient(from 200deg at 50% 50%,transparent 0 30%,color-mix(in srgb,#38bdf8 22%,transparent) 40%,transparent 52%,color-mix(in srgb,#f472b6 16%,transparent) 64%,transparent 76%);filter:blur(48px);opacity:.7;animation:scOnenetAurora 22s ease-in-out infinite alternate}
+.sc-onenet::before{content:'';position:absolute;inset:-40% -20% auto;height:120%;z-index:-1;pointer-events:none;background:conic-gradient(from 200deg at 50% 50%,transparent 0 30%,color-mix(in srgb,#38bdf8 22%,transparent) 40%,transparent 52%,color-mix(in srgb,#f472b6 16%,transparent) 64%,transparent 76%);filter:blur(48px);opacity:.7;transition:transform .4s var(--ov-ease-out,ease),opacity .4s var(--ov-ease-out,ease)}
+/* The network holds still at rest (heroes-hold-still): drift, twinkle and ping run only while someone is with it. */
+.sc-onenet:hover::before,.sc-onenet:focus-within::before,.sc-onenet:active::before{animation:scOnenetAurora 22s ease-in-out infinite alternate}
 @keyframes scOnenetAurora{from{transform:translate3d(-6%,0,0) rotate(0deg)}to{transform:translate3d(6%,4%,0) rotate(14deg)}}
 .sc-onenet-sky{position:absolute;inset:0;z-index:-1;pointer-events:none}
-.sc-onenet-sky i{position:absolute;width:3px;height:3px;border-radius:50%;background:#fff;opacity:0;box-shadow:0 0 8px 1px color-mix(in srgb,#93c5fd 70%,transparent);animation:scOnenetTwinkle 5.5s ease-in-out infinite}
+.sc-onenet-sky i{position:absolute;width:3px;height:3px;border-radius:50%;background:#fff;opacity:0;box-shadow:0 0 8px 1px color-mix(in srgb,#93c5fd 70%,transparent);transition:transform .4s var(--ov-ease-out,ease),opacity .4s var(--ov-ease-out,ease)}
+.sc-onenet:hover .sc-onenet-sky i,.sc-onenet:focus-within .sc-onenet-sky i,.sc-onenet:active .sc-onenet-sky i{animation:scOnenetTwinkle 5.5s ease-in-out infinite}
 .sc-onenet-sky i:nth-child(1){left:6%;top:14%;animation-delay:-.4s}.sc-onenet-sky i:nth-child(2){left:18%;top:34%;animation-delay:-1.8s}.sc-onenet-sky i:nth-child(3){left:31%;top:9%;animation-delay:-3.1s}.sc-onenet-sky i:nth-child(4){left:44%;top:26%;animation-delay:-.9s}.sc-onenet-sky i:nth-child(5){left:57%;top:6%;animation-delay:-2.6s}.sc-onenet-sky i:nth-child(6){left:68%;top:31%;animation-delay:-4.2s}.sc-onenet-sky i:nth-child(7){left:79%;top:12%;animation-delay:-1.2s}.sc-onenet-sky i:nth-child(8){left:91%;top:27%;animation-delay:-3.7s}.sc-onenet-sky i:nth-child(9){left:12%;top:58%;animation-delay:-2.2s}.sc-onenet-sky i:nth-child(10){left:86%;top:62%;animation-delay:-.2s}.sc-onenet-sky i:nth-child(11){left:49%;top:84%;animation-delay:-4.8s}.sc-onenet-sky i:nth-child(12){left:72%;top:88%;animation-delay:-1.5s}
 @keyframes scOnenetTwinkle{0%,100%{opacity:0;transform:scale(.6)}45%{opacity:.85;transform:scale(1)}60%{opacity:.35}}
 .sc-onenet-head{max-width:760px;margin:0 auto 26px;text-align:center}
 .sc-onenet-eyebrow{display:inline-flex;align-items:center;gap:8px;margin:0 0 14px;padding:6px 12px;border-radius:999px;border:1px solid var(--on-line);background:color-mix(in srgb,var(--bg-primary,#0a0f1c) 55%,transparent);color:var(--on-soft);font-size:.75rem;font-weight:700;letter-spacing:.12em;text-transform:uppercase}
 .sc-onenet-dot{position:relative;width:8px;height:8px;border-radius:50%;background:#22c55e}
-.sc-onenet-dot::after{content:'';position:absolute;inset:0;border-radius:50%;background:color-mix(in srgb,#22c55e 55%,transparent);pointer-events:none;animation:scOnenetPing 2.2s ease-out infinite}
+.sc-onenet-dot::after{content:'';position:absolute;inset:0;border-radius:50%;background:color-mix(in srgb,#22c55e 55%,transparent);pointer-events:none;transition:transform .4s var(--ov-ease-out,ease),opacity .4s var(--ov-ease-out,ease)}
+.sc-onenet:hover .sc-onenet-dot::after,.sc-onenet:focus-within .sc-onenet-dot::after,.sc-onenet:active .sc-onenet-dot::after{animation:scOnenetPing 2.2s ease-out infinite}
 @keyframes scOnenetPing{0%{transform:scale(1);opacity:1}80%,100%{transform:scale(3.5);opacity:0}}
 .sc-onenet-head h2{margin:0;color:var(--on-ink);font-size:clamp(1.7rem,4.6vw,2.9rem);line-height:1.08;font-weight:850;letter-spacing:-.035em;text-wrap:balance}
 .sc-onenet-count{display:inline-block;min-width:2ch;font-variant-numeric:tabular-nums;background:linear-gradient(100deg,#38bdf8,#a78bfa 45%,#f472b6 90%);-webkit-background-clip:text;background-clip:text;color:transparent}
@@ -386,6 +392,9 @@ html{overflow-x:clip}
 html[data-theme-mode="light"] .sc-onenet::before{opacity:.35}
 html[data-ov-motion=off] .sc-onenet::before,html[data-ov-motion=off] .sc-onenet-dot,html[data-ov-motion=off] .sc-onenet-dot::after{animation:none}html[data-ov-motion=off] .sc-onenet-dot::after{opacity:0}
 html[data-ov-motion=off] .sc-onenet-sky i{animation:none;opacity:.45}
+/* Off beats presence: hovering never restarts what Off removed. */
+html[data-ov-motion=off] .sc-onenet:hover::before,html[data-ov-motion=off] .sc-onenet:focus-within::before,html[data-ov-motion=off] .sc-onenet:active::before,html[data-ov-motion=off] .sc-onenet:hover .sc-onenet-sky i,html[data-ov-motion=off] .sc-onenet:focus-within .sc-onenet-sky i,html[data-ov-motion=off] .sc-onenet:active .sc-onenet-sky i,html[data-ov-motion=off] .sc-onenet:hover .sc-onenet-dot::after,html[data-ov-motion=off] .sc-onenet:focus-within .sc-onenet-dot::after,html[data-ov-motion=off] .sc-onenet:active .sc-onenet-dot::after{animation:none}
+html[data-ov-motion=off] .sc-hero:hover .sc-aura-glow,html[data-ov-motion=off] .sc-hero:focus-within .sc-aura-glow,html[data-ov-motion=off] .sc-hero:active .sc-aura-glow{animation:none}
 html[data-ov-motion=reduced] .sc-onenet::before{animation-duration:44s}
 .ov-appicon{--ova-h:215;--ova-size:56px;position:relative;display:inline-block;flex:none;width:var(--ova-size);height:var(--ova-size);border-radius:var(--ov-app-corner, 22.5%);overflow:hidden;vertical-align:middle;background:linear-gradient(150deg,hsl(var(--ova-h) 72% 58% / .36),hsl(var(--ova-h) 70% 38% / .2));box-shadow:inset 0 0 0 1px hsl(var(--ova-h) 70% 64% / .3)}
 .ov-appicon>.ov-icon{position:absolute;inset:0;width:100%;height:100%;display:block;--ovi-glyph:hsl(var(--ova-h) 92% 84%);color:hsl(var(--ova-h) 92% 84%)}
