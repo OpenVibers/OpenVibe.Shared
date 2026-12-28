@@ -11,7 +11,7 @@ const agent = require('../agent-layer');
     const app = express();
     const seen = [];
     agent.mount(app, {
-        descriptor: { id: 'party', name: 'OpenVibe.Party', home: 'https://openvibe.party', search: false },
+        descriptor: { id: 'party', name: 'OpenVibe.Party', home: 'https://openvibe.party', search: false, llmsFull: false },
         render: async (path, options = {}) => { seen.push({ path, host: options.host, query: String(options.query || '') }); return { html: '<html><head><title>Watch together</title><meta name="robots" content="index, follow"></head><body><main><h1>Watch together</h1></main></body></html>' }; },
     });
     const server = app.listen(0);
@@ -34,6 +34,18 @@ const agent = require('../agent-layer');
         const withQuery = await ask('/?format=markdown&a=1');
         assert.strictEqual(withQuery.status, 200);
         assert.strictEqual(seen[1].query, 'a=1', 'and the query the reader gave');
+        // The site's own agent.json: a site with no full-text file and no search says so instead of naming what 404s.
+        const card = await ask('/.well-known/agent.json');
+        assert.strictEqual(card.status, 200);
+        const manifest = JSON.parse(await new Promise((resolve, reject) => {
+            const req = http.request({ host: '127.0.0.1', port: server.address().port, path: '/.well-known/agent.json', headers: { host: 'openvibe.party' } }, (res) => { let text = ''; res.on('data', (c) => { text += c; }); res.on('end', () => resolve(text)); });
+            req.on('error', reject);
+            req.end();
+        }));
+        assert.strictEqual(manifest.home, 'https://openvibe.party');
+        assert.strictEqual(manifest.llmsFull, undefined, 'no full-text file is named');
+        assert.strictEqual(manifest.search, undefined, 'no search address is named');
+        assert.strictEqual(manifest.llms, 'https://openvibe.party/llms.txt');
     } finally { server.close(); }
     console.log('agent layer: render() is told which host the reader asked for');
 })().catch((e) => { console.error(e); process.exit(1); });

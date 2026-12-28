@@ -143,7 +143,8 @@ function agentManifest(descriptor = {}, overrides = {}) {
         api: abs(d.api), openapi: abs(d.openapi),
         mcp: d.mcp ? { transport: 'streamable-http', ...d.mcp, url: abs(d.mcp.url) } : undefined,
         docs: abs(d.docs), llms: abs(d.llms || (home && '/llms.txt')),
-        llmsFull: abs(d.llmsFull || (home && '/llms-full.txt')), sitemap: abs(d.sitemap || (home && '/sitemap.xml')),
+        // A site that has no full-text file of its own says so (`llmsFull: false`): nothing is advertised that 404s.
+        llmsFull: d.llmsFull === false ? undefined : abs(d.llmsFull || (home && '/llms-full.txt')), sitemap: abs(d.sitemap || (home && '/sitemap.xml')),
         ...(home && search ? { search: abs(search) } : {}),
         policy: { robots: 'https://openvibe.network/bot.json', ...d.policy },
     };
