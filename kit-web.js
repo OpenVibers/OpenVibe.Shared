@@ -23,9 +23,8 @@
  *   pages          a[data-ovk-next="#list"] (4.419.0): the list's next page loads in place as the link nears the screen:
  *                  the same list on that page (by its id) brings its items and its own next link. Without JavaScript,
  *                  or when a load fails, the link is the plain way on (same site only).
- *   card previews  .ovk-card video[data-src]: a muted loop while the card is hovered or focused (pointers only, never
- *                  under reduced motion; the file loads only then). On a phone, holding the picture 350 ms plays it,
- *                  sliding moves through it, letting go ends it and opens nothing (Calm, Off, Saver: a still)
+ *   card previews  kit.card({ video }) marks the card with data-ov-preview: the shared ov-card-preview.js (navbar.js
+ *                  loads it) plays it on hover, focus or a 350 ms hold of the picture (docs/card-preview.md)
  *   hold           .ovk-btn[data-hold="1200"]: press and hold to confirm (the fill runs; letting go early cancels; Enter or
  *                  Space held works the same); the click goes through only after the hold
  *   busy(button, work)   shows the work on the button: busy (the words stay, the wait beside them, aria-busy), then a
@@ -195,9 +194,6 @@
         }
         if (!agoTimer && typeof setInterval === 'function') agoTimer = setInterval(() => refreshAgo(document), 60000);
     }
-    // The touch previews' shared state: the card previewed last (its next hold is the browser's), and whether the click
-    // a lift may still send is the preview's to eat. Any next press, from a finger, a mouse or a key, clears that.
-    const touchPeek = { last: null, eat: false };
     function enhance(rootEl) {
         try { refreshAgo(rootEl); } catch { /* times stay as drawn */ }
         if (typeof document === 'undefined') return;
@@ -589,99 +585,6 @@
                 }, () => {});
             });
         });
-        // Card previews: a muted loop while hovered or focused, on computers only, never under reduced motion.
-        if (fine) all('.ovk-card').forEach((c) => {
-            const v = c.querySelector('video.ovk-card-video[data-src]');
-            if (!v || !once(c, 'ovkPeek')) return;
-            const on = () => { if (still()) return; if (!v.src) v.src = v.getAttribute('data-src'); c.classList.add('is-playing'); const p = v.play(); if (p && p.catch) p.catch(() => {}); };
-            const off = () => { c.classList.remove('is-playing'); try { v.pause(); } catch (e) { /* not started */ } };
-            c.addEventListener('mouseenter', on); c.addEventListener('mouseleave', off);
-            c.addEventListener('focusin', on); c.addEventListener('focusout', off);
-        });
-        // Card previews by touch (the owner, ask 57: on a phone "they never seem to work properly"). Holding the card's
-        // picture for 350 ms plays the same muted preview in it; sliding the finger moves through a recording; letting go
-        // ends it and opens nothing. A short tap opens the card as before, and a finger that moves first is a scroll that
-        // never starts one. The browser's own menu for the link stays: a hold on the title, or the next hold on the same
-        // card. Nothing loads before the hold. Calm, Off and Data: Saver (or the browser's data saver) get a still from
-        // the middle instead of moving pictures.
-        all('.ovk-card').forEach((c) => {
-            const v = c.querySelector('video.ovk-card-video[data-src]');
-            const pic = c.querySelector('.ovk-card-media');
-            if (!v || !pic || !once(c, 'ovkHold')) return;
-            bindTouchPeek();
-            // spent: the hold ran its 350 ms on a card the page had removed by then; its lift is still the hold's.
-            let timer = 0, x0 = 0, y0 = 0, on = false, calm = false, spent = false;
-            const quiet = () => {
-                const m = motionAttr(), d = document.documentElement.getAttribute('data-ov-data');
-                if (m === 'off' || m === 'reduced' || d === 'saver') return true;
-                if (!m && typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches) return true;
-                try { const n = navigator.connection; return d !== 'full' && !!(n && (n.saveData || /^(slow-2g|2g)$/.test(String(n.effectiveType || '')))); } catch (e) { return false; }
-            };
-            const middle = () => { if (on && calm && Number.isFinite(v.duration) && v.duration > 0) v.currentTime = v.duration / 2; };
-            v.addEventListener('loadedmetadata', middle);
-            const start = () => {
-                timer = 0;
-                // Read again when it is due: the page can replace the card in the 350 ms (a boosted swap, a list
-                // redrawn). A card that left the page plays, loads and marks nothing.
-                if (!c.isConnected) { c.classList.remove('is-pressing'); spent = true; return; }
-                on = true; calm = quiet(); touchPeek.last = c;
-                c.classList.add('is-playing');
-                if (calm) v.preload = 'metadata';
-                if (!v.getAttribute('src')) v.src = v.getAttribute('data-src');
-                if (calm) { if (v.readyState >= 1) middle(); else v.load(); return; }
-                const p = v.play(); if (p && p.catch) p.catch(() => {});
-            };
-            const end = (e) => {
-                clearTimeout(timer); timer = 0;
-                c.classList.remove('is-pressing');
-                const held = on || spent;
-                spent = false;
-                if (!held) return;
-                if (on) {
-                    on = false; c.classList.remove('is-playing');
-                    try { v.pause(); } catch (err) { /* not started */ }
-                }
-                // The lift is the preview's, never a tap: on this card, or on whatever slid under the finger (Live #2078),
-                // as when the card was replaced during the hold and a new one lies under it.
-                if (e) { touchPeek.eat = true; if (e.cancelable) e.preventDefault(); }
-            };
-            c.addEventListener('touchstart', (e) => {
-                end();
-                const t = e.touches[0], r = pic.getBoundingClientRect();
-                if (e.touches.length !== 1 || !t || t.clientX < r.left || t.clientX > r.right || t.clientY < r.top || t.clientY > r.bottom) return;
-                if (e.target.closest('button, summary, input, select, textarea, .ovk-more')) return;
-                // The next hold on a card just previewed is the browser's (its menu for the link).
-                if (touchPeek.last === c) { touchPeek.last = null; return; }
-                touchPeek.last = null;
-                x0 = t.clientX; y0 = t.clientY;
-                c.classList.add('is-pressing');
-                timer = setTimeout(start, 350);
-            }, { passive: true });
-            c.addEventListener('touchmove', (e) => {
-                const t = e.touches[0];
-                if (!t) return;
-                if (timer && Math.hypot(t.clientX - x0, t.clientY - y0) > 10) { end(); return; }
-                if (!on) return;
-                if (e.cancelable) e.preventDefault();
-                if (calm || !Number.isFinite(v.duration) || !(v.duration > 0)) return;
-                const r = pic.getBoundingClientRect();
-                if (!v.paused) v.pause();
-                v.currentTime = Math.max(0, Math.min(1, (t.clientX - r.left) / (r.width || 1))) * v.duration;
-            }, { passive: false });
-            c.addEventListener('touchend', end);
-            c.addEventListener('touchcancel', end);
-            c.addEventListener('contextmenu', (e) => { if (on || timer) e.preventDefault(); });
-        });
-    }
-    function bindTouchPeek() {
-        if (root.__ovkTouchPeek) return;
-        root.__ovkTouchPeek = true;
-        const fresh = () => { touchPeek.eat = false; };
-        ['touchstart', 'pointerdown', 'keydown'].forEach((t) => document.addEventListener(t, fresh, { capture: true, passive: true }));
-        document.addEventListener('click', (e) => {
-            if (!touchPeek.eat) return;
-            touchPeek.eat = false; e.preventDefault(); e.stopImmediatePropagation();
-        }, true);
     }
 
 

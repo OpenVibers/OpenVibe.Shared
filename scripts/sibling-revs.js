@@ -59,7 +59,9 @@ const FILES = ['ov-upload.js', 'link-names.js', 'ov-related.js', 'ov-termcard.js
     // the picker and the voice.
     'guide.js', 'ov-picker.js', 'ov-speak.js',
     // Plan 178: TV mode, loaded only where a site said tv: true and the browser opted in with ?tv=1.
-    'ov-tv.js'];
+    'ov-tv.js',
+    // The one card preview (ask 57), loaded once a page has a card with data-ov-preview.
+    'ov-card-preview.js'];
 // 12-25: the look of each script above (search.css of search.js …): the navbar asks for it together with the script, by the very address
 // the script links a moment later (its CSS_REV is the same hash of the same file).
 FILES.push(...FILES.filter((f) => f.endsWith('.js')).map((f) => f.replace(/\.js$/, '.css')).filter((f) => !FILES.includes(f) && fs.existsSync(path.join(ROOT, f))));
@@ -154,7 +156,8 @@ const OWN = { 'player.js': { name: 'CREDENTIALS_REV', files: ['credentials.js'] 
     'ov-player-core.js': { name: 'PARTS_REV', files: ['player.js', 'player.css', 'player-prefs.js', 'ov-captions.js', 'ov-timeline.js', 'ov-seek-preview.js', 'ov-float.js'] },
     // 12-23 (plan 46): two tables no release refreshed; OVFloat.ui's had kept a sheet two releases old.
     'ov-float-ui.js': { name: 'CSS_REV', files: ['ov-float-ui.css'] },
-    'ov-view-switch.js': { name: 'CSS_REV', files: ['ov-view-switch.css'] } };
+    'ov-view-switch.js': { name: 'CSS_REV', files: ['ov-view-switch.css'] },
+    'ov-card-preview.js': { name: 'CSS_REV', files: ['ov-card-preview.css'] } };
 const table = (name, files) => `    const ${name} = { ${files.map((f) => `'${f}': '${hashAsset(fs.readFileSync(path.join(ROOT, f)))}'`).join(', ')} };`;
 function writeOwn() {
     for (const [file, { name, files }] of Object.entries(OWN)) {

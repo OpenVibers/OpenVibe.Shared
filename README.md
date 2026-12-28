@@ -1122,6 +1122,14 @@ working. Colours follow the site's `--accent`. `OpenVibePlayer.enhance(video)` f
 player-prefs and, when asked, the float. It loads only what the preset needs; `destroy()` takes it all away. The table
 of presets, parts and options, and a demo: [docs/player.md](docs/player.md).
 
+### Card previews (`ov-card-preview.js`)
+
+One moving preview for every video card, on a computer and on a phone. A card takes part by its attributes alone
+(`data-ov-preview`, `-webm`, `-hls`, `-strip`, `-poster`, `-auto`), whatever its classes; navbar.js loads the file once a
+page has one. A resting mouse, keyboard focus or a 350 ms hold plays it, one at a time and muted; Calm, Off and
+Data: Saver get a still. `kit.card({ video })` and the Feed use it. `window.OVCardPreview.stop()` ends the one playing.
+The table of attributes, the behaviour and a demo: [docs/card-preview.md](docs/card-preview.md).
+
 ### What people wear (`items.js`, `items.css`)
 
 The items a person has equipped in OpenVibe.Inventory, drawn the same on every site (plan T21). Mark each name with

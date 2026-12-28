@@ -92,6 +92,7 @@ const BROWSER = Object.freeze([
     'ov-face.js',           // 4.318.0: OVFace, an agent's face on every surface (ov-run.js and ov-session.js draw with it)
     'ov-linkcard.js',
     'ov-preview.js',        // content previews in cards and the shared tooltip
+    'ov-card-preview.js',   // OVCardPreview: one moving preview for every video card, by its data-ov-preview attributes (navbar.js loads it)
     'ov-connectors.js',     // 12-20: OVConnectors, the cards for linked accounts and outside places (restreams, apps, keys), on every site
     'link-names.js',        // a link that shows an address shows the site's name: GitHub, PayPal, OpenVibe.Video (navbar.js loads it)
     'ov-terms.js',          // the network's term linker (plan-link-graph-1218): our terms link to our pages, server or browser
@@ -169,6 +170,7 @@ const STYLES = Object.freeze([
     'ov-connectors.css',    // ov-connectors.js's look: the cards, the switch, the ⋯ menu, the add tile
     'ov-linkcard.css',      // 4.321.0: OVLinkCard's look, for a page that draws link cards on the server (OVLinkCard.html)
     'ov-preview.css',       // OvPreview cards and rich tooltip
+    'ov-card-preview.css',  // the card preview's video, still, strip, progress line and hold (ov-card-preview.js links it)
     'ov-share.css',         // ov-share.js's look: the sheet, the recipient's offer banner, the not-on-the-list gate (docs/share.md)
     'ov-upload.css',        // picker, queue and ov-progress states
     'chat-ai-mark.css',   // shared, always-on AI viewer disclosure

@@ -1,0 +1,9 @@
+/* openvibe-shared/ov-card-preview.css — the card preview's few styles (ov-card-preview.js links it; docs/card-preview.md). */
+.ovcp-box { position: relative; }
+.ovcp-media { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background-repeat: no-repeat; border-radius: inherit; pointer-events: none; opacity: 0; transition: opacity .2s; }
+.ovcp-media.is-on { opacity: 1; }
+html[data-ov-motion="off"] .ovcp-media { transition: none; }
+/* How far it has played: a thin line along the bottom of the picture. */
+.ovcp-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--accent, Highlight); transform: scaleX(var(--ovcp-p, 0)); transform-origin: 0 50%; pointer-events: none; }
+/* A finger holding a card: the hold is the preview's, not the link's menu or a text selection. */
+.ovcp-pressing, .ovcp-pressing a { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }

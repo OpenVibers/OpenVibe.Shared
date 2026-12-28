@@ -2129,20 +2129,12 @@
             .then((r) => (r.ok ? r.json() : null)).then((j) => (j && Array.isArray(j.items) ? { ...j, items: j.items.map(visibleMediaGroup).filter(Boolean) } : null)).catch(() => null)
             .finally(() => clearTimeout(t));
     }
-    // A preview is a video that starts by itself: Calm and Off both leave it to a tap, as does Data: Saver (plan 215;
-    // html[data-ov-data], theme-loader.js) or the browser's data saver unless the person chose Full. The card keeps its
-    // still art and still opens the full video.
-    const still = () => { try { const m = document.documentElement.getAttribute('data-ov-motion'), dt = document.documentElement.getAttribute('data-ov-data'); return dt === 'saver' || m === 'off' || m === 'reduced' || (!m && matchMedia('(prefers-reduced-motion: reduce)').matches) || (dt !== 'full' && !!(navigator.connection && (navigator.connection.saveData || /^(slow-2g|2g)$/.test(String(navigator.connection.effectiveType || ''))))); } catch { return false; } };
     const count = (n) => { const v = Number(n) || 0; return v >= 1000 ? `${(v / 1000).toFixed(v >= 10000 ? 0 : 1)}k` : String(v); };
     const replayCount = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 });
-    // One active preview across every mounted Feed. Only supplied media is
-    // played: no link inspection or metadata request is used to discover it.
-    let player = null, activePreview = null, audioPlaying = null;
-    const visiblePreviews = new Map(), previewIntent = new WeakSet(), previewReset = new WeakMap();
-    // A hover, focus or touch hold belongs to the moment it happened. A card that leaves the page (a search
-    // detaches it) gets no pointerleave or blur, so its intent and any pending hold are dropped here; a restored
-    // card waits for a fresh one.
-    const forgetIntent = (box) => { previewReset.get(box)?.(); };
+    // A preview is the shared card preview (ov-card-preview.js, which navbar.js loads for data-ov-preview): one at a time
+    // across every Feed, hover, focus or a 350 ms hold for a recording, by itself for a live picture mostly on screen,
+    // a still under Calm, Off and Data: Saver. Only supplied media is played: no link inspection or metadata request.
+    let audioPlaying = null;
     function richAllowed(c) {
         const withheld = (x) => x && ((x.visibility && x.visibility !== 'public') || (x.audience && !['public', 'everyone'].includes(x.audience))
             || ['private', 'unlisted', 'explicit', 'nsfw', 'sensitive'].some(k => x[k] != null && x[k] !== false));
@@ -2168,63 +2160,11 @@
             id: first.id, url: first.url, media, title: n === 1 ? first.title : `${n} ${word}`,
             ...(n === 1 ? {} : { group: { count: n, items } }) };
     }
-    function stopPreview() {
-        const box = activePreview; activePreview = null;
-        const v = box?.querySelector('.ovfd-video');
-        if (v) { v.pause(); v.removeAttribute('src'); v.load(); v.remove(); }
-    }
-    function choosePreview() {
-        for (const [box] of visiblePreviews) if (!box.isConnected) { visiblePreviews.delete(box); forgetIntent(box); player?.unobserve(box); }
-        let chosen = null, best = 0;
-        if (!still() && !document.hidden && !audioPlaying) {
-            for (const [box, ratio] of visiblePreviews) {
-                if (ratio < .6 || (!box.hasAttribute('data-preview-live') && !previewIntent.has(box))) continue;
-                // A person pointing at a recording takes priority over the live
-                // picture, then the most visible candidate wins.
-                const score = ratio + (previewIntent.has(box) ? 2 : 0);
-                if (score > best) { chosen = box; best = score; }
-            }
-        }
-        if (chosen === activePreview) return;
-        stopPreview();
-        if (!chosen) return;
-        const v = document.createElement('video');
-        v.muted = true; v.loop = true; v.playsInline = true; v.setAttribute('playsinline', ''); v.preload = 'none';
-        v.className = 'ovfd-video'; v.src = chosen.getAttribute('data-preview'); chosen.append(v); activePreview = chosen;
-        v.play().catch(() => { if (activePreview === chosen && v.isConnected) stopPreview(); });
-    }
     function watchPreview(box, c) {
         const preview = safe(c.media && c.media.preview);
-        if (!preview || !/^https:/.test(preview) || !richAllowed(c) || typeof IntersectionObserver !== 'function') return;
-        if (!player) {
-            player = new IntersectionObserver((es) => {
-                es.forEach((x) => {
-                    if (x.isIntersecting && x.target.isConnected) visiblePreviews.set(x.target, x.intersectionRatio);
-                    else { visiblePreviews.delete(x.target); if (!x.target.isConnected) forgetIntent(x.target); }
-                });
-                choosePreview();
-            }, { threshold: [0, .6, .8, 1] });
-            document.addEventListener('visibilitychange', choosePreview);
-            root.addEventListener?.('ov:display', choosePreview);
-            navigator.connection?.addEventListener?.('change', choosePreview);
-            if (typeof MutationObserver === 'function') new MutationObserver(() => {
-                if (activePreview && !activePreview.isConnected || audioPlaying && !audioPlaying.isConnected) { if (audioPlaying && !audioPlaying.isConnected) audioPlaying = null; choosePreview(); }
-            }).observe(document.documentElement, { childList: true, subtree: true });
-        }
-        box.setAttribute('data-preview', preview);
-        if ((c.kind === 'live' || c.kind === 'stream') && c.live_now === true) box.setAttribute('data-preview-live', '');
-        else {
-            let hold = 0;
-            const on = () => { hold = 0; if (!box.isConnected) return; previewIntent.add(box); choosePreview(); }, off = () => { clearTimeout(hold); hold = 0; previewIntent.delete(box); choosePreview(); };
-            previewReset.set(box, () => { clearTimeout(hold); hold = 0; previewIntent.delete(box); });
-            box.addEventListener('pointerenter', (e) => { if (e.pointerType !== 'touch') on(); });
-            box.addEventListener('pointerleave', off);
-            box.addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch') hold = setTimeout(on, 350); });
-            box.addEventListener('pointerup', off); box.addEventListener('pointercancel', off);
-            const link = box.closest('a') || box.parentElement;
-            if (link) { link.addEventListener('focus', on); link.addEventListener('blur', off); }
-        }
-        player.observe(box);
+        if (!preview || !/^https:/.test(preview) || !richAllowed(c)) return;
+        box.setAttribute('data-ov-preview', preview);
+        if ((c.kind === 'live' || c.kind === 'stream') && c.live_now === true) box.setAttribute('data-ov-preview-auto', '');
     }
     const glyph = (name) => { const g = svgIcon(name); g.setAttribute('class', 'ovfd-gl'); return g; };
     // A moment in the reader's own zone and clock (theme-loader's time, 4.248.0; the owner, 11-14: "show the time based on the
@@ -3357,8 +3297,9 @@
         if (!url || new URL(url).protocol !== 'https:' || new URL(url).hostname !== 'openvibe.media') return post;
         const audio = h('audio', 'ovfd-track-player'); audio.setAttribute('controls', ''); audio.setAttribute('preload', 'none'); audio.setAttribute('src', url);
         audio.setAttribute('aria-label', 'Play track');
-        audio.addEventListener('play', () => { if (audioPlaying && audioPlaying !== audio) audioPlaying.pause(); audioPlaying = audio; stopPreview(); });
-        const done = () => { if (audioPlaying === audio) { audioPlaying = null; choosePreview(); } };
+        // One track at a time; a sound playing also stops a live picture that plays by itself (ov-card-preview.js).
+        audio.addEventListener('play', () => { if (audioPlaying && audioPlaying !== audio) audioPlaying.pause(); audioPlaying = audio; });
+        const done = () => { if (audioPlaying === audio) audioPlaying = null; };
         audio.addEventListener('pause', done); audio.addEventListener('ended', done);
         const footer = post.querySelector(':scope > .ovfd-acts'); post.insertBefore(audio, footer || null); return post;
     }
@@ -4424,15 +4365,6 @@
             if (!query) {
                 if (pausedCards) {
                     list.replaceChildren(...pausedCards);
-                    // Disconnected preview targets can have been pruned while searching.
-                    // Re-observe the original boxes, keeping their handlers but not their old
-                    // hover, focus or pending touch hold: a recording waits for a fresh one.
-                    if (player) list.querySelectorAll('[data-preview]').forEach(box => {
-                        visiblePreviews.delete(box);
-                        forgetIntent(box);
-                        player.unobserve(box);
-                        player.observe(box);
-                    });
                     pausedCards = null;
                     showPending();
                     more(!cursor);
