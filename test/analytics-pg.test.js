@@ -150,6 +150,34 @@ const res = (status = 200) => ({ statusCode: status });
         ]);
     }
     await shown.destroy();
+
+    // The recount of older days stops where bot rows are pruned (Network keeps them 7 days): a day 10 days old keeps the
+    // bot hits and API calls it was counted with, and a day 4 days old is still counted again.
+    const raw = (svc, type, isBot, at) => db.query(`INSERT INTO analytics_events (service, event_type, path, status_code, is_bot, created_at)
+        VALUES ($1, $2, '/', 200, $3, $4)`, [svc, type, isBot, at]);
+    const daily = async (svc, date) => (await db.many('SELECT pageviews, api_calls, bot_hits FROM analytics_daily WHERE service = $1 AND date = $2', [svc, date]))
+        .map((x) => [x.pageviews, x.api_calls, x.bot_hits].map(Number))[0];
+    now = Date.parse('2026-09-20T12:00:00Z');
+    const kept = new AnalyticsTrackerPg(db, 'recount', { timers: false, now: () => now, retention: { days: 30, botDays: 7 } });
+    for (const day of ['2026-09-10', '2026-09-16']) {
+        await raw('recount', 'pageview', 0, `${day} 09:00:00`); await raw('recount', 'pageview', 1, `${day} 09:00:00`);
+        await raw('recount', 'api_call', 1, `${day} 09:00:00`);
+        await kept._aggregateDay(day);
+    }
+    assert.deepStrictEqual(await daily('recount', '2026-09-10'), [1, 1, 2]);
+    await pruneRawEventsPg(db, { days: 30, botDays: 7, service: 'recount', now: () => now });
+    await raw('recount', 'pageview', 0, '2026-09-16 10:00:00');
+    for (let i = 0; i < 31; i++) await kept.aggregate();
+    assert.deepStrictEqual(await daily('recount', '2026-09-10'), [1, 1, 2], 'a day past bot retention keeps its bot hits and API calls');
+    assert.deepStrictEqual(await daily('recount', '2026-09-16'), [2, 1, 2], 'a day within it is counted again');
+    await kept.destroy();
+    // With one retention for all rows, days up to 29 back are still counted again.
+    const whole = new AnalyticsTrackerPg(db, 'recount30', { timers: false, now: () => now });
+    await raw('recount30', 'pageview', 0, '2026-08-23 09:00:00'); await whole._aggregateDay('2026-08-23');
+    await raw('recount30', 'pageview', 0, '2026-08-23 10:00:00');
+    for (let i = 0; i < 31; i++) await whole.aggregate();
+    assert.deepStrictEqual(await daily('recount30', '2026-08-23'), [2, 0, 0], 'a day 28 days old is counted again');
+    await whole.destroy();
     await a.destroy(); await b.destroy(); await db.close();
     console.log('analytics-pg: all checks passed');
 })().catch((err) => { console.error(err); process.exit(1); });

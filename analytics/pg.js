@@ -159,6 +159,11 @@ class AnalyticsTrackerPg extends AnalyticsTrackerCore {
         this._flushing = null;
         this._failures = 0;            // flushes that failed in a row
         this._failedAt = 0;            // when the last of them failed
+        const r = opts.retention && typeof opts.retention === 'object' ? opts.retention : {};
+        const days = r.days || 30;
+        const botDays = r.botDays || days;
+        // The oldest day aggregate() counts again: the last whole day whose raw rows, the bots' too, are all still kept.
+        this._recountMax = Math.min(30, days, botDays) - 1;
         if (opts.timers !== false) {
             const every = (fn, ms) => { const t = setInterval(fn, ms); if (t.unref) t.unref(); this._timers.push(t); };
             const once = (fn, ms) => { const t = setTimeout(fn, ms); if (t.unref) t.unref(); this._timers.push(t); };
@@ -166,9 +171,6 @@ class AnalyticsTrackerPg extends AnalyticsTrackerCore {
             every(() => { this.aggregate().catch(() => {}); }, 3600e3);
             once(() => { this.aggregate().catch(() => {}); }, 10_000);
             if (opts.retention !== false) {
-                const r = opts.retention && typeof opts.retention === 'object' ? opts.retention : {};
-                const days = r.days || 30;
-                const botDays = r.botDays || days;
                 const run = () => { pruneRawEventsPg(db, { days, botDays, now: this._now }).catch((err) => console.error(`[Analytics:${service}] prune error:`, err.message)); };
                 once(run, r.initialDelayMs == null ? 5 * 60e3 : r.initialDelayMs);
                 every(run, r.intervalMs || DAY);
@@ -343,9 +345,10 @@ class AnalyticsTrackerPg extends AnalyticsTrackerCore {
                 hours.add(p.hour);
             }
             // 4.397.0: page views became people's only. Each pass also counts one older day again (from yesterday back over
-            // the 30 days raw events are kept), so the history reads the same way within a month of passes.
+            // the days raw events are kept), so the history reads the same way within a month of passes. It stops at the
+            // shorter of days and botDays: a day whose bot rows are already pruned would lose its bot hits and API calls.
             this._recount = this._recount == null ? 2 : this._recount;
-            if (this._recount <= 30) { days.add(dayOf(nowMs - this._recount * DAY)); this._recount += 1; }
+            if (this._recount <= this._recountMax) { days.add(dayOf(nowMs - this._recount * DAY)); this._recount += 1; }
             for (const h of hours) await this._aggregateHour(h);
             for (const d of days) await this._aggregateDay(d);
             await this.db.query('DELETE FROM analytics_visitor_days WHERE service = $1 AND day < $2', [this.service, today]);
