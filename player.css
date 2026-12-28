@@ -188,12 +188,13 @@
 .ov-player-big svg { width: 32px; height: 32px; }
 .ov-player-big:hover { background: var(--ovp-accent); }
 .ov-player:not(.is-start):not(.is-ended) .ov-player-big { opacity: 0; pointer-events: none; }
-/* While the seek bar's hover picture shows (ov-timeline: .ovtl.is-previewing, in the bar or just after the player), it
-   is the top layer: the bar rises over everything floating in the picture, and the big Play button and the other floats
-   step back until it goes. A press on the picture still plays. */
+/* While the seek bar's hover picture shows (ov-timeline: .ovtl.is-previewing, in the bar or in the element right after
+   the player, as Media mounts it), it is the top layer: the bar rises over everything floating in the picture, and the
+   big Play button and the other floats step back until it goes. A press on the picture still plays. Only the player the
+   bar belongs to: another player beside it (its own bar after it) keeps its controls. */
 .ov-player:has(.ovtl.is-previewing) .ov-player-bar { z-index: 40; }
 .ov-player:has(.ovtl.is-previewing) :is(.ov-player-big, .ov-player-flash, .ov-player-unmute, .ov-player-cred, .ov-player-message, .ov-player-ad-line, .ov-player-audio-tag),
-.ov-player:has(~ * .ovtl.is-previewing) :is(.ov-player-big, .ov-player-flash, .ov-player-unmute, .ov-player-cred, .ov-player-message, .ov-player-ad-line, .ov-player-audio-tag) { opacity: 0; pointer-events: none; }
+.ov-player:has(+ .ovtl.is-previewing, + * .ovtl.is-previewing) :is(.ov-player-big, .ov-player-flash, .ov-player-unmute, .ov-player-cred, .ov-player-message, .ov-player-ad-line, .ov-player-audio-tag) { opacity: 0; pointer-events: none; }
 
 /* Buffering: three dots hopping in turn over the picture (nothing spins). */
 .ov-player-spinner { position: relative; display: inline-block; width: 8px; height: 8px; margin: 0 14px; border: 0; border-radius: 50%; background: #fff; animation: ov-player-hop 1s ease-in-out .15s infinite; }

@@ -8,7 +8,9 @@
 //   - while it shows, the big Play button steps back; when it goes, the button is back and a press on it plays;
 //   - a press on the picture while it shows still plays (mouse);
 //   - on touch it ends at least 24 px above the finger;
-//   - a sprite tile still fills the picture's box when the picture is smaller.
+//   - a sprite tile still fills the picture's box when the picture is smaller;
+//   - two player/bar pairs side by side in one parent (Media's layout, twice): a preview steps back only its own
+//     player's Play button, the other stays shown and pressable, in light and dark.
 const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
@@ -79,6 +81,37 @@ ${stub}
 })();
 </script></body></html>`;
 
+// Two independent pairs in one parent, each player followed by its own bar (Media's layout, twice).
+const pairs = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="/player.css"><style>
+body { margin: 0; background: #0b1120; font-family: sans-serif; }
+.player { position: relative; background: #000; }
+.player video { display: block; width: 100%; aspect-ratio: 16 / 9; background: #000; }
+.player .ovv-timelinebar { padding: 2px 12px 10px; }
+.player .ovv-timelinebar .ovtl-trackwrap { padding-top: 40px; }
+</style></head><body>
+<div class="player"><video data-ov-player playsinline preload="none"></video><div class="ovv-timelinebar"></div>
+<video data-ov-player playsinline preload="none"></video><div class="ovv-timelinebar"></div></div>
+<script>
+document.querySelectorAll('video').forEach((v) => {
+    let playing = false;
+    Object.defineProperty(v, 'paused', { get: () => !playing });
+    Object.defineProperty(v, 'ended', { get: () => false });
+    v.play = () => { playing = true; v.dispatchEvent(new Event('play')); v.dispatchEvent(new Event('playing')); return Promise.resolve(); };
+    v.pause = () => { playing = false; v.dispatchEvent(new Event('pause')); };
+});
+window.__frames = { status: 'ready', max_distance_ms: 60000, sheets: [], recent: [] };
+window.__opts = () => ({ mode: 'vod', timeline: { start: 0, ranges: [{ from: 0, to: ${D} }], liveEdge: ${D}, windowEnd: ${D}, frames: window.__frames } });
+</script>
+<script src="/player.js"></script><script src="/ov-timeline.js"></script>
+<script>
+(function mount() {
+    if (document.querySelectorAll('.ov-player').length < 2 || !window.OpenVibeTimeline) return setTimeout(mount, 30);
+    window.tls = [...document.querySelectorAll('.ovv-timelinebar')].map((bar) => OpenVibeTimeline.create(bar, window.__opts()));
+    window.tl = window.tls[1];
+})();
+</script></body></html>`;
+
 // Runs in the page: points at a share of the bar with a mouse or a finger and measures the preview.
 const probe = `window.__point = (share, type) => {
     const t = document.querySelector('.ovtl-track'); const r = t.getBoundingClientRect();
@@ -117,7 +150,7 @@ const server = http.createServer((req, res) => {
     const p = req.url.split('?')[0];
     if (FILES[p]) { res.writeHead(200, { 'content-type': FILES[p] }); return res.end(fs.readFileSync(path.join(root, p.slice(1)))); }
     if (p.startsWith('/frames/')) { res.writeHead(200, { 'content-type': 'image/svg+xml' }); return res.end('<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900"><rect width="1600" height="900" fill="#456"/></svg>'); }
-    res.writeHead(200, { 'content-type': 'text/html' }); res.end(p === '/after' ? after : inBar);
+    res.writeHead(200, { 'content-type': 'text/html' }); res.end(p === '/after' ? after : p === '/pairs' ? pairs : inBar);
 });
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -168,6 +201,42 @@ async function check(browser, base, route, width, height) {
     }
 }
 
+// independent-player-pairs: a preview on one pair's bar steps back only that pair's Play button.
+async function checkPairs(browser, base, width, height, mode) {
+    const label = `/pairs at ${width}, ${mode}`;
+    const p = await h.openPage(browser, await browser.newContext(), { width, height });
+    try {
+        await p.goto(`${base}/pairs`, { maxMs: 8000 });
+        const end = Date.now() + 8000;
+        while (Date.now() < end && !(await p.evaluate(`!!window.tls && document.querySelectorAll('.ovtl-track').length === 2 && parseFloat(getComputedStyle(document.querySelectorAll('.ovtl-track')[1]).height) > 0`))) await wait(50);
+        await p.evaluate(`document.documentElement.setAttribute('data-theme-mode', '${mode}')`);
+        const state = () => p.evaluate(`[...document.querySelectorAll('.ov-player-big')].map((b) => { const cs = getComputedStyle(b); return { opacity: cs.opacity, events: cs.pointerEvents }; })`);
+        const point = (i) => p.evaluate(`(() => { const t = document.querySelectorAll('.ovtl-track')[${i}]; const r = t.getBoundingClientRect();
+            t.dispatchEvent(new PointerEvent('pointermove', { clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, pointerType: 'mouse', pointerId: 7, bubbles: true })); })()`);
+        const leave = (i) => p.evaluate(`document.querySelectorAll('.ovtl-track')[${i}].dispatchEvent(new PointerEvent('pointerleave', { pointerType: 'mouse', pointerId: 7, bubbles: true }))`);
+        const shown = { opacity: '1', events: 'auto' }, back = { opacity: '0', events: 'none' };
+        assert.ok(await p.evaluate(`[...document.querySelectorAll('.ov-player')].every((e) => e.classList.contains('is-start'))`), `${label}: both paused before the first play`);
+        assert.deepStrictEqual(await state(), [shown, shown], `${label}: both Play buttons shown before any preview`);
+        for (const [i, want] of [[1, [shown, back]], [0, [back, shown]]]) {
+            await point(i);
+            await wait(350);
+            assert.ok(await p.evaluate(`document.querySelectorAll('.ovtl-preview')[${i}].classList.contains('is-show')`), `${label}: preview ${i + 1} shows`);
+            assert.deepStrictEqual(await state(), want, `${label}, preview on pair ${i + 1}: only its own Play button steps back`);
+            if (i === 1) {
+                await p.evaluate(`document.querySelectorAll('.ov-player-big')[0].click()`);
+                assert.deepStrictEqual(await p.evaluate(`[...document.querySelectorAll('video')].map((v) => !v.paused)`), [true, false], `${label}: the first Play button still plays its own player`);
+                await p.evaluate(`document.querySelectorAll('video')[0].pause(); document.querySelectorAll('.ov-player')[0].classList.add('is-start')`);
+            }
+            await leave(i);
+            await wait(350);
+            assert.deepStrictEqual(await state(), [shown, shown], `${label}: both Play buttons back after preview ${i + 1} goes`);
+        }
+        assert.deepStrictEqual(p.state.errors.filter((e) => e.source === 'exception'), [], `${label}: no page errors`);
+    } finally {
+        await p.close();
+    }
+}
+
 (async () => {
     await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
     const browser = await h.launch({ tmpDir: fs.mkdtempSync(path.join(os.tmpdir(), 'ovtlfit-')) });
@@ -177,7 +246,11 @@ async function check(browser, base, route, width, height) {
         await check(browser, base, '/', 390, 844);
         await check(browser, base, '/', 1280, 800);
         await check(browser, base, '/after', 390, 844);
-        console.log('ov-timeline-preview-fit-chrome: the preview lies inside the player and nothing covers it at 320, 390 and 1280 (in the bar and after it), above the finger, Play steps back and returns');
+        for (const mode of ['dark', 'light']) {
+            await checkPairs(browser, base, 390, 844, mode);
+            await checkPairs(browser, base, 1280, 800, mode);
+        }
+        console.log('ov-timeline-preview-fit-chrome: the preview lies inside the player and nothing covers it at 320, 390 and 1280 (in the bar and after it), above the finger, Play steps back and returns, only its own player\'s in two pairs side by side');
     } finally {
         await browser.close().catch(() => {});
         server.close();
