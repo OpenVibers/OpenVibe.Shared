@@ -122,6 +122,17 @@ function headTags(o = {}) {
     // node too, so the reference resolves on every site and search engines see one OpenVibe across the network.
     const types = (x) => [].concat(x && x['@type'] || []);
     if (ld.some((x) => types(x).includes('WebSite')) && !ld.some((x) => types(x).includes('Organization') || x['@id'] === ORG['@id'])) ld.push(jsonLd.organization());
+    // Every page says which site it belongs to and that the site is part of OpenVibe (the owner, 12-27): a page that
+    // names neither gets both, the site read from the public directory by its canonical address. `siteNodes: false` opts out.
+    if (o.siteNodes !== false && !ld.some((x) => types(x).includes('WebSite')) && !ld.some((x) => types(x).includes('Organization'))) {
+        let origin = '';
+        try { origin = new URL(canonical).origin; } catch { origin = ''; }
+        let site = null;
+        try { site = origin ? (require('./crawl-sites.json').sites || []).find((s) => { try { return new URL(s.url).origin === origin; } catch { return false; } }) : null; } catch { site = null; }
+        const nodes = [jsonLd.organization()];
+        if (site) nodes.push(jsonLd.website({ name: /^Open/.test(site.name) ? site.name : `OpenVibe.${site.name}`, url: origin + '/', description: site.description }));
+        ld.unshift(...nodes);
+    }
     for (const item of ld) out.push(jsonLdTag(item));
     return out.join('\n');
 }

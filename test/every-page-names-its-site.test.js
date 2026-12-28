@@ -1,0 +1,28 @@
+'use strict';
+// Every page says which site it belongs to and that the site is part of OpenVibe (the owner, 12-27: "pages say what they
+// belong to"): seo.headTags gives a page that names neither the Organization and the WebSite of its canonical address,
+// read from the public directory. A page that says so itself is left alone.
+//   node test/every-page-names-its-site.test.js
+const assert = require('node:assert/strict');
+const seo = require('../seo');
+
+const types = (html) => [...html.matchAll(/"@type":"([A-Za-z]+)"/g)].map((m) => m[1]);
+const wiki = seo.headTags({ title: 'Mars', description: 'A page about Mars.', canonical: 'https://openvibe.wiki/wiki/Mars', jsonLd: [{ '@context': 'https://schema.org', '@type': 'TechArticle', headline: 'Mars' }] });
+assert.ok(types(wiki).includes('Organization'), 'the organization');
+assert.ok(types(wiki).includes('WebSite'), 'the site');
+assert.match(wiki, /"@id":"https:\/\/openvibe\.wiki\/#site"/, 'the site is the one the canonical names');
+assert.match(wiki, /"name":"OpenVibe\.Wiki"/, 'by its name in the directory');
+assert.match(wiki, /"publisher":\{"@id":"https:\/\/openvibe\.network\/#org"\}/, 'and it belongs to OpenVibe');
+assert.match(wiki, /"sameAs":\[/, 'the organization carries its sameAs');
+
+// A page that names its site keeps its own; one that names only a WebSite still gets the organization.
+const own = seo.headTags({ title: 'Home', canonical: 'https://openvibe.wiki/', jsonLd: [seo.jsonLd.website({ name: 'Mine', url: 'https://openvibe.wiki/' })] });
+assert.strictEqual((own.match(/"@type":"WebSite"/g) || []).length, 1, 'never twice');
+assert.ok(types(own).includes('Organization'), 'a WebSite alone still gets its publisher');
+// An address that is not one of our sites gets the organization and no invented site.
+const other = seo.headTags({ title: 'X', canonical: 'https://example.test/x' });
+assert.ok(types(other).includes('Organization') && !types(other).includes('WebSite'), 'no site is invented');
+// A page that opts out is left as it was.
+const bare = seo.headTags({ title: 'X', canonical: 'https://openvibe.wiki/x', siteNodes: false });
+assert.ok(!types(bare).includes('Organization') && !types(bare).includes('WebSite'), 'siteNodes: false');
+console.log('every page names its site: site, organization and sameAs on every head');
