@@ -3817,6 +3817,46 @@
         }
         return box;
     }
+    /**
+     * One person's streams (12-27, the owner on "Alex went live 4 times": "two of the same picture side by side"; two
+     * streams of one day from one desk are two files that look alike): one picture, the newest stream's (its moving
+     * glimpse where it has one), the full width of the card and low, opening that stream; the other streams as one row of
+     * small chips under it, newest first, each when and how long (or live now), four and then "+N". A stream is one
+     * session: its "went live" and its recording are counted once, as the heading counts them (the larger of the two).
+     */
+    function oneLive(items) {
+        const at = (x) => timestamp(x.at) || 0;
+        const lives = items.filter((x) => x.kind === 'live'), ended = items.filter((x) => x.kind !== 'live');
+        const sessions = (ended.length >= lives.length ? ended : lives).slice().sort((a, b) => at(b) - at(a));
+        const top = sessions[0], after = sessions[1] ? at(sessions[1]) : -Infinity;
+        // The newest stream's picture; where it has none, one from the same stream (its other card), else the site's art.
+        const shot = [top, ...items.filter((x) => at(x) > after)].find((x) => reelPic(x));
+        const hero = h('a', 'ovfd-media ovfd-lives-hero'); hero.href = safe(top.url) || safe(items[0].url);
+        hero.setAttribute('aria-label', cleanFact(top.title, 120) || 'The newest stream');
+        if (shot) {
+            const img = mediaImage(reelPic(shot), 4);
+            img.onerror = () => { hero.classList.add('is-empty'); mediaArt(hero, 'live'); };
+            hero.append(img);
+        } else { hero.classList.add('is-empty'); mediaArt(hero, 'live'); }
+        const len = (top.media && top.media.length) || top.duration_s;
+        if (top.live_now) hero.append(h('span', 'ovfd-len ovfd-viewers', 'Live now'));
+        else if (len) hero.append(h('span', 'ovfd-len', lenOf(len)));
+        watchPreview(hero, shot || top);
+        const rest = sessions.slice(1);
+        if (!rest.length) return [hero];
+        const row = h('div', 'ovfd-lives-row ovfd-lives-chips');
+        rest.slice(0, 4).forEach((x) => {
+            const a = h('a', 'ovfd-pill ovfd-lives-chip'); a.href = safe(x.url);
+            a.title = cleanFact(x.title, 120);
+            const when = timeEl(x.at, { relative: true, site: 'OpenVibe.Live' }); if (when) a.append(when);   // "3 h ago"; the tip says the day
+            const long = (x.media && x.media.length) || x.duration_s;
+            if (x.live_now) a.append(h('span', 'is-on', 'live now'));
+            else if (long) a.append(h('span', '', lenOf(long)));
+            row.append(a);
+        });
+        if (rest.length > 4) { const more = h('span', 'ovfd-pill ovfd-lives-more', `+${num(rest.length - 4)}`); more.setAttribute('aria-label', `${num(rest.length - 4)} more`); row.append(more); }
+        return [hero, row];
+    }
     function livesCard(items) {
         const box = h('div', 'ovfd-card ovfd-lives');
         const head = h('div', 'ovfd-head');
@@ -3858,10 +3898,20 @@
             : names.length > 2 ? `${names.slice(0, 2).join(', ')} and ${names.length - 2} more went live` : `${names.join(' and ')} went live`));
         // 4.456.0: the site's brand, not a tiny icon; when, from the first to the last of them.
         const meta = h('small');
+        // One person's watched and chats go here, as their chip said them (the heading says the name).
+        const one = list.length === 1 ? list[0] : null;
         joinMeta(meta, [brandOf({ url: 'https://openvibe.live/', site: 'live' }),
-            ...timeRange(items[items.length - 1].at, items[0].at, { site: 'OpenVibe.Live' })]);
+            // One person's chips say each stream's time: the heading says the newest, on one line at 390 px.
+            ...(one ? [timeEl(items[0].at, { site: 'OpenVibe.Live' })] : timeRange(items[items.length - 1].at, items[0].at, { site: 'OpenVibe.Live' })),
+            one && one.watched > 0 && `${count(one.watched)} watched`, one && one.chats > 0 && `${count(one.chats)} chat${one.chats === 1 ? '' : 's'}`]);
         who.append(meta);
         head.append(faces, who);
+        if (one) {
+            // One person (12-27, the owner on "Alex went live 4 times": "two of the same picture side by side"): one picture.
+            box.classList.add('is-one');
+            box.append(head, ...oneLive(items));
+            return box;
+        }
         const row = h('div', 'ovfd-lives-row');
         list.forEach((p) => {
             const l = h('a', 'ovfd-pill'); l.href = p.url || safe(p.first.url);

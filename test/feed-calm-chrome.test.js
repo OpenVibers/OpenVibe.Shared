@@ -83,9 +83,9 @@ const server = http.createServer((req, res) => {
         await page.evaluate(`[...document.querySelectorAll('.ovfd-chip')].find((x) => x.textContent === 'Live').click()`);
         await page.evaluate(`[...document.querySelectorAll('.ovfd-chip')].find((x) => x.textContent === 'For you').click()`);
         assert.ok(await until(`!!document.querySelector('.ovfd-lives')`), 'ended streams fold into one card');
-        const pictures = await page.evaluate(`[...document.querySelectorAll('.ovfd-lives-pics img')].map((x) => x.dataset.ovfdSrc || x.getAttribute('src'))`);
-        assert.strictEqual(pictures.length, 2, `one tile per distinct stream picture: ${JSON.stringify(pictures)}`);
-        assert.strictEqual(new Set(pictures).size, pictures.length, 'no equal pictures in one card');
+        // One person's streams: one picture, the newest stream's (feed-one-picture-chrome has the rest).
+        const pictures = await page.evaluate(`[...document.querySelectorAll('.ovfd-lives img')].map((x) => x.dataset.ovfdSrc || x.getAttribute('src'))`);
+        assert.deepStrictEqual(pictures.map((x) => x.split('?')[0]), ['https://openvibe.media/t/same.jpg'], `one picture, the newest stream's: ${JSON.stringify(pictures)}`);
         // latest-matching-row-cancels-pending: A changes, then the newest answer has A as drawn again.
         const ids = `[...document.querySelectorAll('.ovfd-list>[data-ovfd-id]')].map((x) => x.dataset.ovfdId)`;
         await page.evaluate(`(() => {
