@@ -28,7 +28,7 @@
 // with nothing skipped prints `N/N test files passed`. Exit status: 1 when a file failed (or, strict, when
 // one skipped), else 0.
 // ═══════════════════════════════════════════════════════════════
-const { spawn, spawnSync } = require('child_process');
+const { fork, spawn, spawnSync } = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -69,11 +69,19 @@ function resolveSerialParallel(env = process.env) {
 
 // A test runs in its own process group, so everything it started ends with it. Killing the test alone left its children
 // holding the output pipes, and the runner waited for them forever: Network's suite stood 70 minutes behind a file whose
-// limit was 5 (2026-12-22). A group of its own misses the terminal's Ctrl-C, so the runner passes that on.
+// limit was 5 (2026-12-22). A group of its own misses what is sent to the runner's group, so the runner passes it on:
+// - Ctrl-C, a stop or a hang-up goes to every test's group as it came, so a test still cleans up (and a test that calls
+//   run() passes it on to its own tests); what has not ended STOP_GRACE_MS later is killed, and the runner exits.
+// - A SIGKILL cannot be caught: a small detached reaper holds the other end of an IPC channel, and when the runner is
+//   gone (killed, a fatal error, a test that calls run() killed at its limit) it kills the groups still running.
 const GROUPS = process.platform !== 'win32';
 const LEFT_BEHIND_MS = 3000;   // how long a finished test's children may keep its output open
+const STOP_GRACE_MS = 2000;    // how long the tests have to end once the runner is stopped
+const REAPER_ARG = '--ov-test-reaper';
 const running = new Map();   // a test's process → when it began
 let passingOn = false;
+let stopping = null;         // { code } once the runner got a stop: nothing new starts
+let reaper = null;
 
 // Windows has no process groups. A living test's tree ends with taskkill; one that has ended left children that still name it as their
 // parent. A process id is used again there, so only those started since the test began are its own.
@@ -102,19 +110,61 @@ function killTree(child, since) {
     child.kill('SIGKILL');
 }
 
+function tellReaper(message) {
+    try { if (reaper && reaper.connected) reaper.send(message, () => {}); } catch { /* no reaper: the signal handlers still stop the tests */ }
+}
+
+function startReaper() {
+    if (reaper || !GROUPS) return;
+    try {
+        reaper = fork(__filename, [REAPER_ARG], { detached: true, stdio: ['ignore', 'ignore', 'ignore', 'ipc'], execArgv: [] });
+        reaper.on('error', () => { /* no reaper: the signal handlers still stop the tests */ });
+        // Neither it nor its channel keeps the runner (or a test that calls run()) alive.
+        reaper.unref();
+        if (reaper.channel) reaper.channel.unref();
+    } catch { reaper = null; }
+}
+
+// The reaper's side: it knows the groups still running, and kills them when the runner's end of the channel closes.
+function reap() {
+    const groups = new Set();
+    process.on('message', (m) => {
+        if (m && Number.isInteger(m.add) && m.add > 1) groups.add(m.add);
+        if (m && Number.isInteger(m.done)) groups.delete(m.done);
+    });
+    process.once('disconnect', () => {
+        for (const g of groups) { try { process.kill(-g, 'SIGKILL'); } catch { /* the group is gone */ } }
+        process.exit(0);
+    });
+}
+
 function passSignalsOn() {
     if (passingOn) return;
     passingOn = true;
     process.on('exit', () => { for (const [c, since] of running) killTree(c, since); });
-    for (const [name, code] of [['SIGINT', 130], ['SIGTERM', 143], ['SIGHUP', 129]]) process.once(name, () => process.exit(code));
+    for (const [name, code] of [['SIGINT', 130], ['SIGTERM', 143], ['SIGHUP', 129]]) {
+        // Windows has no groups: a test there shares the console and gets its Ctrl-C itself.
+        if (!GROUPS) { process.once(name, () => process.exit(code)); continue; }
+        // npm passes a terminal's Ctrl-C on too, so the same stop may come twice: the grace is not cut short.
+        process.on(name, () => {
+            if (stopping) return;
+            stopping = { code };
+            if (!running.size) process.exit(code);
+            for (const c of running.keys()) { try { process.kill(-c.pid, name); } catch { /* the group is gone */ } }
+            setTimeout(() => process.exit(code), STOP_GRACE_MS);
+        });
+    }
 }
 
 function runOne(file, { dir, cwd, env, timeoutMs, nodeArgs, leftBehindMs = LEFT_BEHIND_MS }) {
     return new Promise((resolve) => {
         const started = Date.now();
+        if (stopping) return;   // the runner is stopping: nothing new starts, and it exits on its own
         passSignalsOn();
+        startReaper();
         const child = spawn(process.execPath, [...nodeArgs, path.join(dir, file)], { cwd, env, stdio: ['ignore', 'pipe', 'pipe'], detached: GROUPS });
         running.set(child, started);
+        if (GROUPS && child.pid) tellReaper({ add: child.pid });
         let left = null;
         // What still holds the pipes after this is no longer in the group: stop listening, so 'close' comes.
         const letGo = () => { killTree(child, started); left = setTimeout(() => { child.stdout.destroy(); child.stderr.destroy(); }, 500); };
@@ -134,6 +184,11 @@ function runOne(file, { dir, cwd, env, timeoutMs, nodeArgs, leftBehindMs = LEFT_
             clearTimeout(timer);
             clearTimeout(left);
             running.delete(child);
+            if (GROUPS && child.pid) tellReaper({ done: child.pid });
+            if (stopping) {
+                killTree(child, started);   // what it left in its group goes too
+                if (!running.size) process.exit(stopping.code);
+            }
             const ok = code === 0;
             const skips = ok ? skipsIn(output) : [];
             resolve({ file, ok, state: !ok ? 'fail' : skips.length ? 'skip' : 'pass', skips, code: code ?? signal, ms: Date.now() - started, output });
@@ -269,3 +324,5 @@ function main(opts) {
 }
 
 module.exports = { run, main, skipsIn, resolveParallel, resolveSerialParallel, descendants, SKIP_RE };
+
+if (require.main === module && process.argv[2] === REAPER_ARG && process.send) reap();

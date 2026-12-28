@@ -318,7 +318,7 @@
      * serves its own pinned copy at /shared/ gets its own), else the network's copy.
      */
     // The files loaded from beside this one, by content (scripts/sibling-revs.js): a release changes their URLs.
-    const SIBLING_REV = { 'ov-upload.js': 'a339233dbd15', 'link-names.js': 'f727eb46453c', 'ov-related.js': '90dead657d76', 'ov-termcard.js': 'e261d2e977f9', 'ov-mark.js': '6fb5e5e3f294', 'ov-glyphs.js': '35c49d9d0f3a', 'ov-brand.woff2': '3b4e6a8a5878', 'ov-look.js': 'a028179b24b5', 'ov-fx.js': '9a3d701e6a5c', 'ov-labels.js': 'c1916bf4a95b', 'ov-emotes.js': '34067c23acef', 'ov-views.js': '35348d8c2187', 'kit-web.js': '01b24d63925c', 'ov-forms.js': '1e869f80b66d', 'ov-color-picker.js': '81adb0e358f1', 'ov-color-picker.css': 'bc07f08a95e8', 'ov-forms.css': 'b823772da942', 'ov-share.js': 'f71c2a3067a9', 'ov-share.css': 'd9ecd14b50d6', 'search.js': 'a4dd77e78add', 'dock.js': '28dc407466c4', 'presence.js': 'a074ed6cb1d2', 'panels.js': '7ef633ac20b2', 'surfaces.js': 'd5d813ba99e9', 'notification-ui.js': '6f6a34405e87', 'history.js': 'b4cc5412b1f0', 'bottom.js': 'ba7c820f6b45', 'appbar.js': '4520312249f2', 'release-watch.js': '3dbb42e838b2', 'ov-icons.js': '0bde9ef01175', 'sso-client.js': 'c28ec8813888', 'overlay.js': '7f35ad03ce4d', 'ov-home.js': 'c98727aef61d', 'nav-slots.js': '007df880306d', 'ov-scroll.js': '2a69b251fdf9', 'ov-wallet.js': '37db72ceabbc', 'ov-wallet.css': '93fe84546c05', 'purse.js': 'e6651190c6b1', 'ov-harness.js': 'cea60082c14a', 'ov-trending.js': 'c33f59c0309d', 'ov-compat.js': 'cf1d654db278', 'ov-agent.js': '7b9a33ea6108', 'ov-drop.js': '9cc6ada69b13', 'ov-tip.js': 'f432137a4717', 'ov-arrange.js': '6bfa3c9d95dd', 'soft.js': 'e3e3ded3b7d9', 'ov-run.js': 'eabc70c7beb0', 'ov-composer.js': '45dd973d38e1', 'ov-timeline.js': '03dd6961db75', 'items.js': '44746824bc9e', 'items.css': '9924f167fa20', 'ov-gate.js': 'e0622e255e76', 'ov-session.js': 'bdf9aa9e00f7', 'ov-guest-ask.js': 'ecf6df89c839', 'ov-face.js': '8d590c3ff076', 'ov-embeds.js': '862becad2653', 'navbar.css': '2b5a8793d48a', 'guide.js': 'b562f77f64c6', 'ov-picker.js': '38d9abc082e4', 'ov-speak.js': 'fcfbe7b50909', 'ov-tv.js': '24aae1cebbb5', 'ov-upload.css': '681d3c0ed7c8', 'ov-related.css': '73fb5bcf2d12', 'ov-termcard.css': '323c4e04d0b8', 'ov-mark.css': '15b6b1d313c4', 'ov-glyphs.css': 'a9de4fdc9431', 'ov-look.css': '559dfd945071', 'ov-fx.css': 'e4073303a83a', 'ov-labels.css': '441426ce081d', 'ov-emotes.css': '94d25f95d57a', 'ov-views.css': 'eee03b1af697', 'search.css': 'e9a6c9acae67', 'dock.css': '9b624d9d2030', 'presence.css': 'a15d6e66718a', 'surfaces.css': '11583057e3f0', 'notification-ui.css': '430846bc23e4', 'bottom.css': '3f34bff93cec', 'appbar.css': '33c84a15bcd4', 'ov-icons.css': 'b3add59d92f8', 'overlay.css': '7da98e497bdb', 'ov-home.css': '184b8b5b4f9a', 'nav-slots.css': '66e1ecccffc3', 'ov-scroll.css': '762b47cb4956', 'purse.css': 'f419759e7cfc', 'ov-harness.css': 'f6990b8930ba', 'ov-trending.css': '44deb24e3b41', 'ov-agent.css': 'c9df6c4b5b45', 'ov-drop.css': '1f206021eb9e', 'ov-tip.css': 'aa55cc4c4a07', 'ov-arrange.css': 'e63a4e59e3af', 'soft.css': '26cacd0ba39e', 'ov-run.css': '4027c0d26fd0', 'ov-composer.css': 'c34a5e57941d', 'ov-timeline.css': 'edf82756355a', 'ov-gate.css': 'bf45ff864e85', 'ov-session.css': 'e11ea8d1a9b6', 'ov-face.css': 'd80731ee4e1a', 'ov-embeds.css': 'bac5d34e276b', 'ov-picker.css': '49a556619e84', 'ov-tv.css': 'eafdf5956e74' };
+    const SIBLING_REV = { 'ov-upload.js': 'a339233dbd15', 'link-names.js': 'f727eb46453c', 'ov-related.js': '90dead657d76', 'ov-termcard.js': 'e261d2e977f9', 'ov-mark.js': '6fb5e5e3f294', 'ov-glyphs.js': '35c49d9d0f3a', 'ov-brand.woff2': '3b4e6a8a5878', 'ov-look.js': 'a028179b24b5', 'ov-fx.js': '9a3d701e6a5c', 'ov-labels.js': 'c1916bf4a95b', 'ov-emotes.js': '34067c23acef', 'ov-views.js': '35348d8c2187', 'kit-web.js': '01b24d63925c', 'ov-forms.js': '1e869f80b66d', 'ov-color-picker.js': '81adb0e358f1', 'ov-color-picker.css': 'bc07f08a95e8', 'ov-forms.css': 'b823772da942', 'ov-share.js': 'f71c2a3067a9', 'ov-share.css': 'd9ecd14b50d6', 'search.js': 'a4dd77e78add', 'dock.js': '28dc407466c4', 'presence.js': 'a074ed6cb1d2', 'panels.js': '7ef633ac20b2', 'surfaces.js': 'd5d813ba99e9', 'notification-ui.js': '6f6a34405e87', 'history.js': 'b4cc5412b1f0', 'bottom.js': 'ba7c820f6b45', 'appbar.js': '4520312249f2', 'release-watch.js': '3dbb42e838b2', 'ov-icons.js': '0bde9ef01175', 'sso-client.js': 'c28ec8813888', 'overlay.js': '7f35ad03ce4d', 'ov-home.js': 'c98727aef61d', 'nav-slots.js': '007df880306d', 'ov-scroll.js': '2a69b251fdf9', 'ov-wallet.js': '37db72ceabbc', 'ov-wallet.css': '93fe84546c05', 'purse.js': 'e6651190c6b1', 'ov-harness.js': 'cea60082c14a', 'ov-trending.js': 'c33f59c0309d', 'ov-compat.js': 'cf1d654db278', 'ov-agent.js': '7b9a33ea6108', 'ov-drop.js': '9cc6ada69b13', 'ov-tip.js': 'f432137a4717', 'ov-arrange.js': 'de35e5046371', 'soft.js': 'e3e3ded3b7d9', 'ov-run.js': 'eabc70c7beb0', 'ov-composer.js': '45dd973d38e1', 'ov-timeline.js': '03dd6961db75', 'items.js': '44746824bc9e', 'items.css': '9924f167fa20', 'ov-gate.js': 'e0622e255e76', 'ov-session.js': 'bdf9aa9e00f7', 'ov-guest-ask.js': 'ecf6df89c839', 'ov-face.js': '8d590c3ff076', 'ov-embeds.js': '862becad2653', 'navbar.css': '2b5a8793d48a', 'guide.js': 'b562f77f64c6', 'ov-picker.js': '38d9abc082e4', 'ov-speak.js': 'fcfbe7b50909', 'ov-tv.js': '24aae1cebbb5', 'ov-upload.css': '681d3c0ed7c8', 'ov-related.css': '73fb5bcf2d12', 'ov-termcard.css': '323c4e04d0b8', 'ov-mark.css': '15b6b1d313c4', 'ov-glyphs.css': 'a9de4fdc9431', 'ov-look.css': '559dfd945071', 'ov-fx.css': 'e4073303a83a', 'ov-labels.css': '441426ce081d', 'ov-emotes.css': '94d25f95d57a', 'ov-views.css': 'eee03b1af697', 'search.css': 'e9a6c9acae67', 'dock.css': '9b624d9d2030', 'presence.css': 'a15d6e66718a', 'surfaces.css': '11583057e3f0', 'notification-ui.css': '430846bc23e4', 'bottom.css': '3f34bff93cec', 'appbar.css': '33c84a15bcd4', 'ov-icons.css': 'b3add59d92f8', 'overlay.css': '7da98e497bdb', 'ov-home.css': '184b8b5b4f9a', 'nav-slots.css': '66e1ecccffc3', 'ov-scroll.css': '762b47cb4956', 'purse.css': 'f419759e7cfc', 'ov-harness.css': 'f6990b8930ba', 'ov-trending.css': '44deb24e3b41', 'ov-agent.css': 'c9df6c4b5b45', 'ov-drop.css': '1f206021eb9e', 'ov-tip.css': 'aa55cc4c4a07', 'ov-arrange.css': 'e63a4e59e3af', 'soft.css': '26cacd0ba39e', 'ov-run.css': '4027c0d26fd0', 'ov-composer.css': 'c34a5e57941d', 'ov-timeline.css': 'edf82756355a', 'ov-gate.css': 'bf45ff864e85', 'ov-session.css': 'e11ea8d1a9b6', 'ov-face.css': 'd80731ee4e1a', 'ov-embeds.css': 'bac5d34e276b', 'ov-picker.css': '49a556619e84', 'ov-tv.css': 'eafdf5956e74' };
     // A crawler that renders the page reads it whole without the bar's extras: of Googlebot's 29,772 visits in ten days 25 % read a page and
     // 52 % went to these scripts and their live data (2026-12-06, real Googlebot by its published addresses). The page's own content never
     // comes from here. CUBOT is a phone, not a bot.
@@ -343,7 +343,7 @@
         + 'ov-share:ov-share*;ov-stage:ovst*;ov-tabs:ovtb*;ov-timeline:ovtl*;ov-tip:ovtip*;ov-trending:ovt-dive ovt-line ovt-chips;ov-user:ovu ovu-*;ov-view-switch:ov-view-switch ov-vs-*;'
         + 'ov-views:ov-view-count ov-view-sheet;ov-wallet:ov-wallet*;ov-window:ovw ovw-*;overlay:ovo-*;presence:ovp-wrap ovp-pop;search:ovs;shipped:ov-shipped ov-shipped-*;tooltip:ovtip*;ui:ovui-*;'
         + 'user-card:openvibe-usercard*;vibes-pay:ov-vibes-*;agent-session:ovas-head ovas-bar ovas-feed ovas-files ovas-actions;ov-feed:ovfeed-item ovfeed-empty;ov-find:ovfn ovfn-*;ov-locker:ovl-sheet ovl-card ovl-meter;'
-        + 'ov-payments-note:ov-paynote;ov-upload:ov-upload ov-progress;player:ov-player';
+        + 'ov-payments-note:ov-paynote;ov-upload:ov-upload ov-progress;player:ov-player;ov-preview:ovprev*';
     const LOOK_WAIT_MS = 4000;
     function coverLateLooks() {
         if (CRAWLER || root.__ovLateLooks || typeof MutationObserver !== 'function' || !document.head) return;
@@ -1757,9 +1757,17 @@
     // ── The menu's Chat and Vibe (dock.js's panels; 4.220.0: no floating Dock). For a signed-in person dock.js reads their
     // state (a Network without the route is not asked again for a day) and paints its status on the menu button.
     const dockBase = () => String(_config.dockApiBase || 'https://openvibe.network').replace(/\/+$/, '');
-    const dockOpts = () => ({ token: () => _config.token, renew: () => renewToken(), apiBase: dockBase(), chatBase: _config.dockChatBase, agentBase: _config.dockAgentBase, me: _config.user && _config.user.username, meSubject: subjectOf(_config.user), sibling,
+    const dockOpts = () => ({ token: () => _config.token, renew: () => renewToken(), apiBase: dockBase(), chatBase: _config.dockChatBase, agentBase: _config.dockAgentBase, reportBadge: _config.dockReportBadge === true, me: _config.user && _config.user.username, meSubject: subjectOf(_config.user), sibling,
         status: (s) => { _menuStatus = s || null; }, openMenu: (id) => openMenuOn(id), closeMenu: () => { if (root.OpenVibeSearch && menuOpen()) root.OpenVibeSearch.close(); } });
     let _menuStatus = null;
+    /** The menu button's press when its status names a door: an agent waiting for you, or a new session report (DESK-04),
+     *  both on Agents. False when the status names none, and the press does what it always does. */
+    function statusDoor(done) {
+        const t = _menuStatus && _menuStatus.tone;
+        if (t !== 'waiting' && t !== 'report') return false;
+        if (t === 'waiting') root.__ovNeedsYou = Date.now();
+        openMenuOn('agent', done); return true;
+    }
     /** The menu on one of its places ('chats', 'vibe', 'code', 'agent'): opened there, or moved there if it is open. */
     /** 4.229.0: Back to a page the menu was left from opens the menu again, where it was (its place, its door, its
      *  scroll), whether the page comes back from the browser's cache, loads again, or is swapped in place. Only for a
@@ -1814,8 +1822,7 @@
     const siteMenuOn = () => _config.search !== false && _config.drawer !== 'legacy';
     function toggleSiteMenu(fromEl, done) {
         if (menuOpen() && root.OpenVibeSearch) { root.OpenVibeSearch.close(); if (done) done(true); }
-        else if (_menuStatus && _menuStatus.tone === 'waiting') { root.__ovNeedsYou = Date.now(); openMenuOn('agent', done); }
-        else openSearch('', 'here', fromEl || null, null, null, null, done);
+        else if (!statusDoor(done)) openSearch('', 'here', fromEl || null, null, null, null, done);
     }
     function openMenuOn(id, done) {
         if (menuOpen() && root.OpenVibeSearch && root.OpenVibeSearch.door && root.OpenVibeSearch.door(id)) { if (done) done(true); return; }
@@ -3214,7 +3221,7 @@
     // Every site: the menu on its first tab, scrolled to the sites, out of the menu button on screen.
     function openSwitcher() {
         if (menuOpen() && root.OpenVibeSearch) { root.OpenVibeSearch.close(); return; }
-        if (_menuStatus && _menuStatus.tone === 'waiting') { root.__ovNeedsYou = Date.now(); openMenuOn('agent'); return; }
+        if (statusDoor()) return;
         const orbs = _navEl && _navEl.querySelectorAll ? [..._navEl.querySelectorAll('#openvibe-burger.ovnav-orb, #openvibe-search-btn')] : [];
         openSearch('', 'sites', orbs.find((o) => o.getBoundingClientRect && o.getBoundingClientRect().width > 0) || null);
     }
@@ -3292,7 +3299,7 @@
         const b = nav.querySelector('#openvibe-search-btn');
         if (b) {
             // An agent that needs the person opens the menu on Agents (the Dock's pill did, 4.220.0).
-            b.addEventListener('click', () => { if (menuOpen() && root.OpenVibeSearch) root.OpenVibeSearch.close(); else if (_menuStatus && _menuStatus.tone === 'waiting') { root.__ovNeedsYou = Date.now(); openMenuOn('agent'); } else openSearch(); });
+            b.addEventListener('click', () => { if (menuOpen() && root.OpenVibeSearch) root.OpenVibeSearch.close(); else if (!statusDoor()) openSearch(); });
             for (const ev of ['pointerenter', 'touchstart', 'focus']) b.addEventListener(ev, () => { loadOvIcons(); OVFrame.get(); }, { once: true, passive: true });
             if (menuOpen()) b.setAttribute('aria-expanded', 'true');
             // One ripple a tab, a moment after the first paint: here is the menu.
@@ -3394,6 +3401,8 @@
             if (Array.isArray(_config.links)) _config.links = remark(_config.links, location.pathname || '/');
             try { render(); } catch { /* keep the old bar */ }
             if (_config.user) recordHistory();
+            // A boosted move to a ?tv=1 link turns TV mode on as a full load would (once loaded, ov-tv.js follows the moves).
+            if (_config.tv === true) loadTv();
         });
     }
 

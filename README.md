@@ -737,6 +737,9 @@ site:
 - what needs saying is a status on the bar's menu button: a breathing dot while agents work, an amber one when one
   needs you (the button then opens on Agents), a timer's minutes in a small label under it;
 - a 404 from a Network without the route keeps the status away for a day.
+- `dockReportBadge: true` (off by default) adds your newest unread session report to that status: its number in the
+  accent, and the button then opens on Agents, where the report's row is. OpenVibe.Report keeps the one unread mark
+  (read through Network's `/api/frame/session-reports/unread`); a 404 there keeps the badge away for an hour.
 
 `OpenVibeNavbar.openDock('chats' | 'vibe' | 'code' | 'agent')`, `OpenVibeDock.open({ tab })`, `ask({ text })` and
 `share({ text, title })` open the menu there (`OpenVibeSearch.open({ door })` or `OpenVibeSearch.door(id)` when it is
@@ -1296,6 +1299,15 @@ tag's tree either way.
 - A new browser file is added to `files.js` in the same release, so sites that serve from
   `node_modules` pick it up.
 
+**Content previews.** Load `/shared/ov-preview.js` and call `OvPreview.card(pictureElement, preview)`
+to draw a small picture from plain `{ kind, title, lines, highlight, language }` data. Call
+`OvPreview.tip(cardElement, preview)` for the larger hover and keyboard-focus view through
+`ov-tip.js`. `OvPreview.register(kind, draw)` adds a site-specific renderer; `draw(body, item, context)`
+receives a DOM element and must use text nodes for untrusted content; one that throws leaves the plain card. A picture
+loads only from the site's own paths or `https://openvibe.media/`. The tooltip is `aria-hidden` like every `ov-tip.js`
+tip, so it only repeats what the page says: keep the card on the page and give its element its own name. The script loads
+`ov-preview.css` and the existing code highlighter as needed. `OVPreview` is a browser alias.
+
 ### Frame names and old aliases
 
 The navbar, footer, menu, "shipped" views and themes every site sits in are **the OpenVibe Frame**. Every layer
@@ -1447,7 +1459,7 @@ The Locker browser core and the arrange core are generated from the pinned SDK r
 
 <!-- versions:start -->
 - openvibe-contracts: v0.514.0
-- openvibe-sdk: v0.260.0
+- openvibe-sdk: v0.261.0
 <!-- versions:end -->
 
 ### Optional test-result reuse

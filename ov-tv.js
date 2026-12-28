@@ -466,9 +466,11 @@
         sync(win);
         styles(doc);
         install(doc);
-        // Back/Forward, and an in-app move where the browser reports it, follow ?tv=1 / ?tv=0 without a reload.
+        // Back/Forward, and an in-app move where the browser reports it, follow ?tv=1 / ?tv=0 without a reload: boost.js
+        // says so itself (ov:boost:load), since most TV browsers have no Navigation API.
         const again = () => sync(win);
         win.addEventListener('popstate', again);
+        if (typeof doc.addEventListener === 'function') doc.addEventListener('ov:boost:load', again);
         if (win.navigation && typeof win.navigation.addEventListener === 'function') win.navigation.addEventListener('navigatesuccess', again);
     }
 
