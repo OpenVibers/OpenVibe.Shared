@@ -535,7 +535,8 @@ html[data-ov-motion=off] .ovk-gone-card, html[data-ov-motion=off] .ovk-gone-ring
 .ovk-gone .ovk-gone-text { margin: 0; max-width: 44ch; color: var(--ovk-muted); line-height: 1.55; text-wrap: pretty; }
 .ovk-gone .ovk-gone-ways { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; width: 100%; margin: 10px 0 0; }
 .ovk-gone .ovk-gone-ways > .ovk-btn { width: 100%; min-height: 48px; min-width: 0; padding-inline: 12px; white-space: nowrap; }
-.ovk-gone .ovk-gone-ways > .ovk-btn > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* The label is trimmed to its capitals (.ovk-btn > span), so cutting a long one off needs room for g, y and accents. */
+.ovk-gone .ovk-gone-ways > .ovk-btn > span { min-width: 0; padding-block: .4em; margin-block: -.4em; overflow: hidden; text-overflow: ellipsis; }
 .ovk-gone .ovk-gone-ways > .ovk-btn:first-child, .ovk-gone .ovk-gone-ways > .ovk-btn:nth-child(2):last-child { grid-column: 1 / -1; }
 @media (min-width: 560px) {
   .ovk-gone .ovk-gone-ways { display: flex; flex-wrap: wrap; justify-content: center; width: auto; }
@@ -546,6 +547,8 @@ html[data-ov-motion=off] .ovk-gone-card, html[data-ov-motion=off] .ovk-gone-ring
   border: 1px solid var(--ov-glass-control-line, var(--ovk-line)); background: var(--ov-glass-surface, var(--ovk-input, color-mix(in srgb, var(--ovk-text) 5%, transparent))) var(--ov-glass-sheen, none); -webkit-backdrop-filter: var(--ov-glass-backdrop, none); backdrop-filter: var(--ov-glass-backdrop, none); color: var(--ovk-muted); transition: border-color var(--ov-dur-2, .2s), box-shadow var(--ov-dur-2, .2s); }
 .ovk-gone-find-box:focus-within { border-color: color-mix(in srgb, var(--ovk-accent) 60%, var(--ovk-line)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ovk-accent) 22%, transparent); }
 .ovk-gone-find-box input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--ovk-text); font: inherit; font-size: 16px; }
+/* A site's own rules for every input (a margin under it, a height) must not push it out of the middle. */
+.ovk-gone .ovk-gone-find .ovk-gone-find-box input { margin: 0; min-height: 44px; padding-block: 0; }
 .ovk-gone-find > .ovk-btn { flex: none; min-height: 48px; }
 @media (max-width: 420px) { .ovk-gone-find > .ovk-btn span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); } .ovk-gone-find > .ovk-btn { padding-inline: 14px; } }
 .ovk-gone-more { width: 100%; min-width: 0; margin: 14px 0 0; text-align: start; }
