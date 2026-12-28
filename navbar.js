@@ -3394,6 +3394,8 @@
             if (Array.isArray(_config.links)) _config.links = remark(_config.links, location.pathname || '/');
             try { render(); } catch { /* keep the old bar */ }
             if (_config.user) recordHistory();
+            // A boosted move to a ?tv=1 link turns TV mode on as a full load would (once loaded, ov-tv.js follows the moves).
+            if (_config.tv === true) loadTv();
         });
     }
 
