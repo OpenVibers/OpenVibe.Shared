@@ -104,7 +104,7 @@ for (const e of pinData.entries) {
     ];
     const server = ssr.forVisitors(rows, 9).map((e) => e.subject);
     assert.deepStrictEqual(server, [rows[2].subject, rows[3].subject], 'real changes only');
-    if (typeof browserShipped.forVisitors === 'function') assert.deepStrictEqual(server, browserShipped.forVisitors(rows, 9).map((e) => e.subject), 'the browser keeps the same');
+    assert.deepStrictEqual(server, browserShipped.forVisitors(rows, 9).map((e) => e.subject), 'the browser keeps the same');
 }
 
 // ── the cached answer: one request, kept a minute, never a throw ──
