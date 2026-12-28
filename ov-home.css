@@ -967,6 +967,16 @@ html[data-ov-motion=off] :is(.ovfd-chip),html[data-ov-motion=off] :is(.ovfd-act-
 .ovfd .ovfd-brand-title.ov-site-chip{font-size:15px;padding:2px 11px 2px 3px;background:none;box-shadow:none}
 .ovfd .ovfd-brand-title .ov-mark{--ov-mark-size:24px}
 .ovfd-lives-pics{margin:2px 0}.ovfd-lives-pics.is-n1{grid-template-columns:minmax(0,1fr)}
+/* One person's streams: one low picture the card's width, the others a row of small chips under it (12-27). */
+.ovfd-lives-hero{aspect-ratio:4/1;color:inherit}.ovfd-lives-hero img{object-position:50% 40%}
+.ovfd-lives-hero:focus-visible,.ovfd-lives-chip:focus-visible{outline:2px solid var(--accent,#3b82f6);outline-offset:2px}
+.ovfd-lives-chips{flex-wrap:nowrap;gap:4px;min-width:0}
+.ovfd-lives-chip,.ovfd-lives-more{min-height:32px;padding:1px 8px;border-radius:10px;font-size:12px;line-height:1.2}
+.ovfd-lives-chip{position:relative;flex:0 1 auto;min-width:0;flex-direction:column;align-items:flex-start;justify-content:center;gap:0}
+.ovfd-lives-chip time{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:650}
+.ovfd-lives-chip .is-on{color:var(--live,#ef4444);font-weight:700}.ovfd-lives-more{flex:none;font-weight:700;color:var(--text-muted,#93a0b4)}
+/* 32 px drawn, 44 px to a finger: the tap area reaches into the free space above and below (the card stays low). */
+@media (pointer:coarse){.ovfd-lives-chip::after{content:'';position:absolute;inset:-6px 0}}
 .ovfd .ovfd-brand-title.ov-site-chip.is-bare{padding-left:0}
 @container (max-width:250px){.ovfd .ov-site-chip .ovsc-long{display:none}.ovfd .ov-site-chip .ovsc-short{display:inline}}
 .ovfd-brand{display:inline}

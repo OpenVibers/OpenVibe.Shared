@@ -3817,6 +3817,72 @@
         }
         return box;
     }
+    /**
+     * One person's streams (12-27, the owner on "Alex went live 4 times": "two of the same picture side by side"; two
+     * streams of one day from one desk are two files that look alike): one picture, the newest stream's (its moving
+     * glimpse where it has one), the full width of the card and low, opening that stream; the other streams as one row of
+     * small chips under it, newest first, each when and how long (or live now), four and then "+N". A stream is one
+     * session: its "went live" and its recording are counted once, as the heading counts them (the larger of the two).
+     */
+    // One stream, whichever card says it: Network's "went live" (f:live:stream:<id>) and its "N people watched"
+    // (f:live:watched:<id>) carry the stream's id, and an ended stream opens Live's /replay/<id>. Else the card's own address.
+    const liveSession = (x) => {
+        const id = /^f:live:(?:stream|watched):(\d{1,15})$/.exec(String((x && x.id) || ''));
+        if (id) return `live:${Number(id[1])}`;
+        const url = safe(x && x.url) || '';
+        const rp = /^https:\/\/openvibe\.live\/replay\/(\d{1,15})(?:[/?#]|$)/.exec(url);
+        return rp ? `live:${Number(rp[1])}` : (url || String((x && x.id) || ''));
+    };
+    // A person is their account (Network's subject), never the name they show: two people may share one.
+    const livePerson = (x) => {
+        const sub = x && typeof x.subject === 'string' && /^usr_[0-9A-HJKMNP-TV-Z]{26}$/.test(x.subject) ? x.subject : '';
+        if (sub) return `s:${sub}`;
+        const name = String((x && x.actor && x.actor.name) || '').slice(0, 40).toLowerCase();
+        return name ? `n:${name}` : `u:${safe(x && x.url)}`;
+    };
+    function oneLive(items) {
+        const at = (x) => timestamp(x.at) || 0;
+        // Each distinct stream once, newest first (by its newest card), whatever kinds of card said it (12-28 review).
+        const bySession = new Map();
+        items.slice().sort((a, b) => at(b) - at(a)).forEach((x) => {
+            const k = liveSession(x);
+            if (!bySession.has(k)) bySession.set(k, []);
+            bySession.get(k).push(x);
+        });
+        const sessions = [...bySession.values()].map((cards) => {
+            // The stream's address: its ended card's (the replay) before its "went live" (the channel).
+            const lead = cards.find((x) => x.kind !== 'live') || cards[0];
+            const withLen = cards.find((x) => (x.media && x.media.length) || x.duration_s);
+            return { cards, lead, at: cards[0].at, live_now: cards.some((x) => x.live_now), len: withLen ? ((withLen.media && withLen.media.length) || withLen.duration_s) : 0 };
+        });
+        const top = sessions[0];
+        // The newest stream's picture; where it has none, one from the same stream (its other card), else the site's art:
+        // never another stream's picture over this stream's link.
+        const shot = [top.lead, ...top.cards].find((x) => reelPic(x));
+        const hero = h('a', 'ovfd-media ovfd-lives-hero'); hero.href = safe(top.lead.url) || safe(items[0].url);
+        hero.setAttribute('aria-label', cleanFact(top.lead.title, 120) || 'The newest stream');
+        if (shot) {
+            const img = mediaImage(reelPic(shot), 4);
+            img.onerror = () => { hero.classList.add('is-empty'); mediaArt(hero, 'live'); };
+            hero.append(img);
+        } else { hero.classList.add('is-empty'); mediaArt(hero, 'live'); }
+        if (top.live_now) hero.append(h('span', 'ovfd-len ovfd-viewers', 'Live now'));
+        else if (top.len) hero.append(h('span', 'ovfd-len', lenOf(top.len)));
+        watchPreview(hero, shot || top.lead);
+        const rest = sessions.slice(1);
+        if (!rest.length) return [hero];
+        const row = h('div', 'ovfd-lives-row ovfd-lives-chips');
+        rest.slice(0, 4).forEach((x) => {
+            const a = h('a', 'ovfd-pill ovfd-lives-chip'); a.href = safe(x.lead.url);
+            a.title = cleanFact(x.lead.title, 120);
+            const when = timeEl(x.at, { relative: true, site: 'OpenVibe.Live' }); if (when) a.append(when);   // "3 h ago"; the tip says the day
+            if (x.live_now) a.append(h('span', 'is-on', 'live now'));
+            else if (x.len) a.append(h('span', '', lenOf(x.len)));
+            row.append(a);
+        });
+        if (rest.length > 4) { const more = h('span', 'ovfd-pill ovfd-lives-more', `+${num(rest.length - 4)}`); more.setAttribute('aria-label', `${num(rest.length - 4)} more`); row.append(more); }
+        return [hero, row];
+    }
     function livesCard(items) {
         const box = h('div', 'ovfd-card ovfd-lives');
         const head = h('div', 'ovfd-head');
@@ -3825,18 +3891,17 @@
         const people = new Map();
         for (const x of items) {
             const name = nameOf(x);
-            const key = name.toLowerCase() || safe(x.url);
+            const key = livePerson(x);
             let p = people.get(key);
-            if (!p) { p = { name, first: x, url: '', lives: 0, ended: 0, watched: 0, chats: 0, titles: [] }; people.set(key, p); }
+            if (!p) { p = { name, first: x, url: '', streams: new Set(), watched: 0, chats: 0, titles: [] }; people.set(key, p); }
+            p.streams.add(liveSession(x));
             // 12-12 ("live chat data"): an ended stream's chat, from Network's analytics, summed over the person's streams.
             const said = Number(x.counts && x.counts.chats); if (Number.isFinite(said) && said > 0) p.chats += said;
             if (x.kind === 'live') {
-                p.lives++;
                 if (!p.url) p.url = safe(x.url);
                 const t = String(x.title || '').replace(/^.*?went live:\s*/i, '').replace(/^.*?went live$/i, '').trim().slice(0, 60);
                 if (t && !p.titles.includes(t)) p.titles.push(t);
             } else {
-                p.ended++;
                 const w = Number((x.counts && (x.counts.watchers || x.counts.people)) || (/^([\d,]+)\s+(?:people|person)\s+watched/i.exec(String(x.title || '')) || [])[1]?.replace(/,/g, ''));
                 if (Number.isFinite(w) && w > p.watched) p.watched = w;
             }
@@ -3851,17 +3916,28 @@
         });
         const names = list.map((p) => p.name).filter(Boolean);
         const times = (n) => (n === 2 ? 'twice' : `${n} times`);
-        const sessions = (p) => Math.max(p.lives, p.ended, 1);
+        // A stream is counted once, whichever cards said it (its went-live, its watched, its recording).
+        const sessions = (p) => Math.max(p.streams.size, 1);
         const who = h('span', 'ovfd-who');
         who.append(h('b', '', names.length === 1
             ? `${names[0]} went live${sessions(list[0]) > 1 ? ` ${times(sessions(list[0]))}` : ''}`
             : names.length > 2 ? `${names.slice(0, 2).join(', ')} and ${names.length - 2} more went live` : `${names.join(' and ')} went live`));
         // 4.456.0: the site's brand, not a tiny icon; when, from the first to the last of them.
         const meta = h('small');
+        // One person's watched and chats go here, as their chip said them (the heading says the name).
+        const one = list.length === 1 ? list[0] : null;
         joinMeta(meta, [brandOf({ url: 'https://openvibe.live/', site: 'live' }),
-            ...timeRange(items[items.length - 1].at, items[0].at, { site: 'OpenVibe.Live' })]);
+            // One person's chips say each stream's time: the heading says the newest, on one line at 390 px.
+            ...(one ? [timeEl(items[0].at, { site: 'OpenVibe.Live' })] : timeRange(items[items.length - 1].at, items[0].at, { site: 'OpenVibe.Live' })),
+            one && one.watched > 0 && `${count(one.watched)} watched`, one && one.chats > 0 && `${count(one.chats)} chat${one.chats === 1 ? '' : 's'}`]);
         who.append(meta);
         head.append(faces, who);
+        if (one) {
+            // One person (12-27, the owner on "Alex went live 4 times": "two of the same picture side by side"): one picture.
+            box.classList.add('is-one');
+            box.append(head, ...oneLive(items));
+            return box;
+        }
         const row = h('div', 'ovfd-lives-row');
         list.forEach((p) => {
             const l = h('a', 'ovfd-pill'); l.href = p.url || safe(p.first.url);
