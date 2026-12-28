@@ -5,15 +5,20 @@ const path = require('node:path');
 const os = require('node:os');
 const http = require('node:http');
 const h = require('../browser-harness');
-const { items, thumb, silentVideo, mixedPictures } = require('./helpers/feed-rich-cards');
+const { items, thumb, silentVideo, mixedPictures, networkRun } = require('./helpers/feed-rich-cards');
 const ROOT = path.join(__dirname,'..');
 if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('feed-rich-cards-chrome: skipped (no Chrome)'); process.exit(0); }
 const cols = ['light','dark','black'];
 const grouped = {...items[4],id:'f:live:video:100',title:'Two recordings',group:{count:2,items:[
- {id:'f:live:video:101',url:'https://openvibe.live/replay/101',title:'Recording one',media:thumb('group-video-1',16/9,{preview:'https://feed-pictures.test/group-video-1.mp4',length:15})},
- {id:'f:live:video:102',url:'https://openvibe.live/replay/102',title:'Recording two',media:thumb('group-video-2',16/9,{preview:'https://feed-pictures.test/group-video-2.mp4',length:25})},
+ {id:'f:live:video:101',visibility:'public',url:'https://openvibe.live/replay/101',title:'Recording one',media:thumb('group-video-1',16/9,{preview:'https://feed-pictures.test/group-video-1.mp4',length:15})},
+ {id:'f:live:video:102',visibility:'public',url:'https://openvibe.live/replay/102',title:'Recording two',media:thumb('group-video-2',16/9,{preview:'https://feed-pictures.test/group-video-2.mp4',length:25})},
 ]}};
 const play = [items[3], {...items[3], id:'f:live:live:99', title:'Second live', media:thumb('second-live',16/9,{preview:'https://feed-pictures.test/second-live.mp4'})}, items[4],items[5],grouped];
+// Runs as Network folds them (groupItem: no visibility on a child), and one whose children say they are public.
+const saidPublic = (() => { const r = networkRun('video', 2, { preview:true, followers:[] }), re = (v) => String(v).replace(':video:2', ':video:3').replace('/example/2', '/example/3').replace('run-public', 'said-public');
+ return { ...r, id:re(r.id), url:re(r.url), title:'Two public recordings', media:{ ...r.media, thumb:re(r.media.thumb), preview:re(r.media.preview) },
+  group:{ ...r.group, items:r.group.items.map((x) => ({ ...x, id:re(x.id), url:re(x.url), visibility:'public', media:{ ...x.media, thumb:re(x.media.thumb), preview:re(x.media.preview) } })) } }; })();
+const network = [networkRun('avatar', 4), networkRun('video', 2, { preview:true }), saidPublic];
 const bytes = new Map();
 // The touch hold is the one 350 ms timer in ov-home.js: the page keeps it so the
 // test moves the clock on by running what is still pending, never by waiting.
@@ -31,7 +36,7 @@ function page(list, theme, restore = false, holds = false) {
 let activeKey='';
 const server=http.createServer((req,res)=>{
  const u=new URL(req.url,'http://local'); let body,type,code=200;
- if(u.pathname==='/') { body=Buffer.from(page(u.searchParams.has('mixed')?['avatar','banner','pic','meme'].map(kind=>mixedPictures(kind,'first')):u.searchParams.has('restore')?play.filter(x=>x.id!=='f:live:live:99'):u.searchParams.has('play')?play:items,u.searchParams.get('theme')||'dark',u.searchParams.has('restore'),u.searchParams.has('holds')));type='text/html'; }
+ if(u.pathname==='/') { body=Buffer.from(page(u.searchParams.has('network')?network:u.searchParams.has('mixed')?['avatar','banner','pic','meme'].map(kind=>mixedPictures(kind,'first')):u.searchParams.has('restore')?play.filter(x=>x.id!=='f:live:live:99'):u.searchParams.has('play')?play:items,u.searchParams.get('theme')||'dark',u.searchParams.has('restore'),u.searchParams.has('holds')));type='text/html'; }
  else if(['/ov-home.js','/ov-home.css','/shared/ov-home.css','/ov-embeds.js'].includes(u.pathname)) {const f=path.basename(u.pathname);body=fs.readFileSync(path.join(ROOT,f));type=f.endsWith('.js')?'application/javascript':'text/css';}
  else {body=Buffer.alloc(0);type='text/plain';code=404;}
  bytes.set(activeKey,(bytes.get(activeKey)||0)+body.length);
@@ -157,6 +162,29 @@ async function intercept(p,key,{hold=false}={}){
      assert.ok(!asked.some(url=>url.includes('withheld-marker')),'hidden media never requested');
     } finally {await p.close(); await ctx.dispose();}
   }
+  // A follower reading Network's runs: three rows of profile pictures (never the fourth, followers-only one, never even
+  // fetched) and a still for each grouped recording of unknown visibility; a run whose children say public still plays.
+  for (const [width, theme] of [[390, 'light'], [1280, 'dark']]) {
+   const ctx=await browser.newContext(), p=await h.openPage(browser,ctx,{width,height:900}), asked=[];
+   try {
+    activeKey=`network-${width}`; p.on('Fetch.requestPaused',e=>asked.push(e.request.url)); await intercept(p,activeKey);
+    await p.goto(`${base}/?network=1&theme=${theme}`,{maxMs:8000});
+    await h.eventually(async()=>assert.equal(await p.evaluate("document.querySelectorAll('#feed [data-feed-id]').length"),3,'the three runs are drawn'));
+    const shape=await p.evaluate(`(() => {const a=document.querySelector('[data-feed-id="f:network:avatar:200"]');return {rows:a.querySelectorAll('.ovfd-group-i').length,tiles:a.querySelectorAll('.ovfd-reel-i').length,width:document.documentElement.scrollWidth,viewport:document.documentElement.clientWidth};})()`);
+    assert.equal(shape.tiles,0,`${width}: no grid of four profile pictures`); assert.equal(shape.rows,3,`${width}: the three rows a run showed before`);
+    assert.ok(shape.width<=shape.viewport+1,`${width}: no sideways scroll`);
+    const hover=(id,i)=>p.evaluate(`(() => {const t=document.querySelector('[data-feed-id="${id}"] .ovfd-reel-i:nth-child(${i}) .ovfd-reel-pic');t.scrollIntoView({block:'center'});return new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>setTimeout(()=>{t.dispatchEvent(new PointerEvent('pointerenter',{pointerType:'mouse'}));r();},300))));})()`);
+    await hover('f:live:video:300',2);
+    await h.eventually(async()=>assert.ok(await p.evaluate("(() => {const v=document.querySelector('.ovfd-video');return document.querySelectorAll('.ovfd-video').length===1&&!!v&&v.src.endsWith('/said-public-1.mp4')&&!v.paused})()"),`${width}: a child that says public plays its preview`));
+    await p.evaluate(`document.querySelector('[data-feed-id="f:live:video:300"] .ovfd-reel-i:nth-child(2) .ovfd-reel-pic').dispatchEvent(new PointerEvent('pointerleave',{pointerType:'mouse'}))`);
+    for (const i of [1, 2]) {
+     await hover('f:live:video:200',i);
+     assert.equal(await p.evaluate("document.querySelectorAll('[data-feed-id=\"f:live:video:200\"] [data-preview], .ovfd-video').length"),0,`${width}: tile ${i} of unknown visibility stays a still`);
+    }
+    assert.ok(!asked.some(url=>/followers-only-3\.svg|run-public-\d\.mp4|followers-only-\d\.mp4/.test(url)),`${width}: the hidden picture and the unknown previews are never requested`);
+   } finally {await p.close(); await ctx.dispose();}
+  }
+  console.log('feed-rich-cards network runs: three rows, no fourth picture, no preview of unknown visibility, 390 light and 1280 dark');
   const ctx=await browser.newContext();const p=await h.openPage(browser,ctx,{width:1280,height:900});activeKey='playback';bytes.set(activeKey,0);await intercept(p,activeKey);
   try{
    await p.goto(`${base}/?play=1&theme=dark`,{maxMs:8000});
