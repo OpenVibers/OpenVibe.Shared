@@ -126,11 +126,12 @@ function headTags(o = {}) {
     const names = (t) => nodesNamed().some((x) => types(x).includes(t));
     const namesOpenVibe = () => nodesNamed().some((x) => types(x).includes('Organization') || x['@id'] === ORG['@id']);
     // One script, always: a page that writes one @graph keeps it and the nodes join it; a page that writes none gets
-    // one graph of its own; a page that writes separate nodes keeps them, with the new ones in front.
+    // one graph of its own; a page that writes separate nodes keeps them. The new nodes go last, so a page's own first
+    // node stays first for anything that reads it by position.
     const addNodes = (nodes) => {
-        if (ld.length === 1 && ld[0] && Array.isArray(ld[0]['@graph'])) ld[0] = { ...ld[0], '@graph': [...nodes, ...ld[0]['@graph']] };
+        if (ld.length === 1 && ld[0] && Array.isArray(ld[0]['@graph'])) ld[0] = { ...ld[0], '@graph': [...ld[0]['@graph'], ...nodes] };
         else if (!ld.length) ld.push({ '@context': 'https://schema.org', '@graph': nodes.map(({ '@context': _context, ...node }) => node) });
-        else ld.unshift(...nodes);
+        else ld.push(...nodes);
     };
     if (names('WebSite') && !namesOpenVibe()) addNodes([jsonLd.organization()]);
     // Every page says which site it belongs to and that the site is part of OpenVibe (the owner, 12-27): a page that

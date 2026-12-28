@@ -30,7 +30,8 @@ const graph = seo.headTags({ title: 'Mars', canonical: 'https://openvibe.wiki/wi
 assert.strictEqual((graph.match(/application\/ld\+json/g) || []).length, 1, 'still one script');
 const parsed = JSON.parse(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(graph)[1]);
 assert.ok(parsed['@graph'].some((n) => n['@type'] === 'WebSite') && parsed['@graph'].some((n) => n['@type'] === 'Organization'), 'both nodes are in the graph');
-assert.strictEqual(parsed['@graph'][0]['@type'], 'Organization', 'and they come first');
+assert.strictEqual(parsed['@graph'][0]['@type'], 'TechArticle', "the page's own first node stays first");
+assert.strictEqual(parsed['@graph'][parsed['@graph'].length - 1]['@type'], 'WebSite', 'and the two new nodes go last');
 
 // A page that writes no structured data at all gets one graph of its own, never two scripts.
 const none = seo.headTags({ title: 'X', canonical: 'https://openvibe.wiki/x' });
