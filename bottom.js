@@ -53,8 +53,11 @@
     let observer = null;
     let resize = null;
     let watched = [];
-    let pageDirty = true, pageSize = '', pageObserver = null, pageWatched = [], visibilityObserver = null;
+    let pageDirty = true, pageCheck = false, pageSize = '', pageObserver = null, pageWatched = new Set(), visibilityObserver = null;
     const pageStyles = new Map();
+    // Each scrollport the last full measurement gave room to, and the room below its content it was left with (read on the
+    // next look, never right after writing it).
+    const pageRest = new Map();
     let anchorSeen = '', activePagePorts = [];
 
     function styles() { cssLink('ovb-styles', 'bottom.css', CSS_REV['bottom.css']); }
@@ -73,7 +76,12 @@
         return r.height;
     }
 
+    // Two kinds of news (12-28, openvibe.live: a clock in <main> re-measured the whole page every second, 192 restyles of its
+    // <b> each time, because the padding was let go and written again to measure). pageLater: the window, the bar, a class
+    // on <html> or <body>, or the page itself changed; measure from scratch. pageSeen: something the bars make room for
+    // changed its size; only read, and measure from scratch only when the room below the content is not what it was.
     function pageLater() { pageDirty = true; later(); }
+    function pageSeen() { pageCheck = true; later(); }
 
     // CSS can already leave room (body padding, a footer, or an independently scrolling main).
     // Restore only our own declarations before measuring; do not replace the page's responsive
@@ -85,6 +93,7 @@
             else el.style.removeProperty(name);
         }
         pageStyles.clear();
+        pageRest.clear();
     }
     function reserve(el, name, value) {
         if (!pageStyles.has(el)) pageStyles.set(el, new Map());
@@ -157,13 +166,59 @@
         return end - contentEnd;
     }
 
+    // What the bars make room for: each scrollport, each main landmark and the last of its own children, and every own child
+    // of a scrollport that scrolls by itself. Such a scrollport keeps its size while what is in it grows, so a line that grows
+    // anywhere in it, the first as much as the last, has to move one of them (12-28 review: the first of 30 lines in a
+    // fixed-height <main> grew and the end went under the bar unseen). A change deeper inside reaches one of them when it
+    // moves anything. Only what came or went is observed or let go: re-observing all of a long list would report each again.
     function watchPages(ports) {
-        const next = [...new Set(ports.map(p => p.padding).concat([...document.querySelectorAll(pageLandmarks)]))];
-        if (next.length === pageWatched.length && next.every((el, i) => el === pageWatched[i])) return;
-        if (pageObserver) pageObserver.disconnect();
-        else if (typeof ResizeObserver === 'function') pageObserver = new ResizeObserver(pageLater);
+        const marks = [...document.querySelectorAll(pageLandmarks)];
+        const kids = marks.flatMap(m => [...m.children].slice(-24));
+        const inPorts = ports.filter(p => !p.viewport).flatMap(p => [...p.scroll.children]);
+        const next = new Set(ports.flatMap(p => [p.padding, p.scroll]).concat(marks, kids, inPorts).filter(el => el !== html));
+        if (!pageObserver) {
+            if (typeof ResizeObserver !== 'function') return;
+            pageObserver = new ResizeObserver(pageSeen);
+        }
+        for (const el of pageWatched) if (!next.has(el)) pageObserver.unobserve(el);
+        for (const el of next) if (!pageWatched.has(el)) pageObserver.observe(el);
         pageWatched = next;
-        if (pageObserver) for (const el of next) pageObserver.observe(el);
+    }
+
+    const samePorts = (a, b) => a.length === b.length && a.every((p, i) => p.padding === b[i].padding && p.scroll === b[i].scroll);
+    // Where the end of each scrollport would be under the bar (contentEnd), and how much of the bar it must clear (needed).
+    function ends(p, barHeight) {
+        const port = p.scroll, rect = p.padding.getBoundingClientRect(), top = root.innerHeight - barHeight;
+        const floor = p.viewport ? root.innerHeight : Math.min(root.innerHeight, rect.bottom);
+        const needed = Math.max(0, Math.min(barHeight, floor - top));
+        if (!needed) return { rect, top, needed };   // the page already sizes its scroll viewport above the bar
+        const maxScroll = Math.max(0, port.scrollHeight - port.clientHeight);
+        // Nothing ends later than what can be scrolled to.
+        const last = p.viewport && maxScroll ? port.scrollHeight - port.scrollTop : Infinity;
+        let contentEnd = tail(p.padding, true); if (contentEnd > last) contentEnd = last;
+        return { rect, top, maxScroll, contentEnd, needed };
+    }
+    // Only reads: true when the room the last full measurement left no longer holds (the content's end went under the bar,
+    // the room below it grew or shrank, a scrollport came or went). A page that only gets longer, or a change that moves
+    // nothing, keeps what it has and nothing is written.
+    function roomMoved(barHeight) {
+        const ports = pagePorts();
+        watchPages(ports);
+        if (!samePorts(ports, activePagePorts)) return true;
+        for (const p of ports) {
+            const e = ends(p, barHeight), mine = pageRest.get(p.padding);
+            if (!e.needed) { if (mine) return true; continue; }
+            if (e.contentEnd == null) continue;
+            const now = room(p, e.contentEnd);
+            if (now < e.needed - 0.25) return true;
+            if (!mine) {
+                if (number(getComputedStyle(p.scroll).scrollPaddingBottom) < e.needed - 0.25) return true;
+                continue;
+            }
+            if (mine.room == null) mine.room = now;                   // the first look after writing it
+            else if (Math.abs(now - mine.room) > 0.5) return true;
+        }
+        return false;
     }
 
     // Read original padding and the content end together, then write once per affected
@@ -171,7 +226,10 @@
     function reservePage(barHeight, barEl) {
         if (!document.body) return;
         const size = [root.innerWidth, root.innerHeight, barHeight].join(':');
-        if (!pageDirty && size === pageSize) return;
+        const fresh = pageDirty || size !== pageSize;
+        if (!fresh && !pageCheck) return;
+        pageCheck = false;
+        if (!fresh && (!barHeight || !barEl || !roomMoved(barHeight))) return;
         pageDirty = false; pageSize = size;
         // Reading the natural padding can briefly shrink the scroll range. Keep
         // the person's old position when our final geometry can still hold it.
@@ -185,16 +243,10 @@
         const top = root.innerHeight - barHeight, writes = [], checks = [];
         for (const p of ports) {
             const port = p.scroll, pad = p.padding;
-            const rect = pad.getBoundingClientRect();
-            const floor = p.viewport ? root.innerHeight : Math.min(root.innerHeight, rect.bottom);
-            const needed = Math.max(0, Math.min(barHeight, floor - top));
-            if (!needed) continue; // the page already sizes its scroll viewport above the bar
+            const { rect, needed, maxScroll, contentEnd } = ends(p, barHeight);
+            if (!needed) continue;
             const oldPad = number(getComputedStyle(pad).paddingBottom);
             const oldScrollPad = number(getComputedStyle(port).scrollPaddingBottom);
-            const maxScroll = Math.max(0, port.scrollHeight - port.clientHeight);
-            // Nothing ends later than what can be scrolled to.
-            const last = p.viewport && maxScroll ? port.scrollHeight - port.scrollTop : Infinity;
-            let contentEnd = tail(pad, true); if (contentEnd > last) contentEnd = last;
             // On a short page that already ends above the bar there is nothing to scroll.
             // Otherwise use the real extent, not viewport slack on a short page that ends under it.
             const alreadyVisible = !maxScroll && contentEnd != null && contentEnd <= top;
@@ -208,6 +260,7 @@
             if (missing > 0.25) {
                 const add = Math.ceil(missing + 0.75);
                 writes.push([pad, 'padding-bottom', oldPad + add]);
+                pageRest.set(pad, { room: null });
                 if (contentEnd != null) checks.push({ p, contentEnd, needed, oldPad, add, before: room(p, contentEnd) });
             }
             if (oldScrollPad < needed) writes.push([port, 'scroll-padding-bottom', needed]);
@@ -224,6 +277,7 @@
             // slack is at most the trailing room counted, so the full clearance is enough.
             const add = after - c.before > 0.25 ? c.add + Math.ceil(lack + 0.75) : Math.ceil(c.needed + 0.75);
             fixes.push([c.p.padding, 'padding-bottom', c.oldPad + Math.max(add, c.add)]);
+            pageRest.set(c.p.padding, { room: null });
         }
         for (const [el, prop, value] of fixes) reserve(el, prop, value);
         for (const [port, y] of positions) if (port.isConnected && activePagePorts.some(p => p.scroll === port) &&
@@ -315,20 +369,24 @@
         root.addEventListener('load', pageLater);
         document.addEventListener('visibilitychange', later);
         if (typeof MutationObserver === 'function' && document.body) {
+            // Only elements coming and going matter here: a bar, the small player or a composer arriving or leaving, and a
+            // page swapped in (Boost keeps <main> and replaces its children). A text that changes (a clock, a count, a chat
+            // line's time) is passed over at once; what it moves, the size observers see (12-28).
+            const sel = `.ovnav-appbar, .ovmini, ${COMPOSERS}`;
             observer = new MutationObserver((records) => {
-                let parts = false;
+                let parts = false, swap = false, grew = false;
                 for (const r of records) {
-                    const sel = `.ovnav-appbar, .ovmini, ${COMPOSERS}`;
-                    if (r.target && r.target.closest && r.target.closest(sel)) { parts = true; break; }
-                    for (const n of [...r.addedNodes, ...r.removedNodes]) {
-                        if (n.nodeType === 1 && (n.matches(sel) || n.querySelector(sel))) { parts = true; break; }
-                    }
-                    if (parts) break;
+                    let added = false, removed = false;
+                    for (const n of r.addedNodes) if (n.nodeType === 1) { added = true; if (!parts && (n.matches(sel) || n.querySelector(sel))) parts = true; }
+                    for (const n of r.removedNodes) if (n.nodeType === 1) { removed = true; if (!parts && (n.matches(sel) || n.querySelector(sel))) parts = true; }
+                    if (!added && !removed) continue;
+                    if (r.target === document.body || (removed && added && r.target.matches(pageLandmarks))) swap = true;
+                    // A child of a landmark, or of a scrollport that scrolls by itself (an app shell around <main>), came or
+                    // went: look, and watch the new one.
+                    else if (r.target.matches(pageLandmarks) || activePagePorts.some(p => !p.viewport && p.scroll === r.target)) grew = true;
                 }
                 if (parts) watch();
-                // A page swap or appended content in a scrollport may make its old spare room
-                // insufficient. No scroll listener re-measures layout.
-                if (records.some(r => r.target === document.body || r.target.closest?.(pageLandmarks))) pageLater();
+                if (swap) pageLater(); else if (grew) pageSeen();
             });
             observer.observe(document.body, { childList: true, subtree: true });
             visibilityObserver = new MutationObserver(pageLater);
@@ -344,7 +402,7 @@
         refresh: pageLater,
         lift: () => { const n = parseFloat(html.style.getPropertyValue('--ovb-lift')); return Number.isFinite(n) ? n : 0; },
         height: () => { const vv = root.visualViewport; return vv ? vv.height : root.innerHeight; },
-        _stop: () => { if (observer) observer.disconnect(); if (resize) resize.disconnect(); if (pageObserver) pageObserver.disconnect(); if (visibilityObserver) visibilityObserver.disconnect(); releasePageStyles(); },
+        _stop: () => { if (observer) observer.disconnect(); if (resize) resize.disconnect(); if (pageObserver) { pageObserver.disconnect(); pageWatched = new Set(); } if (visibilityObserver) visibilityObserver.disconnect(); releasePageStyles(); },
     };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start, { once: true });
     else start();
