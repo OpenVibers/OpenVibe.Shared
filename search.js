@@ -916,7 +916,9 @@
         const had = new Map();
         for (const n of listEl.children) if (n.__ovsSays) { const l = had.get(n.__ovsSays); if (l) l.push(n); else had.set(n.__ovsSays, [n]); }
         const now = parts.map((n) => {
-            if (n.__ovsView || n.parentNode === listEl) return n;   // the Apps, the home screen, the feed: each its own keeper
+            // The Apps, the home screen, the feed: each its own keeper. A part that fills itself for one person (the notices)
+            // is never taken for an older one: it says the same before its answer comes, whoever is signed in.
+            if (n.__ovsView || n.parentNode === listEl) return n;
             const says = saysOf(n), same = (had.get(says) || []).shift();
             if (!same) { n.__ovsSays = says; return n; }
             const was = same.querySelectorAll('.ovs-opt');
@@ -937,7 +939,7 @@
         if (doorMount && !door) { try { doorMount.destroy(); } catch { /* */ } doorMount = null; }
         groups.filter((g) => (g.items && g.items.length) || ['note', 'loading', 'route', 'fold', 'card', 'signin', 'display', 'feeds', 'home', 'appshome', 'walltop', 'wall', 'dock-activity', 'notifications'].includes(g.as)).forEach((g) => {
             if (g.as === 'notifications') {
-                const li = document.createElement('li'); li.className = 'ovs-notifications'; li.setAttribute('role', 'presentation'); li.setAttribute('data-sec', 'notifications');
+                const li = document.createElement('li'); li.className = 'ovs-notifications'; li.__ovsView = true; li.setAttribute('role', 'presentation'); li.setAttribute('data-sec', 'notifications');
                 const host = document.createElement('div'); host.className = 'ovs-notifications-host'; li.appendChild(host);
                 const N = root.OpenVibeNotifications;
                 // 4.201.0's look: the section's head says what it is and how many wait, and Show all sits in it.
@@ -3357,7 +3359,7 @@
         try { saved = JSON.parse(localStorage.getItem(SIZE_KEY)); } catch { /* */ }
         setSize(saved && Number.isFinite(saved.w) && Number.isFinite(saved.h) ? saved : null);
         // Its free side is the one away from the button: known once it stands where it opens.
-        requestAnimationFrame(() => { if (!el.classList.contains('is-open')) return; el.classList.toggle('is-right', (parseFloat(getComputedStyle(panel).left) || 0) + panel.offsetWidth / 2 > innerWidth / 2); });
+        requestAnimationFrame(() => { if (!el.classList.contains('is-open')) return; const cx = parseFloat(el.style.getPropertyValue('--ovs-cx')); el.classList.toggle('is-right', (Number.isFinite(cx) ? cx : 0) > innerWidth / 2); });
         if (panel.querySelector('.ovs-size')) return;
         for (const way of ['x', 'y', 'xy']) {
             const grip = document.createElement(way === 'xy' ? 'button' : 'div');

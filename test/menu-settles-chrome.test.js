@@ -91,6 +91,13 @@ const BOX = `(() => { const r = document.querySelector('.ovs-panel').getBounding
         assert.ok(Math.abs(full.w - back.w - 100) <= 2, `from full width the corner follows the mouse back: ${JSON.stringify([full, back])}`);
         await p.evaluate(`document.querySelector('.ovs-size--xy').dispatchEvent(new KeyboardEvent('keydown', { key: '${out < 0 ? 'ArrowRight' : 'ArrowLeft'}', bubbles: true, cancelable: true })), true`);
         assert.ok(Math.abs(back.w - (await box()).w - 24) <= 2, 'an arrow moves the free edge its way');
+        // Opened again as wide as the window, the grip is on the free side still.
+        await drag(out * 3000, 0);
+        await p.evaluate('OpenVibeSearch.close(), true');
+        await wait(500);
+        await p.evaluate(`${BURGER}.click(), true`);
+        await h.eventually(async () => assert.strictEqual((await box()).right_side, a.right_side, 'the same free side at full width'), { timeout: 4000 });
+        await wait(400);
         await drag(out * -2000, -2000);
         const small = await box();
         assert.ok(small.w >= 380 && small.h >= 340, `never too small to use: ${JSON.stringify(small)}`);
