@@ -25,4 +25,11 @@ assert.ok(types(other).includes('Organization') && !types(other).includes('WebSi
 // A page that opts out is left as it was.
 const bare = seo.headTags({ title: 'X', canonical: 'https://openvibe.wiki/x', siteNodes: false });
 assert.ok(!types(bare).includes('Organization') && !types(bare).includes('WebSite'), 'siteNodes: false');
+// A page that writes one @graph keeps one script: the nodes join the graph.
+const graph = seo.headTags({ title: 'Mars', canonical: 'https://openvibe.wiki/wiki/Mars', jsonLd: { '@context': 'https://schema.org', '@graph': [{ '@type': 'TechArticle', headline: 'Mars' }] } });
+assert.strictEqual((graph.match(/application\/ld\+json/g) || []).length, 1, 'still one script');
+const parsed = JSON.parse(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(graph)[1]);
+assert.ok(parsed['@graph'].some((n) => n['@type'] === 'WebSite') && parsed['@graph'].some((n) => n['@type'] === 'Organization'), 'both nodes are in the graph');
+assert.strictEqual(parsed['@graph'][0]['@type'], 'Organization', 'and they come first');
+
 console.log('every page names its site: site, organization and sameAs on every head');

@@ -131,7 +131,9 @@ function headTags(o = {}) {
         try { site = origin ? (require('./crawl-sites.json').sites || []).find((s) => { try { return new URL(s.url).origin === origin; } catch { return false; } }) : null; } catch { site = null; }
         const nodes = [jsonLd.organization()];
         if (site) nodes.push(jsonLd.website({ name: /^Open/.test(site.name) ? site.name : `OpenVibe.${site.name}`, url: origin + '/', description: site.description }));
-        ld.unshift(...nodes);
+        // A page that writes one @graph keeps one script: the nodes join the graph instead of starting new ones.
+        if (ld.length === 1 && ld[0] && Array.isArray(ld[0]['@graph'])) ld[0] = { ...ld[0], '@graph': [...nodes, ...ld[0]['@graph']] };
+        else ld.unshift(...nodes);
     }
     for (const item of ld) out.push(jsonLdTag(item));
     return out.join('\n');
