@@ -21,8 +21,9 @@ const saidPublic = (() => { const r = networkRun('video', 2, { preview:true, fol
 const network = [networkRun('avatar', 4), networkRun('video', 2, { preview:true }), saidPublic];
 const bytes = new Map();
 // The touch hold is the one 350 ms timer of the shared card preview (ov-card-preview.js): the page keeps it so the
-// test moves the clock on by running what is still pending, never by waiting. __hold puts a finger on a picture.
-const HOLDS = `window.__holds=new Map();{const st=setTimeout,ct=clearTimeout;let n=1e6;window.setTimeout=function(f,ms,...a){if(ms===350&&typeof f==='function'){const id=++n;window.__holds.set(id,f);return id;}return st.call(window,f,ms,...a);};window.clearTimeout=function(id){window.__holds.delete(id);return ct.call(window,id);};window.__runHolds=()=>{const f=[...window.__holds.values()];window.__holds.clear();f.forEach(x=>x());return f.length;};}window.__hold=(el)=>{const r=el.getBoundingClientRect(),t=new Touch({identifier:Date.now(),target:el,clientX:r.left+r.width/2,clientY:r.top+r.height/2});el.dispatchEvent(new TouchEvent('touchstart',{bubbles:true,cancelable:true,touches:[t],targetTouches:[t],changedTouches:[t]}));};`;
+// test moves the clock on by running what is still pending, never by waiting. __hold puts a finger on a picture. The
+// mouse's 250 ms rest is kept the same way on a page asked with rests=1 (__runRests).
+const HOLDS = `window.__holds=new Map();window.__rests=new Map();{const st=setTimeout,ct=clearTimeout;let n=1e6;const kept={350:window.__holds,250:/[?&]rests=/.test(location.search)?window.__rests:null};window.setTimeout=function(f,ms,...a){if(kept[ms]&&typeof f==='function'){const id=++n;kept[ms].set(id,f);return id;}return st.call(window,f,ms,...a);};window.clearTimeout=function(id){window.__holds.delete(id);window.__rests.delete(id);return ct.call(window,id);};const run=(m)=>{const f=[...m.values()];m.clear();f.forEach(x=>x());return f.length;};window.__runHolds=()=>run(window.__holds);window.__runRests=()=>run(window.__rests);}window.__hold=(el)=>{const r=el.getBoundingClientRect(),t=new Touch({identifier:Date.now(),target:el,clientX:r.left+r.width/2,clientY:r.top+r.height/2});el.dispatchEvent(new TouchEvent('touchstart',{bubbles:true,cancelable:true,touches:[t],targetTouches:[t],changedTouches:[t]}));};`;
 function page(list, theme, restore = false, holds = false) {
  const light=theme==='light', black=theme==='black';
  const color=light?'#f8f9fb':black?'#000':'#0d1420', text=light?'#20242a':'#e8ecf3';
@@ -121,6 +122,54 @@ async function intercept(p,key,{hold=false}={}){
     await p.evaluate("window.__hold(window.__rec)");
     assert.equal(await p.evaluate("window.__runHolds()"),1,'a fresh hold is pending');
     await h.eventually(async()=>assert.ok(await p.evaluate(recPlays),'a fresh touch hold plays the restored recording'));
+   } finally {await p.close();await ctx.dispose();}
+  }
+  // pending-hover-restore: under Calm a recording hovered, then taken off the page by a search and put back before its
+  // 250 ms were up, gets no pointerleave; the ask still pending must not start it. Before, the timer read only
+  // isConnected when due, so the restored card showed its still with no hover. A hover that stays on the page, and a fresh
+  // hover after the restore, start it; leaving, or a card that stays removed, start nothing.
+  for(const width of [390,1280]){
+   const ctx=await browser.newContext(),p=await h.openPage(browser,ctx,{width,height:700});
+   activeKey=`pending-hover-restore-${width}`; await intercept(p,activeKey);
+   try {
+    await p.goto(`${base}/?restore=1&holds=1&rests=1`,{maxMs:8000});
+    await h.eventually(async()=>assert.ok(await p.evaluate("!!document.querySelector('.ovfd-glimpse-more') && !!document.getElementById('ov-card-preview-css').sheet")));
+    await p.evaluate("document.querySelector('.ovfd-glimpse-more').click()");
+    await p.evaluate(`document.documentElement.setAttribute('data-ov-motion','reduced');window.dispatchEvent(new Event('ov:display'));window.__rec=document.querySelector('[data-feed-id="f:live:video:5"] [data-ov-preview]');window.__rec.scrollIntoView({block:'center'});`);
+    const enter="window.__rec.dispatchEvent(new PointerEvent('pointerenter',{pointerType:'mouse'})),window.__rests.size";
+    const shows="(() => {const v=window.__rec.querySelector('.ovcp-media');return document.querySelectorAll('.ovcp-media').length===1&&!!v&&v.paused})()";
+    const none="document.querySelectorAll('.ovcp-media').length===0";
+    // Connected: a hover that rests its 250 ms shows the still.
+    assert.equal(await p.evaluate(enter),1,`${width}: a hover is pending`);
+    await p.evaluate("window.__runRests()");
+    assert.ok(await p.evaluate(shows),`${width}: a hover on a card that stays shows its still under Calm`);
+    await p.evaluate("window.__rec.dispatchEvent(new PointerEvent('pointerleave',{pointerType:'mouse'}))");
+    assert.ok(await p.evaluate(none),`${width}: leaving ends it`);
+    // Leave before the 250 ms: nothing.
+    assert.equal(await p.evaluate(enter),1,`${width}: a second hover is pending`);
+    await p.evaluate("window.__rec.dispatchEvent(new PointerEvent('pointerleave',{pointerType:'mouse'}))");
+    await p.evaluate("window.__runRests()");
+    assert.ok(await p.evaluate(none),`${width}: a hover that left before its moment starts nothing`);
+    // Removed and restored before the 250 ms, no fresh hover: nothing.
+    assert.equal(await p.evaluate(enter),1,`${width}: a third hover is pending`);
+    await p.evaluate("window.__feed.search('no matching cards')");
+    await h.eventually(async()=>assert.ok(await p.evaluate("!window.__rec.isConnected"),'search detaches the hovered recording'));
+    await p.evaluate("window.__feed.search('')");
+    assert.ok(await p.evaluate("window.__rec.isConnected && document.querySelector('[data-feed-id=\"f:live:video:5\"] [data-ov-preview]')===window.__rec"),`${width}: clear restores the same recording`);
+    await p.evaluate("window.__runRests()");
+    assert.ok(await p.evaluate(none),`${width}: the hover pending before the search does not start the restored recording`);
+    // A fresh hover after the restore starts it.
+    assert.equal(await p.evaluate(enter),1,`${width}: a fresh hover is pending`);
+    await p.evaluate("window.__runRests()");
+    assert.ok(await p.evaluate(shows),`${width}: a fresh hover shows the restored recording's still`);
+    await p.evaluate("window.__rec.dispatchEvent(new PointerEvent('pointerleave',{pointerType:'mouse'}))");
+    // Removed for good before the 250 ms: nothing, and nothing later.
+    assert.equal(await p.evaluate(enter),1,`${width}: a last hover is pending`);
+    await p.evaluate("window.__feed.search('no matching cards')");
+    await h.eventually(async()=>assert.ok(await p.evaluate("!window.__rec.isConnected"),'search detaches it again'));
+    await p.evaluate("window.__runRests()");
+    assert.ok(await p.evaluate(none),`${width}: a card that stays removed starts nothing`);
+    console.log(`feed-rich-cards pending-hover-restore ${width}: a hover pending when its card is removed and restored starts nothing; a fresh or staying hover does`);
    } finally {await p.close();await ctx.dispose();}
   }
   for(const width of [390,720,1280]) for(const theme of cols){

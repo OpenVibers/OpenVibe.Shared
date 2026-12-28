@@ -36,7 +36,8 @@ Addresses must be `https://` or start with one `/`; anything else is ignored. A 
 ## What it does
 
 - **On a computer:** resting the mouse on the card for a moment plays it; leaving stops it. Keyboard focus on the card,
-  or on the link around it, does the same.
+  or on the link around it, does the same. A card the page removed (or swapped out and back) before that moment was up
+  never starts: it waits for a fresh hover or focus.
 - **On a phone:** holding the picture for 350 ms plays it. Sliding the finger moves through it (a strip moves frame by
   frame) and the page does not scroll. Letting go ends it and opens nothing, not even a button that slid under the
   finger. A short tap opens the card as before. A finger that moves first is a scroll and starts nothing. The browser's
@@ -47,7 +48,8 @@ Addresses must be `https://` or start with one `/`; anything else is ignored. A 
 - **A still instead of motion** under Calm (`data-ov-motion="reduced"` or the system's reduced motion), Off and
   Data: Saver (or the browser's data saver, unless the person chose Full): the poster, else the strip's middle picture,
   else the video's middle frame. A card that plays by itself does not play at all then, nor while a sound on the page
-  plays, nor in a hidden tab. A new Motion or Data choice (`ov:display`) ends the one playing.
+  plays aloud (also one that started muted and was turned up; it plays again once that sound is paused or muted), nor
+  in a hidden tab. A new Motion or Data choice (`ov:display`) ends the one playing.
 - **Nothing is loaded before** a card is hovered, focused, held, or (auto) on screen.
 - **A preview that does not come** (a 404, a 5xx, a strip or still that does not load, no way to play HLS) ends: the
   card keeps its picture and hears `{ on: false }`, and a card that plays by itself is not tried again on that page.

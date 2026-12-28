@@ -8,6 +8,8 @@
 //      card kept playing by itself after it was no longer marked.
 //   3. A playing card whose preview the page takes away (the item hidden or made private) stops; a new address plays anew.
 //      Before, the old preview went on playing until the card was left.
+//   4. muted-start-then-unmute: a sound that starts muted, then is turned up while it still plays, stops the card; paused,
+//      the card plays again. Before, only a sound that started aloud counted, so the card went on moving under it.
 const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
@@ -74,6 +76,20 @@ const auto = at('auto');
         await eventually(async () => assert.strictEqual(await p.evaluate(auto), 'none', 'a third sound stops it'));
         await p.evaluate("document.getElementById('track').muted = true, 1");
         await eventually(async () => assert.strictEqual(await p.evaluate(auto), 'playing', 'muted, it is no sound: the card plays'));
+        // 4. The same track, muted and still playing, is turned up: the card stops; the track paused, it plays again.
+        assert.strictEqual(await p.evaluate("document.getElementById('track').paused"), false, 'the muted track still plays');
+        await p.evaluate("document.getElementById('track').muted = false, 1");
+        await eventually(async () => assert.strictEqual(await p.evaluate(auto), 'none', 'turned up while playing, it stops the card'));
+        await p.evaluate("document.getElementById('track').pause(), 1");
+        await eventually(async () => assert.strictEqual(await p.evaluate(auto), 'playing', 'the track paused: the card plays again'));
+        // A track that starts muted holds nothing back; turned up, it stops the card.
+        await p.evaluate("(() => { const t = document.getElementById('track'); t.muted = true; t.play(); return 1; })()");
+        await eventually(async () => assert.strictEqual(await p.evaluate("document.getElementById('track').paused"), false, 'the track plays muted'));
+        assert.strictEqual(await p.evaluate(auto), 'playing', 'a muted start is no sound: the card plays on');
+        await p.evaluate("document.getElementById('track').muted = false, 1");
+        await eventually(async () => assert.strictEqual(await p.evaluate(auto), 'none', 'a muted start turned up stops the card'));
+        await p.evaluate("document.getElementById('track').muted = true, 1");
+        await eventually(async () => assert.strictEqual(await p.evaluate(auto), 'playing', 'muted again: the card plays'));
         // The live card's stream ends: the page takes the attribute away, and the card stops (nothing else plays by itself).
         await p.evaluate("document.getElementById('auto').removeAttribute('data-ov-preview-auto'), 1");
         await eventually(async () => assert.strictEqual(await p.evaluate(auto), 'none', 'no longer marked auto, it stops'));
@@ -89,7 +105,7 @@ const auto = at('auto');
         await p.evaluate("document.getElementById('later').removeAttribute('data-ov-preview'), 1");
         await eventually(async () => assert.strictEqual(await p.evaluate(at('later')), 'none', 'its preview taken away, it stops'));
         assert.strictEqual(await p.evaluate("document.querySelectorAll('.ovcp-media').length"), 0, 'and nothing else plays');
-        console.log('ov-card-preview-auto-chrome: a sound stops the live card; paused, removed or muted, it plays again; auto set later plays, taken away stops; a preview taken away stops');
+        console.log('ov-card-preview-auto-chrome: a sound stops the live card; paused, removed or muted, it plays again; a muted sound turned up stops it; auto set later plays, taken away stops; a preview taken away stops');
     } finally {
         await browser.close();
         server.close();

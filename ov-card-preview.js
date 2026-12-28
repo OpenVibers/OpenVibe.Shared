@@ -50,7 +50,7 @@
 
     let cur = null;               // the one playing: { card, box, el, bar, hls, still, frames, at, timer, moved }
     let hand = null;              // the card a mouse, a key or a finger asks for
-    let rest = 0;
+    let rest = 0, asking = null;  // the mouse's or the key's 250 ms, and the card it is for
     const seen = new Map();       // auto cards on screen → how much of each is in view
     const loud = new Set();       // the page's own sounds playing: no card plays by itself over them
     const failed = new WeakSet(); // cards whose preview did not load: none of them plays by itself again on this page
@@ -193,9 +193,11 @@
         v.currentTime = f * v.duration;
     }
 
-    // A mouse resting on a card, or keyboard focus on it (or on the link around it).
-    const ask = (card, ok) => { clearTimeout(rest); rest = setTimeout(() => { if (card.isConnected && ok()) { hand = card; choose(); } }, REST); };
-    const leave = (card) => { clearTimeout(rest); if (hand && hand === card) { hand = null; choose(); } };
+    // A mouse resting on a card, or keyboard focus on it (or on the link around it). A card the page removes in the 250 ms
+    // (or swaps out and back) has its ask cancelled: put back, it waits for a fresh hover or focus.
+    const unask = () => { clearTimeout(rest); asking = null; };
+    const ask = (card, ok) => { unask(); asking = card; rest = setTimeout(() => { asking = null; if (card.isConnected && ok()) { hand = card; choose(); } }, REST); };
+    const leave = (card) => { unask(); if (hand && hand === card) { hand = null; choose(); } };
     const cardAt = (t) => (t && t.matches && t.matches(SEL) ? t : null);
     document.addEventListener('pointerenter', (e) => { const c = e.pointerType === 'mouse' && cardAt(e.target); if (c && playable(c)) ask(c, () => true); }, true);
     document.addEventListener('pointerleave', (e) => { const c = e.pointerType === 'mouse' && cardAt(e.target); if (c) leave(c); }, true);
@@ -250,7 +252,7 @@
             held.timer = 0;
             // Read again when it is due: a card the page removed (or swapped out and back) in the 350 ms starts nothing.
             if (!card.isConnected || held.gone) { card.classList.remove('ovcp-pressing'); held.spent = true; return; }
-            held.on = true; held.last = card; clearTimeout(rest); hand = card; choose();
+            held.on = true; held.last = card; unask(); hand = card; choose();
             // Nothing to show (a live picture under Calm with no still, its look not there yet): the hold is the browser's.
             if (!cur || cur.card !== card) { held.on = false; held.last = null; hand = null; card.classList.remove('ovcp-pressing'); choose(); }
         }, HOLD);
@@ -275,6 +277,7 @@
             for (const n of r.removedNodes) if (n.nodeType === 1) {
                 // A removed card gets no pointerleave or blur: its hold, its ask and its preview end here.
                 if (held.card && n.contains(held.card)) held.gone = true;
+                if (asking && n.contains(asking)) unask();
                 if (hand && n.contains(hand)) { hand = null; changed = true; }
                 if (cur && n.contains(cur.card)) { stop(); changed = true; }
                 for (const m of loud) if (n.contains(m)) changed = true;
@@ -291,11 +294,14 @@
         if (changed) choose();
     }).observe(html, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-ov-preview-auto', 'data-ov-preview', 'data-ov-preview-webm', 'data-ov-preview-hls', 'data-ov-preview-strip', 'data-ov-preview-poster'] });
 
-    // The page's own sound stops a card that plays by itself; hidden tabs and a new Motion or Data choice end any.
-    document.addEventListener('play', (e) => { const m = e.target; if (cur && m === cur.el) return; if (m && !m.muted && m.volume > 0) { loud.add(m); if (cur && cur.card !== hand) stop(); choose(); } }, true);
+    // The page's own sound stops a card that plays by itself; hidden tabs and a new Motion or Data choice end any. A sound
+    // counts from the moment it is heard: when it starts aloud, or when one already playing muted (or at no volume) is
+    // turned up; muted again or paused, it no longer does.
+    const heard = (m) => { if (!m || (cur && m === cur.el) || loud.has(m) || !aloud(m)) return; loud.add(m); if (cur && cur.card !== hand) stop(); choose(); };
+    document.addEventListener('play', (e) => heard(e.target), true);
     const quietNow = (e) => { if (loud.delete(e.target)) choose(); };
     ['pause', 'ended', 'emptied'].forEach((t) => document.addEventListener(t, quietNow, true));
-    document.addEventListener('volumechange', (e) => { if (loud.has(e.target) && !aloud(e.target)) quietNow(e); }, true);
+    document.addEventListener('volumechange', (e) => { if (!loud.has(e.target)) heard(e.target); else if (!aloud(e.target)) quietNow(e); }, true);
     document.addEventListener('visibilitychange', () => choose());
     const anew = () => { hand = null; stop(); choose(); };
     if (root.addEventListener) root.addEventListener('ov:display', anew);
