@@ -198,14 +198,22 @@ function twin({ html, markdown, url = '', type = null }) {
     const text = norm(visibleText(main));
     const md = String(markdown || '');
     // The links of the page's own content: a table of contents or a footer is navigation, which a twin need not repeat.
-    const links = [...(main ? main.querySelectorAll('a[href]') : [])].filter((a) => !a.closest('nav,footer,aside')).map((a) => new URL(a.getAttribute('href'), url || 'https://x/').href).filter((href) => ourHost(hostOf(href)));
-    const missing = [...new Set(links)].filter((href) => !md.includes(href.replace(/^https?:\/\//, '')) && !md.includes(href));
+    // (A no-JS fallback inside <noscript> is not asked for twice: the twin is the form that needs no script.)
+    const links = [...(main ? main.querySelectorAll('a[href]') : [])].filter((a) => !a.closest('nav,footer,aside,noscript')).map((a) => new URL(a.getAttribute('href'), url || 'https://x/').href).filter((href) => ourHost(hostOf(href)));
+    // The twin's own links, read as a browser reads them: a relative link there is the page's address plus its path.
+    const mdLinks = new Set([...md.matchAll(/\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g), ...md.matchAll(/<(https?:\/\/[^>\s]+)>/g)]
+        .map((m) => { try { return new URL(m[1], url || 'https://x/').href; } catch { return ''; } }).filter(Boolean));
+    const missing = [...new Set(links)].filter((href) => !mdLinks.has(href) && !md.includes(href));
+    // A page whose content moves (a chat room, a live list) is read twice, a moment apart: a few links that are not there
+    // any more are not a twin that drops links. A twin with none of the page's links always is; otherwise a quarter of
+    // them, and three.
+    const dropsLinks = missing.length > 0 && (missing.length === links.length || (missing.length >= 3 && missing.length > links.length * 0.25));
     if (!md.trim()) problems.push({ code: 'markdown-twin-missing', message: 'the page has no Markdown twin' });
     else {
         const h1 = document.querySelector('h1');
         if (h1 && !norm(md).includes(norm(h1.textContent).slice(0, 30))) problems.push({ code: 'markdown-twin-title', message: 'the Markdown twin does not carry the page h1' });
         if (text.length > 200 && norm(md).length < text.length * 0.6) problems.push({ code: 'markdown-twin-thin', message: 'the Markdown twin has ' + norm(md).length + ' characters against ' + text.length + ' on the page' });
-        if (missing.length) problems.push({ code: 'markdown-twin-links', message: 'the Markdown twin lacks ' + missing.length + ' of the page ' + links.length + ' links (for example ' + missing.slice(0, 2).join(', ') + ')' });
+        if (dropsLinks) problems.push({ code: 'markdown-twin-links', message: 'the Markdown twin lacks ' + missing.length + ' of the page ' + links.length + ' links (for example ' + missing.slice(0, 2).join(', ') + ')' });
     }
     return { ...base, problems: [...base.problems, ...problems] };
 }

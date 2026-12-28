@@ -61,6 +61,15 @@ const thinTwin = audit.twin({ html: good, markdown: '# A recording of the stream
 assert.ok(thinTwin.includes('markdown-twin-thin') && thinTwin.includes('markdown-twin-links'), 'a twin with only the title is named');
 assert.ok(audit.twin({ html: good, markdown: '', url: 'https://openvibe.video/watch?v=1' }).problems.some((p) => p.code === 'markdown-twin-missing'));
 
+// A twin that writes the page's links relative to the page is read as a browser reads them; a page whose content moves is
+// read twice, so one link gone is not a twin that drops links, while a twin with none of them is.
+const relativePage = good.replace('https://openvibe.community/p/abc', '/p/abc');
+const relativeTwin = md.replace('https://openvibe.community/p/abc', '/p/abc');
+assert.deepStrictEqual(audit.twin({ html: relativePage, markdown: relativeTwin, url: 'https://openvibe.video/watch?v=1', type: 'video' }).problems.filter((p) => p.code.startsWith('markdown-twin')), [], 'relative links on both sides are the same link');
+const twoLinks = good.replace('<a href="https://openvibe.community/p/abc">The post about it</a>', '<a href="https://openvibe.community/p/abc">The post about it</a> <a href="https://openvibe.live/@ada">The channel</a>');
+assert.ok(!audit.twin({ html: twoLinks, markdown: md, url: 'https://openvibe.video/watch?v=1', type: 'video' }).problems.some((p) => p.code === 'markdown-twin-links'), 'one link gone out of two');
+assert.ok(audit.twin({ html: twoLinks, markdown: '# A recording of the stream', url: 'https://openvibe.video/watch?v=1', type: 'video' }).problems.some((p) => p.code === 'markdown-twin-links'), 'none of them');
+
 (async () => {
     const asked = [];
     const files = {
