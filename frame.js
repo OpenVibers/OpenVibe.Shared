@@ -5,9 +5,10 @@
 //   noscriptNav(site)  a plain navigation bar inside <noscript>: the JavaScript navbar cannot exist without
 //                      scripts, so visitors who block them (and text browsers) still get the brand and the network
 //   shipped(opts)      a home page's "shipped" block: the recent changes (4.410.0: no pill above them; the footer has it),
-//                      filled by shipped.js; without JavaScript, a link to the update log
-//   updatesBody(opts)  the body of a site's /updates page (the full log; openvibe.network's server-rendered
-//                      log is the no-JavaScript fallback)
+//                      drawn on the server from the newest changelog answer (shipped-ssr) and redrawn by shipped.js;
+//                      without either, a link to the update log
+//   updatesBody(opts)  the body of a site's /updates page: the log by day in the HTML the server sends, which
+//                      shipped.js replaces with the full log (filters, "Load more") when it runs
 //   shippedScript()    the <script> tag for shipped.js (the footer loads it lazily too; a page that shows the
 //                      log should load it itself)
 //   preloadTags()      stylesheet preloads for the Frame, using the same URLs as the browser loaders
@@ -142,29 +143,55 @@ const NETWORK = 'https://openvibe.network';
 const SERVICE_RE = /^[a-z][a-z0-9-]{1,39}$/;
 const svc = (s) => (SERVICE_RE.test(String(s || '')) ? String(s) : '');
 
-function shipped({ service, updates = '/updates', title = null, limit = 5 } = {}) {
+function shipped({ service, updates = '/updates', title = null, limit = 5, items, base = NETWORK, now } = {}) {
     const id = svc(service);
     const n = Math.min(Math.max(parseInt(limit, 10) || 5, 1), 20);
+    // 12-27 (the owner: nothing only in scripts): the rows shipped.js draws are printed here too, from the newest
+    // changelog answer this process has (shipped-ssr keeps it fresh in the background; a page never waits for it).
+    // `items` is a caller's own answer ({ entries, latest_post }); `items: null` leaves the list to the script alone.
+    const ssr = require('./shipped-ssr');
+    const data = items === undefined ? ssr.snapshot(id, { base }) : items;
+    const rows = data ? ssr.listHtml(data, { limit: n, more: updates, title: title || '', showSite: !id, ...(now != null ? { now } : {}) }) : '';
     // 4.410.0: no "latest" card above the list (the owner, 12-12: "small and awkward pos"): the list's first row is the
     // same change, and the footer shows it too.
+    // The rows' stylesheet goes before the box, not in it: shipped.js empties the box when it redraws the list and uses
+    // this link (by id) instead of adding its own.
     return `<section class="ov-shipped-home" aria-label="What shipped">`
-        + `<div data-ov-shipped="list" data-service="${esc(id)}" data-limit="${n}" data-more="${esc(updates)}"${title ? ` data-title="${esc(title)}"` : ''} hidden></div>`
-        + `<noscript><p><a href="${esc(updates)}">What shipped recently</a></p></noscript>`
+        + (rows ? ssr.styleHtml(shippedCssRev()) : '')
+        + `<div data-ov-shipped="list" data-service="${esc(id)}" data-limit="${n}" data-more="${esc(updates)}"${title ? ` data-title="${esc(title)}"` : ''}${rows ? '' : ' hidden'}>${rows}</div>`
+        + (rows ? '' : `<noscript><p><a href="${esc(updates)}">What shipped recently</a></p></noscript>`)
         + `</section>`;
 }
 
-function updatesBody({ service, siteName = null, base = NETWORK } = {}) {
+function updatesBody({ service, siteName = null, base = NETWORK, items } = {}) {
     const id = svc(service);
     const name = siteName || (id ? `OpenVibe.${id.charAt(0).toUpperCase()}${id.slice(1)}` : 'OpenVibe');
     const network = `${String(base).replace(/\/+$/, '')}/updates${id ? `?site=${encodeURIComponent(id)}` : ''}`;
+    // 12-27 (the owner: nothing only in scripts): the log is in the HTML the server sends, from the newest changelog
+    // answer this process has (shipped-ssr); shipped.js replaces it with the full log (filters, "Load more") when it
+    // runs. `items` is a caller's own answer; `items: null` leaves the log to the script alone.
+    const ssr = require('./shipped-ssr');
+    const data = items === undefined ? ssr.snapshot(id, { base }) : items;
+    const log = data ? ssr.logHtml(data, { showSite: !id }) : '';
     return `<section class="ov-updates">`
         + `<h1>What shipped on ${esc(name)}</h1>`
         + `<p class="ov-updates-lede">Every change deployed to ${esc(name)}, newest first. Each line is a commit from the OpenVibers repositories, linked to the change itself; batches become <a href="https://openvibe.blog/@openvibe">Patch notes on openvibe.blog</a>. Switch to <a href="${esc(String(base).replace(/\/+$/, ''))}/updates">the whole network</a>.</p>`
-        + `<div data-ov-shipped="log" data-service="${esc(id)}" data-limit="50"><noscript><p>The update log needs JavaScript here; <a href="${esc(network)}">the same log on openvibe.network</a> works without it.</p></noscript></div>`
+        // The printed log and its stylesheet sit before the box, never in it: a caller that cuts the box out (Codes'
+        // /updates) keeps whole markup, and shipped.js takes the printed log away once its own has loaded.
+        + (log ? ssr.styleHtml(shippedCssRev()) + log : '')
+        + `<div data-ov-shipped="log" data-service="${esc(id)}" data-limit="50">${log ? '' : `<noscript><p>The update log needs JavaScript here; <a href="${esc(network)}">the same log on openvibe.network</a> works without it.</p></noscript>`}</div>`
         + `</section>`;
 }
 
 // shipped.js by its content hash (4.138.0), so an updates page never runs a copy an edge kept from before a release.
+// shipped.css by its content hash, for the server-drawn rows (a reader without scripts gets no stylesheet otherwise).
+let _shippedCssRev = null;
+function shippedCssRev() {
+    if (_shippedCssRev === null) {
+        try { _shippedCssRev = require('./assets').hashAsset(require('fs').readFileSync(require('path').join(__dirname, 'shipped.css'))); } catch { _shippedCssRev = ''; }
+    }
+    return _shippedCssRev;
+}
 let _shippedRev = null;
 function shippedRev() {
     if (_shippedRev === null) {

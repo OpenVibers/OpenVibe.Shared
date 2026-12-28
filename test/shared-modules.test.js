@@ -122,5 +122,7 @@ console.log('shared modules: all checks passed');
     assert.strictEqual((withSite.match(/"@type":"Organization"/g) || []).length, 1, 'the Organization joins a WebSite');
     const both = seo.headTags({ title: 'Live', jsonLd: [seo.jsonLd.website({ name: 'Live', url: 'https://openvibe.live/' }), seo.jsonLd.organization({ description: 'x' })] });
     assert.strictEqual((both.match(/"@type":"Organization"/g) || []).length, 1, 'never twice');
-    assert.ok(!seo.headTags({ title: 'T', jsonLd: [{ '@type': 'Thing' }] }).includes('Organization'), 'only beside a WebSite');
+    // Every page carries the organization and its site now (the owner, 12-27); a page that opts out gets neither.
+    assert.ok(seo.headTags({ title: 'T', canonical: 'https://openvibe.chat/x', jsonLd: [{ '@type': 'Thing' }] }).includes('Organization'), 'a page that names neither gets the Organization');
+    assert.ok(!seo.headTags({ title: 'T', jsonLd: [{ '@type': 'Thing' }], siteNodes: false }).includes('Organization'), 'siteNodes: false adds none');
 }

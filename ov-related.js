@@ -91,6 +91,9 @@
     };
     // A result's type as a word (Search's document types).
     const KIND = { paste: 'Paste', thread: 'Thread', post: 'Post', vod: 'Video', video: 'Video', clip: 'Clip', tld: 'Domain', place: 'Place', product: 'Product', deal: 'Deal', page: 'Page', channel: 'Channel', game: 'Game', job: 'Job', recipe: 'Recipe', pic: 'Picture', meme: 'Meme', track: 'Song', episode: 'Episode', site: 'Site', feature: 'Feature', tool: 'Tool', concept: 'Concept', wiki: 'Wiki' };
+    // The kind a row names, in any case, or a kind's own name (openvibe-shared/related keeps the same rule).
+    const KIND_NAME = new Map([...Object.entries(KIND), ...Object.values(KIND).map((v) => [v.toLowerCase(), v])]);
+    const kindOf = (v) => KIND_NAME.get(String(v == null ? '' : v).trim().toLowerCase()) || '';
     const ago = (t) => {
         if (!t) return '';
         const d = (Date.now() - t) / 86400000;
@@ -103,20 +106,41 @@
     const count = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1).replace(/\.0$/, '')}M` : n >= 1e3 ? `${(n / 1e3).toFixed(1).replace(/\.0$/, '')}K` : String(n));
     function css() { cssLink('ov-related-css', 'ov-related.css', CSS_REV['ov-related.css']); }
     const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
-    // https only, and never a link carrying a user name or password (as ov-terms.js's safeUrl refuses them).
-    const httpsUrl = (v) => { try { const u = new URL(String(v)); return u.protocol === 'https:' && !u.username && !u.password ? u : null; } catch { return null; } };
+    // https only, and never a link carrying a user name or password (as ov-terms.js's safeUrl refuses them), nor a
+    // token, key, signature or session however its name is spelled, in the query, the path or the fragment
+    // (openvibe-shared/related keeps the same rule for the cards the server prints).
+    const SECRET_WORD = /^(?:tokens?|keys?|sig|sign|signed|signature|password|passwd|pwd|pass|secret|auth|authorization|credentials?|session|sessid|sid|jwt|bearer|otp|ticket|hmac)$/;
+    const SECRET_RUN = /token|secret|passw|pwd|signature|apikey|accesskey|authkey|privatekey|secretkey|credential|session|bearer|jwt|hmac/;
+    const secretName = (name) => {
+        const words = String(name || '').replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+        return words.some((w) => SECRET_WORD.test(w)) || SECRET_RUN.test(words.join(''));
+    };
+    const carriesSecret = (u) => {
+        for (const m of (u.pathname + u.search + u.hash).matchAll(/(?:^|[?&#;/])([^?&#;/=]+)=/g)) {
+            let name = m[1];
+            try { name = decodeURIComponent(name.replace(/\+/g, ' ')); } catch { /* the name as written */ }
+            if (secretName(name)) return true;
+        }
+        return false;
+    };
+    const httpsUrl = (v) => { try { const u = new URL(String(v)); return u.protocol === 'https:' && !u.username && !u.password && !carriesSecret(u) ? u : null; } catch { return null; } };
+    // One page however it is written (no www, no trailing slash, no fragment, any case): this page and a repeat are one.
+    const pageKey = (u) => (u.protocol + '//' + u.host.replace(/^www\./i, '') + u.pathname.replace(/\/+$/, '') + u.search).toLowerCase();
 
     /** The results worth showing: https, another site, not this page, once each, at most `limit`. */
     function pick(results, { site = '', limit = 6, here = '' } = {}) {
         const own = String(site || '').toLowerCase().replace(/^www\./, '');
+        let self = '';
+        try { self = here ? pageKey(new URL(String(here))) : ''; } catch { self = ''; }
         const seen = new Set();
         const out = [];
         for (const r of Array.isArray(results) ? results : []) {
             const u = r && httpsUrl(r.url);
             if (!u || typeof r.title !== 'string' || !r.title.trim()) continue;
             const host = u.hostname.toLowerCase().replace(/^www\./, '');
-            if (!/(^|\.)openvibe\.[a-z]+$/.test(host) || (own && host === own) || u.href === here || seen.has(u.href)) continue;
-            seen.add(u.href);
+            const key = pageKey(u);
+            if (!/(^|\.)openvibe\.[a-z]+$/.test(host) || (own && host === own) || (self && key === self) || seen.has(key)) continue;
+            seen.add(key);
             const title = r.title.replace(/\s+/g, ' ').trim().slice(0, 140);
             const snippet = typeof r.snippet === 'string' ? r.snippet.replace(/\s+/g, ' ').trim().slice(0, 180) : '';
             // 4.440.0: what it is, when, and (once the index carries them) who posted it and how many saw it.
@@ -124,7 +148,7 @@
                 ? { name: r.author.name.trim().slice(0, 60), avatar: typeof r.author.avatar === 'string' && MEDIA.test(r.author.avatar) ? r.author.avatar : '' } : null;
             const views = r.views != null && Number.isFinite(Number(r.views)) && Number(r.views) >= 0 ? Math.round(Number(r.views)) : null;
             out.push({ url: u.href, title, site: SITE_NAME(host), image: typeof r.image === 'string' && MEDIA.test(r.image) ? r.image : '',
-                kind: KIND[String(r.type || '')] || '', snippet: snippet.toLowerCase() === title.toLowerCase() ? '' : snippet,
+                kind: kindOf(r.type), snippet: snippet.toLowerCase() === title.toLowerCase() ? '' : snippet,
                 at: Date.parse(String(r.published_at || '')) || 0, author, views });
             if (out.length >= limit) break;
         }
@@ -350,7 +374,8 @@
     /** One place, now: its words asked of the Search Fabric and matched against shared terms. → how many. */
     async function fill(place, opts) {
         const o = opts || {};
-        if (!place || place.__ovrl) return 0;
+        // A place the server already drew (openvibe-shared/related) keeps its links: they are in the HTML for crawlers.
+        if (!place || place.__ovrl || place.getAttribute('data-ov-ssr') !== null) return 0;
         place.__ovrl = true;
         const q = String(place.getAttribute('data-q') || '').replace(/\s+/g, ' ').trim().slice(0, 200);
         const termsAttr = String(place.getAttribute('data-terms') || '').replace(/\s+/g, ' ').trim().slice(0, 300);
@@ -385,7 +410,7 @@
         if (typeof document === 'undefined') return;
         const places = (scope || document).querySelectorAll ? (scope || document).querySelectorAll('[data-ov-related]') : [];
         for (const place of places) {
-            if (place.__ovrlSeen) continue;
+            if (place.__ovrlSeen || place.getAttribute('data-ov-ssr') !== null) continue;
             place.__ovrlSeen = true;
             if (typeof root.IntersectionObserver !== 'function') { fill(place); continue; }
             const io = new root.IntersectionObserver((entries) => { if (entries.some((e) => e.isIntersecting)) { io.disconnect(); fill(place); } }, { rootMargin: '600px 0px' });

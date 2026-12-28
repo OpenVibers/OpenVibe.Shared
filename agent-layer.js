@@ -143,7 +143,8 @@ function agentManifest(descriptor = {}, overrides = {}) {
         api: abs(d.api), openapi: abs(d.openapi),
         mcp: d.mcp ? { transport: 'streamable-http', ...d.mcp, url: abs(d.mcp.url) } : undefined,
         docs: abs(d.docs), llms: abs(d.llms || (home && '/llms.txt')),
-        llmsFull: abs(d.llmsFull || (home && '/llms-full.txt')), sitemap: abs(d.sitemap || (home && '/sitemap.xml')),
+        // A site that has no full-text file of its own says so (`llmsFull: false`): nothing is advertised that 404s.
+        llmsFull: d.llmsFull === false ? undefined : abs(d.llmsFull || (home && '/llms-full.txt')), sitemap: abs(d.sitemap || (home && '/sitemap.xml')),
         ...(home && search ? { search: abs(search) } : {}),
         policy: { robots: 'https://openvibe.network/bot.json', ...d.policy },
     };
@@ -168,15 +169,27 @@ function markdownTwin(input) {
         if (node.nodeType === 3) return md(node.textContent.replace(/\s+/g, ' '));
         if (node.nodeType !== 1) return '';
         const tag = node.localName;
+        // A breadcrumb trail is where the page sits, not a menu: it is kept, as one line below.
+        const isTrail = tag === 'nav' && (/breadcrumb/i.test(node.getAttribute('aria-label') || '') || /\b(?:ov-breadcrumbs|oc-crumbs)\b/.test(node.getAttribute('class') || ''));
+        // What the page hides is hidden here too, a trail included.
+        if (node.hasAttribute('hidden') || node.getAttribute('aria-hidden') === 'true') return '';
         // Controls are not content: buttons, inputs, icons, players, and a card's ⋯ menu (Save, Share) say nothing to a reader.
-        if (['script', 'style', 'template', 'nav', 'footer', 'button', 'svg', 'select', 'input', 'textarea', 'video', 'audio', 'dialog'].includes(tag)
-            || node.hasAttribute('hidden') || node.getAttribute('aria-hidden') === 'true' || (tag === 'details' && /\bovk-more\b/.test(node.getAttribute('class') || ''))) return '';
+        if (!isTrail && (['script', 'style', 'template', 'nav', 'footer', 'button', 'svg', 'select', 'input', 'textarea', 'video', 'audio', 'dialog'].includes(tag)
+            || (tag === 'details' && /\bovk-more\b/.test(node.getAttribute('class') || '')))) return '';
         // Pieces the page sets side by side with no space between them (a card's who · count · when, a tile's name and
         // line) keep a space between them, so "Maticus12 viewsTue" reads "Maticus 12 views Tue".
         const inside = () => Array.from(node.childNodes).reduce((out, child) => {
             const piece = walk(child);
             return out && piece && child.nodeType === 1 && !['sup', 'sub', 'mark', 'wbr', 'abbr'].includes(child.localName) && !/\s$/.test(out) && !/^\s/.test(piece) && !/[([]$/.test(out) ? `${out} ${piece}` : out + piece;
         }, '');
+        // The trail as one line, links and all, so a twin says where the page sits too.
+        if (isTrail) {
+            // Each item by its own words: a trail written as nested lists names every step once, not once per level.
+            const own = (li) => { const c = li.cloneNode(true); for (const sub of Array.from(c.children)) if (sub.localName === 'ul' || sub.localName === 'ol') sub.remove(); return walk(c).trim(); };
+            const items = Array.from(node.querySelectorAll('li')).map(own).filter(Boolean);
+            const line = items.length ? items.join(' / ') : inside().trim();
+            return line ? `\n\n${line}\n\n` : '';
+        }
         if (/^h[1-6]$/.test(tag)) return `\n\n${'#'.repeat(Number(tag[1]))} ${inside().trim()}\n\n`;
         if (tag === 'a') return node.hasAttribute('href') ? `[${inside()}](${destination(node.getAttribute('href'))})` : inside();
         if (tag === 'img') return `![${md(node.getAttribute('alt') || '')}](${destination(node.getAttribute('src') || '')})`;
@@ -1215,7 +1228,9 @@ function mount(app, { descriptor = {}, render, auto = true, search = null, class
             }
             // Rendering is for reads only. A Markdown selector is not authority to replace a native write.
             if (!read) return next();
-            let page = docs || (render ? await render(path, { query: url.searchParams }) : null);
+            // `host` is the name the reader asked for: a service that answers for more than one site (openvibe.chat and
+            // openvibe.party) renders the twin of the site that was asked for.
+            let page = docs || (render ? await render(path, { query: url.searchParams, host: String(req.headers.host || req.hostname || '').toLowerCase() }) : null);
             // A page that names its authors (render() → { authors: ['usr_…'] }) says no when any of them turned AI training off.
             // Named is named also when it comes from the page's class (a getter) or prototype, not only from its own fields.
             if (page && typeof page === 'object' && 'authors' in page) {

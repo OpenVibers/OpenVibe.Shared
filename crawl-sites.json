@@ -42,6 +42,20 @@
       "group": "watch"
     },
     {
+      "id": "media",
+      "name": "Media",
+      "url": "https://openvibe.media/",
+      "description": "Video hosting, clips and public media",
+      "group": "watch"
+    },
+    {
+      "id": "party",
+      "name": "Party",
+      "url": "https://openvibe.party/",
+      "description": "Watch together",
+      "group": "watch"
+    },
+    {
       "id": "community",
       "name": "Community",
       "url": "https://openvibe.community/",
@@ -382,6 +396,13 @@
       "name": "Connect",
       "url": "https://connect.openvibe.link/",
       "description": "Share a port with Link",
+      "group": "make"
+    },
+    {
+      "id": "link",
+      "name": "Link",
+      "url": "https://openvibe.link/",
+      "description": "Your machines, connected",
       "group": "make"
     },
     {

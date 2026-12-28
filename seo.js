@@ -121,7 +121,33 @@ function headTags(o = {}) {
     // A WebSite names its publisher by @id (OpenVibe's Organization). A page with a WebSite but no Organization gets the
     // node too, so the reference resolves on every site and search engines see one OpenVibe across the network.
     const types = (x) => [].concat(x && x['@type'] || []);
-    if (ld.some((x) => types(x).includes('WebSite')) && !ld.some((x) => types(x).includes('Organization') || x['@id'] === ORG['@id'])) ld.push(jsonLd.organization());
+    // What the page already names, counting the nodes inside a graph it writes.
+    const nodesNamed = () => ld.flatMap((x) => (Array.isArray(x['@graph']) ? x['@graph'] : [x]));
+    const names = (t) => nodesNamed().some((x) => types(x).includes(t));
+    // OpenVibe's own Organization, not any Organization: a page about a company, a game studio or a product's maker names
+    // that one too, and still needs OpenVibe's for its WebSite's publisher @id to resolve.
+    const namesOpenVibe = () => nodesNamed().some(isOpenVibeOrg);
+    // One script, always: a page that writes one @graph keeps it and the nodes join it; a page that writes none gets
+    // one graph of its own; a page that writes separate nodes keeps them. The new nodes go last, so a page's own first
+    // node stays first for anything that reads it by position.
+    const addNodes = (nodes) => {
+        if (ld.length === 1 && ld[0] && Array.isArray(ld[0]['@graph'])) ld[0] = { ...ld[0], '@graph': [...ld[0]['@graph'], ...nodes] };
+        else if (!ld.length) ld.push({ '@context': 'https://schema.org', '@graph': nodes.map(({ '@context': _context, ...node }) => node) });
+        else ld.push(...nodes);
+    };
+    if (names('WebSite') && !namesOpenVibe()) addNodes([jsonLd.organization()]);
+    // Every page says which site it belongs to and that the site is part of OpenVibe (the owner, 12-27): a page that
+    // names neither gets both, the site read from the public directory by its canonical address. `siteNodes: false` opts out.
+    // A page kept out of the index is left as it is: it says nothing to a search engine, and sites already rely on that.
+    if (o.siteNodes !== false && !/noindex/i.test(String(o.robots || '')) && !names('WebSite') && !namesOpenVibe()) {
+        let origin = '';
+        try { origin = new URL(canonical).origin; } catch { origin = ''; }
+        let site = null;
+        try { site = origin ? (require('./crawl-sites.json').sites || []).find((s) => { try { return new URL(s.url).origin === origin; } catch { return false; } }) : null; } catch { site = null; }
+        const nodes = [jsonLd.organization()];
+        if (site) nodes.push(jsonLd.website({ name: /^Open/.test(site.name) ? site.name : `OpenVibe.${site.name}`, url: origin + '/', description: site.description }));
+        addNodes(nodes);
+    }
     for (const item of ld) out.push(jsonLdTag(item));
     return out.join('\n');
 }
@@ -138,6 +164,15 @@ const ORG = {
         'https://openvibe.media', 'https://openvibe.video', 'https://openvibe.community', 'https://openvibe.space', 'https://openvibe.wiki', 'https://openvibe.blog',
         'https://openvibe.news', 'https://openvibe.services', 'https://openre.stream'],
 };
+
+// OpenVibe's Organization node: by its @id (this module's, or the footer's microdata id), or an Organization at openvibe.network.
+const ORG_IDS = new Set([ORG['@id'], 'https://openvibe.network/#organization']);
+function isOpenVibeOrg(x) {
+    if (!x || typeof x !== 'object') return false;
+    if (ORG_IDS.has(x['@id'])) return true;
+    if (![].concat(x['@type'] || []).includes('Organization') || typeof x.url !== 'string') return false;
+    try { return new URL(x.url).hostname.toLowerCase().replace(/^www\./, '') === 'openvibe.network'; } catch { return false; }
+}
 
 const jsonLd = {
     organization(extra = {}) { return { '@context': 'https://schema.org', ...ORG, ...extra }; },
@@ -372,8 +407,13 @@ function llmsTxt({ name, summary, details, sections = [], markdown = false, opti
     const href = (l) => (markdown && !l.html && twinnable(l.url, base) ? require('./agent-layer').twinUrl(l.url) : l.url);
     // Every llms.txt says what an agent can do and where the rest of OpenVibe is (4.462.0), before the Optional links
     // (llmstxt.org keeps Optional last). `agents` may be the site's agent descriptor, true, or false to leave it out.
-    const forAgents = agents && !sections.some((x) => x && x.title === 'For AI agents')
-        ? [require('./agent-hospitality').llmsSection({ descriptor: typeof agents === 'object' ? agents : {}, base })] : [];
+    // The tail (the account of what an agent can do here, then every other OpenVibe site from crawl-sites.json) is
+    // the same on every site, so one agent that reads one llms.txt knows the whole network.
+    const descriptor = agents && typeof agents === 'object' ? agents : {};
+    const hospitality = agents ? require('./agent-hospitality') : null;
+    const titled = (title) => sections.some((x) => x && x.title === title);
+    const forAgents = agents && !titled('For AI agents') ? [hospitality.llmsSection({ descriptor, base })] : [];
+    const tail = agents ? hospitality.llmsTail({ descriptor, base }).filter((sec) => !titled(sec.title) && !forAgents.some((x) => x.title === sec.title)) : [];
     // A Markdown reader must get back the exact title and destination: escape the brackets a title can
     // carry, angle-wrap a destination whose parentheses would otherwise end the link, and never emit a
     // link with a blank title.
@@ -382,10 +422,13 @@ function llmsTxt({ name, summary, details, sections = [], markdown = false, opti
         const s = String(u == null ? '' : u);
         return /[()\s]/.test(s) && !/[<>\s]/.test(s) ? `<${s}>` : s.replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)');
     };
-    for (const sec of [...sections, ...forAgents, ...(optional.length ? [{ title: 'Optional', links: optional }] : [])]) {
-        if (!sec || !sec.links || !sec.links.length) continue;
+    for (const sec of [...sections, ...forAgents, ...tail, ...(optional.length ? [{ title: 'Optional', links: optional }] : [])]) {
+        const lines = sec && Array.isArray(sec.lines) ? sec.lines : [];
+        if (!lines.length && (!sec || !sec.links || !sec.links.length)) continue;
         out.push(`## ${sec.title}`, '');
-        for (const l of sec.links) {
+        // A section may be written lines (the shared tail is), links, or both.
+        if (lines.length) out.push(...lines.map((line) => String(line)), '');
+        for (const l of sec.links || []) {
             const title = mdTitle(l.title);
             if (!title) continue;
             out.push(`- [${title}](${mdDest(href(l))})${l.html ? ' (HTML)' : ''}${l.note ? `: ${String(l.note).replace(/\s+/g, ' ').trim()}` : ''}`);
@@ -650,7 +693,7 @@ function feedLinkTags({ rss, atom, json, title = 'Feed' } = {}) {
 const CRAWLER_RE = new RegExp(`bot|crawl|spider|slurp|archiver|facebookexternalhit|embedly|preview|headless|${AI_AND_SEARCH_BOTS.map((b) => b.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')}|cohere-ai|diffbot|omgili|timpibot|imagesift|petalbot|yandex|baiduspider|sogou|seznam|qwant|mojeek|kagi|brave|ahrefs|semrush|mj12|dotbot`, 'i');
 function isCrawler(ua) { return CRAWLER_RE.test(String(ua || '')); }
 
-module.exports = { headTags, noAi, mayTrain, jsonLd, jsonLdTag, sitemapXml, sitemapIndexXml, robotsTxt, llmsTxt, llmsFull, pageSummary, feedXml, feedJson, feedLinkTags, clip, esc, absolute, FEED_EPOCH, AI_AND_SEARCH_BOTS, isCrawler, NEVER_PAGES };
+module.exports = { headTags, noAi, mayTrain, jsonLd, jsonLdTag, isOpenVibeOrg, sitemapXml, sitemapIndexXml, robotsTxt, llmsTxt, llmsFull, pageSummary, feedXml, feedJson, feedLinkTags, clip, esc, absolute, FEED_EPOCH, AI_AND_SEARCH_BOTS, isCrawler, NEVER_PAGES };
 
 // Lazy server-only agent helpers; ordinary SEO rendering need not load the HTML parser.
 for (const name of ['agentManifest', 'markdownTwin', 'linkHeaderTags']) {
