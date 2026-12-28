@@ -62,7 +62,7 @@ function fixture({ changes = false, changeNet = 5, v2 = false, payments = null }
     // The payments tests change Billing's answer between openings, fail it, or hold back an answer or a file.
     let pays = payments, walletFails = false, frozen = false;
     // The checkout tests: Billing's provider list and the hosted checkout URL a purchase answers with.
-    let providers = null, checkoutUrl = null, buyRefusal = null;
+    let providers = null, checkoutUrl = null, buyRefusal = null, purchaseAnswers = [];
     const held = new Map(), missing = new Set();
     const later = (name, send) => (held.has(name) ? held.get(name).push(send) : send());
     const server = http.createServer(async (req, res) => {
@@ -95,6 +95,8 @@ function fixture({ changes = false, changeNet = 5, v2 = false, payments = null }
             if (pathname === '/api/v1/me/items') return json({ subject, instances: definitions.filter((d) => owned.has(d.id)).map((d) => ({ id: d.id.replace('itd_', 'inv_'), definition_id: d.id, state: 'owned' })), definitions: Object.fromEntries(definitions.map((d) => [d.id, d])), next_cursor: null });
             if (pathname.endsWith('/equipped')) { if (body) slots = { ...slots, [`${body.kind}:${body.slot}`]: body.instance_id ? { instance_id: body.instance_id } : null }; return json({ subject, slots }); }
             if (pathname === '/api/v1/kinds') return json({ kinds: definitions.map((d) => ({ id: d.kind, slots: [d.kind.split('.')[1]], surfaces: [{ surface: 'chat' }, { surface: 'profile' }] })) });
+            // answerPurchases: the next Vibes purchases and top-ups answer these, in order ({ status, body }).
+            if ((pathname === '/api/v1/me/vibes/buy' || pathname === '/api/v1/me/wallet/topups') && purchaseAnswers.length) { const a = purchaseAnswers.shift(); return json(a.body, a.status); }
             if (pathname === '/api/v1/me/vibes/buy' && buyRefusal) return json(buyRefusal, 409);
             if (pathname === '/api/v1/me/vibes/buy' && checkoutUrl) return json({ status: 'pending', checkout_url: checkoutUrl });
             if (pathname.endsWith('/buy')) { owned.add(pathname.split('/')[4]); return json({ status: 'fulfilled' }); }
@@ -121,6 +123,8 @@ function fixture({ changes = false, changeNet = 5, v2 = false, payments = null }
         setProviders(list) { providers = list; }, checkoutAt(url) { checkoutUrl = url; },
         // refuseBuy: a Vibes purchase answers 409 with this problem body (Billing's billing.payments_closed, passed back by Network).
         refuseBuy(problem) { buyRefusal = problem; },
+        // answerPurchases: Billing's answers to the next purchases (a Vibes buy or a top-up), one each, in order.
+        answerPurchases(...list) { purchaseAnswers = list; },
         // hold('/api/v1/me/wallet', '/api/v1/store' or a file): its answers wait until release.
         hold(name) { if (!held.has(name)) held.set(name, []); }, release(name) { const q = held.get(name) || []; held.delete(name); for (const send of q) send(); }, start: async () => { await new Promise((r) => server.listen(0, '127.0.0.1', r)); base = `http://127.0.0.1:${server.address().port}`; return base; }, close: () => new Promise((r) => server.close(r)) };
 }
