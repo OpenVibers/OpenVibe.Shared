@@ -771,7 +771,8 @@
      *        when, level, save, remind, share, more: [items] }) — one thing, the same anatomy everywhere:
      *  - media in the type's shape, a badge top-left (a word: NEW, −24 %, WR; live: true draws LIVE with a pulse) and a
      *    corner bottom-right (a length or a price); peek: one line over the media on hover or focus; video: a muted
-     *    loop played while it is hovered (computers only, never under reduced motion, loaded only then)
+     *    loop played while it is hovered (computers only, never under reduced motion, loaded only then) or held 350 ms by
+     *    a finger (letting go opens nothing; Calm, Off and Data: Saver show a still from the middle)
      *  - the title (two lines at most); sub: one plain muted line under it (a city, a kind, a language); then who (with
      *    their picture or letters), one count and when; a count of 0 or none is left out, never shown as 0. whoHtml: the
      *    name as markup the caller escaped (a name with its decorations); who stays the plain name for the letters

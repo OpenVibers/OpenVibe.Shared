@@ -514,21 +514,28 @@ html[data-ov-motion=off] .ovk-switch, html[data-ov-motion=off] .ovk-switch::afte
    overall layout and design for these kinda pages needs overhaul"). One card centred in the room the page has: the mark in a
    lit ring that turns slowly, the status chip, the words, the ways on with their icons, the site's search, a few things
    worth opening and a quiet report link. On a phone the primary way is full width and the others share a row under it; from
-   560 px they sit in a row. It rises in once; the ring and the float follow the motion setting (Off stops them). */
+   560 px they sit in a row. It rises in once; the ring and the float follow the motion setting (Off stops them).
+   12-28 (heroes-hold-still): the ring turned without end, 60 restyles a second on a page nobody touched. Now the ring turns
+   a third and the mark floats once as the card rises, then rest; while someone is with the card (pointer, touch, keys) the
+   ring turns on a third and the mark lifts, and both glide back when they leave. Only transform moves, and nothing loops. */
 .ovk-gone { display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; min-height: min(72vh, 680px); padding: clamp(28px, 7vh, 64px) 0; text-align: center; }
 .ovk-gone-card { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 14px; width: min(100%, 560px); max-width: 100%; min-width: 0; box-sizing: border-box; animation: ovk-gone-in var(--ov-dur-4, .6s) var(--ov-ease-out, ease) both; }
 .ovk-gone-mark { position: relative; display: grid; place-items: center; width: 92px; height: 92px; margin-bottom: 6px; border-radius: 50%; color: var(--ovk-accent);
   background: radial-gradient(circle at 50% 38%, color-mix(in srgb, var(--ovk-accent) 24%, transparent), color-mix(in srgb, var(--ovk-accent) 6%, transparent) 72%);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ovk-accent) 30%, transparent), 0 18px 46px -20px color-mix(in srgb, var(--ovk-accent) 70%, transparent); }
-.ovk-gone-mark > .ovk-i { width: 42px; height: 42px; animation: ovk-gone-float 6s ease-in-out infinite; }
-.ovk-gone-ring { position: absolute; inset: -11px; border-radius: 50%; border: 1.5px dashed color-mix(in srgb, var(--ovk-accent) 36%, transparent); animation: ovk-gone-turn 30s linear infinite; }
+.ovk-gone-mark > .ovk-i { width: 42px; height: 42px; animation: ovk-gone-float 3s ease-in-out 1; transition: transform 1.2s var(--ov-ease-out, ease); }
+.ovk-gone-ring { position: absolute; inset: -11px; border-radius: 50%; animation: ovk-gone-turn 3.2s var(--ov-ease-out, ease) 1; }
+.ovk-gone-ring::before { content: ''; position: absolute; inset: 0; border-radius: 50%; border: 1.5px dashed color-mix(in srgb, var(--ovk-accent) 36%, transparent); transition: transform 2.4s var(--ov-ease-out, ease); }
+.ovk-gone-card:hover .ovk-gone-ring::before, .ovk-gone-card:focus-within .ovk-gone-ring::before, .ovk-gone-card:active .ovk-gone-ring::before { transform: rotate(120deg); }
+.ovk-gone-card:hover .ovk-gone-mark > .ovk-i, .ovk-gone-card:focus-within .ovk-gone-mark > .ovk-i, .ovk-gone-card:active .ovk-gone-mark > .ovk-i { transform: translateY(calc(-4px * var(--ov-move, 1))); }
 .ovk-gone.is-error .ovk-gone-mark { color: var(--ovk-bad-text); background: radial-gradient(circle at 50% 38%, color-mix(in srgb, var(--ovk-bad) 22%, transparent), color-mix(in srgb, var(--ovk-bad) 6%, transparent) 72%);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ovk-bad) 30%, transparent), 0 18px 46px -20px color-mix(in srgb, var(--ovk-bad) 70%, transparent); }
-.ovk-gone.is-error .ovk-gone-ring { border-color: color-mix(in srgb, var(--ovk-bad) 36%, transparent); }
-@keyframes ovk-gone-in { from { opacity: 0; translate: 0 calc(16px * var(--ov-move, 1)); } }
-@keyframes ovk-gone-float { 50% { translate: 0 calc(-4px * var(--ov-move, 1)); } }
-@keyframes ovk-gone-turn { to { rotate: 360deg; } }
+.ovk-gone.is-error .ovk-gone-ring::before { border-color: color-mix(in srgb, var(--ovk-bad) 36%, transparent); }
+@keyframes ovk-gone-in { from { opacity: 0; transform: translateY(calc(16px * var(--ov-move, 1))); } }
+@keyframes ovk-gone-float { 50% { transform: translateY(calc(-4px * var(--ov-move, 1))); } }
+@keyframes ovk-gone-turn { from { transform: rotate(-120deg); } }
 html[data-ov-motion=off] .ovk-gone-card, html[data-ov-motion=off] .ovk-gone-ring, html[data-ov-motion=off] .ovk-gone-mark > .ovk-i { animation: none; }
+html[data-ov-motion=off] .ovk-gone-card .ovk-gone-ring::before, html[data-ov-motion=off] .ovk-gone-card .ovk-gone-mark > .ovk-i { transition: none; transform: none; }
 .ovk-gone-code { display: inline-flex; align-items: center; gap: 8px; margin: 0; padding: 3px 12px 3px 3px; border-radius: 999px; font-size: 13px; font-weight: 650; color: var(--ovk-muted);
   border: 1px solid var(--ovk-line); background: color-mix(in srgb, var(--ovk-text) 5%, transparent); }
 .ovk-gone-code b { padding: 2px 9px; border-radius: 999px; font-variant-numeric: tabular-nums; letter-spacing: .04em; color: var(--ovk-text); background: color-mix(in srgb, var(--ovk-accent) 22%, transparent); }
