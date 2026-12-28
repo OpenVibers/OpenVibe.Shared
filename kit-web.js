@@ -487,22 +487,48 @@
             // data-ovk-scroll="drift" says the strip scrolls on its own; every other strip only nudges on a phone.
             // Either way it is one short peek, the first time the strip is mostly in view, then still for good
             // (heroes-hold-still): the endless per-frame scroller restyled idle pages every frame. A touch, wheel,
-            // focus or pointer press stops the peek at once. Off never peeks (the return above).
+            // focus or pointer press stops the peek at once, where it is, even mid-glide. Off never peeks (the return
+            // above, and again when the peek is due: motion can be turned off in between).
             const drift = track.getAttribute('data-ovk-scroll') === 'drift';
-            let touched = false, peeked = false;
-            const stop = () => { touched = true; };
+            let touched = false, peeked = false, inView = false, due = 0, moving = false;
+            const stop = () => {
+                touched = true; clearTimeout(due); due = 0; document.removeEventListener('visibilitychange', arm);
+                // A smooth scroll already under way would glide on to its end: an instant scroll to here ends it (a
+                // browser without the 'instant' keyword throws, and a plain write to scrollLeft does the same).
+                if (!moving) return;
+                moving = false;
+                const here = track.scrollLeft;
+                try { track.scrollTo({ left: here, behavior: 'instant' }); } catch (err) { track.scrollLeft = here; }
+            };
             ['pointerdown', 'wheel', 'focusin', 'touchstart'].forEach((ev) => track.addEventListener(ev, stop, { passive: true, once: true }));
+            // Whether the peek may run now: read again when it is due, since the strip can leave the view, the tab can be
+            // hidden, the strip can be removed or motion turned off in the 350 ms between. A peek nobody saw is not spent.
+            const may = () => {
+                if (!inView || peeked || touched || still() || document.hidden || !track.isConnected) return false;
+                const max = track.scrollWidth - track.clientWidth;
+                if (max <= 4 || track.scrollLeft >= 4) return false;
+                return drift || (!fine && typeof matchMedia === 'function' && matchMedia('(any-pointer: coarse)').matches);
+            };
+            const peek = () => {
+                due = 0;
+                if (!may()) return;
+                peeked = true; moving = true; document.removeEventListener('visibilitychange', arm);
+                // The peek: out along the strip and back, 48 px on a phone, 96 where a strip drifts by itself
+                // (half as far under Calm), then never again.
+                const far = (drift ? 96 : 48) * gentle();
+                track.scrollBy({ left: far, behavior: 'smooth' });
+                setTimeout(() => {
+                    if (touched) return;
+                    track.scrollBy({ left: -far, behavior: still() ? 'auto' : 'smooth' });
+                    setTimeout(() => { moving = false; }, 700);
+                }, 500);
+            };
+            const arm = () => { if (!due && may()) due = setTimeout(peek, 350); };
+            document.addEventListener('visibilitychange', arm);
             new IntersectionObserver((entries) => {
                 for (const e of entries) {
-                    if (!e.isIntersecting || e.intersectionRatio < 0.6 || peeked || touched) continue;
-                    const max = track.scrollWidth - track.clientWidth;
-                    if (max <= 4 || track.scrollLeft >= 4) continue;
-                    if (!drift && (fine || typeof matchMedia !== 'function' || !matchMedia('(any-pointer: coarse)').matches)) continue;
-                    peeked = true;
-                    // The peek: out along the strip and back, 48 px on a phone, 96 where a strip drifts by itself
-                    // (half as far under Calm), then never again.
-                    const far = (drift ? 96 : 48) * gentle();
-                    setTimeout(() => { if (touched) return; track.scrollBy({ left: far, behavior: 'smooth' }); setTimeout(() => { if (!touched) track.scrollBy({ left: -far, behavior: 'smooth' }); }, 500); }, 350);
+                    inView = e.isIntersecting && e.intersectionRatio >= 0.6;
+                    if (inView) arm(); else { clearTimeout(due); due = 0; }
                 }
             }, { threshold: [0, 0.6] }).observe(track);
         });

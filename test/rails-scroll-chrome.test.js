@@ -25,9 +25,38 @@ const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta n
 <div style="height:3000px"></div>
 <section id="farsec" style="content-visibility:auto;contain-intrinsic-size:auto 200px"><div id="far" data-ovk-scroll style="display:flex;gap:8px">${chips(12)}</div></section>
 <script src="/kit-web.js"></script></body></html>`;
+// A drift strip that starts below the fold, so a test brings it into view and takes it out again on cue.
+const BELOW = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Below</title><link rel="icon" href="data:,">
+<link rel="stylesheet" href="/kit.css"><link rel="stylesheet" href="/room.css"></head><body style="margin:0;padding:16px">
+<div style="height:1600px"></div>
+<div id="drift" data-ovk-scroll="drift" style="display:flex;gap:8px">${chips(12)}</div>
+<div style="height:3000px"></div>
+<script src="/kit-web.js"></script></body></html>`;
+// In the page: bring #drift into view and, the moment it is seen (the kit's observer was made first, so it has been told
+// too), run then(); afterwards watch every frame for ms and report the farthest it scrolled while out of view and in all.
+const SEEN_THEN = (then, ms) => `new Promise((done) => {
+    const d = document.getElementById('drift');
+    let out = 0, far = 0, inView = false;
+    new IntersectionObserver((es) => { for (const e of es) inView = e.isIntersecting; }).observe(d);
+    const io = new IntersectionObserver((es) => {
+        if (!es.some((e) => e.isIntersecting && e.intersectionRatio >= 0.6)) return;
+        io.disconnect();
+        (${then})();
+        const t0 = performance.now();
+        const look = () => {
+            far = Math.max(far, d.scrollLeft);
+            if (!inView) out = Math.max(out, d.scrollLeft);
+            if (performance.now() - t0 < ${ms}) requestAnimationFrame(look); else done({ out, far, end: d.scrollLeft });
+        };
+        requestAnimationFrame(look);
+    }, { threshold: [0, 0.6] });
+    io.observe(d);
+    d.scrollIntoView({ block: 'center' });
+})`;
 const server = http.createServer((req, res) => {
     const u = new URL(req.url, 'http://x');
     if (u.pathname === '/') { res.writeHead(200, { 'content-type': 'text/html' }); return res.end(PAGE); }
+    if (u.pathname === '/below') { res.writeHead(200, { 'content-type': 'text/html' }); return res.end(BELOW); }
     if (u.pathname === '/kit.css' || u.pathname === '/room.css' || u.pathname === '/kit-web.js') { res.writeHead(200, { 'content-type': u.pathname.endsWith('.css') ? 'text/css' : 'application/javascript' }); return res.end(fs.readFileSync(path.join(ROOT, u.pathname.slice(1)))); }
     res.writeHead(404); return res.end();
 });
@@ -76,7 +105,44 @@ const server = http.createServer((req, res) => {
         const c = await q.evaluate("document.getElementById('drift').scrollLeft");
         await wait(700);
         await eventually(async () => assert.strictEqual(await q.evaluate("document.getElementById('drift').scrollLeft"), c, 'and a touch stops the peek'));
+        // touch-during-motion: a touch while the peek glides out stops it there, not at the end of the glide (the smooth
+        // scroll under way used to run on to 96 px and stay).
+        // The strip starts below the fold, so the watch begins before the peek does.
+        await q.goto(`${base}/below`);
+        const mid = await q.evaluate(`new Promise((done) => {
+            const d = document.getElementById('drift');
+            d.scrollIntoView({ block: 'center' });
+            const t0 = performance.now();
+            const wait = () => {
+                if (performance.now() - t0 > 5000) return done({ at: -1 });
+                if (d.scrollLeft < 3) return requestAnimationFrame(wait);
+                const at = d.scrollLeft;
+                d.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+                const t1 = performance.now();
+                let far = at;
+                const look = () => { far = Math.max(far, d.scrollLeft); if (performance.now() - t1 < 650) requestAnimationFrame(look); else done({ at, far, end: d.scrollLeft }); };
+                requestAnimationFrame(look);
+            };
+            requestAnimationFrame(wait);
+        })`, 10000);
+        assert.ok(mid.at >= 3 && mid.at < 48, `the peek began, and is still on its way out (${JSON.stringify(mid)})`);
+        assert.ok(mid.far - mid.at <= 2 && Math.abs(mid.end - mid.at) <= 2, `a touch mid-glide stops the peek where it is (${JSON.stringify(mid)})`);
         await q.close();
-        console.log('rails-scroll-chrome: edge fades, the position bar, one drift peek then still, nothing on a short strip');
+        // exit-before-peek: a strip seen and then scrolled away before its peek is due does not scroll out of sight, and
+        // the peek it never showed is still there when the strip comes back.
+        const r = await h.openPage(browser, context, { width: 390, height: 844 });
+        await r.goto(`${base}/below`);
+        assert.strictEqual(await r.evaluate("document.getElementById('drift').scrollLeft"), 0, 'below the fold: no peek yet');
+        const away = await r.evaluate(SEEN_THEN('() => window.scrollTo(0, 0)', 1200), 10000);
+        assert.strictEqual(away.out, 0, `no peek while out of view (${JSON.stringify(away)})`);
+        const back = await r.evaluate(SEEN_THEN('() => {}', 2500), 10000);
+        assert.ok(back.far > 0, `back in view, the strip peeks (${JSON.stringify(back)})`);
+        await eventually(async () => assert.strictEqual(await r.evaluate("document.getElementById('drift').scrollLeft"), 0, 'and glides back'));
+        // Motion turned Off between seeing the strip and its peek: no peek.
+        await r.goto(`${base}/below`);
+        const off = await r.evaluate(SEEN_THEN("() => document.documentElement.setAttribute('data-ov-motion', 'off')", 1200), 10000);
+        assert.strictEqual(off.far, 0, `Off before the peek is due: no peek (${JSON.stringify(off)})`);
+        await r.close();
+        console.log('rails-scroll-chrome: edge fades, the position bar, one drift peek then still, a touch stops it mid-glide, no peek unseen, nothing on a short strip');
     } finally { await browser.close(); server.close(); fs.rmSync(tmpDir, { recursive: true, force: true }); }
 })().catch((e) => { console.error(e); process.exit(1); });
