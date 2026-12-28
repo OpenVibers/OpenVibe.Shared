@@ -14,7 +14,7 @@ assert.ok(/return withTalk\(activity\(c\), c, url, o, kind\);/.test(src), 'a lin
 assert.ok(/if \(!cardRef\(c\)\) return withActs\(el, c, url, o\);/.test(src), 'a card whose thread cannot be named still gets views and share');
 assert.ok(/return many \? withActs\(a, c, url, o\) : withTalk\(a, c, url, o, kind\);/.test(src), 'a run gets the row of the thing it shows first');
 assert.ok(/return withActs\(a, c, url, o\);/.test(src), 'a run of deals too');
-assert.ok(/const addAll = \(items, card, acts\) => add\(items\[0\], withActs\(card, /.test(src), 'a card of several items gets the row, and is counted');
+assert.ok(/const addAll = \(items, card, acts, render\) => \{[\s\S]*?add\(items\[0\], withActs\(card, /.test(src), 'a card of several items gets the row, and is counted');
 assert.ok(/addAll\(urun, updatesCard\(urun\)/.test(src), 'the updates card');
 assert.ok(/addAll\(x\.ovfdPulse, pulseCard\(x\.ovfdPulse, o\)/.test(src), "the site's numbers");
 assert.ok(/if \(talk && cardRef\(c\)\) row\.append\(likeButton\(c, o\)\);/.test(src), 'a heart on every card that is one thing');

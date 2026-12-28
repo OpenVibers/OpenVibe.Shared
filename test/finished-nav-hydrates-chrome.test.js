@@ -106,6 +106,8 @@ async function main() {
             await page.goto(base + '/search' + (signedIn ? '?signed-in' : ''), { maxMs: 12000 });
             await until(page, '!!window.OpenVibeNavbar && !!document.querySelector("[data-ov-hydrate]")');
             const before = await page.evaluate(parts.replace('return { node: nav,', 'window.firstNav = nav; return { node: true,'));
+            // Before the library's sheet is there: one menu button, never the search one beside it as an unstyled box.
+            assert.equal(await page.evaluate(`(() => { const nav = document.querySelector('[data-ov-hydrate]'); const h = (q) => { const e = nav.querySelector(q); return e ? e.getBoundingClientRect().height : 0; }; return h('.ovnav-burger') > 0 && h('.ovnav-search') > 0; })()`), false, 'the printed bar shows the menu button once');
             assert.equal(before.empty, 0, `${width}px ${signedIn}: no empty icons in response`);
             assert.equal(before.mark, true, `${width}px ${signedIn}: mark is inline`);
             assert.equal(before.menu, true, `${width}px ${signedIn}: menu drawing is inline`);

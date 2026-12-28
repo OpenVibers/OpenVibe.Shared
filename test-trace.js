@@ -48,14 +48,31 @@ if (out && require('node:worker_threads').isMainThread) {
         } catch { mark('unobserved input path'); }
         finally { observing = false; }
     };
+    const custom = require('node:util').promisify.custom;
     const wrap = (obj, names, before) => {
         for (const name of names) {
             const orig = obj[name];
             if (typeof orig !== 'function') continue;
-            obj[name] = Object.assign(function traced(...args) {
+            const traced = Object.assign(function traced(...args) {
                 if (!observing) before(name, args);
                 return orig.apply(this, args);
             }, orig);
+            // Object.assign skips the non-enumerable symbols util.promisify reads (execFile, exec, setTimeout,
+            // fs.exists: util.promisify.custom; fs.read, fs.write: the names of the values). Without them a traced
+            // test's promisify(execFile) resolved with stdout alone, not { stdout, stderr } (MediaHub, 12-28).
+            for (const key of Object.getOwnPropertySymbols(orig)) {
+                if (Object.prototype.hasOwnProperty.call(traced, key)) continue;
+                const d = Object.getOwnPropertyDescriptor(orig, key);
+                if (key === custom && typeof d.value === 'function') {
+                    const promised = d.value;
+                    d.value = function tracedPromise(...args) {
+                        if (!observing) before(name, args);
+                        return promised.apply(this, args);
+                    };
+                }
+                Object.defineProperty(traced, key, d);
+            }
+            obj[name] = traced;
         }
     };
     const readOnlyFlag = (flags) => flags === undefined || flags === 'r' || flags === 'rs' || flags === fs.constants.O_RDONLY;

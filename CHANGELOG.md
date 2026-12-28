@@ -1,5 +1,15 @@
 # Changelog
 
+## 4.561.0 — 2026-12-28
+
+- Footer: the live dots rest while the footer is off the screen (#1330)
+- Not-found page: whole letters on its buttons, the search field in the middle (#1331)
+
+## 4.560.0 — 2026-12-28
+
+- First paint: the bar shows its menu button once (#1327)
+- Keep Feed updates quiet and cards stable (#1315)
+
 ## 4.559.0 — 2026-12-28
 
 - Shared: a repeated send or upload is the same send (#1320)

@@ -98,7 +98,8 @@ function page() {
         localStorage: { getItem: () => null, setItem() {}, removeItem() {} }, sessionStorage: { getItem: () => null, setItem() {}, removeItem() {} },
         matchMedia: () => ({ matches: false, addEventListener() {} }), addEventListener() {}, setTimeout: () => 0, clearTimeout() {},
         setInterval: (fn) => { tick = fn; return 1; }, clearInterval() {},
-        IntersectionObserver: class { constructor(cb) { observer = cb; } observe() {} disconnect() {} },
+        // The first observer is the strip's reader (the live dots' own, made after it, only rests them).
+        IntersectionObserver: class { constructor(cb) { observer = observer || cb; } observe() {} disconnect() {} },
         fetch: (url) => {
             const which = String(url).includes('/api/frame/online') ? 'online' : String(url).includes('/api/frame/pulse') ? 'pulse' : null;
             if (!which) return Promise.reject(new Error('not this test\'s read'));   // the Frame's own links: its built-in list

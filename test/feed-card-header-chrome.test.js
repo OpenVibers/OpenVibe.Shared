@@ -79,10 +79,23 @@ const server = http.createServer((req, res) => {
 });
 
 // Each card's header line, read as the reader sees it: the site's chip, the time, the words, in the order they show.
-const READ = `JSON.stringify((() => {
+// A card far below the screen is not drawn until it comes near (content-visibility: auto), and its innerText is empty
+// until then; so each card is brought onto the screen and read once Chrome draws its contents (a frame or two).
+const READ = `(async () => {
     const shown = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden'; };
+    const frame = () => new Promise((ok) => requestAnimationFrame(() => ok()));
     const cards = [...document.querySelectorAll('.ovfd-list > *')].filter((x) => !x.matches('.ovfd-day, .ovfd-sec, .ovfd-section'));
-    return { theme: document.documentElement.getAttribute('data-theme-mode'), sideways: document.documentElement.scrollWidth - innerWidth, cards: cards.map((card) => {
+    const sideways = document.documentElement.scrollWidth - innerWidth;
+    const read = [];
+    for (const card of cards) {
+        card.scrollIntoView({ block: 'center' });
+        const inside = card.firstElementChild || card;
+        for (let n = 0; n < 60 && !inside.checkVisibility({ contentVisibilityAuto: true }); n++) await frame();
+        await frame();
+        read.push(readCard(card));
+    }
+    return JSON.stringify({ theme: document.documentElement.getAttribute('data-theme-mode'), sideways, cards: read });
+    function readCard(card) {
         const kind = card.matches('.ovfd-aiwork, :has(> .ovfd-aiwork)') ? 'aiwork' : card.querySelector('.ovfd-lives') ? 'lives' : card.querySelector('.ovfd-ups, .ovfd-updates') ? 'updates'
             : ((card.className.match(/ovfd-k-([a-z]+)/) || [])[1] || ((card.querySelector('[class*="ovfd-k-"]') || {}).className || '').match(/ovfd-k-([a-z]+)/)?.[1] || card.className);
         const line = [...card.querySelectorAll('small')].find((s) => s.querySelector('.ov-site-chip, .ovfd-brand'));
@@ -106,8 +119,8 @@ const READ = `JSON.stringify((() => {
             if (a && b) gap = Math.round(b.getBoundingClientRect().left - a.getBoundingClientRect().right);
         }
         return { kind, order, gap, chip: chip ? { text: chip.innerText.replace(/\\s+/g, ''), title: chip.title, mark: !!chip.querySelector('.ov-mark') } : null };
-    }) };
-})())`;
+    }
+})()`;
 
 (async () => {
     await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
