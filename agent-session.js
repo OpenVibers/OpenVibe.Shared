@@ -1247,7 +1247,7 @@
         };
     }
 
-    const api = { mount, normalize, diffLines, kindOf };
+    const api = { mount, normalize, diffLines, kindOf, highlightText: attHighlight };
     root.OpenVibeAgentSession = api;
     if (typeof module === 'object' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

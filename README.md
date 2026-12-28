@@ -5,7 +5,7 @@
 **Docs:** https://openvibe.services · **For AI:** https://openvibe.network/llms.txt
 **Install and test:** `npm ci && npm test`
 
-**Status:** alpha, v4.556.0 (every release is a tag; see [CHANGELOG.md](CHANGELOG.md)). Every deployed
+**Status:** alpha, v4.557.0 (every release is a tag; see [CHANGELOG.md](CHANGELOG.md)). Every deployed
 consumer installs a tagged release and none keeps a vendored copy
 ([docs/migration-plan.md](docs/migration-plan.md) is done); each repository's `package.json` names
 the tag it pins.
@@ -1298,6 +1298,15 @@ tag's tree either way.
   its own directory, a versioned navbar always gets the icons of its own release.
 - A new browser file is added to `files.js` in the same release, so sites that serve from
   `node_modules` pick it up.
+
+**Content previews.** Load `/shared/ov-preview.js` and call `OvPreview.card(pictureElement, preview)`
+to draw a small picture from plain `{ kind, title, lines, highlight, language }` data. Call
+`OvPreview.tip(cardElement, preview)` for the larger hover and keyboard-focus view through
+`ov-tip.js`. `OvPreview.register(kind, draw)` adds a site-specific renderer; `draw(body, item, context)`
+receives a DOM element and must use text nodes for untrusted content; one that throws leaves the plain card. A picture
+loads only from the site's own paths or `https://openvibe.media/`. The tooltip is `aria-hidden` like every `ov-tip.js`
+tip, so it only repeats what the page says: keep the card on the page and give its element its own name. The script loads
+`ov-preview.css` and the existing code highlighter as needed. `OVPreview` is a browser alias.
 
 ### Frame names and old aliases
 

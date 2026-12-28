@@ -83,6 +83,27 @@ const BOX = `(() => { const r = document.querySelector('.ovs-panel').getBounding
         assert.ok(Math.abs(big.w - a.w - 180) <= 2 && Math.abs(big.h - a.h - 60) <= 2, `the corner follows the mouse: ${JSON.stringify([a, big])}`);
         assert.ok(Math.abs((a.right_side ? big.right - a.right : big.left - a.left)) <= 1, 'the side at the button stays');
         assert.deepStrictEqual(JSON.parse(big.saved), { w: big.w, h: big.h });
+        // As wide as the window, the grip still pulls the edge it sits on; the arrow keys move that edge too.
+        await drag(out * 3000, 0);
+        const full = await box();
+        await drag(out * -100, 0);
+        const back = await box();
+        assert.ok(Math.abs(full.w - back.w - 100) <= 2, `from full width the corner follows the mouse back: ${JSON.stringify([full, back])}`);
+        await p.evaluate(`document.querySelector('.ovs-size--xy').dispatchEvent(new KeyboardEvent('keydown', { key: '${out < 0 ? 'ArrowRight' : 'ArrowLeft'}', bubbles: true, cancelable: true })), true`);
+        assert.ok(Math.abs(back.w - (await box()).w - 24) <= 2, 'an arrow moves the free edge its way');
+        // Opened again as wide as the window, the grip is on the free side still.
+        await drag(out * 3000, 0);
+        await p.evaluate('OpenVibeSearch.close(), true');
+        await wait(500);
+        await p.evaluate(`${BURGER}.click(), true`);
+        await h.eventually(async () => assert.strictEqual((await box()).right_side, a.right_side, 'the same free side at full width'), { timeout: 4000 });
+        await wait(400);
+        // The edge at the button never moves, whichever way and however far the other one goes; the grip keeps its side.
+        for (const step of [-500, 200, -90, 340]) {
+            await drag(out * step, 0);
+            const x = await box();
+            assert.ok(x.right_side === a.right_side && Math.abs(a.right_side ? x.right - a.right : x.left - a.left) <= 1, `the fixed edge: ${JSON.stringify([a, x])}`);
+        }
         await drag(out * -2000, -2000);
         const small = await box();
         assert.ok(small.w >= 380 && small.h >= 340, `never too small to use: ${JSON.stringify(small)}`);
@@ -92,6 +113,21 @@ const BOX = `(() => { const r = document.querySelector('.ovs-panel').getBounding
         await h.eventually(async () => { const again = await box(); assert.deepStrictEqual([again.w, again.h], [small.w, small.h], 'the size is kept for the next opening'); }, { timeout: 4000 });
         await p.evaluate(`document.querySelector('.ovs-size--xy').dispatchEvent(new MouseEvent('dblclick', { bubbles: true })), true`);
         await h.eventually(async () => { const first = await box(); assert.deepStrictEqual([first.w, first.saved], [a.w, null], 'a double press gives the first size back'); });
+        // Its height alone, after that and in a window made narrower: the width stays what it is.
+        const down = async () => { const from = await box(); await p.evaluate(`document.querySelector('.ovs-size--xy').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true })), true`); const to = await box(); assert.strictEqual(to.w, from.w, `only the height: ${JSON.stringify([from, to])}`); };
+        await down();
+        // Made narrow and the window only lower: it stays where it is, its grip too.
+        await drag(out * -200, 0);
+        const slim = await box(), size = JSON.parse(await p.evaluate('JSON.stringify([innerWidth, innerHeight])'));
+        await p.send('Emulation.setDeviceMetricsOverride', { width: size[0], height: size[1] - 1, deviceScaleFactor: 1, mobile: false });
+        await wait(300);
+        const lower = await box();
+        assert.deepStrictEqual([lower.left, lower.w, lower.right_side], [slim.left, slim.w, slim.right_side], 'a lower window moves no side');
+        await p.send('Emulation.setDeviceMetricsOverride', { width: 800, height: 800, deviceScaleFactor: 1, mobile: false });
+        await wait(300);
+        await down();
+        const narrow = await box();
+        assert.ok(narrow.left >= 0 && narrow.right <= 800, `inside the narrower window: ${JSON.stringify(narrow)}`);
         await p.evaluate('OpenVibeSearch.close(), true');
         await wait(500);
 

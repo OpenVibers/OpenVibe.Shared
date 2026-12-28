@@ -770,6 +770,7 @@ html[data-ov-motion=off] .ovs-youpanel { animation: none; }
   .ovs-starttabs .ovs-tab { height: 60px; padding: 0 6px; gap: 10px; font-size: 17px; }
   .ovs-starttabs .ovs-tab .ovs-tab-ic, .ovs-starttabs .ovs-tab .ovs-tab-ic .ov-icon { width: 28px; height: 28px; }
   .ovs-starttabs .ovs-tab .ovs-tab-av { width: 28px; height: 28px; }
+  .ovs-starttabs .ovs-tab > span:not(.ovs-tab-ic) { padding-bottom: 1px; }   /* the word's middle on the tile's, measured (icon-alignment.js) */
 }
 @container ovs-places (min-width: 900px) { .ovs-starttabs .ovs-tab { font-size: 18.5px; } }
 @container ovs-places (max-width: 560px) { .ovs-starttabs .ovs-tab { gap: 7px; font-size: 15px; } }
@@ -782,11 +783,12 @@ html[data-ov-motion=off] .ovs-starttabs .ovs-tab::after, html[data-ov-motion=off
   .ovs.ovs-anchored .ovs-panel { --ovs-pl: clamp(8px, var(--ovs-left, 12px), calc(100vw - min(var(--ovs-w, 720px), calc(100vw - 16px)) - 8px)); width: min(var(--ovs-w, 720px), calc(100vw - 16px)); }
   /* Its border counts in its size, or every drag of the corner would add it once more. */
   .ovs.ovs-anchored .ovs-panel { box-sizing: border-box; }
+  .ovs.ovs-anchored.is-right .ovs-panel { --ovs-pl: max(8px, calc(100vw - var(--ovs-fix, 8px) - min(var(--ovs-w, 720px), calc(100vw - 16px)))); }   /* its right edge stands still */
   .ovs.ovs-anchored.has-size .ovs-panel { height: min(var(--ovs-h, 80vh), calc(100dvh - var(--ovs-top, 0px) - 24px)); max-height: none; }
   .ovs.is-sizing, .ovs.is-sizing * { user-select: none; -webkit-user-select: none; }
   .ovs.is-sizing iframe { pointer-events: none; }
 }
-@media (min-width: 641px) and (hover: hover) and (pointer: fine) {
+@media (min-width: 641px) and (not (pointer: coarse)) {
   .ovs.ovs-anchored .ovs-size { display: block; position: absolute; z-index: 6; margin: 0; padding: 0; border: 0; background: none; touch-action: none; }
   .ovs-size--x { top: 0; bottom: 18px; right: 0; width: 7px; cursor: ew-resize; }
   .ovs-size--y { left: 0; right: 0; bottom: 0; height: 7px; cursor: ns-resize; }
