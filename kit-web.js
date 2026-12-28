@@ -609,7 +609,8 @@
             const pic = c.querySelector('.ovk-card-media');
             if (!v || !pic || !once(c, 'ovkHold')) return;
             bindTouchPeek();
-            let timer = 0, x0 = 0, y0 = 0, on = false, calm = false;
+            // spent: the hold ran its 350 ms on a card the page had removed by then; its lift is still the hold's.
+            let timer = 0, x0 = 0, y0 = 0, on = false, calm = false, spent = false;
             const quiet = () => {
                 const m = motionAttr(), d = document.documentElement.getAttribute('data-ov-data');
                 if (m === 'off' || m === 'reduced' || d === 'saver') return true;
@@ -619,7 +620,11 @@
             const middle = () => { if (on && calm && Number.isFinite(v.duration) && v.duration > 0) v.currentTime = v.duration / 2; };
             v.addEventListener('loadedmetadata', middle);
             const start = () => {
-                timer = 0; on = true; calm = quiet(); touchPeek.last = c;
+                timer = 0;
+                // Read again when it is due: the page can replace the card in the 350 ms (a boosted swap, a list
+                // redrawn). A card that left the page plays, loads and marks nothing.
+                if (!c.isConnected) { c.classList.remove('is-pressing'); spent = true; return; }
+                on = true; calm = quiet(); touchPeek.last = c;
                 c.classList.add('is-playing');
                 if (calm) v.preload = 'metadata';
                 if (!v.getAttribute('src')) v.src = v.getAttribute('data-src');
@@ -629,10 +634,15 @@
             const end = (e) => {
                 clearTimeout(timer); timer = 0;
                 c.classList.remove('is-pressing');
-                if (!on) return;
-                on = false; c.classList.remove('is-playing');
-                try { v.pause(); } catch (err) { /* not started */ }
-                // The lift is the preview's, never a tap: on this card, or on whatever slid under the finger (Live #2078).
+                const held = on || spent;
+                spent = false;
+                if (!held) return;
+                if (on) {
+                    on = false; c.classList.remove('is-playing');
+                    try { v.pause(); } catch (err) { /* not started */ }
+                }
+                // The lift is the preview's, never a tap: on this card, or on whatever slid under the finger (Live #2078),
+                // as when the card was replaced during the hold and a new one lies under it.
                 if (e) { touchPeek.eat = true; if (e.cancelable) e.preventDefault(); }
             };
             c.addEventListener('touchstart', (e) => {

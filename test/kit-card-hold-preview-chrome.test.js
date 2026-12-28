@@ -4,6 +4,7 @@ const serveCss = require('./helpers/serve-css');
 // "never seem to work properly" on a phone). In a real headless Chrome at 390 px with touch: a short tap opens the card
 // and loads nothing; a 350 ms hold plays the muted preview; sliding moves through it; letting go ends it and opens
 // nothing, not even a button that slid under the finger (Live #2078); a finger that scrolls first never arms a preview;
+// a card the page replaces before its 350 ms are up never starts one;
 // the next hold on the same card and a hold on the title are left to the browser's own menu; under Calm and Data: Saver
 // the hold shows a still from the middle. At 1280 the mouse's hover still plays it. Skipped without Chrome.
 const assert = require('assert');
@@ -28,7 +29,11 @@ const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta n
   // What a press opened: a link is recorded, never followed; a plain tap is counted too.
   window.__opened = []; window.__plain = 0; window.__touches = 0;
   document.addEventListener('click', (e) => { const a = e.target.closest && e.target.closest('a[href]'); if (a) { window.__opened.push(a.getAttribute('href')); e.preventDefault(); } if (e.target.id === 'plain') window.__plain++; });
-  document.addEventListener('touchstart', () => { window.__touches++; }, { passive: true });
+  document.addEventListener('touchstart', () => { window.__touches++; if (window.__swap) window.__swap(); }, { passive: true });
+  // Every play() a preview asks for, and whether its card was still on the page.
+  window.__plays = [];
+  const play = HTMLMediaElement.prototype.play;
+  HTMLMediaElement.prototype.play = function () { window.__plays.push({ src: this.getAttribute('data-src'), connected: this.isConnected }); return play.call(this); };
   // The 350 ms timers waiting now: a hold's preview can only start from one of them.
   window.__armed = new Set();
   const st = window.setTimeout, ct = window.clearTimeout;
@@ -142,7 +147,27 @@ async function down(p, x, y) {
         const scrolled = await p.evaluate(state('b'));
         assert.ok(!scrolled.playing && scrolled.src === null, `the scrolled card loaded and played nothing: ${JSON.stringify(scrolled)}`);
         assert.deepStrictEqual(await p.evaluate('window.__opened'), [], 'and opened nothing');
+        // The swipe may fling on after the finger lifts: back to the top once it has come to rest (12 frames unmoved).
+        await p.evaluate('new Promise((ok) => { let y = scrollY, n = 0; const f = () => { if (scrollY === y) n++; else { y = scrollY; n = 0; } if (n >= 12) ok(1); else requestAnimationFrame(f); }; requestAnimationFrame(f); })');
         await p.evaluate('window.scrollTo(0, 0), 1');
+        assert.strictEqual(await p.evaluate('scrollY'), 0, 'back at the top');
+
+        // removed-card-never-starts: a boosted swap brings the held card's place new markup before its 350 ms are up.
+        // The removed card plays, loads and marks nothing; the new one in its place is wired and plays nothing either.
+        const plays = (await p.evaluate('window.__plays')).length;
+        const fresh = JSON.stringify(kit.card({ href: '/b', title: 'Card B', type: 'clip', video: '/clip-b.webm' }));
+        await p.evaluate(`(() => { window.__swap = () => { window.__swap = null; const box = document.getElementById('card-b'); window.__gone = box.querySelector('.ovk-card'); window.__armedAtSwap = window.__armed.size; box.innerHTML = ${fresh}; document.dispatchEvent(new Event('ov:boost:load')); }; return 1; })()`);
+        const held = await p.evaluate(at('b', '.ovk-card-media'));
+        await down(p, held.x, held.y);
+        assert.strictEqual(await p.evaluate('window.__armedAtSwap'), 1, 'the card was replaced while its hold was waiting');
+        await eventually(async () => assert.strictEqual(await p.evaluate('window.__armed.size'), 0, 'the hold\'s 350 ms ran out'));
+        const gone = await p.evaluate("(() => { const c = window.__gone, v = c.querySelector('video'); return { connected: c.isConnected, playing: c.classList.contains('is-playing'), pressing: c.classList.contains('is-pressing'), src: v.getAttribute('src'), paused: v.paused }; })()");
+        assert.deepStrictEqual(gone, { connected: false, playing: false, pressing: false, src: null, paused: true }, 'the removed card started no preview');
+        assert.deepStrictEqual((await p.evaluate('window.__plays')).slice(plays), [], 'no preview was played');
+        const kept = await p.evaluate(`(() => { const c = document.querySelector('#card-b .ovk-card'); return { wired: c.dataset.ovkHoldWired, s: ${state('b')} }; })()`);
+        assert.ok(kept.wired === '1' && !kept.s.playing && kept.s.src === null, `the new card in its place is wired and plays nothing: ${JSON.stringify(kept)}`);
+        await touch(p, 'touchEnd');
+        assert.deepStrictEqual(await p.evaluate('window.__opened'), [], 'and nothing was opened');
 
         // Calm: a hold shows a still from the middle, and a slide does not move it.
         await p.evaluate("document.documentElement.setAttribute('data-ov-motion', 'reduced'), 1");
@@ -178,7 +203,7 @@ async function down(p, x, y) {
         const w = await wide.evaluate(at('a', '.ovk-card-media'));
         await wide.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: w.x, y: w.y });
         await eventually(async () => { const s = await wide.evaluate(state('a')); assert.ok(s.playing && !s.paused, `hover plays it: ${JSON.stringify(s)}`); });
-        console.log('kit-card-hold-preview-chrome: hold plays, slide moves through, letting go opens nothing, a tap opens, a scroll never previews, the menu stays, Calm and Saver show a still');
+        console.log('kit-card-hold-preview-chrome: hold plays, slide moves through, letting go opens nothing, a tap opens, a scroll never previews, a removed card never starts, the menu stays, Calm and Saver show a still');
     } finally {
         await browser.close();
         server.close();
