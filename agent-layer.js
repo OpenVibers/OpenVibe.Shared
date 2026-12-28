@@ -169,15 +169,23 @@ function markdownTwin(input) {
         if (node.nodeType === 3) return md(node.textContent.replace(/\s+/g, ' '));
         if (node.nodeType !== 1) return '';
         const tag = node.localName;
+        // A breadcrumb trail is where the page sits, not a menu: it is kept, as one line below.
+        const isTrail = tag === 'nav' && (/breadcrumb/i.test(node.getAttribute('aria-label') || '') || /\b(?:ov-breadcrumbs|oc-crumbs)\b/.test(node.getAttribute('class') || ''));
         // Controls are not content: buttons, inputs, icons, players, and a card's ⋯ menu (Save, Share) say nothing to a reader.
-        if (['script', 'style', 'template', 'nav', 'footer', 'button', 'svg', 'select', 'input', 'textarea', 'video', 'audio', 'dialog'].includes(tag)
-            || node.hasAttribute('hidden') || node.getAttribute('aria-hidden') === 'true' || (tag === 'details' && /\bovk-more\b/.test(node.getAttribute('class') || ''))) return '';
+        if (!isTrail && (['script', 'style', 'template', 'nav', 'footer', 'button', 'svg', 'select', 'input', 'textarea', 'video', 'audio', 'dialog'].includes(tag)
+            || node.hasAttribute('hidden') || node.getAttribute('aria-hidden') === 'true' || (tag === 'details' && /\bovk-more\b/.test(node.getAttribute('class') || '')))) return '';
         // Pieces the page sets side by side with no space between them (a card's who · count · when, a tile's name and
         // line) keep a space between them, so "Maticus12 viewsTue" reads "Maticus 12 views Tue".
         const inside = () => Array.from(node.childNodes).reduce((out, child) => {
             const piece = walk(child);
             return out && piece && child.nodeType === 1 && !['sup', 'sub', 'mark', 'wbr', 'abbr'].includes(child.localName) && !/\s$/.test(out) && !/^\s/.test(piece) && !/[([]$/.test(out) ? `${out} ${piece}` : out + piece;
         }, '');
+        // The trail as one line, links and all, so a twin says where the page sits too.
+        if (isTrail) {
+            const items = Array.from(node.querySelectorAll('li')).map((li) => walk(li).trim()).filter(Boolean);
+            const line = items.length ? items.join(' / ') : inside().trim();
+            return line ? `\n\n${line}\n\n` : '';
+        }
         if (/^h[1-6]$/.test(tag)) return `\n\n${'#'.repeat(Number(tag[1]))} ${inside().trim()}\n\n`;
         if (tag === 'a') return node.hasAttribute('href') ? `[${inside()}](${destination(node.getAttribute('href'))})` : inside();
         if (tag === 'img') return `![${md(node.getAttribute('alt') || '')}](${destination(node.getAttribute('src') || '')})`;
