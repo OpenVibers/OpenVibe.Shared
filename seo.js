@@ -131,8 +131,10 @@ function headTags(o = {}) {
         try { site = origin ? (require('./crawl-sites.json').sites || []).find((s) => { try { return new URL(s.url).origin === origin; } catch { return false; } }) : null; } catch { site = null; }
         const nodes = [jsonLd.organization()];
         if (site) nodes.push(jsonLd.website({ name: /^Open/.test(site.name) ? site.name : `OpenVibe.${site.name}`, url: origin + '/', description: site.description }));
-        // A page that writes one @graph keeps one script: the nodes join the graph instead of starting new ones.
+        // One script, always: a page that writes one @graph keeps it and the nodes join it; a page that writes none
+        // gets one graph of its own; a page that writes separate nodes keeps them, with the two in front.
         if (ld.length === 1 && ld[0] && Array.isArray(ld[0]['@graph'])) ld[0] = { ...ld[0], '@graph': [...nodes, ...ld[0]['@graph']] };
+        else if (!ld.length) ld.push({ '@context': 'https://schema.org', '@graph': nodes.map(({ '@context': _context, ...node }) => node) });
         else ld.unshift(...nodes);
     }
     for (const item of ld) out.push(jsonLdTag(item));

@@ -39,6 +39,13 @@ for (const code of ['many-h1', 'heading-order', 'no-main', 'thin', 'img-no-alt',
 }
 assert.ok(broken.problems.every((p) => typeof p.message === 'string' && p.message.length > 5), 'every problem says what is wrong');
 
+// A page states its own title and description in its head: a node that repeats them is on the page.
+const summary = audit.page('<html><head><title>A short page</title><meta name="description" content="What this page is about.">'
+    + '<link rel="canonical" href="https://openvibe.wiki/x">'
+    + ld([{ '@context': 'https://schema.org', '@type': 'WebPage', name: 'A short page', description: 'What this page is about.' }])
+    + '</head><body><main><h1>A short page</h1><p>' + words + '</p></main></body></html>', { url: 'https://openvibe.wiki/x' });
+assert.ok(!summary.problems.some((p) => p.code === 'schema-not-on-page'), 'the title and description count as words the page shows');
+
 const md = '# A recording of the stream\n\n' + words + '\n\n[The post about it](https://openvibe.community/p/abc)\n';
 assert.deepStrictEqual(audit.twin({ html: good, markdown: md, url: 'https://openvibe.video/watch?v=1', type: 'video' }).problems, []);
 const thinTwin = audit.twin({ html: good, markdown: '# A recording of the stream', url: 'https://openvibe.video/watch?v=1', type: 'video' }).problems.map((p) => p.code);

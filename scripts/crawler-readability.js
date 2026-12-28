@@ -146,7 +146,10 @@ function page(html, { url = '', type = null } = {}) {
         for (const need of rule.required) if (!need.split('|').some((d) => has(node, d))) add('schema-missing', nodeType + ' needs ' + need);
         for (const [label, paths] of rule.wanted) if (!paths.some((d) => has(node, d))) add('schema-incomplete', nodeType + ' has no ' + label);
     }
-    const shown = norm(visibleText(document.body));
+    // What the page shows: its words, and the title and description it states in its own head.
+    const head = document.querySelector('title');
+    const meta = document.querySelector('meta[name="description"]');
+    const shown = norm([visibleText(document.body), head ? head.textContent : '', meta ? meta.getAttribute('content') : ''].join(' '));
     // The site and the organization describe the network, not the page: they are not held to the page's words.
     const describesSite = (n) => typesOf(n).some((t) => t === 'WebSite' || t === 'Organization');
     for (const n of list) {

@@ -5,6 +5,7 @@
 - Every site's llms.txt ends with the same two sections: what an agent can do there (without signing in, with a key, as a person, and how to hear of changes) and every other OpenVibe site from the directory, with its own llms.txt address
 - OpenVibe.Media, OpenVibe.Party and OpenVibe.Link join the public directory the footer prints
 - `openvibe-shared/related` prints an item's relatives on the other sites in the HTML the server sends; ov-related.js leaves a server-drawn place alone
+- Every page's head names the site it belongs to and OpenVibe, in one structured-data script, unless the page says so itself (`siteNodes: false` opts out)
 - `openvibe-shared/crawler-readability` (scripts/crawler-readability.js) reads a page as a crawler and lists what is missing, for a site's own tests and for a run over every site
 
 ## 4.556.0 — 2026-12-27

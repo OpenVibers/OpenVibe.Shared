@@ -32,4 +32,11 @@ const parsed = JSON.parse(/<script type="application\/ld\+json">([\s\S]*?)<\/scr
 assert.ok(parsed['@graph'].some((n) => n['@type'] === 'WebSite') && parsed['@graph'].some((n) => n['@type'] === 'Organization'), 'both nodes are in the graph');
 assert.strictEqual(parsed['@graph'][0]['@type'], 'Organization', 'and they come first');
 
+// A page that writes no structured data at all gets one graph of its own, never two scripts.
+const none = seo.headTags({ title: 'X', canonical: 'https://openvibe.wiki/x' });
+assert.strictEqual((none.match(/application\/ld\+json/g) || []).length, 1, 'one script when the page writes none');
+const alone = JSON.parse(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(none)[1]);
+assert.strictEqual(alone['@context'], 'https://schema.org');
+assert.ok(alone['@graph'].some((n) => n['@type'] === 'Organization') && alone['@graph'].some((n) => n['@type'] === 'WebSite'), 'the two nodes are in it');
+
 console.log('every page names its site: site, organization and sameAs on every head');
