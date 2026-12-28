@@ -46,6 +46,15 @@ const summary = audit.page('<html><head><title>A short page</title><meta name="d
     + '</head><body><main><h1>A short page</h1><p>' + words + '</p></main></body></html>', { url: 'https://openvibe.wiki/x' });
 assert.ok(!summary.problems.some((p) => p.code === 'schema-not-on-page'), 'the title and description count as words the page shows');
 
+// A date inside a person's own words or code is theirs: only a short line the site writes is asked to be a <time>.
+const theirs = audit.page('<html><head><title>x</title></head><body><main><h1>A paste</h1><p>' + words + '</p>'
+    + '<pre>invite code 8AKKY5 (2026-12-28 published)</pre>'
+    + '<p>This long paragraph mentions 3 March 2026 in the middle of a sentence that goes on and on, well past eighty characters, so it is the writer\'s date and not a line the site wrote.</p>'
+    + '</main></body></html>', { url: 'https://openvibe.community/p/x' });
+assert.ok(!theirs.problems.some((p) => p.code === 'date-not-time'), 'no date-not-time for a writer\'s own dates');
+const ours = audit.page('<html><head><title>x</title></head><body><main><h1>A paste</h1><p>' + words + '</p><p>Published 3 March 2026</p></main></body></html>', { url: 'https://openvibe.community/p/x' });
+assert.strictEqual(ours.problems.filter((p) => p.code === 'date-not-time').length, 1, 'one short line the site wrote is named once');
+
 const md = '# A recording of the stream\n\n' + words + '\n\n[The post about it](https://openvibe.community/p/abc)\n';
 assert.deepStrictEqual(audit.twin({ html: good, markdown: md, url: 'https://openvibe.video/watch?v=1', type: 'video' }).problems, []);
 const thinTwin = audit.twin({ html: good, markdown: '# A recording of the stream', url: 'https://openvibe.video/watch?v=1', type: 'video' }).problems.map((p) => p.code);

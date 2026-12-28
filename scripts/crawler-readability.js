@@ -118,7 +118,14 @@ function page(html, { url = '', type = null } = {}) {
     const noAlt = [...document.querySelectorAll('img')].filter((img) => img.getAttribute('alt') === null);
     if (noAlt.length) add('img-no-alt', noAlt.length + (noAlt.length === 1 ? ' image without an alt attribute' : ' images without an alt attribute'));
     if (main) {
-        const outside = [...main.querySelectorAll('*')].filter((el) => el.tagName !== 'TIME' && !el.closest('time') && DATE_TEXT.test(visibleText(el)) && !el.querySelector('time'));
+        // A date the site writes is a short line of its own ("Published 3 March 2026"): it belongs in a <time>. A date inside
+        // a person's own words or code is theirs, not the site's, and is left alone. Only the innermost such line is counted.
+        const dated = [...main.querySelectorAll('*')].filter((el) => {
+            if (el.tagName === 'TIME' || el.closest('time') || el.querySelector('time') || el.closest('pre, code, samp')) return false;
+            const words = visibleText(el);
+            return words.length <= 80 && DATE_TEXT.test(words);
+        });
+        const outside = dated.filter((el) => !dated.some((other) => other !== el && el.contains(other)));
         if (outside.length) add('date-not-time', outside.length + (outside.length === 1 ? ' date written as text, not as <time datetime>' : ' dates written as text, not as <time datetime>'));
         const bare = [...main.querySelectorAll('table')].filter((t) => !t.querySelector('th') && !t.querySelector('caption') && !t.getAttribute('aria-label'));
         if (bare.length) add('table-no-headers', bare.length + (bare.length === 1 ? ' table without a header row, a caption or a label' : ' tables without a header row, a caption or a label'));
