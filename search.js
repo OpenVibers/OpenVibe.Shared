@@ -3556,6 +3556,8 @@
             // shortcut (/ or Ctrl+K, opts.keys; never on a phone) or a query puts the cursor in the box; Enter on the button
             // opens the menu.
             if (opts.q || opts.search || (opts.keys && !phoneSheet() && !tucked)) { openFocus = true; try { input.focus(); } finally { openFocus = false; } return; }
+            // Somebody was quicker (a click into the box right after opening): what they went to keeps the cursor.
+            if (document.activeElement !== el && el.contains(document.activeElement)) return;
             // When looking at a tucked Feed, focus the same Close a person can see and tap.
             const dismiss = phoneSheet() ? orbEl : tucked ? closeEl : null;
             if (dismiss && dismiss.isConnected && dismiss.getClientRects().length) { dismiss.focus({ preventScroll: true }); return; }
