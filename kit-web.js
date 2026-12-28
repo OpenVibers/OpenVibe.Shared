@@ -508,36 +508,73 @@
             const againEdges = whenNear(track, edges);
             if (typeof ResizeObserver === 'function') new ResizeObserver(againEdges).observe(track);
             if (still() || typeof IntersectionObserver !== 'function') return;
+            // data-ovk-scroll="drift" says the strip scrolls on its own; every other strip only nudges on a phone.
+            // Either way it is one short peek, the first time the strip is mostly in view, then still for good
+            // (heroes-hold-still): the endless per-frame scroller restyled idle pages every frame. A touch, wheel,
+            // focus or pointer press stops the peek at once, where it is, even mid-glide; so does the strip leaving the
+            // view (a glide nobody sees is not run on, nor its way back). Off never peeks (the return above, and again
+            // when the peek is due: motion can be turned off in between).
             const drift = track.getAttribute('data-ovk-scroll') === 'drift';
-            let touched = false, inView = false, raf = 0, dir = 1, last = 0, pos = -1;
-            const stop = () => { touched = true; cancelAnimationFrame(raf); raf = 0; };
-            ['pointerdown', 'wheel', 'focusin', 'touchstart'].forEach((ev) => track.addEventListener(ev, stop, { passive: true, once: true }));
-            const step = (t) => {
-                raf = 0;
-                if (touched || !inView || document.hidden) return;
-                const dt = last ? Math.min(64, t - last) : 16; last = t;
-                const max = track.scrollWidth - track.clientWidth;
-                if (max <= 4) return;
-                // A float of its own: a browser rounds scrollLeft, and under a pixel a frame would never move.
-                if (pos < 0 || Math.abs(pos - track.scrollLeft) > 2) pos = track.scrollLeft;
-                pos = Math.max(0, Math.min(max, pos + dir * dt * 0.028 * gentle()));
-                track.scrollLeft = pos;
-                if (pos >= max - 1) dir = -1; else if (pos <= 0) dir = 1;
+            let touched = false, peeked = false, inView = false, due = 0, raf = 0, snap = null;
+            // The glide is the kit's own few frames, not the browser's smooth scroll: that one runs a frame ahead off the
+            // page's thread, so a stop from the view's observer landed where the glide already was (3 px seen, 21 px kept)
+            // and could not be undone without a second jump. A frame not yet drawn is simply not drawn. Snapping is off
+            // while the strip glides (a snapping strip would pull every step back to its card) and back on at the end or
+            // at the first touch; a strip stopped out of view keeps it off until then, so it does not jump unseen.
+            const halt = () => { cancelAnimationFrame(raf); raf = 0; };
+            const resnap = () => { if (snap === null) return; track.style.scrollSnapType = snap; snap = null; };
+            const glide = (to, ms, then) => {
+                const from = track.scrollLeft;
+                let t0 = 0;
+                const step = (t) => {
+                    raf = 0;
+                    if (!t0) t0 = t;
+                    const k = Math.min(1, (t - t0) / ms);
+                    track.scrollLeft = from + (to - from) * (k < 0.5 ? 2 * k * k : 1 - 2 * (1 - k) * (1 - k));
+                    if (k < 1) raf = requestAnimationFrame(step); else then();
+                };
                 raf = requestAnimationFrame(step);
             };
-            let nudged = false;
+            // The document hears about this strip only while its peek waits for a hidden tab to be shown (seen, due, and
+            // the tab hidden): a listener made for every strip outlived a Boost swap, which keeps the document, and held
+            // each detached strip and its cards, more with every page (review of e2a470e8). It goes when it is heard,
+            // when the strip leaves the view, is touched or has peeked.
+            let waiting = false;
+            const unwait = () => { if (!waiting) return; waiting = false; document.removeEventListener('visibilitychange', shown); };
+            const shown = () => { if (document.hidden) return; unwait(); arm(); };
+            const stop = () => { touched = true; clearTimeout(due); due = 0; unwait(); halt(); resnap(); };
+            ['pointerdown', 'wheel', 'focusin', 'touchstart'].forEach((ev) => track.addEventListener(ev, stop, { passive: true, once: true }));
+            // Whether the peek may run now: read again when it is due, since the strip can leave the view, the tab can be
+            // hidden, the strip can be removed or motion turned off in the 350 ms between. A peek nobody saw is not spent.
+            const kind = () => drift || (!fine && typeof matchMedia === 'function' && matchMedia('(any-pointer: coarse)').matches);
+            const may = () => {
+                if (!inView || peeked || touched || still() || document.hidden || !track.isConnected) return false;
+                const max = track.scrollWidth - track.clientWidth;
+                if (max <= 4 || track.scrollLeft >= 4) return false;
+                return kind();
+            };
+            const peek = () => {
+                due = 0;
+                if (!may()) { arm(); return; }
+                peeked = true; unwait();
+                // The peek: out along the strip and back, 48 px on a phone, 96 where a strip drifts by itself
+                // (half as far under Calm), then never again. A hidden tab draws no frames, so it waits there too.
+                const far = (drift ? 96 : 48) * gentle();
+                snap = track.style.scrollSnapType; track.style.scrollSnapType = 'none';
+                glide(far, 500, () => {
+                    if (!still()) { glide(0, 700, resnap); return; }
+                    track.scrollLeft = 0; resnap();
+                });
+            };
+            const arm = () => {
+                if (due) return;
+                if (may()) { due = setTimeout(peek, 350); return; }
+                if (document.hidden && inView && !peeked && !touched && track.isConnected && !waiting && kind()) { waiting = true; document.addEventListener('visibilitychange', shown); }
+            };
             new IntersectionObserver((entries) => {
                 for (const e of entries) {
                     inView = e.isIntersecting && e.intersectionRatio >= 0.6;
-                    if (!inView || touched) continue;
-                    const max = track.scrollWidth - track.clientWidth;
-                    if (max <= 4) continue;
-                    if (drift) { last = 0; if (!raf) raf = requestAnimationFrame(step); continue; }
-                    // One nudge, phones only (a computer has the ‹ › buttons): 48 px along and back (24 under Calm).
-                    if (!nudged && !fine && typeof matchMedia === 'function' && matchMedia('(any-pointer: coarse)').matches && track.scrollLeft < 4) {
-                        nudged = true;
-                        setTimeout(() => { if (touched) return; const far = 48 * gentle(); track.scrollBy({ left: far, behavior: 'smooth' }); setTimeout(() => { if (!touched) track.scrollBy({ left: -far, behavior: 'smooth' }); }, 420); }, 350);
-                    }
+                    if (inView) arm(); else { clearTimeout(due); due = 0; unwait(); if (!e.isIntersecting) halt(); }
                 }
             }, { threshold: [0, 0.6] }).observe(track);
         });

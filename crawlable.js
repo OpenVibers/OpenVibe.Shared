@@ -58,9 +58,10 @@ function render({ name, service, url, description = '', links, pages = [], searc
         const summary = glossaryText(term.summary, GLOSSARY_SUMMARY_MAX);
         glossaryLinks.push({ title: label, url: u.href, note: summary || undefined });
     }
-    const llmsTxt = seo.llmsTxt({ name, summary: description || name, sections: [
+    // The other OpenVibe sites are not listed here: seo.llmsTxt ends every file with the same tail (the account of
+    // what an agent can do, then every other site from this catalog, each with its llms.txt address).
+    const llmsTxt = seo.llmsTxt({ name, summary: description || name, base, sections: [
         { title: 'Main pages', links: [{ title: 'Home', url: base + '/' }, ...pages.map((page) => ({ title: page.title || page.name, url: absolute(page.url || page.href, base) }))] },
-        ...catalog.groups.map((group) => ({ title: group.name, links: network.filter((site) => site.group === group.id).map((site) => ({ title: site.name, url: site.url, note: site.description })) })).filter((section) => section.links.length),
         ...(glossaryLinks.length ? [{ title: 'Glossary', links: glossaryLinks }] : []),
     ] });
     return { nav, footer, head, jsonLd, llmsTxt };

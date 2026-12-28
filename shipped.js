@@ -533,8 +533,15 @@
         const title = o.title === '' ? '' : o.title || "What's new";
         const host = listHost(node, title);
         if (typeof document !== 'undefined') style();
+        // Rows the server printed (frame.shipped, data-ov-ssr) stay when the feed cannot be read: a failed request
+        // must not empty a page that already shows the changes.
+        const drawn = node.querySelector(':scope > .ov-shipped[data-ov-ssr]');
+        const ssr = drawn ? drawn.outerHTML : '';
         node.textContent = '';
-        if (!entries.length && !lead) { keepFocusPlace(() => showList(node, host, false)); return node; }
+        if (!entries.length && !lead) {
+            if (ssr) { node.innerHTML = ssr; keepFocusPlace(() => showList(node, host, true)); } else keepFocusPlace(() => showList(node, host, false));
+            return node;
+        }
         node.classList.add('ov-shipped');
         if (title && !host.heading) node.appendChild(el('h3', {}, title));
         if (lead) { node.appendChild(lead); if (typeof document !== 'undefined' && !o.plain) upgradeLead(lead, data.latest_devblog); }
@@ -716,6 +723,10 @@
         if (asked === 'all') current = null;
         else if (asked && serviceFor(asked)) current = serviceFor(asked);
 
+        // The log the server printed (frame.updatesBody) sits just before this box, with its stylesheet before it: it stays
+        // until this log has loaded, and stays for good when the feed cannot be read.
+        const prev = node.previousElementSibling;
+        let printed = prev && prev.matches && prev.matches('.ov-shipped-days[data-ov-ssr="log"]') ? prev : null;
         node.textContent = '';
         node.classList.add('ov-shipped-log');
         const bar = el('div', { class: 'ov-shipped-bar', role: 'group', 'aria-label': 'Which site' });
@@ -750,7 +761,7 @@
         }
         drawKinds();
         if (kindNow) days.setAttribute('data-kind', kindNow);
-        node.append(bar, kinds, posts, loading, days, more);
+        node.append(bar, kinds, posts, ...(printed ? [] : [loading]), days, more);
         let next = null;
         let seq = 0;
 
@@ -792,7 +803,7 @@
             if (reset) {
                 next = null;
                 days.textContent = '';
-                if (!loading.parentNode) days.appendChild(el('p', { class: 'ov-shipped-empty' }, 'Loading…'));
+                if (!loading.parentNode && !printed) days.appendChild(el('p', { class: 'ov-shipped-empty' }, 'Loading…'));
                 for (const b of bar.querySelectorAll('.ov-shipped-chip')) b.setAttribute('aria-pressed', 'false');
             }
             more.disabled = true;
@@ -809,11 +820,12 @@
                 drawBar(sitesSeen);
                 for (const b of bar.querySelectorAll('.ov-shipped-chip')) if (b.textContent === (current ? siteName(current) : (own ? 'All of OpenVibe' : 'Everything'))) b.setAttribute('aria-pressed', 'true');
                 drawPosts(data && data.posts);
-                facets = data.facets || null;
+                facets = (data && data.facets) || null;
                 drawKinds();
             }
+            if (data && printed) { printed.remove(); printed = null; }
             if (!data) {
-                if (reset) days.appendChild(el('p', { class: 'ov-shipped-empty' }, 'The update history could not be loaded just now.'));
+                if (reset && !printed) days.appendChild(el('p', { class: 'ov-shipped-empty' }, 'The update history could not be loaded just now.'));
                 more.hidden = true;
                 return;
             }
@@ -849,5 +861,5 @@
         return out;
     }
 
-    return { latest, list, mount: list, log, scan, render, renderLatest, appendDays, groupEntries, groupTitle, groupNotes, serviceFor, ago, API, SITE_NAMES, siteName, isHousekeeping };
+    return { latest, list, mount: list, log, scan, render, renderLatest, appendDays, groupEntries, groupTitle, groupNotes, serviceFor, ago, API, SITE_NAMES, siteName, isHousekeeping, forVisitors };
 }));

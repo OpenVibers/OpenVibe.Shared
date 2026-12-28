@@ -23,7 +23,7 @@
 const crypto = require('crypto');
 const { AnalyticsTrackerCore, sqlTime, dayOf, hourOf } = require('./core');
 const privacy = require('./privacy');
-const { checkDays, DEFAULT_BATCH } = require('./retention');
+const { checkDays, DEFAULT_BATCH, MAX_DAYS } = require('./retention');
 
 const MAX_BUFFER = 5000;
 const MAX_BOT_API_KEYS = 1000;   // 1000 rows x 6 values stays one INSERT; beyond it a call keeps its raw row
@@ -41,6 +41,11 @@ const SUCCESSFUL_HUMAN_REQUEST = 'is_bot = 0 AND COALESCE(status_code, 200) < 40
 const PAGE_VIEW = `event_type = 'pageview' AND ${SUCCESSFUL_HUMAN_REQUEST}`;
 // Top paths also include the successful API routes. Failed requests still count in the error diagnostics.
 const TOP_PATH = `event_type IN ('pageview', 'api_call') AND ${SUCCESSFUL_HUMAN_REQUEST}`;
+// What a rollup counts from raw rows, and what the prune adds to analytics_pruned_hourly for the rows it deletes.
+const RAW_COUNTS = `COUNT(*) FILTER (WHERE ${PAGE_VIEW}) AS pageviews, COUNT(*) FILTER (WHERE event_type = 'api_call') AS api_calls,
+    COUNT(*) FILTER (WHERE is_bot = 1) AS bot_hits, COUNT(*) FILTER (WHERE status_code >= 400) AS error_count,
+    COALESCE(SUM(response_time_ms), 0)::bigint AS response_ms_sum, COUNT(response_time_ms) AS response_ms_count`;
+const COUNT_KEYS = ['pageviews', 'api_calls', 'bot_hits', 'error_count'];
 
 /** The status class of a code, the same grouping getStats's statusCodes uses. */
 function statusClassOf(code) {
@@ -124,6 +129,12 @@ CREATE TABLE IF NOT EXISTS analytics_bot_api_daily (
     hits bigint NOT NULL DEFAULT 0,
     UNIQUE (service, date, endpoint_group, status_class, bot_family)
 );
+CREATE TABLE IF NOT EXISTS analytics_pruned_hourly (
+    service text NOT NULL, hour text NOT NULL,
+    pageviews bigint NOT NULL DEFAULT 0, api_calls bigint NOT NULL DEFAULT 0, bot_hits bigint NOT NULL DEFAULT 0,
+    error_count bigint NOT NULL DEFAULT 0, response_ms_sum bigint NOT NULL DEFAULT 0, response_ms_count bigint NOT NULL DEFAULT 0,
+    PRIMARY KEY (service, hour)
+);
 CREATE TABLE IF NOT EXISTS analytics_visitor_days (
     service text NOT NULL, day text NOT NULL, hour text NOT NULL, vhash text NOT NULL,
     authenticated integer NOT NULL DEFAULT 0,
@@ -159,6 +170,14 @@ class AnalyticsTrackerPg extends AnalyticsTrackerCore {
         this._flushing = null;
         this._failures = 0;            // flushes that failed in a row
         this._failedAt = 0;            // when the last of them failed
+        this._prunedTable = null;      // analytics_pruned_hourly migrated? (asked until it is)
+        const r = opts.retention && typeof opts.retention === 'object' ? opts.retention : {};
+        const days = r.days || 30;
+        const botDays = r.botDays || days;
+        // The oldest day aggregate() counts again: the last whole day whose raw rows, the bots' too, are all still kept.
+        this._recountMax = Math.min(30, days, botDays) - 1;
+        this._keepDays = days;         // the retention the prune uses: _keepPruned reads what it may already have taken
+        this._keepBotDays = botDays;
         if (opts.timers !== false) {
             const every = (fn, ms) => { const t = setInterval(fn, ms); if (t.unref) t.unref(); this._timers.push(t); };
             const once = (fn, ms) => { const t = setTimeout(fn, ms); if (t.unref) t.unref(); this._timers.push(t); };
@@ -166,9 +185,6 @@ class AnalyticsTrackerPg extends AnalyticsTrackerCore {
             every(() => { this.aggregate().catch(() => {}); }, 3600e3);
             once(() => { this.aggregate().catch(() => {}); }, 10_000);
             if (opts.retention !== false) {
-                const r = opts.retention && typeof opts.retention === 'object' ? opts.retention : {};
-                const days = r.days || 30;
-                const botDays = r.botDays || days;
                 const run = () => { pruneRawEventsPg(db, { days, botDays, now: this._now }).catch((err) => console.error(`[Analytics:${service}] prune error:`, err.message)); };
                 once(run, r.initialDelayMs == null ? 5 * 60e3 : r.initialDelayMs);
                 every(run, r.intervalMs || DAY);
@@ -343,9 +359,12 @@ class AnalyticsTrackerPg extends AnalyticsTrackerCore {
                 hours.add(p.hour);
             }
             // 4.397.0: page views became people's only. Each pass also counts one older day again (from yesterday back over
-            // the 30 days raw events are kept), so the history reads the same way within a month of passes.
+            // the days raw events are kept), so the history reads the same way within a month of passes. It stops at the
+            // shorter of days and botDays: a day whose bot rows are already pruned would lose its bot hits and API calls.
+            // Yesterday and its visitors' hours are counted on every pass; with a one-day retention the prune has reached
+            // them, and the rows it took are counted from analytics_pruned_hourly (_keepPruned).
             this._recount = this._recount == null ? 2 : this._recount;
-            if (this._recount <= 30) { days.add(dayOf(nowMs - this._recount * DAY)); this._recount += 1; }
+            if (this._recount <= this._recountMax) { days.add(dayOf(nowMs - this._recount * DAY)); this._recount += 1; }
             for (const h of hours) await this._aggregateHour(h);
             for (const d of days) await this._aggregateDay(d);
             await this.db.query('DELETE FROM analytics_visitor_days WHERE service = $1 AND day < $2', [this.service, today]);
@@ -359,54 +378,53 @@ class AnalyticsTrackerPg extends AnalyticsTrackerCore {
         const nextHour = sqlTime(Date.parse(hourStart.replace(' ', 'T') + 'Z') + 3600000);
         const svc = this.service;
         const range = [svc, hourStart, nextHour];
-        const stats = await this.db.maybe(`
-            SELECT COUNT(*) FILTER (WHERE ${PAGE_VIEW}) AS pageviews, COUNT(*) FILTER (WHERE event_type = 'api_call') AS api_calls,
-                   COUNT(*) FILTER (WHERE is_bot = 1) AS bot_hits, CAST(AVG(response_time_ms) AS integer) AS avg_response_ms,
-                   COUNT(*) FILTER (WHERE status_code >= 400) AS error_count
-            FROM analytics_events WHERE service = $1 AND created_at >= $2 AND created_at < $3`, range);
-        // Bot API calls counted at ingest are not raw rows: add them once here (raw + counted are disjoint).
-        const botApi = await this.db.maybe(`SELECT COALESCE(SUM(hits), 0)::bigint AS hits,
-                COALESCE(SUM(hits) FILTER (WHERE status_class IN ('4xx', '5xx')), 0)::bigint AS errors
-            FROM analytics_bot_api_hourly WHERE service = $1 AND hour = $2`, [svc, hourStart]);
+        // Bot API calls counted at ingest are not raw rows: they are added once (raw + counted are disjoint).
+        const { stats, botApi, pruned } = await this._countSnapshot(hourStart, nextHour, false);
         const botHits = Number(botApi && botApi.hits || 0);
-        if (!stats || (Number(stats.pageviews) === 0 && Number(stats.api_calls) === 0 && Number(stats.error_count) === 0 && botHits === 0)) return;
+        if (!stats || (Number(stats.pageviews) === 0 && Number(stats.api_calls) === 0 && Number(stats.error_count) === 0 && botHits === 0 && !pruned.any)) return;
         const v = await this.db.maybe('SELECT COUNT(*) AS visitors, COALESCE(SUM(authenticated), 0)::bigint AS users FROM analytics_visitor_days WHERE service = $1 AND hour = $2', [svc, hourStart]);
-        const prev = (await this.db.maybe('SELECT unique_visitors, unique_users FROM analytics_hourly WHERE service = $1 AND hour = $2', [svc, hourStart])) || {};
+        const prev = (await this.db.maybe(`SELECT unique_visitors, unique_users, pageviews, api_calls, bot_hits, error_count, avg_response_ms,
+            top_paths, top_referers FROM analytics_hourly WHERE service = $1 AND hour = $2`, [svc, hourStart])) || {};
         const topPaths = await this.db.many(`SELECT path, COUNT(*) AS cnt FROM analytics_events WHERE service = $1 AND created_at >= $2 AND created_at < $3 AND ${TOP_PATH}
             GROUP BY path ORDER BY cnt DESC LIMIT 10`, range);
         const topReferers = await this.db.many(`SELECT referer, COUNT(*) AS cnt FROM analytics_events WHERE service = $1 AND created_at >= $2 AND created_at < $3
             AND referer != '' AND referer IS NOT NULL AND is_bot = 0 GROUP BY referer ORDER BY cnt DESC LIMIT 10`, range);
+        const c = this._keepPruned(hourStart, prev, {
+            pageviews: Number(stats.pageviews), api_calls: Number(stats.api_calls) + botHits, bot_hits: Number(stats.bot_hits) + botHits,
+            error_count: Number(stats.error_count) + Number(botApi && botApi.errors || 0), avg_response_ms: stats.avg_response_ms || 0,
+            response_ms_sum: Number(stats.response_ms_sum || 0), response_ms_count: Number(stats.response_ms_count || 0),
+        }, pruned, { top_paths: JSON.stringify(topPaths), top_referers: JSON.stringify(topReferers) });
         await this.db.query(`
             INSERT INTO analytics_hourly (service, hour, pageviews, api_calls, unique_visitors, unique_users, bot_hits, avg_response_ms, error_count, top_paths, top_referers)
             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
             ON CONFLICT (service, hour) DO UPDATE SET pageviews = excluded.pageviews, api_calls = excluded.api_calls,
                 unique_visitors = excluded.unique_visitors, unique_users = excluded.unique_users, bot_hits = excluded.bot_hits,
                 avg_response_ms = excluded.avg_response_ms, error_count = excluded.error_count, top_paths = excluded.top_paths, top_referers = excluded.top_referers`,
-        [svc, hourStart, stats.pageviews, Number(stats.api_calls) + botHits, Math.max(Number(prev.unique_visitors || 0), Number(v.visitors || 0)),
-            Math.max(Number(prev.unique_users || 0), Number(v.users || 0)), Number(stats.bot_hits) + botHits, stats.avg_response_ms || 0,
-            Number(stats.error_count) + Number(botApi && botApi.errors || 0), JSON.stringify(topPaths), JSON.stringify(topReferers)]);
+        [svc, hourStart, c.pageviews, c.api_calls, Math.max(Number(prev.unique_visitors || 0), Number(v.visitors || 0)),
+            Math.max(Number(prev.unique_users || 0), Number(v.users || 0)), c.bot_hits, c.avg_response_ms,
+            c.error_count, c.top_paths, c.top_referers]);
     }
 
     async _aggregateDay(date) {
         const range = [this.service, `${date} 00:00:00`, `${date} 23:59:59`];
         const svc = this.service;
-        const stats = await this.db.maybe(`
-            SELECT COUNT(*) FILTER (WHERE ${PAGE_VIEW}) AS pageviews, COUNT(*) FILTER (WHERE event_type = 'api_call') AS api_calls,
-                   COUNT(*) FILTER (WHERE is_bot = 1) AS bot_hits, CAST(AVG(response_time_ms) AS integer) AS avg_response_ms,
-                   COUNT(*) FILTER (WHERE status_code >= 400) AS error_count
-            FROM analytics_events WHERE service = $1 AND created_at >= $2 AND created_at <= $3`, range);
-        const botApi = await this.db.maybe(`SELECT COALESCE(SUM(hits), 0)::bigint AS hits,
-                COALESCE(SUM(hits) FILTER (WHERE status_class IN ('4xx', '5xx')), 0)::bigint AS errors
-            FROM analytics_bot_api_daily WHERE service = $1 AND date = $2`, [svc, date]);
+        const { stats, botApi, pruned } = await this._countSnapshot(range[1], range[2], true);
         const botHits = Number(botApi && botApi.hits || 0);
-        if (!stats || (Number(stats.pageviews) === 0 && Number(stats.api_calls) === 0 && Number(stats.error_count) === 0 && botHits === 0)) return;
+        if (!stats || (Number(stats.pageviews) === 0 && Number(stats.api_calls) === 0 && Number(stats.error_count) === 0 && botHits === 0 && !pruned.any)) return;
         const v = await this.db.maybe(`SELECT COUNT(DISTINCT vhash) AS visitors, COUNT(DISTINCT CASE WHEN authenticated = 1 THEN vhash END) AS users
             FROM analytics_visitor_days WHERE service = $1 AND day = $2`, [svc, date]);
-        const prev = (await this.db.maybe('SELECT unique_visitors, unique_users, new_users FROM analytics_daily WHERE service = $1 AND date = $2', [svc, date])) || {};
+        const prev = (await this.db.maybe(`SELECT unique_visitors, unique_users, new_users, pageviews, api_calls, bot_hits, error_count, avg_response_ms,
+            top_paths, top_referers, top_countries, device_breakdown, browser_breakdown FROM analytics_daily WHERE service = $1 AND date = $2`, [svc, date])) || {};
         const top = (col, limit, extra = '') => this.db.many(`SELECT ${col}, COUNT(*) AS cnt FROM analytics_events WHERE service = $1 AND created_at >= $2 AND created_at <= $3
             AND is_bot = 0 ${extra} GROUP BY ${col} ORDER BY cnt DESC${limit ? ` LIMIT ${limit}` : ''}`, range);
         const [topPaths, topReferers, topCountries, devices, browsers] = [await top('path', 15, `AND ${TOP_PATH}`), await top('referer', 10, "AND referer != '' AND referer IS NOT NULL"),
             await top('country', 10, 'AND country IS NOT NULL'), await top('device_type', 0), await top('browser', 0)];
+        const c = this._keepPruned(`${date} 00:00:00`, prev, {
+            pageviews: Number(stats.pageviews), api_calls: Number(stats.api_calls) + botHits, bot_hits: Number(stats.bot_hits) + botHits,
+            error_count: Number(stats.error_count) + Number(botApi && botApi.errors || 0), avg_response_ms: stats.avg_response_ms || 0,
+            response_ms_sum: Number(stats.response_ms_sum || 0), response_ms_count: Number(stats.response_ms_count || 0),
+        }, pruned, { top_paths: JSON.stringify(topPaths), top_referers: JSON.stringify(topReferers), top_countries: JSON.stringify(topCountries),
+            device_breakdown: JSON.stringify(devices), browser_breakdown: JSON.stringify(browsers) });
         await this.db.query(`
             INSERT INTO analytics_daily (service, date, pageviews, api_calls, unique_visitors, unique_users, new_users, bot_hits,
                 avg_response_ms, error_count, top_paths, top_referers, top_countries, device_breakdown, browser_breakdown)
@@ -416,10 +434,70 @@ class AnalyticsTrackerPg extends AnalyticsTrackerCore {
                 bot_hits = excluded.bot_hits, avg_response_ms = excluded.avg_response_ms, error_count = excluded.error_count,
                 top_paths = excluded.top_paths, top_referers = excluded.top_referers, top_countries = excluded.top_countries,
                 device_breakdown = excluded.device_breakdown, browser_breakdown = excluded.browser_breakdown`,
-        [svc, date, stats.pageviews, Number(stats.api_calls) + botHits, Math.max(Number(prev.unique_visitors || 0), Number(v.visitors || 0)),
+        [svc, date, c.pageviews, c.api_calls, Math.max(Number(prev.unique_visitors || 0), Number(v.visitors || 0)),
             Math.max(Number(prev.unique_users || 0), Number(v.users || 0)), prev.new_users != null ? prev.new_users : null,
-            Number(stats.bot_hits) + botHits, stats.avg_response_ms || 0, Number(stats.error_count) + Number(botApi && botApi.errors || 0),
-            JSON.stringify(topPaths), JSON.stringify(topReferers), JSON.stringify(topCountries), JSON.stringify(devices), JSON.stringify(browsers)]);
+            c.bot_hits, c.avg_response_ms, c.error_count,
+            c.top_paths, c.top_referers, c.top_countries, c.device_breakdown, c.browser_breakdown]);
+    }
+
+    /**
+     * The counts of an hour [from, to) or a day [from, to], in one statement: its raw rows (`stats`), the bot API calls
+     * counted at ingest (`botApi`), and what the prune took from it (`pruned`, from analytics_pruned_hourly). The prune
+     * moves rows from the first to the last in one statement, so one snapshot sees each row once, on one side or the
+     * other; separate reads could see a row on both (a prune between them) and save it twice.
+     * A service that has not added analytics_pruned_hourly yet reads none, and the rollups keep what they saved
+     * (_keepPruned).
+     */
+    async _countSnapshot(from, to, day) {
+        if (this._prunedTable !== true) {
+            this._prunedTable = !!(await this.db.value("SELECT to_regclass('analytics_pruned_hourly') IS NOT NULL"));
+        }
+        const upTo = day ? '<=' : '<';
+        const params = day ? [this.service, from, to, from.slice(0, 10)] : [this.service, from, to];
+        const pruned = this._prunedTable
+            ? `SELECT COUNT(*) AS n, COALESCE(SUM(pageviews), 0)::bigint AS pageviews, COALESCE(SUM(api_calls), 0)::bigint AS api_calls,
+                    COALESCE(SUM(bot_hits), 0)::bigint AS bot_hits, COALESCE(SUM(error_count), 0)::bigint AS error_count,
+                    COALESCE(SUM(response_ms_sum), 0)::bigint AS response_ms_sum, COALESCE(SUM(response_ms_count), 0)::bigint AS response_ms_count
+                FROM analytics_pruned_hourly WHERE service = $1 AND hour >= $2 AND hour ${upTo} $3`
+            : 'SELECT 0::bigint AS n, 0::bigint AS pageviews, 0::bigint AS api_calls, 0::bigint AS bot_hits, 0::bigint AS error_count, 0::bigint AS response_ms_sum, 0::bigint AS response_ms_count';
+        const row = await this.db.maybe(`SELECT r.*, b.hits AS bot_api_hits, b.errors AS bot_api_errors,
+                p.n AS pruned_n, p.pageviews AS pruned_pageviews, p.api_calls AS pruned_api_calls, p.bot_hits AS pruned_bot_hits,
+                p.error_count AS pruned_error_count, p.response_ms_sum AS pruned_response_ms_sum, p.response_ms_count AS pruned_response_ms_count
+            FROM (SELECT ${RAW_COUNTS}, CAST(AVG(response_time_ms) AS integer) AS avg_response_ms
+                FROM analytics_events WHERE service = $1 AND created_at >= $2 AND created_at ${upTo} $3) r,
+            (SELECT COALESCE(SUM(hits), 0)::bigint AS hits, COALESCE(SUM(hits) FILTER (WHERE status_class IN ('4xx', '5xx')), 0)::bigint AS errors
+                FROM ${day ? 'analytics_bot_api_daily WHERE service = $1 AND date = $4' : 'analytics_bot_api_hourly WHERE service = $1 AND hour = $2'}) b,
+            (${pruned}) p`, params);
+        if (!row) return { stats: null, botApi: null, pruned: { pageviews: 0, api_calls: 0, bot_hits: 0, error_count: 0, response_ms_sum: 0, response_ms_count: 0, any: false } };
+        const out = { any: Number(row.pruned_n) > 0 };
+        for (const k of [...COUNT_KEYS, 'response_ms_sum', 'response_ms_count']) out[k] = out.any ? Number(row[`pruned_${k}`] || 0) : 0;
+        return { stats: row, botApi: { hits: row.bot_api_hits, errors: row.bot_api_errors }, pruned: out };
+    }
+
+    /**
+     * The counts of an hour or day (`start`, 'YYYY-MM-DD HH:MM:SS'): its raw rows plus what the prune took from it
+     * (`pruned`, counted once, as the rows went). The rows kept, those that came after a save among them, are counted
+     * again; the rows taken are not counted twice. The average response time is over both.
+     *
+     * A period a retention cutoff has reached also keeps at least the counts it saved, for rows a prune took before
+     * analytics_pruned_hourly was there (or on a service that has not added it): with the table, the raw rows plus the
+     * pruned ones are never fewer than an earlier save, so this changes nothing. People's lists (top pages, referrers,
+     * countries, devices, browsers) are counted from people's rows only: they stay as saved once those are pruned too,
+     * and are counted again while only the bots' rows are gone.
+     */
+    _keepPruned(start, prev, counts, pruned, lists) {
+        const total = {};
+        for (const k of COUNT_KEYS) total[k] = counts[k] + pruned[k];
+        const timed = counts.response_ms_count + pruned.response_ms_count;
+        total.avg_response_ms = pruned.response_ms_count && timed ? Math.round((counts.response_ms_sum + pruned.response_ms_sum) / timed) : counts.avg_response_ms;
+        const startMs = Date.parse(start.replace(' ', 'T') + 'Z');
+        const nowMs = this._now();
+        const people = startMs < nowMs - this._keepDays * DAY;
+        if (prev.pageviews == null || (!people && startMs >= nowMs - this._keepBotDays * DAY)) return { ...total, ...lists };
+        const out = { avg_response_ms: pruned.response_ms_count || prev.avg_response_ms == null ? total.avg_response_ms : Number(prev.avg_response_ms) };
+        for (const k of COUNT_KEYS) out[k] = Math.max(total[k], Number(prev[k] || 0));
+        for (const k of Object.keys(lists)) out[k] = people && prev[k] != null ? prev[k] : lists[k];
+        return out;
     }
 
     // ── Reads (admin dashboards): dashboard shapes ──
@@ -625,7 +703,11 @@ class AnalyticsTrackerPg extends AnalyticsTrackerCore {
     }
 }
 
-/** ADR-021's raw-event retention on PostgreSQL: rows older than `days` go, in batches; the rollups stay. */
+/**
+ * ADR-021's raw-event retention on PostgreSQL: rows older than `days` go, in batches; the rollups stay. Each batch adds
+ * what it deletes to analytics_pruned_hourly in the same statement (counts by service and hour, nothing else), so a
+ * later recount of the hour or day still counts the rows it took, once. Without that table the rows just go.
+ */
 async function pruneRawEventsPg(db, { days = 30, botDays = days, service = null, now = Date.now, batch = DEFAULT_BATCH } = {}) {
     const validDays = checkDays(days);
     const validBotDays = checkDays(botDays);
@@ -636,9 +718,24 @@ async function pruneRawEventsPg(db, { days = 30, botDays = days, service = null,
     const svcClause = service ? ' AND service = $2' : '';
     const limitParam = service ? '$3' : '$2';
     const baseParams = service ? [cutoff, service, batch] : [cutoff, batch];
+    const counted = !!(await db.value("SELECT to_regclass('analytics_pruned_hourly') IS NOT NULL"));
+    const remove = async (where, params) => {
+        const pick = `SELECT id FROM analytics_events WHERE ${where}created_at < $1${svcClause} LIMIT ${limitParam}`;
+        if (!counted) return db.exec(`DELETE FROM analytics_events WHERE id IN (${pick})`, params);
+        return Number(await db.value(`WITH gone AS (DELETE FROM analytics_events WHERE id IN (${pick})
+                RETURNING service, created_at, event_type, is_bot, status_code, response_time_ms),
+            kept AS (INSERT INTO analytics_pruned_hourly (service, hour, pageviews, api_calls, bot_hits, error_count, response_ms_sum, response_ms_count)
+                SELECT service, substr(created_at, 1, 13) || ':00:00', ${RAW_COUNTS} FROM gone GROUP BY 1, 2
+                ON CONFLICT (service, hour) DO UPDATE SET pageviews = analytics_pruned_hourly.pageviews + excluded.pageviews,
+                    api_calls = analytics_pruned_hourly.api_calls + excluded.api_calls, bot_hits = analytics_pruned_hourly.bot_hits + excluded.bot_hits,
+                    error_count = analytics_pruned_hourly.error_count + excluded.error_count,
+                    response_ms_sum = analytics_pruned_hourly.response_ms_sum + excluded.response_ms_sum,
+                    response_ms_count = analytics_pruned_hourly.response_ms_count + excluded.response_ms_count)
+            SELECT COUNT(*) FROM gone`, params));
+    };
     let removed = 0;
     for (;;) {
-        const n = await db.exec(`DELETE FROM analytics_events WHERE id IN (SELECT id FROM analytics_events WHERE created_at < $1${svcClause} LIMIT ${limitParam})`, baseParams);
+        const n = await remove('', baseParams);
         removed += n;
         if (n < batch) break;
     }
@@ -648,13 +745,16 @@ async function pruneRawEventsPg(db, { days = 30, botDays = days, service = null,
         const botCutoff = sqlTime(now() - validBotDays * DAY);
         const botParams = service ? [botCutoff, service, batch] : [botCutoff, batch];
         for (;;) {
-            const n = await db.exec(`DELETE FROM analytics_events WHERE id IN (SELECT id FROM analytics_events WHERE is_bot = 1 AND created_at < $1${svcClause} LIMIT ${limitParam})`, botParams);
+            const n = await remove('is_bot = 1 AND ', botParams);
             removed += n;
             if (n < batch) break;
         }
     }
     const today = dayOf(now());
     const vdayCutoff = dayOf(now() - DAY);
+    // The pruned counts are needed while their hour can still be counted again (at most MAX_DAYS back).
+    if (counted) await db.exec(`DELETE FROM analytics_pruned_hourly WHERE hour < $1${service ? ' AND service = $2' : ''}`,
+        service ? [sqlTime(now() - (MAX_DAYS + 1) * DAY), service] : [sqlTime(now() - (MAX_DAYS + 1) * DAY)]);
     if (service) {
         await db.exec('DELETE FROM analytics_visitor_days WHERE day < $1 AND service = $2', [vdayCutoff, service]);
         await db.exec('DELETE FROM analytics_day_salts WHERE day < $1 AND service = $2', [today, service]);

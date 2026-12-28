@@ -434,6 +434,7 @@
             // A focused box holds the line it showed (the owner, 11-16: "if you open the box it should stay on whatever one
             // it was on … put it into the list so you can click it"): its page lists it (current()).
             if (!input.isConnected) { detach(input); return; }
+            if (b.seen === false) return;   // off screen: holding still until it comes back
             if (b.ghost.hidden || input.value || document.activeElement === input) return;
             if (b.hold && Date.now() < b.hold) return;   // a long line finishes its pass first (4.317.0)
             const items = itemsOf(b);
@@ -659,6 +660,7 @@
             b.mo.observe(input, { attributes: true, attributeFilter: ['placeholder'] });
         }
         boxes.set(input, b);
+        watchGhost(b);
         // Your searches here are remembered on this device (4.287.0): the empty box suggests them first next time.
         if (!own) {
             input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing && input.value.trim()) recentAdd(input.value); });
@@ -725,6 +727,7 @@
         if (!b) return;
         if (b.ro) b.ro.disconnect();
         if (b.mo) b.mo.disconnect();
+        if (ghostIO) try { ghostIO.unobserve(b.ghost); } catch (e) {}
         b.ghost.remove();
         if (panel && panel.input === input) closeChips();
         if (b.placeholder != null) input.setAttribute('placeholder', b.placeholder);
@@ -752,8 +755,12 @@
      * width of what moved after it was placed). A few times a second, while a line shows, each box is measured; one that
      * moved has its line placed again. Nothing runs while no line shows (a hidden tab's timers are slowed anyway).
      */
-    var following = 0;   // var: show() may run before this line does
+    var following = 0, followUntil = 0;   // var: show() may run before this line does
     function follow() {
+        // The poll is a backstop, not a heartbeat: it runs only for a short window after something that can move
+        // a box (show, scroll, resize, an animation or transition ending), then stops, so an idle page pays no
+        // forced style read 4 times a second per box. Every trigger calls followSoon() again.
+        if (Date.now() > followUntil || document.hidden) { clearInterval(following); following = 0; return; }
         let any = false;
         boxes.forEach((b, input) => {
             if (b.ghost.hidden || !input.isConnected) return;
@@ -766,7 +773,18 @@
         });
         if (!any) { clearInterval(following); following = 0; }
     }
-    function followSoon() { if (!following) following = setInterval(follow, 250); }
+    function followSoon() { followUntil = Date.now() + 2500; if (!following) following = setInterval(follow, 250); }
+
+    // The hints turn only while their box can be seen (heroes-hold-still): one shared observer marks each ghost
+    // seen or not, and the tick skips a box it has marked unseen. A box never observed (no IntersectionObserver)
+    // behaves as seen, exactly as before.
+    let ghostIO = null;
+    function watchGhost(b) {
+        if (b.watched || typeof IntersectionObserver !== 'function') return;
+        b.watched = true; b.seen = true; b.ghost.__ovtBox = b;
+        if (!ghostIO) ghostIO = new IntersectionObserver((es) => { for (const e of es) if (e.target.__ovtBox) e.target.__ovtBox.seen = e.isIntersecting; }, { threshold: 0 });
+        try { ghostIO.observe(b.ghost); } catch (e) {}
+    }
 
     function start() {
         scan();
@@ -788,6 +806,15 @@
         // the lines that show, once a frame.
         document.addEventListener('animationend', replace, { passive: true, capture: true });
         document.addEventListener('transitionend', replace, { passive: true, capture: true });
+        // The watch above ends a moment after the last trigger, so whatever moves a box later must start it again
+        // (review of e2a470e8: with motion Off nothing else re-places a line, and a picture that loaded beside a box
+        // after the watch left its line at the old place). A picture or frame arriving or failing (its words take room;
+        // neither event bubbles: heard on the way down), a font arriving, and, where the browser reports it, any layout
+        // shift on the page each start the watch again; with no line showing it stops at its first look.
+        document.addEventListener('load', followSoon, { passive: true, capture: true });
+        document.addEventListener('error', followSoon, { passive: true, capture: true });
+        if (document.fonts && document.fonts.addEventListener) document.fonts.addEventListener('loadingdone', followSoon);
+        try { if (typeof PerformanceObserver === 'function' && (PerformanceObserver.supportedEntryTypes || []).includes('layout-shift')) new PerformanceObserver(followSoon).observe({ type: 'layout-shift' }); } catch { /* */ }
         new MutationObserver(rotate).observe(document.documentElement, { attributes: true, attributeFilter: ['data-ov-motion'] });
     }
 

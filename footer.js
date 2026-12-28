@@ -191,13 +191,13 @@
     const AGENTS_LINK = { id: 'agents', name: 'For AI agents', url: `${NETWORK_URL}/agents`, desc: '' };
     // crawl-sites.json is the public directory snapshot: SSR has no network, and the live Frame replaces it.
     const DIRECTORY = {
-        "watch": "live media-hub~Video~https://openvibe.video/ pics download tours cam stream~Restream~https://openre.stream/",
+        "watch": "live media-hub~Video~https://openvibe.video/ media party pics download tours cam stream~Restream~https://openre.stream/",
         "talk": "community chat tips vip~VIP network help mail~Email~https://openvibe.email/",
         "play": "games fun inventory~https://openvibe.my/inventory casino surf quest meme",
         "read": "news report blog wiki vision today search~https://search.openvibe.network/",
         "shop": "coupons deals reviews trade rent work shoes~https://open.shoes/",
         "tools": "tools design host food domains image~Studio~https://openvibe.studio/ lock~Locker~https://openvibe.locker/",
-        "make": "bot space actor codes computer connect~https://connect.openvibe.link/",
+        "make": "bot space actor codes computer link connect~https://connect.openvibe.link/",
         "build": "exchange services events run zone watch git~https://git.openvibe.codes/",
     };
     const directorySites = () => Object.entries(DIRECTORY).flatMap(([group, list]) => list.split(' ').map(entry => {
@@ -260,7 +260,7 @@
     // names the same organization by one @id, and itself as a WebSite it publishes. Google reads JSON-LD anywhere in the
     // page, and also when a script adds it, so the server footer carries it and init() adds the WebSite where it is
     // missing.
-    const ORG_ID = `${NETWORK_URL}/#organization`;
+    const ORG_ID = `${NETWORK_URL}/#org`;   // the id seo.jsonLd.organization() uses: one organization, wherever a page names it
     const ORG = { '@type': 'Organization', '@id': ORG_ID, name: 'OpenVibe', url: `${NETWORK_URL}/`, logo: `${NETWORK_URL}/assets/logo-512.png`, sameAs: ['https://github.com/OpenVibers'] };
     // Sites whose address is not openvibe.<service>.
     const SITE_URLS = { openre: 'https://openre.stream', shoes: 'https://open.shoes', search: 'https://search.openvibe.network', ai: 'https://ai.openvibe.services', mail: 'https://openvibe.email', inventory: 'https://openvibe.my/inventory', play: 'https://play.openvibe.games' };
@@ -282,7 +282,7 @@
         const url = siteUrlOf(c);
         const org = (inner) => `<div itemscope itemtype="https://schema.org/Organization" itemid="${ORG_ID}"${inner ? ' itemprop="publisher"' : ''}><meta itemprop="name" content="${esc(ORG.name)}">`
             + (inner ? '' : `<link itemprop="url" href="${esc(ORG.url)}"><link itemprop="logo" href="${esc(ORG.logo)}">${ORG.sameAs.map((s) => `<link itemprop="sameAs" href="${esc(s)}">`).join('')}`) + '</div>';
-        const site = url ? `<div itemscope itemtype="https://schema.org/WebSite" itemid="${esc(url)}/#website"><meta itemprop="name" content="${esc(c.brandName || brandFor(c.service))}"><link itemprop="url" href="${esc(url)}/"><meta itemprop="inLanguage" content="en">${org(true)}</div>` : '';
+        const site = url ? `<div itemscope itemtype="https://schema.org/WebSite" itemid="${esc(url)}/#site"><meta itemprop="name" content="${esc(c.brandName || brandFor(c.service))}"><link itemprop="url" href="${esc(url)}/"><meta itemprop="inLanguage" content="en">${org(true)}</div>` : '';
         return `<div class="ovf-ld" data-ovf-ld hidden>${org(false)}${site}</div>`;
     }
 
@@ -632,6 +632,7 @@
         try { if (typeof window !== 'undefined' && typeof window.ovMarkMount === 'function') window.ovMarkMount(_mounted); } catch { /* */ }
         if (_cfg.shipped !== false) shippedWhenNear(_mounted);
         watchPulse();
+        watchDots();
     }
 
     // ── The pulse: the network right now ───────────────────────
@@ -941,11 +942,73 @@
         _pulseObserver.observe(_mounted);
     }
 
+    /**
+     * The live dots rest (heroes-hold-still; 12-28, openvibe.tips: two unseen footer dots ran every frame). They move only
+     * while the footer is on the screen and someone is there: it comes into view, or a pointer, touch, scroll, wheel or key
+     * within the last few seconds. Then each ring finishes the round it is in and stops on its last frame (faded out, as
+     * the footer's CSS draws it at rest); off the screen they stop at once, unseen. Any of those wakes them again at once.
+     * Without an IntersectionObserver they move as before. Motion Off and Calm are the CSS's, as before.
+     */
+    const AWAKE_MS = 5000;
+    const DOT_LOOPS = ['ovf-on', 'ovfLive'];
+    let _dotsEl = null, _dotsIO = null, _dotsSeen = false, _dotsHere = 0, _dotsTimer = 0, _dotsResting = 0, _dotsAgain = false, _dotsRound = 0;
+    function dotsAwake(on) { if (_dotsEl) _dotsEl.toggleAttribute('data-ovf-awake', on); }
+    function dotsWake() {
+        if (!_dotsSeen || !_dotsEl) return;
+        _dotsHere = Date.now();
+        if (!_dotsTimer) _dotsTimer = setTimeout(dotsIdle, AWAKE_MS);
+        // A ring finishing its last round plays that round out, then starts again.
+        if (_dotsResting) { _dotsAgain = true; return; }
+        if (!_dotsEl.hasAttribute('data-ovf-awake')) dotsAwake(true);
+    }
+    function dotsIdle() {
+        _dotsTimer = 0;
+        const left = _dotsHere + AWAKE_MS - Date.now();
+        if (left > 50) { _dotsTimer = setTimeout(dotsIdle, left); return; }
+        dotsRest();
+    }
+    function dotsRest() {
+        const el = _dotsEl;
+        if (!el || !el.hasAttribute('data-ovf-awake') || _dotsResting) return;
+        const loops = typeof el.getAnimations === 'function' ? el.getAnimations({ subtree: true }).filter((a) => DOT_LOOPS.includes(a.animationName) && a.playState === 'running') : [];
+        if (!loops.length) { dotsAwake(false); return; }
+        const round = _dotsResting = ++_dotsRound;
+        Promise.all(loops.map((a) => {
+            try { a.effect.updateTiming({ iterations: Math.floor(a.effect.getComputedTiming().currentIteration || 0) + 1 }); } catch { a.cancel(); }
+            return a.finished.catch(() => {});
+        })).then(() => {
+            if (_dotsResting !== round || el !== _dotsEl) return;
+            _dotsResting = 0;
+            if (!_dotsAgain) { dotsRest(); return; }   // rings drawn anew meanwhile (the minute's repaint) finish theirs too
+            // Woken while the round finished: start them afresh, from the frame they rest on (the styles are read once
+            // between, so the finished rings go and new ones begin).
+            _dotsAgain = false;
+            dotsAwake(false);
+            const one = el.querySelector('.ovf-dot, .ovf-who-dot');
+            if (one) getComputedStyle(one, '::after').animationName;
+            dotsAwake(true);
+        });
+    }
+    function watchDots() {
+        if (!_mounted || typeof window === 'undefined' || _dotsEl === _mounted) return;
+        if (typeof IntersectionObserver !== 'function') { _mounted.setAttribute('data-ovf-awake', ''); return; }
+        if (_dotsIO) { _dotsIO.disconnect(); if (_dotsEl) _dotsEl.removeAttribute('data-ovf-awake'); }
+        _dotsEl = _mounted; _dotsSeen = false; _dotsResting = 0; _dotsAgain = false;
+        if (!_dotsIO) for (const ev of ['pointermove', 'pointerdown', 'touchstart', 'wheel', 'scroll', 'keydown']) window.addEventListener(ev, dotsWake, { capture: true, passive: true });
+        _dotsIO = new IntersectionObserver((es) => {
+            _dotsSeen = es[es.length - 1].isIntersecting;
+            if (_dotsSeen) { dotsWake(); return; }
+            clearTimeout(_dotsTimer); _dotsTimer = 0; _dotsResting = 0; _dotsAgain = false;
+            dotsAwake(false);
+        });
+        _dotsIO.observe(_dotsEl);
+    }
+
     // shipped.js mounts every [data-ov-shipped] element when it loads; loaded once, lazily, after the footer.
     let _shippedLoading = false;
     // shipped.js's content hash (scripts/sibling-revs.js writes it), and the footer's "shipped" line is fetched only when the
     // footer comes near the screen (4.138.0): most visits never scroll there, and it is 12 KB.
-    const FOOTER_REV = { 'shipped.js': '4d4de7bd52aa', 'footer.css': 'd3144a8b182b' };
+    const FOOTER_REV = { 'shipped.js': 'f5fbdbe78b38', 'footer.css': 'a9d8449428fa' };
     let _shippedSeen = null;
     function shippedWhenNear(el) {
         if (typeof IntersectionObserver !== 'function' || !el || !el.getBoundingClientRect) { loadShipped(); return; }
@@ -977,9 +1040,11 @@
         _mounted = el;
         // Started: shell.page's own start (after the site's scripts) leaves a footer the site started alone.
         try { el.setAttribute('data-ovf-live', ''); } catch { /* */ }
-        // The structured data, when the server did not write it (a page that mounts the footer with no SSR).
+        // The structured data, when neither the server wrote it (a page that mounts the footer with no SSR) nor the page's
+        // own JSON-LD names OpenVibe and the site.
         try {
-            if (_cfg.structuredData !== false && !document.querySelector('[data-ovf-ld]')) el.insertAdjacentHTML('afterend', structuredData(_cfg));
+            const said = [...document.querySelectorAll('script[type="application/ld+json"]')].some(s => s.textContent.includes(`"${ORG_ID}"`) && s.textContent.includes('"WebSite"'));
+            if (_cfg.structuredData !== false && !said && !document.querySelector('[data-ovf-ld]')) el.insertAdjacentHTML('afterend', structuredData(_cfg));
         } catch { /* a page without the DOM API needed: no structured data */ }
         render();
         if (!_authWatch) {

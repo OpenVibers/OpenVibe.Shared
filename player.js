@@ -1272,14 +1272,17 @@
                 if (k === 'Tab') closeCaptionMenu();
             }
             const onSlider = e.target === volSlider;
+            // TV mode (ov-tv.js): up and down are the remote's way out of the player, as from a native <video>; the
+            // volume slider and the remote's own volume keys still set the volume, and left and right still seek.
+            const tv = !!(document.documentElement && document.documentElement.classList && document.documentElement.classList.contains('ov-tv'));
             let handled = true;
             if (k === ' ' || k === 'k' || k === 'K') { if (tag === 'BUTTON' && k === ' ') return; api.toggle(); }
             else if (k === 'j' || k === 'J') api.skip(-10);
             else if (k === 'l' || k === 'L') api.skip(10);
             else if (k === 'ArrowLeft' && !onSlider) api.skip(-5);
             else if (k === 'ArrowRight' && !onSlider) api.skip(5);
-            else if (k === 'ArrowUp' && !onSlider) api.setVolume(video.volume + 0.05);
-            else if (k === 'ArrowDown' && !onSlider) api.setVolume(video.volume - 0.05);
+            else if (k === 'ArrowUp' && !onSlider && !tv) api.setVolume(video.volume + 0.05);
+            else if (k === 'ArrowDown' && !onSlider && !tv) api.setVolume(video.volume - 0.05);
             else if (k === 'Home' && e.target === scrub) api.seek(0);
             else if (k === 'End' && e.target === scrub) api.seek(duration());
             else if (k === 'm' || k === 'M') api.toggleMute();

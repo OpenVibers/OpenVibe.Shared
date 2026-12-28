@@ -71,7 +71,7 @@
     }
 
     const NETWORK = 'https://openvibe.network';
-    const USER_REV = { 'ov-window.js': '2bdef0b671fe', 'ov-user.css': '283099032979' };
+    const USER_REV = { 'ov-window.js': '2bdef0b671fe', 'ov-user.css': '93a11869a5ec' };
     const selfSrc = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function styles(doc) { cssLink('ovu-styles', 'ov-user.css', USER_REV['ov-user.css'], doc); }
     // The banner's hue: from the name, so a person's card always wears the same colour.
@@ -226,24 +226,39 @@
         if (!st || !st.supported || st.subscribed || st.permission === 'denied') return null;
         if (!alive()) return null;
         const box = element(doc, 'div', undefined, 'ovu-offer'); box.setAttribute('role', 'group'); box.setAttribute('aria-label', 'Alerts on this device');
+        // The answer is read out where it appears, and a pressed button that goes away hands focus on inside the card,
+        // never to the page's <body> (a keyboard or screen reader user was left outside the card's window).
         const text = element(doc, 'p', `Turn on alerts on this device? You'll get one when ${name} goes live, even with this site closed.`);
+        text.setAttribute('aria-live', 'polite'); text.tabIndex = -1;
         const acts = element(doc, 'div', undefined, 'ovu-offer-acts');
         const later = element(doc, 'button', 'Not now', 'is-quiet'); later.type = 'button';
         const on = element(doc, 'button', 'Turn on alerts', 'is-main'); on.type = 'button';
         acts.append(later, on); box.append(text, acts);
+        // Focus is still ours when it sits in the box, or fell to <body> when the pressed button was disabled or removed.
+        const focusedHere = () => { const a = doc.activeElement; return !a || a === doc.body || box.contains(a); };
         later.addEventListener('click', () => {
             try { root.localStorage.setItem(ALERTS_DECLINED_KEY, String(Date.now())); } catch { /* nothing to remember it in */ }
+            const card = box.closest('.ovu'), mine = focusedHere();
             offersClosed.add(box); box.remove();
+            if (!mine || !card) return;
+            let next = card.querySelector('.ovu-more button:not(:disabled)');
+            if (!next) { next = card; if (!card.hasAttribute('tabindex')) card.tabIndex = -1; }
+            next.focus();
         });
         on.addEventListener('click', async () => {
+            const pressed = box.contains(doc.activeElement);
             on.disabled = true; later.disabled = true;
             try {
                 await N.enablePush();
+                const mine = pressed && focusedHere();
                 text.textContent = `Alerts are on for this device. You'll hear when ${name} or anyone else you follow goes live.`;
                 acts.remove();
+                if (mine && box.isConnected) text.focus();
             } catch (err) {
+                const mine = pressed && focusedHere();
                 text.textContent = (err && err.message) || 'Alerts could not be turned on in this browser.';
                 on.remove(); later.disabled = false; later.textContent = 'Close';
+                if (mine && box.isConnected) later.focus();
             }
         });
         return box;

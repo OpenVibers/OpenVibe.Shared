@@ -1,5 +1,44 @@
 # Changelog
 
+## 4.562.0 — 2026-12-28
+
+- Test cache tracer: promisify(execFile) gives { stdout, stderr } again (#1332)
+- Every llms.txt names every site; relatives in the HTML; a crawler check (#1317)
+- Feed: one person's streams show one picture, the others as chips (#1333)
+
+## 4.561.0 — 2026-12-28
+
+- Footer: the live dots rest while the footer is off the screen (#1330)
+- Not-found page: whole letters on its buttons, the search field in the middle (#1331)
+
+## 4.560.0 — 2026-12-28
+
+- First paint: the bar shows its menu button once (#1327)
+- Keep Feed updates quiet and cards stable (#1315)
+
+## 4.559.0 — 2026-12-28
+
+- Shared: a repeated send or upload is the same send (#1320)
+- Mark read in Edit keeps the bell right; composer settings and drafts stay with their person (#1296)
+- Idle homes hold still: gate ambient loops, peek drift once, stop polling the invisible (#1318)
+
+## 4.558.0 — 2026-12-28
+
+- Main is red: the menu offers its box's suggestion on every opening (#1316)
+- Menu: drawn once and then only changed, places edge to edge, any size on a computer (#1314)
+- Send again starts one run; uploads that may be saved are not re-sent; recent searches stay with their person (#1298)
+- Menu: whoever goes to the search box right after opening keeps the cursor there (#1324)
+
+## 4.557.0 — 2026-12-28
+
+- Feed runs: no fourth picture or preview from a child whose visibility is unknown (#1301)
+- Test runner: pass stops on to the tests' groups, and reap them if the runner dies (#1303)
+- TV mode: follow boosted page moves, and let up and down leave the player (#1304)
+- Person card alerts offer: readable button, focus kept in the card (#1306)
+- Menu button: an optional badge for your newest unread session report (#1305)
+- Make the AI work and daily metrics feed cards plain and steady (#1299)
+- Add shared rich paste preview renderer (#1313)
+
 ## 4.556.0 — 2026-12-27
 
 - Menu: My's Display and theme row stands in line with the rows above it (#1293)

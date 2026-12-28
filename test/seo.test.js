@@ -222,7 +222,9 @@ assert.deepStrictEqual(recipe.recipeInstructions, [{ '@type': 'HowToStep', text:
 const dataset = seo.jsonLd.dataset({ name: 'Design page arena', description: 'Blind votes', creator: 'OpenVibe.Bench', distribution: { '@type': 'DataDownload', contentUrl: 'https://example.test/d.jsonl' } });
 assert.deepStrictEqual([dataset['@type'], dataset.name, dataset.creator.name], ['Dataset', 'Design page arena', 'OpenVibe.Bench']);
 assert.ok(!('license' in dataset), 'no license claim when the site states none');
-assert.strictEqual(seo.headTags({ title: 'T', canonical: 'https://example.test/', jsonLd: [ev, job, recipe, dataset] }).match(/application\/ld\+json/g).length, 4, 'one script per node');
+// One script per node, plus the Organization every page carries (a page that names neither its site nor OpenVibe gets it).
+assert.strictEqual(seo.headTags({ title: 'T', canonical: 'https://example.test/', jsonLd: [ev, job, recipe, dataset] }).match(/application\/ld\+json/g).length, 5, 'one script per node');
+assert.strictEqual(seo.headTags({ title: 'T', canonical: 'https://example.test/', siteNodes: false, jsonLd: [ev, job, recipe, dataset] }).match(/application\/ld\+json/g).length, 4, 'and none added for a page that opts out');
 
 console.log('seo: all checks passed');
 

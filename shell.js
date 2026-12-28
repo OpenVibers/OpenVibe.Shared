@@ -166,14 +166,21 @@ function page(o = {}) {
     const title = o.title || name;
     const summary = o.summary == null ? null
         : seo.pageSummary({ title, summary: o.summary, facts: o.facts, url: o.url || o.canonical, updated: o.updated });
-    const head = seo.headTags({
+    const tags = (more) => seo.headTags({
         title, siteName: o.siteName || name, description: o.description,
         canonical: o.canonical, image: o.image === undefined ? defaultImage(o) : o.image, imageAlt: o.imageAlt || (o.image === undefined && defaultImage(o) ? o.siteName || name : undefined), type: o.type,
         robots: o.robots, keywords: o.keywords, author: o.author, themeColor: o.themeColor,
         twitterSite: o.twitterSite, locale: o.locale, titleSuffix: o.titleSuffix,
         alternates: o.alternates, jsonLd: o.jsonLd,
         ...(Object.prototype.hasOwnProperty.call(o, 'train') ? { train: o.train } : {}),
+        ...more,
     });
+    // OpenVibe and the site are named once: in the head when it can name both (a canonical address in the public
+    // directory, or the page's own JSON-LD), else by the footer alone, which knows the site by its service.
+    const namesBoth = (html) => html.includes(`"${seo.jsonLd.organization()['@id']}"`) && /"@type":"WebSite"/.test(html);
+    let head = tags({});
+    const inHead = namesBoth(head);
+    if (!inHead) head = tags({ siteNodes: false });
     const bodyAttributes = { ...(o.bodyClass ? { class: o.bodyClass } : {}), ...(o.bodyAttributes || {}) };
     return [
         '<!doctype html>',
@@ -195,7 +202,7 @@ function page(o = {}) {
         `<body${attrs(bodyAttributes)}>`,
         summary ? summary.body : '',
         ...oneMount(o.firstPaint ? frame.finishedNav({ name, service: navbar.service, home: o.home, links: navbar.links, navbar, url: o.canonical || o.url }) : frame.serverNav({ name, service: navbar.service, home: o.home, links: navbar.links }), o.firstPaint ? frame.inlineIcons(o.body || '') : o.body || ''),
-        frame.footer({ ...(o.footer || { service: name, variant: 'compact' }), ...(/noindex/i.test(String(o.robots || '')) ? { structuredData: false } : {}) }),
+        frame.footer({ ...(o.footer || { service: name, variant: 'compact' }), ...(inHead || /noindex/i.test(String(o.robots || '')) ? { structuredData: false } : {}) }),
         '</body>',
         '</html>',
     ].filter((part) => part !== '').join('\n');

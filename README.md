@@ -5,7 +5,7 @@
 **Docs:** https://openvibe.services · **For AI:** https://openvibe.network/llms.txt
 **Install and test:** `npm ci && npm test`
 
-**Status:** alpha, v4.556.0 (every release is a tag; see [CHANGELOG.md](CHANGELOG.md)). Every deployed
+**Status:** alpha, v4.562.0 (every release is a tag; see [CHANGELOG.md](CHANGELOG.md)). Every deployed
 consumer installs a tagged release and none keeps a vendored copy
 ([docs/migration-plan.md](docs/migration-plan.md) is done); each repository's `package.json` names
 the tag it pins.
@@ -593,7 +593,9 @@ app.use(analytics.middleware());
 
 A raw event has no IP, user or subject id, or city. It has a route template (never a raw URL), a
 referer origin, a user-agent class, a rotating session id and a country. Raw events are kept for
-30 days, and the rollups for longer. A request with `Sec-GPC: 1` or `DNT: 1` is not recorded at
+30 days, and the rollups for longer. The prune adds what it deletes to `analytics_pruned_hourly` (counts by service and hour), so an
+hour or day counted again after its oldest rows went still counts them, once (a recount reads the kept rows and the pruned counts in one statement, so a prune running alongside cannot show it a row twice); an existing service adds that table in a
+migration (`analyticsSchema()` has it), and until then the rollups keep the counts they saved. A request with `Sec-GPC: 1` or `DNT: 1` is not recorded at
 all. The row shape is `analytics/event.v1` (`docs/schemas/analytics-event.v1.json`), and
 `require('openvibe-shared/analytics/event').checkRow(row)` checks a stored row against it. PostgreSQL retention uses `pruneRawEventsPg(db, { days })`; `retention.MAX_DAYS` is 30.
 
@@ -737,6 +739,9 @@ site:
 - what needs saying is a status on the bar's menu button: a breathing dot while agents work, an amber one when one
   needs you (the button then opens on Agents), a timer's minutes in a small label under it;
 - a 404 from a Network without the route keeps the status away for a day.
+- `dockReportBadge: true` (off by default) adds your newest unread session report to that status: its number in the
+  accent, and the button then opens on Agents, where the report's row is. OpenVibe.Report keeps the one unread mark
+  (read through Network's `/api/frame/session-reports/unread`); a 404 there keeps the badge away for an hour.
 
 `OpenVibeNavbar.openDock('chats' | 'vibe' | 'code' | 'agent')`, `OpenVibeDock.open({ tab })`, `ask({ text })` and
 `share({ text, title })` open the menu there (`OpenVibeSearch.open({ door })` or `OpenVibeSearch.door(id)` when it is
@@ -1296,6 +1301,15 @@ tag's tree either way.
 - A new browser file is added to `files.js` in the same release, so sites that serve from
   `node_modules` pick it up.
 
+**Content previews.** Load `/shared/ov-preview.js` and call `OvPreview.card(pictureElement, preview)`
+to draw a small picture from plain `{ kind, title, lines, highlight, language }` data. Call
+`OvPreview.tip(cardElement, preview)` for the larger hover and keyboard-focus view through
+`ov-tip.js`. `OvPreview.register(kind, draw)` adds a site-specific renderer; `draw(body, item, context)`
+receives a DOM element and must use text nodes for untrusted content; one that throws leaves the plain card. A picture
+loads only from the site's own paths or `https://openvibe.media/`. The tooltip is `aria-hidden` like every `ov-tip.js`
+tip, so it only repeats what the page says: keep the card on the page and give its element its own name. The script loads
+`ov-preview.css` and the existing code highlighter as needed. `OVPreview` is a browser alias.
+
 ### Frame names and old aliases
 
 The navbar, footer, menu, "shipped" views and themes every site sits in are **the OpenVibe Frame**. Every layer
@@ -1394,7 +1408,7 @@ vendored or rsynced from Network.
 ## Depends on
 
 - runtime dependencies in `package.json`: `acorn`, `clean-css`, `htmlparser2`, `jsonwebtoken`, `linkedom`, `saxes`, `structured-headers`, and `terser`
-- OpenVibe.Contracts (the release manifest contract; `openvibe-contracts` v0.514.0 is a devDependency
+- OpenVibe.Contracts (the release manifest contract; `openvibe-contracts` v0.517.0 is a devDependency
   the tests validate against)
 - in the browser, at run time: OpenVibe.Network (sessions, notifications and realtime tickets, the
   changelog feed) and OpenVibe.Events (the realtime stream for the notification bell)
@@ -1446,8 +1460,8 @@ Part of the [OpenVibe network](https://openvibe.network). Built in the open by [
 The Locker browser core and the arrange core are generated from the pinned SDK release (`node scripts/build-locker-core.js`, `node scripts/build-arrange-core.js`); after an SDK pin bump, run both and commit the result.
 
 <!-- versions:start -->
-- openvibe-contracts: v0.514.0
-- openvibe-sdk: v0.260.0
+- openvibe-contracts: v0.517.0
+- openvibe-sdk: v0.261.0
 <!-- versions:end -->
 
 ### Optional test-result reuse

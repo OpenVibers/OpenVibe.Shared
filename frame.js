@@ -5,9 +5,10 @@
 //   noscriptNav(site)  a plain navigation bar inside <noscript>: the JavaScript navbar cannot exist without
 //                      scripts, so visitors who block them (and text browsers) still get the brand and the network
 //   shipped(opts)      a home page's "shipped" block: the recent changes (4.410.0: no pill above them; the footer has it),
-//                      filled by shipped.js; without JavaScript, a link to the update log
-//   updatesBody(opts)  the body of a site's /updates page (the full log; openvibe.network's server-rendered
-//                      log is the no-JavaScript fallback)
+//                      drawn on the server from the newest changelog answer (shipped-ssr) and redrawn by shipped.js;
+//                      without either, a link to the update log
+//   updatesBody(opts)  the body of a site's /updates page: the log by day in the HTML the server sends, which
+//                      shipped.js replaces with the full log (filters, "Load more") when it runs
 //   shippedScript()    the <script> tag for shipped.js (the footer loads it lazily too; a page that shows the
 //                      log should load it itself)
 //   preloadTags()      stylesheet preloads for the Frame, using the same URLs as the browser loaders
@@ -91,7 +92,7 @@ const SERVER_NAV_CSS = `<style data-ov-first-nav>@font-face{font-family:'OV Bran
 .ovnav-skip{position:fixed;left:8px;top:8px;z-index:2147483646;transform:translateY(calc(-100% - 16px));opacity:0;pointer-events:none}.ovnav-skip:focus-visible{transform:none;opacity:1;pointer-events:auto}
 #navbar-mount{position:sticky;top:0;z-index:10000}.openvibe-navbar[data-ov-hydrate]{box-sizing:border-box;position:sticky;top:0;z-index:10000;height:52px;display:flex;align-items:center;gap:6px;padding:0 clamp(8px,1.6vw,16px);overflow-x:clip;background:var(--bg-secondary,#252530);border-bottom:1px solid var(--border,#333340);color:var(--text-primary,#e0e0e0);font-family:Inter,-apple-system,BlinkMacSystemFont,sans-serif;--ovn-tld:var(--accent-light,var(--accent,#60a5fa));--ovn-core:var(--text-secondary,#a8b3c4)}
 .openvibe-navbar[data-ov-hydrate] .openvibe-navbar-brand{display:flex;align-items:center;gap:6px;padding:2px;border-radius:12px;min-width:0;flex:none}.openvibe-navbar[data-ov-hydrate] .ovnav-brand{all:unset;box-sizing:border-box;display:inline-flex;align-items:center;gap:10px;height:44px;padding:0 12px 0 4px;border-radius:12px;cursor:pointer;color:inherit}.openvibe-navbar[data-ov-hydrate] .flame{display:inline-grid;place-items:center;width:44px;min-width:44px;height:44px;line-height:0}.openvibe-navbar[data-ov-hydrate] .name{font:800 19px 'OV Brand',Nunito,Inter,sans-serif;letter-spacing:-.25px;white-space:nowrap}.openvibe-navbar[data-ov-hydrate] .name .b-core{color:var(--text-primary,#e6edf7)}.openvibe-navbar[data-ov-hydrate] .name .b-tld{color:var(--ovn-tld)}.openvibe-navbar[data-ov-hydrate] .name .b-dot{opacity:.5}.openvibe-navbar[data-ov-hydrate] .ov-mark{display:inline-grid;place-items:center;width:42px;aspect-ratio:94/57;line-height:0}.openvibe-navbar[data-ov-hydrate] .ov-mark svg{max-width:100%;max-height:100%}
-.openvibe-navbar[data-ov-hydrate] .openvibe-navbar-links{display:flex;align-items:center;gap:2px;margin-left:2px}.openvibe-navbar[data-ov-hydrate] .openvibe-navbar-links>*{flex:none;white-space:nowrap}.openvibe-navbar[data-ov-hydrate] .openvibe-navbar-links>.ovnav-mi{display:contents}.openvibe-navbar[data-ov-hydrate] .openvibe-navbar-links a{box-sizing:border-box;display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:0 13px;border-radius:12px;font-size:14.5px;font-weight:600;line-height:1;color:var(--text-secondary,#b0b0b8);text-decoration:none}.openvibe-navbar[data-ov-hydrate] .openvibe-navbar-links a.active{background:color-mix(in srgb,var(--accent,#3b82f6) 14%,transparent);color:var(--accent-light,#60a5fa)}.openvibe-navbar[data-ov-hydrate] .icon{display:inline-grid;place-items:center;width:20px;height:20px}.openvibe-navbar[data-ov-hydrate] .icon svg{width:20px;height:20px}.openvibe-navbar[data-ov-hydrate] .openvibe-navbar-spacer{flex:1}.openvibe-navbar[data-ov-hydrate] .openvibe-navbar-right{display:flex;align-items:center;gap:6px;flex:none}.openvibe-navbar[data-ov-hydrate] .ovnav-orb.ovnav-burger{all:unset;box-sizing:border-box;display:inline-grid;place-items:center;width:34px;height:34px;border-radius:11px;cursor:pointer;color:var(--text-secondary,#a8b3c4)}:where(.openvibe-navbar[data-ov-hydrate]) :is(.ovnav-drawer,.ovnav-dd-menu){display:none}.openvibe-navbar[data-ov-hydrate] .openvibe-navbar-avatar{width:44px;height:44px;object-fit:cover;border-radius:50%;border:2px solid var(--border,#333340)}.openvibe-navbar[data-ov-hydrate] .ovnav-avatar-wrap{position:relative;display:inline-flex}.openvibe-navbar[data-ov-hydrate] .ovnav-avatar-count[hidden]{display:none}
+.openvibe-navbar[data-ov-hydrate] .openvibe-navbar-links{display:flex;align-items:center;gap:2px;margin-left:2px}.openvibe-navbar[data-ov-hydrate] .openvibe-navbar-links>*{flex:none;white-space:nowrap}.openvibe-navbar[data-ov-hydrate] .openvibe-navbar-links>.ovnav-mi{display:contents}.openvibe-navbar[data-ov-hydrate] .openvibe-navbar-links a{box-sizing:border-box;display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:0 13px;border-radius:12px;font-size:14.5px;font-weight:600;line-height:1;color:var(--text-secondary,#b0b0b8);text-decoration:none}.openvibe-navbar[data-ov-hydrate] .openvibe-navbar-links a.active{background:color-mix(in srgb,var(--accent,#3b82f6) 14%,transparent);color:var(--accent-light,#60a5fa)}.openvibe-navbar[data-ov-hydrate] .icon{display:inline-grid;place-items:center;width:20px;height:20px}.openvibe-navbar[data-ov-hydrate] .icon svg{width:20px;height:20px}.openvibe-navbar[data-ov-hydrate] .openvibe-navbar-spacer{flex:1}.openvibe-navbar[data-ov-hydrate] .openvibe-navbar-right{display:flex;align-items:center;gap:6px;flex:none}.openvibe-navbar[data-ov-hydrate]:has(.ovnav-burger) .ovnav-search{display:none}.openvibe-navbar[data-ov-hydrate] .ovnav-orb.ovnav-burger{all:unset;box-sizing:border-box;display:inline-grid;place-items:center;width:34px;height:34px;border-radius:11px;cursor:pointer;color:var(--text-secondary,#a8b3c4)}:where(.openvibe-navbar[data-ov-hydrate]) :is(.ovnav-drawer,.ovnav-dd-menu){display:none}.openvibe-navbar[data-ov-hydrate] .openvibe-navbar-avatar{width:44px;height:44px;object-fit:cover;border-radius:50%;border:2px solid var(--border,#333340)}.openvibe-navbar[data-ov-hydrate] .ovnav-avatar-wrap{position:relative;display:inline-flex}.openvibe-navbar[data-ov-hydrate] .ovnav-avatar-count[hidden]{display:none}
 .openvibe-navbar[data-ov-hydrate] .openvibe-navbar-avatar{box-sizing:border-box}.openvibe-navbar[data-ov-hydrate] .openvibe-navbar-login{box-sizing:border-box;display:inline-grid;place-items:center;flex:none;width:44px;height:44px;border-radius:50%;background:var(--accent-strong,#1d4ed8);color:var(--on-accent-strong,#fff);text-decoration:none}.openvibe-navbar[data-ov-hydrate] .ovsi{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 @media(max-width:860px){.openvibe-navbar[data-ov-hydrate] .openvibe-navbar-links,.openvibe-navbar[data-ov-hydrate] .openvibe-navbar-spacer{display:none}.openvibe-navbar[data-ov-hydrate] .openvibe-navbar-right{margin-left:auto}}@media(max-width:400px){.openvibe-navbar[data-ov-hydrate] .openvibe-navbar-right{gap:1px}.openvibe-navbar[data-ov-hydrate] .ovnav-orb.ovnav-burger{width:44px;height:44px}}</style>`;
 
@@ -142,29 +143,55 @@ const NETWORK = 'https://openvibe.network';
 const SERVICE_RE = /^[a-z][a-z0-9-]{1,39}$/;
 const svc = (s) => (SERVICE_RE.test(String(s || '')) ? String(s) : '');
 
-function shipped({ service, updates = '/updates', title = null, limit = 5 } = {}) {
+function shipped({ service, updates = '/updates', title = null, limit = 5, items, base = NETWORK, now } = {}) {
     const id = svc(service);
     const n = Math.min(Math.max(parseInt(limit, 10) || 5, 1), 20);
+    // 12-27 (the owner: nothing only in scripts): the rows shipped.js draws are printed here too, from the newest
+    // changelog answer this process has (shipped-ssr keeps it fresh in the background; a page never waits for it).
+    // `items` is a caller's own answer ({ entries, latest_post }); `items: null` leaves the list to the script alone.
+    const ssr = require('./shipped-ssr');
+    const data = items === undefined ? ssr.snapshot(id, { base }) : items;
+    const rows = data ? ssr.listHtml(data, { limit: n, more: updates, title: title || '', showSite: !id, ...(now != null ? { now } : {}) }) : '';
     // 4.410.0: no "latest" card above the list (the owner, 12-12: "small and awkward pos"): the list's first row is the
     // same change, and the footer shows it too.
+    // The rows' stylesheet goes before the box, not in it: shipped.js empties the box when it redraws the list and uses
+    // this link (by id) instead of adding its own.
     return `<section class="ov-shipped-home" aria-label="What shipped">`
-        + `<div data-ov-shipped="list" data-service="${esc(id)}" data-limit="${n}" data-more="${esc(updates)}"${title ? ` data-title="${esc(title)}"` : ''} hidden></div>`
-        + `<noscript><p><a href="${esc(updates)}">What shipped recently</a></p></noscript>`
+        + (rows ? ssr.styleHtml(shippedCssRev()) : '')
+        + `<div data-ov-shipped="list" data-service="${esc(id)}" data-limit="${n}" data-more="${esc(updates)}"${title ? ` data-title="${esc(title)}"` : ''}${rows ? '' : ' hidden'}>${rows}</div>`
+        + (rows ? '' : `<noscript><p><a href="${esc(updates)}">What shipped recently</a></p></noscript>`)
         + `</section>`;
 }
 
-function updatesBody({ service, siteName = null, base = NETWORK } = {}) {
+function updatesBody({ service, siteName = null, base = NETWORK, items } = {}) {
     const id = svc(service);
     const name = siteName || (id ? `OpenVibe.${id.charAt(0).toUpperCase()}${id.slice(1)}` : 'OpenVibe');
     const network = `${String(base).replace(/\/+$/, '')}/updates${id ? `?site=${encodeURIComponent(id)}` : ''}`;
+    // 12-27 (the owner: nothing only in scripts): the log is in the HTML the server sends, from the newest changelog
+    // answer this process has (shipped-ssr); shipped.js replaces it with the full log (filters, "Load more") when it
+    // runs. `items` is a caller's own answer; `items: null` leaves the log to the script alone.
+    const ssr = require('./shipped-ssr');
+    const data = items === undefined ? ssr.snapshot(id, { base }) : items;
+    const log = data ? ssr.logHtml(data, { showSite: !id }) : '';
     return `<section class="ov-updates">`
         + `<h1>What shipped on ${esc(name)}</h1>`
         + `<p class="ov-updates-lede">Every change deployed to ${esc(name)}, newest first. Each line is a commit from the OpenVibers repositories, linked to the change itself; batches become <a href="https://openvibe.blog/@openvibe">Patch notes on openvibe.blog</a>. Switch to <a href="${esc(String(base).replace(/\/+$/, ''))}/updates">the whole network</a>.</p>`
-        + `<div data-ov-shipped="log" data-service="${esc(id)}" data-limit="50"><noscript><p>The update log needs JavaScript here; <a href="${esc(network)}">the same log on openvibe.network</a> works without it.</p></noscript></div>`
+        // The printed log and its stylesheet sit before the box, never in it: a caller that cuts the box out (Codes'
+        // /updates) keeps whole markup, and shipped.js takes the printed log away once its own has loaded.
+        + (log ? ssr.styleHtml(shippedCssRev()) + log : '')
+        + `<div data-ov-shipped="log" data-service="${esc(id)}" data-limit="50">${log ? '' : `<noscript><p>The update log needs JavaScript here; <a href="${esc(network)}">the same log on openvibe.network</a> works without it.</p></noscript>`}</div>`
         + `</section>`;
 }
 
 // shipped.js by its content hash (4.138.0), so an updates page never runs a copy an edge kept from before a release.
+// shipped.css by its content hash, for the server-drawn rows (a reader without scripts gets no stylesheet otherwise).
+let _shippedCssRev = null;
+function shippedCssRev() {
+    if (_shippedCssRev === null) {
+        try { _shippedCssRev = require('./assets').hashAsset(require('fs').readFileSync(require('path').join(__dirname, 'shipped.css'))); } catch { _shippedCssRev = ''; }
+    }
+    return _shippedCssRev;
+}
 let _shippedRev = null;
 function shippedRev() {
     if (_shippedRev === null) {

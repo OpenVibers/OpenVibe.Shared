@@ -14,9 +14,10 @@ const trendingCss = read('ov-trending.css');
 // focus: only from the keyboard (or with something to type); the bar notes the last input for a lazily loaded menu
 assert.match(navbar, /root\.__ovLastInput = \{ by: 'key', at: Date\.now\(\) \}/, 'the bar notes a key');
 assert.match(navbar, /root\.__ovLastInput = \{ by: 'pointer', at: Date\.now\(\) \}/, 'and a pointer');
-assert.match(search, /const byKeys = li && li\.at \? li\.by === 'key' : lastKeyAt > lastPointerAt;/, 'use the current input mode, including a lazily loaded menu');
-assert.match(search, /const tucked = el\.classList\.contains\('ovs-bar-tucked'\);\s*if \(opts\.q \|\| opts\.search \|\| \(byKeys && !phoneSheet\(\) && !tucked\)\) \{\s*openFocus = true;\s*try \{ input\.focus\(\); \} finally \{ openFocus = false; \}\s*return;\s*\}/,
-    'explicit search focuses the field; otherwise it needs desktop keys and a visible field');
+assert.ok(!/byKeys/.test(search), 'a key pressed before does not put the cursor in the box (12-27)');
+assert.match(navbar, /openSearch\('', undefined, null, null, null, \{ keys: true \}\)/, 'the search shortcuts ask for the box');
+assert.match(search, /const tucked = el\.classList\.contains\('ovs-bar-tucked'\);[\s\S]{0,480}if \(opts\.q \|\| opts\.search \|\| \(opts\.keys && !phoneSheet\(\) && !tucked\)\) \{\s*openFocus = true;\s*try \{ input\.focus\(\); \} finally \{ openFocus = false; \} return; \}/,
+    'only a search shortcut or a query focuses the field');
 assert.match(search, /const dismiss = phoneSheet\(\) \? orbEl : tucked \? closeEl : null;\s*if \(dismiss && dismiss\.isConnected && dismiss\.getClientRects\(\)\.length\) \{ dismiss\.focus\(\{ preventScroll: true \}\); return; \}/,
     'the phone orb or visible tucked Close gets focus instead of the hidden field');
 assert.match(search, /panel\.focus\(\{ preventScroll: true \}\)/, 'else focus rests in the menu');

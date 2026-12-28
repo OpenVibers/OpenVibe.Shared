@@ -242,6 +242,44 @@ const key = (k, more = {}) => { const e = { key: k, defaultPrevented: false, pre
     e = key('GoBack'); tv.onKey(e, doc);
     assert.strictEqual(doc.backs, 1, 'the remote\'s Back goes back a page');
 }
+// ── An in-app move by boost.js follows ?tv=1 / ?tv=0 in a browser without the Navigation API (most TVs) ───────────
+{
+    const store = { ov_tv: '1' };
+    const w = fakeWin('', store);
+    const docOn = {};
+    w.addEventListener = () => {};
+    Object.assign(w.document, {
+        head: { appendChild() {} }, getElementById: () => null,
+        createElement: () => ({}), addEventListener: (t, f) => { docOn[t] = f; },
+    });
+    tv.boot(w);
+    assert.ok(w.classes.has('ov-tv'), 'on from the stored choice');
+    assert.ok(docOn['ov:boost:load'], 'TV mode follows a boosted move');
+    w.location.search = '?tv=0';   // boost.js pushState()s the link's address, then sends ov:boost:load
+    docOn['ov:boost:load']();
+    assert.ok(!w.classes.has('ov-tv') && !('ov_tv' in store), 'a ?tv=0 link ends it without a reload');
+}
+// ── The navbar: a boosted move to a ?tv=1 link loads ov-tv.js, as a full load of that link would ────────────────────
+{
+    const { navbar, head } = loadNavbar();
+    const on = {};
+    global.document.addEventListener = (t, f) => { (on[t] = on[t] || []).push(f); };
+    navbar.init({ service: 'surf', tv: true, links: LINKS });
+    assert.strictEqual(tvScript(head), undefined, 'no TV mode on the first page');
+    location.search = '?tv=1'; location.href = 'https://openvibe.cam/?tv=1';
+    (on['ov:boost:load'] || []).forEach((f) => f());
+    assert.ok(tvScript(head), 'a boosted move to ?tv=1 loads ov-tv.js');
+}
+{   // A site that never said tv: true still loads nothing after a boosted move to ?tv=1.
+    const { navbar, head } = loadNavbar();
+    const on = {};
+    global.document.addEventListener = (t, f) => { (on[t] = on[t] || []).push(f); };
+    navbar.init({ service: 'cam', links: LINKS });
+    location.search = '?tv=1';
+    (on['ov:boost:load'] || []).forEach((f) => f());
+    assert.strictEqual(tvScript(head), undefined, 'no TV mode where the site did not turn it on');
+}
+
 {   // Out of TV mode the installed handler does nothing.
     const { doc, add } = page({ on: false });
     add('a', R(0, 0));

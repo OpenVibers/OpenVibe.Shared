@@ -95,7 +95,7 @@
         return true;
     };
 
-    const CSS_REV = { 'ov-home.css': '184b8b5b4f9a' };
+    const CSS_REV = { 'ov-home.css': '3f92e3b19593' };
     // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function cssLink(id, file, rev, d) {
@@ -1956,22 +1956,40 @@
             const series = (Array.isArray(v.series) ? v.series : []).map(todayNumber).filter((n) => n != null).slice(-14).map((value) => ({ value }));
             return { id: k, label, actual: todayNumber(v.today), series };
         };
-        // Network's own list (`stats`: id, label, value, its last days, where it leads) as it comes; without it, the day's fields.
-        const rows = (Array.isArray(t.stats) ? t.stats.filter((x) => x && x.label).map((x) => ({ id: String(x.id || ''), label: String(x.label).slice(0, 24), actual: todayNumber(x.value), href: safe(x.href),
-            series: (Array.isArray(x.series) ? x.series : []).map(todayNumber).filter((n) => n != null).slice(-14).map((value) => ({ value })) }))
-            : [['people', 'people', 'People'], ['streams', 'streams', 'Streams'], ['posts', 'posts', 'Posts'], ['videos', 'new_videos', 'New videos']].map((x) => read(...x)))
-            // A zero is no news: "0 People" stood here every evening, when the day begins anew (2026-12-26).
-            .filter(({ actual }) => actual > 0).slice(0, 8);
+        // Network's rolling aggregate has fourteen *complete* UTC days; a missing/invalid day is not a
+        // shorter trend. Keep the older dated "today so far" projection (including its dashed pace) separate.
+        const rolling = Array.isArray(t.stats) && t.stats.length > 0;   // an empty list: Network's own counts failed, the day's fields may still be there
+        const glyphs = { now: 'people', people: 'people', streams: 'live', recordings: 'video', posts: 'page', videos: 'play', stories: 'book', jobs: 'briefcase',
+            pictures: 'image', accounts: 'user', deals: 'tag', clips: 'scissors', quests: 'trophy',
+            games: 'game', chats: 'chat', searches: 'compass', pastes: 'book', updates: 'check', work: 'briefcase' };
+        const known = (n) => Number.isSafeInteger(n) && n >= 0 ? n : null;
+        const rows = rolling ? t.stats.filter((x) => x && typeof x.label === 'string' && x.label.trim()).map((x) => {
+            const id = String(x.id || '');
+            const actual = known(x.value);
+            const days = Array.isArray(x.series) ? x.series.slice(-14) : [];
+            return { id, label: x.label.trim().slice(0, 40), actual, href: safe(x.href),
+                icon: typeof x.icon === 'string' && Object.hasOwn(ICON, x.icon) ? x.icon : Object.hasOwn(glyphs, id) ? glyphs[id] : 'chart',
+                series: actual != null && days.length === 14 && days.every((n) => known(n) != null) ? days.map((value) => ({ value })) : [] };
+        }).filter(({ actual }) => actual !== 0).slice(0, 9)
+            : [['people', 'people', 'People'], ['streams', 'streams', 'Streams'], ['posts', 'posts', 'Posts'], ['videos', 'new_videos', 'New videos']].map((x) => read(...x))
+                .filter(({ actual }) => actual > 0).slice(0, 8);
         if (!rows.length) return;
         const s = h('div', 'ovh-sec');
-        s.append(h('span', '', t.title && Array.isArray(t.stats) ? String(t.title).slice(0, 40) : dated && t.day !== today ? 'OpenVibe on ' + t.day : 'Today on OpenVibe')); box.append(s);
-        const grid = h('div', 'ovh-today');
-        grid.style.setProperty('--n', String(rows.length > 4 ? Math.ceil(rows.length / 2) : rows.length));
-        rows.forEach(({ label, actual, series, href }) => {
+        s.append(h('span', '', t.title && rolling ? String(t.title).slice(0, 40) : dated && t.day !== today ? 'OpenVibe on ' + t.day : 'Today on OpenVibe')); box.append(s);
+        const grid = h('div', rolling ? 'ovh-today ovh-today--rolling' : 'ovh-today');
+        // The rolling counts take their columns from ov-home.css alone: four at desktop, three on a phone.
+        if (!rolling) grid.style.setProperty('--n', String(rows.length > 4 ? Math.ceil(rows.length / 2) : rows.length));
+        rows.forEach(({ label, actual, series, href, icon }) => {
             const c = h(href ? 'a' : 'div', 'ovh-stat');
             if (href) c.href = href;
-            c.append(h('b', '', num(actual)));
-            const sp = spark(series); if (sp) c.append(sp);
+            if (rolling) {
+                const mark = svgIcon(icon); mark.setAttribute('class', 'ovh-stat-glyph'); c.append(mark);
+                if (!href) c.setAttribute('role', 'group');   // a plain box's label is not read out
+                c.setAttribute('aria-label', actual == null ? label + ': count unavailable' : label + ': ' + actual.toLocaleString('en-US'));
+            }
+            c.append(h('b', '', actual == null ? '—' : num(actual)));
+            const sp = spark(series);
+            if (sp) { if (rolling) sp.setAttribute('class', 'ovh-stat-trend'); c.append(sp); }
             c.append(h('small', '', label));
             grid.append(c);
         });
@@ -2130,6 +2148,10 @@
             || ['private', 'unlisted', 'explicit', 'nsfw', 'sensitive'].some(k => x[k] != null && x[k] !== false));
         return !withheld(c) && !withheld(c?.media);
     }
+    // A folded run's child as Network sends it (groupItem, server/feed/card.js) is { id, url, title, media, views }: no
+    // visibility, and the fold takes a person's items whatever their visibility. Only a child that says it is public gets
+    // more than a run showed before: a fourth profile picture or banner, its own playing preview. Unflagged: the still.
+    const childPublic = (x) => !!x && richAllowed(x) && (x.visibility === 'public' || x.audience === 'public' || x.audience === 'everyone');
     // A folded row inherits the first item's address, media and identity; its title and counts describe the
     // unfiltered group. Project once at feed/search intake so the reel, fallback, actions and seen ID all agree.
     function visibleMediaGroup(c) {
@@ -2139,9 +2161,11 @@
         if (items.length === rows.length) return c; // preserve the supplied total for an ordinary paged group
         if (!items.length || !richAllowed({ ...c, media: null })) return null;
         const first = items[0], n = items.length;
+        // The lead's visibility is the card's own; another child's is unknown (childPublic), so it leads without a preview.
+        const media = first.id === c.id || childPublic(first) || !first.media ? first.media : { ...first.media, preview: undefined };
         const word = { avatar: 'profile pictures', banner: 'banners', pic: 'pictures', meme: 'memes', video: 'videos', clip: 'clips' }[c.kind];
         return { kind: c.kind, site: c.site, site_name: c.site_name, actor: c.actor, subject: c.subject, at: c.at,
-            id: first.id, url: first.url, media: first.media, title: n === 1 ? first.title : `${n} ${word}`,
+            id: first.id, url: first.url, media, title: n === 1 ? first.title : `${n} ${word}`,
             ...(n === 1 ? {} : { group: { count: n, items } }) };
     }
     function stopPreview() {
@@ -2331,7 +2355,7 @@
     /** A face: the person's picture, else their initial; the site's icon on its hue when nobody is behind the card. */
     /** A face's picture; one that does not load becomes the name's first letter, never an empty ring (11-14). */
     function faceImg(face, src, name) {
-        const img = h('img'); img.alt = ''; img.loading = 'lazy'; img.decoding = 'async'; img.src = src;
+        const img = h('img'); img.alt = ''; img.loading = 'lazy'; img.decoding = 'async'; img.src = feedImageSize(src, 96);
         img.onerror = () => { img.remove(); face.textContent = String(name || '?').trim().charAt(0).toUpperCase() || '?'; inkFace(face); };
         face.append(img);
         return img;
@@ -3252,19 +3276,31 @@
     }
     let imageObserver = null;
     const attachedImages = new WeakSet();
+    // Media's object and thumbnail routes accept width and format. Leave other
+    // hosts alone: their query strings may be signed or have different meaning.
+    function feedImageSize(src, width) {
+        try {
+            const u = new URL(src);
+            if (u.hostname !== 'openvibe.media' || !/^\/(?:o|t)\//.test(u.pathname) || !/^https:$/.test(u.protocol)) return src;
+            u.searchParams.set('w', String(Math.max(32, Math.min(1280, Math.ceil(width / 32) * 32))));
+            u.searchParams.set('fmt', 'webp');
+            return u.href;
+        } catch { return src; }
+    }
     function mediaImage(url, ratio) {
         const img = h('img'); img.alt = ''; img.loading = 'lazy'; img.decoding = 'async'; img.referrerPolicy = 'no-referrer';
         img.width = Math.max(1, Math.round(1000 * ratio)); img.height = 1000;
         // Native lazy-loading can ask for several screens of art on a wide
         // masonry feed. Keep the known frame, but ask only as it becomes visible.
-        if (typeof IntersectionObserver !== 'function') { img.src = url; return img; }
+        if (typeof IntersectionObserver !== 'function') { img.src = feedImageSize(url, 640); return img; }
         img.dataset.ovfdSrc = url; img.classList.add('ovfd-awaiting-image');
         imageObserver = imageObserver || new IntersectionObserver((entries) => entries.forEach(({ target, isIntersecting }) => {
             if (target.isConnected) attachedImages.add(target);
             else if (attachedImages.has(target)) { imageObserver.unobserve(target); return; }
             if (!isIntersecting || !target.isConnected || !target.dataset.ovfdSrc) return;
             const src = target.dataset.ovfdSrc; delete target.dataset.ovfdSrc; imageObserver.unobserve(target);
-            target.src = src; target.classList.remove('ovfd-awaiting-image');
+            const drawn = target.getBoundingClientRect().width || target.parentElement?.getBoundingClientRect().width || 320;
+            target.src = feedImageSize(src, drawn * Math.min(root.devicePixelRatio || 1, 2)); target.classList.remove('ovfd-awaiting-image');
         }), { rootMargin: '0px', threshold: .01 });
         imageObserver.observe(img); return img;
     }
@@ -3349,7 +3385,7 @@
         const coupon = kind === 'deal' && c.site === 'coupons';
         const couponRun = coupon && Array.isArray(c.group?.items) && c.group.items.length >= 2;
         // The run contains one real link per offer, never links inside a card-wide anchor.
-        const picRun = rich && photoKind(kind) && Array.isArray(c.group?.items) && c.group.items.filter(x => /^https:/.test(safe(x?.media?.thumb) || '')).length >= 2;
+        const picRun = rich && photoKind(kind) && reelShown(c).length >= 2;
         const a = h(couponRun || picRun ? 'div' : 'a', `ovfd-card ovfd-k-${kind.replace(/[^a-z]/g, '')}${coupon ? ' is-coupon' : ''}${blogPost ? ' ovfd-blog-a' : ''}${story ? ' ovfd-rich-story' : ''}`);
         if (!couponRun && !picRun) a.href = url;
         if (kind === 'rundown') a.setAttribute('aria-label', `The Rundown: ${String(c.title || '').replace(/^Rundown:\s*/i, '').slice(0, 160)}`);
@@ -3357,7 +3393,7 @@
         const face = h('span', 'ovfd-face');
         const av = personOf(c) && safe(c.actor.avatar);
         // No person behind it (the network's trending pictures, a report): the site's icon, not a "?".
-        if (av && /^https:/.test(av)) { const img = h('img'); img.alt = ''; img.loading = 'lazy'; img.decoding = 'async'; img.src = av; img.onerror = () => { img.remove(); face.textContent = String((c.actor && c.actor.name) || '?').charAt(0).toUpperCase(); inkFace(face); }; face.append(img); }
+        if (av && /^https:/.test(av)) { const img = h('img'); img.alt = ''; img.loading = 'lazy'; img.decoding = 'async'; img.src = feedImageSize(av, 96); img.onerror = () => { img.remove(); face.textContent = String((c.actor && c.actor.name) || '?').charAt(0).toUpperCase(); inkFace(face); }; face.append(img); }
         else if (!personOf(c)) { face.classList.add('is-site'); face.append(appFace(c.site || 'ov')); }
         else { face.textContent = String(c.actor.name || '?').charAt(0).toUpperCase(); inkFace(face); }
         const who = h('span', 'ovfd-who');
@@ -3562,11 +3598,19 @@
      * under it. Titles all the same ("Recording: Cat" twice) are said once, under the card's title. Pointing at a picture
      * points the card's link at it, so each opens its own page (a middle click and Copy link too).
      */
-    function reelOf(c, a) {
-        if (!['video', 'clip', 'pic', 'meme', 'avatar', 'banner'].includes(String(c.kind || ''))) return null;
+    const reelPic = (x) => { const th = x && x.media && safe(x.media.thumb); return th && /^https:/.test(th) ? th : ''; };
+    /** The tiles a run's reel shows (at most four), or none. Profile pictures and banners were a list of three before
+     *  (groupList): their grid of four is only for children that say they are public (childPublic). */
+    function reelShown(c) {
+        const kind = String(c.kind || '');
+        if (!['video', 'clip', 'pic', 'meme', 'avatar', 'banner'].includes(kind)) return [];
         const g = c.group && Array.isArray(c.group.items) ? c.group.items : [];
-        const pic = (x) => { const th = x && x.media && safe(x.media.thumb); return th && /^https:/.test(th) ? th : ''; };
-        const shown = g.filter((x) => pic(x)).slice(0, 4);
+        const shown = g.filter((x) => reelPic(x)).slice(0, 4);
+        if (shown.length < 2 || ((kind === 'avatar' || kind === 'banner') && !shown.every(childPublic))) return [];
+        return shown;
+    }
+    function reelOf(c, a) {
+        const shown = reelShown(c), pic = reelPic, g = c.group && Array.isArray(c.group.items) ? c.group.items : [];
         if (shown.length < 2) return null;
         const pictures = photoKind(c.kind) && richAllowed(c), links = pictures && a.tagName.toLowerCase() === 'div';
         const reel = h('span', `ovfd-reel is-n${shown.length}${pictures ? ' is-pictures' : ''}`);
@@ -3597,7 +3641,7 @@
             reel.append(tile);
             // A grouped recording or clip keeps its own supplied preview too;
             // the same single active player is shared with standalone cards.
-            if (['video', 'clip'].includes(c.kind) && richAllowed(c) && richAllowed(x)) watchPreview(box, { ...x, kind: c.kind });
+            if (['video', 'clip'].includes(c.kind) && richAllowed(c) && childPublic(x)) watchPreview(box, { ...x, kind: c.kind });
         });
         return { reel, same };
     }
@@ -3773,6 +3817,72 @@
         }
         return box;
     }
+    /**
+     * One person's streams (12-27, the owner on "Alex went live 4 times": "two of the same picture side by side"; two
+     * streams of one day from one desk are two files that look alike): one picture, the newest stream's (its moving
+     * glimpse where it has one), the full width of the card and low, opening that stream; the other streams as one row of
+     * small chips under it, newest first, each when and how long (or live now), four and then "+N". A stream is one
+     * session: its "went live" and its recording are counted once, as the heading counts them (the larger of the two).
+     */
+    // One stream, whichever card says it: Network's "went live" (f:live:stream:<id>) and its "N people watched"
+    // (f:live:watched:<id>) carry the stream's id, and an ended stream opens Live's /replay/<id>. Else the card's own address.
+    const liveSession = (x) => {
+        const id = /^f:live:(?:stream|watched):(\d{1,15})$/.exec(String((x && x.id) || ''));
+        if (id) return `live:${Number(id[1])}`;
+        const url = safe(x && x.url) || '';
+        const rp = /^https:\/\/openvibe\.live\/replay\/(\d{1,15})(?:[/?#]|$)/.exec(url);
+        return rp ? `live:${Number(rp[1])}` : (url || String((x && x.id) || ''));
+    };
+    // A person is their account (Network's subject), never the name they show: two people may share one.
+    const livePerson = (x) => {
+        const sub = x && typeof x.subject === 'string' && /^usr_[0-9A-HJKMNP-TV-Z]{26}$/.test(x.subject) ? x.subject : '';
+        if (sub) return `s:${sub}`;
+        const name = String((x && x.actor && x.actor.name) || '').slice(0, 40).toLowerCase();
+        return name ? `n:${name}` : `u:${safe(x && x.url)}`;
+    };
+    function oneLive(items) {
+        const at = (x) => timestamp(x.at) || 0;
+        // Each distinct stream once, newest first (by its newest card), whatever kinds of card said it (12-28 review).
+        const bySession = new Map();
+        items.slice().sort((a, b) => at(b) - at(a)).forEach((x) => {
+            const k = liveSession(x);
+            if (!bySession.has(k)) bySession.set(k, []);
+            bySession.get(k).push(x);
+        });
+        const sessions = [...bySession.values()].map((cards) => {
+            // The stream's address: its ended card's (the replay) before its "went live" (the channel).
+            const lead = cards.find((x) => x.kind !== 'live') || cards[0];
+            const withLen = cards.find((x) => (x.media && x.media.length) || x.duration_s);
+            return { cards, lead, at: cards[0].at, live_now: cards.some((x) => x.live_now), len: withLen ? ((withLen.media && withLen.media.length) || withLen.duration_s) : 0 };
+        });
+        const top = sessions[0];
+        // The newest stream's picture; where it has none, one from the same stream (its other card), else the site's art:
+        // never another stream's picture over this stream's link.
+        const shot = [top.lead, ...top.cards].find((x) => reelPic(x));
+        const hero = h('a', 'ovfd-media ovfd-lives-hero'); hero.href = safe(top.lead.url) || safe(items[0].url);
+        hero.setAttribute('aria-label', cleanFact(top.lead.title, 120) || 'The newest stream');
+        if (shot) {
+            const img = mediaImage(reelPic(shot), 4);
+            img.onerror = () => { hero.classList.add('is-empty'); mediaArt(hero, 'live'); };
+            hero.append(img);
+        } else { hero.classList.add('is-empty'); mediaArt(hero, 'live'); }
+        if (top.live_now) hero.append(h('span', 'ovfd-len ovfd-viewers', 'Live now'));
+        else if (top.len) hero.append(h('span', 'ovfd-len', lenOf(top.len)));
+        watchPreview(hero, shot || top.lead);
+        const rest = sessions.slice(1);
+        if (!rest.length) return [hero];
+        const row = h('div', 'ovfd-lives-row ovfd-lives-chips');
+        rest.slice(0, 4).forEach((x) => {
+            const a = h('a', 'ovfd-pill ovfd-lives-chip'); a.href = safe(x.lead.url);
+            a.title = cleanFact(x.lead.title, 120);
+            const when = timeEl(x.at, { relative: true, site: 'OpenVibe.Live' }); if (when) a.append(when);   // "3 h ago"; the tip says the day
+            if (x.live_now) a.append(h('span', 'is-on', 'live now'));
+            else if (x.len) a.append(h('span', '', lenOf(x.len)));
+            row.append(a);
+        });
+        if (rest.length > 4) { const more = h('span', 'ovfd-pill ovfd-lives-more', `+${num(rest.length - 4)}`); more.setAttribute('aria-label', `${num(rest.length - 4)} more`); row.append(more); }
+        return [hero, row];
+    }
     function livesCard(items) {
         const box = h('div', 'ovfd-card ovfd-lives');
         const head = h('div', 'ovfd-head');
@@ -3781,18 +3891,17 @@
         const people = new Map();
         for (const x of items) {
             const name = nameOf(x);
-            const key = name.toLowerCase() || safe(x.url);
+            const key = livePerson(x);
             let p = people.get(key);
-            if (!p) { p = { name, first: x, url: '', lives: 0, ended: 0, watched: 0, chats: 0, titles: [] }; people.set(key, p); }
+            if (!p) { p = { name, first: x, url: '', streams: new Set(), watched: 0, chats: 0, titles: [] }; people.set(key, p); }
+            p.streams.add(liveSession(x));
             // 12-12 ("live chat data"): an ended stream's chat, from Network's analytics, summed over the person's streams.
             const said = Number(x.counts && x.counts.chats); if (Number.isFinite(said) && said > 0) p.chats += said;
             if (x.kind === 'live') {
-                p.lives++;
                 if (!p.url) p.url = safe(x.url);
                 const t = String(x.title || '').replace(/^.*?went live:\s*/i, '').replace(/^.*?went live$/i, '').trim().slice(0, 60);
                 if (t && !p.titles.includes(t)) p.titles.push(t);
             } else {
-                p.ended++;
                 const w = Number((x.counts && (x.counts.watchers || x.counts.people)) || (/^([\d,]+)\s+(?:people|person)\s+watched/i.exec(String(x.title || '')) || [])[1]?.replace(/,/g, ''));
                 if (Number.isFinite(w) && w > p.watched) p.watched = w;
             }
@@ -3807,17 +3916,28 @@
         });
         const names = list.map((p) => p.name).filter(Boolean);
         const times = (n) => (n === 2 ? 'twice' : `${n} times`);
-        const sessions = (p) => Math.max(p.lives, p.ended, 1);
+        // A stream is counted once, whichever cards said it (its went-live, its watched, its recording).
+        const sessions = (p) => Math.max(p.streams.size, 1);
         const who = h('span', 'ovfd-who');
         who.append(h('b', '', names.length === 1
             ? `${names[0]} went live${sessions(list[0]) > 1 ? ` ${times(sessions(list[0]))}` : ''}`
             : names.length > 2 ? `${names.slice(0, 2).join(', ')} and ${names.length - 2} more went live` : `${names.join(' and ')} went live`));
         // 4.456.0: the site's brand, not a tiny icon; when, from the first to the last of them.
         const meta = h('small');
+        // One person's watched and chats go here, as their chip said them (the heading says the name).
+        const one = list.length === 1 ? list[0] : null;
         joinMeta(meta, [brandOf({ url: 'https://openvibe.live/', site: 'live' }),
-            ...timeRange(items[items.length - 1].at, items[0].at, { site: 'OpenVibe.Live' })]);
+            // One person's chips say each stream's time: the heading says the newest, on one line at 390 px.
+            ...(one ? [timeEl(items[0].at, { site: 'OpenVibe.Live' })] : timeRange(items[items.length - 1].at, items[0].at, { site: 'OpenVibe.Live' })),
+            one && one.watched > 0 && `${count(one.watched)} watched`, one && one.chats > 0 && `${count(one.chats)} chat${one.chats === 1 ? '' : 's'}`]);
         who.append(meta);
         head.append(faces, who);
+        if (one) {
+            // One person (12-27, the owner on "Alex went live 4 times": "two of the same picture side by side"): one picture.
+            box.classList.add('is-one');
+            box.append(head, ...oneLive(items));
+            return box;
+        }
         const row = h('div', 'ovfd-lives-row');
         list.forEach((p) => {
             const l = h('a', 'ovfd-pill'); l.href = p.url || safe(p.first.url);
@@ -3832,12 +3952,15 @@
         });
         // 4.456.0 (the owner, on these runs: "so it doesnt look empty"): their pictures (each stream's first frame), the
         // site's art where a stream has none yet, two or three a row.
-        const pics = items.map((x) => { const t = x.media && safe(x.media.thumb); return t && /^https:/.test(t) ? { t, url: safe(x.url) } : null; }).filter(Boolean).slice(0, 3);
+        const pictured = new Set();
+        const pictureKey = (url) => { try { const u = new URL(url); return u.hostname === 'openvibe.media' ? `${u.origin}${u.pathname}` : url; } catch { return url; } };
+        const pics = items.map((x) => { const t = x.media && safe(x.media.thumb); return t && /^https:/.test(t) ? { t, url: safe(x.url) } : null; })
+            .filter((p) => { if (!p) return false; const key = pictureKey(p.t); if (pictured.has(key)) return false; pictured.add(key); return true; }).slice(0, 3);
         const strip = h('span', `ovfd-reel ovfd-lives-pics${pics.length === 3 ? ' is-n3' : pics.length < 2 ? ' is-n1' : ''}`);
         (pics.length ? pics : [null]).forEach((p) => {
             const cell = h('span', 'ovfd-media'); cell.style.aspectRatio = pics.length ? String(16 / 9) : '2.6';
             if (p) {
-                const img = h('img'); img.alt = ''; img.loading = 'lazy'; img.decoding = 'async'; img.src = p.t;
+                const img = mediaImage(p.t, 16 / 9);
                 img.onerror = () => { cell.classList.add('is-empty'); mediaArt(cell, 'live'); };
                 cell.append(img);
             } else { cell.classList.add('is-empty'); mediaArt(cell, 'live'); }
@@ -3847,17 +3970,14 @@
         return box;
     }
     /**
-     * One page, in order (4.334.0): { live, rest }. live: what is live now (first page only; it leads). rest: newest
-     * first; a card with no time of its own keeps the place of the card before it. The network's numbers of one day (Report's
+     * One page, newest first. A card with no time of its own keeps the place of the card before it. The network's numbers of one day (Report's
      * cards, nobody behind them) become one entry { ovfdPulse: [...] }; the same thing done by several people on one day
      * (kind, site and the words without the name) one entry { ovfdSame: [...] }, at the newest one's place.
      */
-    function arrangeFeed(items, { first = true, kind = '' } = {}) {
-        const live = [];
+    function arrangeFeed(items, { kind = '' } = {}) {
         const timed = [];
         let lastT = Infinity;
         items.forEach((x, i) => {
-            if (first && x.kind === 'live' && x.live_now === true) { live.push(x); return; }
             const t = Date.parse(String(x.at || ''));
             const at = Number.isFinite(t) ? t : lastT;
             if (Number.isFinite(t)) lastT = t;
@@ -3885,7 +4005,7 @@
             rest.push(x);
         }
         // A pulse of one is its own card; a "same" of one is the card it was.
-        return { live, rest: rest.map((e) => (e.ovfdPulse && e.ovfdPulse.length < 2 ? e.ovfdPulse[0] : e.ovfdSame && e.ovfdSame.length < 2 ? e.ovfdSame[0] : e)) };
+        return rest.map((e) => (e.ovfdPulse && e.ovfdPulse.length < 2 ? e.ovfdPulse[0] : e.ovfdSame && e.ovfdSame.length < 2 ? e.ovfdSame[0] : e));
     }
     /** A quiet line like the day's, naming a part of the feed (Live now). */
     function sectionLine(label, tone) {
@@ -4043,26 +4163,59 @@
         }
         return !u.search && ['openvibe.live', 'openvibe.food', 'openvibe.blog', 'openvibe.trade', 'openvibe.tours'].includes(u.hostname) ? u.href : null;
     }
+    // The additive Network #1861 contract: counts belong to these three disjoint kinds and must add up to
+    // the released total. An older or unavailable breakdown stays unknown; it is never inferred from the total.
+    const AI_WORK_KINDS = [['stream', 'Stream work'], ['search', 'Pages read'], ['writing', 'Writing and ideas']];
+    function aiWorkKinds(data) {
+        if (!Array.isArray(data.kinds) || data.kinds.length !== AI_WORK_KINDS.length) return null;
+        const counts = new Map();
+        for (const k of data.kinds) {
+            if (!k || !AI_WORK_KINDS.some(([key]) => key === k.key) || counts.has(k.key) ||
+                !Number.isSafeInteger(k.count) || k.count < 0) return null;
+            counts.set(k.key, k.count);
+        }
+        return [...counts.values()].reduce((sum, n) => sum + n, 0) === data.total ? counts : null;
+    }
     function aiWorkCard() {
         const box = h('aside', 'ovfd-aiwork'); box.setAttribute('aria-label', 'AI at work');
-        const a = h('a', 'ovfd-card'); a.href = AI_WORK_URL;
-        const head = h('span', 'ovfd-head'), face = h('span', 'ovfd-aiwork-face'); face.append(glyph('spark'));
-        const who = h('span', 'ovfd-who'); who.append(h('b', '', 'AI at work'));
-        const meta = h('small', ''); joinMeta(meta, [brandOf({ url: 'https://openvibe.network/', site: 'network' }, { mark: false }), 'Across OpenVibe']);
-        who.append(meta); head.append(face, who);
-        const title = h('span', 'ovfd-title', 'Finished work across OpenVibe');
-        const detail = h('p', 'ovfd-text', 'See the daily figures and the newest public results.');
-        a.append(head, title, detail, h('span', 'ovfd-aiwork-more', 'Open AI at work')); box.append(a);
+        // Two independent links in one card, never an anchor wrapped around another anchor.
+        const card = h('div', 'ovfd-card');
+        const head = h('div', 'ovfd-aiwork-head'), face = h('span', 'ovfd-aiwork-face'); face.append(glyph('spark'));
+        const words = h('div', 'ovfd-aiwork-headwords');
+        const title = h('span', 'ovfd-title ovfd-aiwork-title', 'Finished work across OpenVibe');
+        const trend = h('span', 'ovfd-aiwork-trend');
+        words.append(title, trend); head.append(face, words);
+        const kinds = h('div', 'ovfd-aiwork-kinds');
+        const numbers = AI_WORK_KINDS.map(([key, label]) => {
+            const kind = h('div', 'ovfd-aiwork-kind'); kind.dataset.kind = key;
+            const number = h('b', '', '—'); number.setAttribute('role', 'img'); number.setAttribute('aria-label', 'Count unavailable');
+            kind.append(number, h('small', '', label)); kinds.append(kind); return [key, number];
+        });
+        const resultSlot = h('div', 'ovfd-aiwork-slot');
+        const fallback = h('span', 'ovfd-aiwork-fallback', 'Latest public result unavailable');
+        resultSlot.append(fallback);
+        const more = h('a', 'ovfd-aiwork-more', 'See all of it'); more.href = AI_WORK_URL; more.append(glyph('go'));
+        card.append(head, kinds, resultSlot, more); box.append(card);
         let asked = false;
         box.load = () => {
             if (asked) return; asked = true;
             readAiWork().then((data) => {
                 if (!data) return;
-                title.textContent = `${data.total.toLocaleString()} pieces of work finished`;
-                const delta = Number.isSafeInteger(data.previous_total) ? data.total - data.previous_total : null;
-                detail.textContent = `Last 24 completed hours${delta == null ? '' : ` · ${delta > 0 ? '+' : ''}${delta.toLocaleString()} vs the day before`}. Through ${new Date(data.as_of).toISOString().slice(0, 16).replace('T', ' ')} UTC.`;
+                title.textContent = 'AI finished ' + data.total.toLocaleString('en-US') + (data.total === 1 ? ' task' : ' tasks') + ' in 24 hours';
+                const previous = data.previous_total;
+                if (Number.isSafeInteger(previous) && previous > 0 && data.total > previous) {
+                    const pct = Math.round(100 * (data.total - previous) / previous);
+                    const up = h('span', 'ovfd-aiwork-up', pct ? pct.toLocaleString('en-US') + '%' : '<1%');
+                    up.setAttribute('aria-label', 'Up ' + up.textContent + ' from the previous 24 hours');
+                    up.prepend(glyph('arrow')); trend.append(up);
+                }
+                const breakdown = aiWorkKinds(data);
+                if (breakdown) for (const [key, number] of numbers) {
+                    number.textContent = breakdown.get(key).toLocaleString('en-US'); number.removeAttribute('role'); number.removeAttribute('aria-label');
+                }
                 const latest = data.latest;
-                if (!latest || typeof latest.title !== 'string' || !latest.title.trim()) return;
+                if (!latest || latest.public === false || latest.withheld === true ||
+                    (latest.visibility != null && latest.visibility !== 'public') || typeof latest.title !== 'string' || !latest.title.trim()) return;
                 const href = aiWorkResultUrl(latest.url);
                 if (!href) return;
                 const result = h('a', 'ovfd-aiwork-result'); result.href = href;
@@ -4074,7 +4227,14 @@
                         }
                     } catch { /* An unavailable image leaves the result's title. */ }
                 }
-                result.append(h('span', '', `Latest public result: ${latest.title.slice(0, 180)}`), glyph('arrow')); box.append(result);
+                const resultWords = h('span', 'ovfd-aiwork-resultwords');
+                const site = new URL(href).hostname.split('.').pop();
+                const chip = h('span', 'ovfd-aiwork-site');
+                chip.append(brandOf({ url: href, site, site_name: site.charAt(0).toUpperCase() + site.slice(1) }));
+                const meta = h('small', 'ovfd-aiwork-meta'); meta.append(chip, h('span', '', 'Latest public result'));
+                resultWords.append(meta, h('span', 'ovfd-aiwork-resulttitle', latest.title.trim().slice(0, 180)));
+                result.append(resultWords, glyph('arrow')); resultSlot.replaceChildren(result);
+                try { if (root.OVMark && typeof root.OVMark.mount === 'function') root.OVMark.mount(result); } catch { /* site words remain */ }
             });
         };
         return box;
@@ -4087,10 +4247,13 @@
         const examples = h('div', 'ovfd-examples'); examples.setAttribute('aria-label', 'Example feed searches');
         const resultHead = h('div', 'ovfd-results'); resultHead.hidden = true;
         const chips = h('div', 'ovfd-chips'); chips.setAttribute('role', 'tablist'); chips.setAttribute('aria-label', 'Feed');
+        const newSlot = h('div', 'ovfd-new-slot');
+        const newButton = h('button', 'ovfd-new ovk-btn ovk-btn--quiet'); newButton.type = 'button'; newButton.hidden = true;
+        newSlot.append(newButton);
         const list = h('div', 'ovfd-list');
         const sentinel = h('div', 'ovfd-more');
         const highlight = aiWorkCard(); highlight.hidden = true;
-        el.append(examples, resultHead, chips, list, sentinel);
+        el.append(examples, resultHead, chips, newSlot, list, sentinel);
         el.insertBefore(highlight, list);
         const scope = feedScope(o);
         const emptyNote = () => h('p', 'ovh-note ovfd-caught', 'Nothing here yet.');
@@ -4114,11 +4277,28 @@
         // per page of a Deals poll; Network now names a burst once, and this keeps any repeat off the screen).
         const shownIds = new Set();
         const seen = seenCounter(o, el);
-        const add = (x, card, more = []) => { if (!card) return; list.append(card); seen.watch(card, x && x.id, more.map((one) => one && one.id)); };
+        // known: each drawn item's row (its card, items, how to draw it again, and the cursor of the page it came from).
+        const known = new Map(), pending = new Map();
+        let drawingPage = null;
+        const stamp = (x) => Date.parse(String(x && x.at || '')) || 0;
+        const add = (x, card, more = [], build = (items) => feedCard(items[0], o)) => {
+            if (!card) return;
+            list.append(card);
+            seen.watch(card, x && x.id, more.map((one) => one && one.id));
+            if (!query) {
+                const items = [x, ...more], row = { card, items, build, page: drawingPage };
+                card.dataset.ovfdId = String(x.id);
+                card.dataset.ovfdAt = String(stamp(x));
+                items.forEach((one) => { if (one && one.id) known.set(one.id, row); });
+            }
+        };
         // A card of several items: seen once, all of them are, so its views are the most any of them has (never their sum,
         // which would count one person once per row). 4.535.0: "OpenVibe right now" and a site's updates always said 0.
         const mostViews = (items) => mostKnown(items.map((x) => x && x.counts && x.counts.views));
-        const addAll = (items, card, acts) => add(items[0], withActs(card, { ...acts, url: items[0].url, counts: { views: mostViews(items) } }, safe(items[0].url) || acts.home, o), items.slice(1));
+        const addAll = (items, card, acts, render) => {
+            const build = (current) => withActs(render(current), { ...acts, group: { items: current }, url: current[0].url, counts: { views: mostViews(current) } }, safe(current[0].url) || acts.home, o);
+            add(items[0], withActs(card, { ...acts, url: items[0].url, counts: { views: mostViews(items) } }, safe(items[0].url) || acts.home, o), items.slice(1), build);
+        };
         // Names wear what their people wear (OpenVibe.Inventory through items.js, where the page has it).
         const decorate = () => {
             wearSiteLines(list, o);
@@ -4234,6 +4414,8 @@
             resultHead.textContent = '';
             resultHead.hidden = !query; chips.hidden = !!query || !!glimpse; sentinel.hidden = !!query;
             examples.hidden = !!query || !!glimpse;
+            // What waits behind the button belongs to the feed, not to these results: it is out of reach while a search shows.
+            if (query) newButton.hidden = true;
             syncHighlight();
             // Only the current view may consume a reply or move the feed cursor.
             ++seq;
@@ -4252,6 +4434,7 @@
                         player.observe(box);
                     });
                     pausedCards = null;
+                    showPending();
                     more(!cursor);
                 } else {
                     cursor = null; done = false; more(true);
@@ -4313,11 +4496,13 @@
             busy = true; const my = ++seq;
             syncHighlight();
             if (first) {
-                list.textContent = ''; overflow.replaceChildren(); shownIds.clear(); lastDay = ''; glimpsePages = 0;
+                list.textContent = ''; overflow.replaceChildren(); shownIds.clear(); known.clear(); pending.clear(); newButton.hidden = true; lastDay = ''; glimpsePages = 0;
             }
             skeletons();
-            const j = await loadFeed(o, kind, cursor, scope);
+            const from = cursor;
+            const j = await loadFeed(o, kind, from, scope);
             if (my !== seq) return;
+            drawingPage = from;
             clearSkels();
             if (j && scope.scoped) j.items = j.items.filter((x) => inScope(scope, x) && (!kind || kind === 'following' || String(x.kind || '') === kind));   // and a tab is its kind
             if (!j) {
@@ -4342,16 +4527,16 @@
             let urun = [];
             // Blog posts back to back (the same day: a day line flushes them) are one post set apart, the rest under it (Ask 46).
             let brun = [];
-            const flushBlogs = () => { if (brun.length) add(brun[0], blogRun(brun, o)); brun = []; };
+            const flushBlogs = () => { if (brun.length) add(brun[0], blogRun(brun, o), brun.slice(1), (current) => blogRun(current, o)); brun = []; };
             const flushUpdates = () => {
                 if (urun.length >= 3) {
-                    addAll(urun, updatesCard(urun), { kind: 'update', group: { items: urun } });
+                    addAll(urun, updatesCard(urun), { kind: 'update', group: { items: urun } }, (current) => updatesCard(current));
                 } else urun.forEach((x) => add(x, feedCard(x, o)));
                 urun = [];
             };
             const flushLives = () => {
                 if (run.length >= 2) {
-                    addAll(run, livesCard(run), { kind: 'stream', group: { items: run } });
+                    addAll(run, livesCard(run), { kind: 'stream', group: { items: run } }, (current) => livesCard(current));
                 } else run.forEach((x) => add(x, feedCard(x, o)));
                 run = [];
             };
@@ -4360,7 +4545,7 @@
             // (no time of their own) sit between, under the day they were woven into.
             // 4.334.0 (the owner, 11-21: "the way everything is organized and listed and ordered is … broken … It needs to be
             // better in order"): For you came ranked (score, then one site at a time), so the day lines read Yesterday,
-            // Today, Yesterday. A page is drawn in time now, newest first; what is live now leads under its own line; a day
+            // Today, Yesterday. A page is drawn in time now, newest first; a day
             // line is drawn only when the day is older than the last one; the network's numbers are one card; and the same
             // thing done by several people (an achievement, a quest) is one card of their faces.
             const dayStart = (t) => { const d = new Date(t); return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(); };
@@ -4375,14 +4560,9 @@
                 flush(); lastDay = String(d); list.append(dayLine(t));
             };
             const fresh = j.items.filter((x) => x && x.id && !shownIds.has(x.id) && shownIds.add(x.id));
-            const parts = arrangeFeed(fresh, { first, kind });
-            if (parts.live.length && (!glimpse || scope.scoped)) {
-                if (!glimpse) list.append(sectionLine('Live now', 'live'));
-                parts.live.forEach((x) => add(x, feedCard(x, o)));
-            }
-            parts.rest.forEach((x) => {
-                if (x.ovfdPulse) { mark(x.ovfdPulse[0]); flush(); addAll(x.ovfdPulse, pulseCard(x.ovfdPulse, o), { kind: 'report', home: 'https://openvibe.report' }); return; }
-                if (x.ovfdSame) { mark(x.ovfdSame[0]); flush(); addAll(x.ovfdSame, sameCard(x.ovfdSame, o), { kind: String(x.ovfdSame[0].kind || 'post'), group: { items: x.ovfdSame } }); return; }
+            arrangeFeed(fresh, { kind }).forEach((x) => {
+                if (x.ovfdPulse) { mark(x.ovfdPulse[0]); flush(); addAll(x.ovfdPulse, pulseCard(x.ovfdPulse, o), { kind: 'report', home: 'https://openvibe.report' }, (current) => pulseCard(current, o)); return; }
+                if (x.ovfdSame) { mark(x.ovfdSame[0]); flush(); addAll(x.ovfdSame, sameCard(x.ovfdSame, o), { kind: String(x.ovfdSame[0].kind || 'post'), group: { items: x.ovfdSame } }, (current) => sameCard(current, o)); return; }
                 mark(x);
                 if (past(x) && !kind) { flushUpdates(); flushBlogs(); run.push(x); return; }
                 if (updateish(x) && !kind) { flushLives(); flushBlogs(); if (urun.length && urun[0].site !== x.site) flushUpdates(); urun.push(x); return; }
@@ -4399,6 +4579,7 @@
             }
             cursor = j.next_cursor || null;
             done = !cursor || (!!glimpse && (list.children.length >= glimpse || glimpsePages >= 4));
+            if (first) lastCheck = Date.now();
             busy = false;
             sentinel.textContent = '';
             if (glimpse) {
@@ -4469,7 +4650,119 @@
         }
         if (!glimpse) startPager();
         more(true);
-        return { update() {}, search: q => search(q), get query() { return query; } };
+        let lastCheck = 0, checking = false;
+        function showPending() {
+            const n = [...pending.keys()].filter((id) => !known.has(id)).length;
+            newButton.textContent = n ? `${n} new` : 'Updates';
+            newButton.setAttribute('aria-label', n ? `Show ${n} new feed post${n === 1 ? '' : 's'}` : 'Show feed updates');
+            newButton.hidden = !pending.size || !!query;
+        }
+        const redrawDays = () => {
+            if (glimpse) return;
+            list.querySelectorAll(':scope > .ovfd-day').forEach((line) => line.remove());
+            let day = Infinity;
+            for (const card of [...list.children]) {
+                const at = Number(card.dataset.ovfdAt);
+                if (!at) continue;
+                // As mark(): a time ahead of this clock counts as now, and a line is drawn only where the day gets older.
+                const t = Math.min(at, Date.now()), d = new Date(t), start = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+                if (start >= day) continue;
+                day = start; list.insertBefore(dayLine(t), card);
+            }
+            if (day !== Infinity) lastDay = String(day);
+        };
+        // The cards the person is reading: the first one under the top edge, and those down to the bottom edge.
+        const inView = () => {
+            const sc = el.closest('.ovs-list');
+            const scrollable = !!sc && sc.scrollHeight > sc.clientHeight + 1;
+            const box = scrollable ? sc.getBoundingClientRect() : { top: 0, bottom: root.innerHeight || document.documentElement.clientHeight || 0 };
+            const cards = [...list.children].filter((card) => card.dataset.ovfdAt);
+            const first = cards.findIndex((card) => card.getBoundingClientRect().bottom > box.top);
+            const shown = first < 0 ? [] : cards.slice(first).filter((card, i) => i === 0 || card.getBoundingClientRect().top < box.bottom);
+            return { sc, scrollable, cards: shown };
+        };
+        newButton.addEventListener('click', () => {
+            // A search's results are not the feed: nothing queued is put among them (the button is hidden then too).
+            if (query || !pending.size) return;
+            const { sc, scrollable, cards: reading } = inView();
+            const anchor = reading[0];
+            const top = anchor?.getBoundingClientRect().top;
+            const atTop = scrollable ? sc.scrollTop < 24 : root.scrollY < 24;
+            const changes = [...pending.values()].sort((a, b) => stamp(b) - stamp(a));
+            pending.clear();
+            const touched = new Set();
+            changes.forEach((x) => {
+                const row = known.get(x.id);
+                if (row) {
+                    if (touched.has(row)) return;
+                    touched.add(row);
+                    const current = row.items.map((item) => changes.find((one) => one.id === item.id) || item);
+                    const card = row.build(current);
+                    if (!card) return;
+                    card.dataset.ovfdId = String(current[0].id);
+                    card.dataset.ovfdAt = String(stamp(current[0]));
+                    row.card.replaceWith(card); row.card = card; row.items = current;
+                    current.forEach((item) => known.set(item.id, row));
+                    seen.watch(card, current[0].id, current.slice(1).map((item) => item.id));
+                } else {
+                    const card = feedCard(x, o);
+                    if (!card) return;
+                    card.dataset.ovfdId = String(x.id);
+                    card.dataset.ovfdAt = String(stamp(x));
+                    const before = [...list.children].find((node) => node.dataset.ovfdAt && Number(node.dataset.ovfdAt) < stamp(x));
+                    list.insertBefore(card, before || null);
+                    known.set(x.id, { card, items: [x], build: (items) => feedCard(items[0], o), page: null });
+                    shownIds.add(x.id);
+                    seen.watch(card, x.id, []);
+                }
+                const i = loaded.findIndex((item) => item.id === x.id);
+                if (i >= 0) loaded[i] = x; else loaded.push(x);
+            });
+            loaded.sort((a, b) => stamp(b) - stamp(a));
+            redrawDays(); decorate();
+            if (typeof o.mountIcons === 'function') o.mountIcons(list);
+            showPending();
+            if (!atTop && anchor && top != null && anchor.isConnected) {
+                const delta = anchor.getBoundingClientRect().top - top;
+                if (scrollable) sc.scrollTop += delta; else root.scrollBy(0, delta);
+            }
+        });
+        async function refresh() {
+            if (glimpse || checking || busy || query || !el.isConnected || Date.now() - lastCheck < 15000) return;
+            checking = true; lastCheck = Date.now();
+            try {
+                const currentKind = kind, currentSeq = seq;
+                // Page one brings what is new; an older page the person has scrolled to is read again (Network's cursor is a
+                // place in time, so it is the same stretch) for changes to the cards drawn from it, at most two of them.
+                const pages = [null];
+                for (const card of inView().cards) {
+                    const row = known.get(card.dataset.ovfdId);
+                    if (row && row.page && !pages.includes(row.page) && pages.length < 3) pages.push(row.page);
+                }
+                const answers = await Promise.all(pages.map((c) => loadFeed(o, kind, c, scope)));
+                if (query || kind !== currentKind || seq !== currentSeq) return;
+                answers.forEach((j, n) => {
+                    if (!j) return;   // a page that did not load says nothing: what is queued stays queued
+                    for (const x of j.items) {
+                        if (!x || !x.id || scope.scoped && !inScope(scope, x)) continue;
+                        const row = known.get(x.id);
+                        // An older page's card not drawn yet is the next page's, not news.
+                        if (!row && n > 0) continue;
+                        // The newest answer decides: a card that is back to what is drawn drops its queued change; other queued posts stay.
+                        if (!row || JSON.stringify(row.items.find((item) => item.id === x.id)) !== JSON.stringify(x)) pending.set(x.id, x);
+                        else pending.delete(x.id);
+                    }
+                });
+                showPending();
+            } finally { checking = false; }
+        }
+        if (typeof setInterval === 'function') {
+            const poll = setInterval(() => {
+                if (!el.isConnected) { clearInterval(poll); return; }
+                if (el.closest('.ovs.is-open') || !el.closest('.ovs')) refresh();
+            }, 45000);
+        }
+        return { update(next) { if (next) o = next; refresh(); }, search: q => search(q), get query() { return query; } };
     }
     function feedStyles() { cssLink('ovh-styles', 'ov-home.css', CSS_REV['ov-home.css']); }
 

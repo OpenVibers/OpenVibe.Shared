@@ -6,6 +6,8 @@
             [data-ov-status="running"] > .ovnav-st { width: 10px; min-width: 10px; height: 10px; padding: 0; top: 1px; right: 1px; }
             /* 4.295.0: waiting carries its number (the owner: "What is this yellow dot trying to indicate?"). */
             [data-ov-status="waiting"] > .ovnav-st { min-width: 18px; height: 18px; padding: 0 5px; top: -5px; right: -5px; color: #2b1a00; }
+            /* DESK-04: a new session report carries its number in the theme's accent, still (nothing is running). */
+            [data-ov-status="report"] > .ovnav-st { min-width: 18px; height: 18px; padding: 0 5px; top: -5px; right: -5px; }
             .ovnav-callout { position: fixed; z-index: 2147483000; max-width: min(280px, calc(100vw - 16px)); padding: 9px 13px; border: 0; border-radius: 14px; cursor: pointer;
                 font: 650 13.5px/1.3 var(--font-sans, system-ui, sans-serif); color: #2b1a00; background: var(--warning, #f5a524); box-shadow: 0 12px 28px -12px rgba(0, 0, 0, .6);
                 animation: ovnav-callout-in .32s cubic-bezier(.3, 1.4, .4, 1) both; transition: opacity .25s, transform .25s; }
@@ -16,11 +18,14 @@
             [data-ov-status^="timer"] > .ovnav-st { top: auto; bottom: -8px; right: 50%; transform: translateX(50%); height: 15px; padding: 0 5px; font-size: 9.5px; }
             [data-ov-status="waiting"] > .ovnav-st { --st: var(--warning, #f5a524); }
             [data-ov-status="timer-done"] > .ovnav-st { --st: var(--success, #22c55e); color: #052e14; }
-            [data-ov-status="running"] > .ovnav-st { animation: ovnav-st-breathe 1.8s ease-in-out infinite; }
-            [data-ov-status="waiting"] > .ovnav-st { animation: ovnav-st-breathe 1.2s ease-in-out infinite; }
-            @keyframes ovnav-st-breathe { 50% { box-shadow: 0 0 0 2px var(--bg-primary, #0b0f19), 0 0 0 6px color-mix(in srgb, var(--st) 30%, transparent); } }
-            html[data-ov-motion=calm] [data-ov-status] > .ovnav-st { animation-duration: 3.2s; }
-            html[data-ov-motion=off] .ovnav-st { animation: none; }
+            /* 12-28 (heroes-hold-still): the breath is a halo of its own that only fades in and out (opacity: the compositor
+               draws it); its box-shadow keyframe restyled and repainted the bar every frame while a run went on. */
+            .ovnav-st::after { content: ""; position: absolute; inset: -6px; border: 4px solid color-mix(in srgb, var(--st) 30%, transparent); border-radius: inherit; opacity: 0; pointer-events: none; }
+            [data-ov-status="running"] > .ovnav-st::after { animation: ovnav-st-breathe 1.8s ease-in-out infinite; }
+            [data-ov-status="waiting"] > .ovnav-st::after { animation: ovnav-st-breathe 1.2s ease-in-out infinite; }
+            @keyframes ovnav-st-breathe { 0%, 100% { opacity: 0; transform: scale(.75); } 50% { opacity: 1; transform: none; } }
+            html[data-ov-motion=calm] [data-ov-status] > .ovnav-st::after { animation-duration: 3.2s; }
+            html[data-ov-motion=off] .ovnav-st, html[data-ov-motion=off] .ovnav-st::after { animation: none; }
             /* 4.220.0: the panels live in the menu only (the floating card, its pill and tab bar are gone). */
             .ovdk { position: relative; display: flex; flex-direction: column; overflow: hidden; box-sizing: border-box; width: 100%; height: 100%; min-height: 0;
                 color: var(--text-primary, #ececf1); font-family: inherit; container-type: inline-size; }
