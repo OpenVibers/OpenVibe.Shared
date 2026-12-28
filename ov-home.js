@@ -2146,6 +2146,10 @@
             || ['private', 'unlisted', 'explicit', 'nsfw', 'sensitive'].some(k => x[k] != null && x[k] !== false));
         return !withheld(c) && !withheld(c?.media);
     }
+    // A folded run's child as Network sends it (groupItem, server/feed/card.js) is { id, url, title, media, views }: no
+    // visibility, and the fold takes a person's items whatever their visibility. Only a child that says it is public gets
+    // more than a run showed before: a fourth profile picture or banner, its own playing preview. Unflagged: the still.
+    const childPublic = (x) => !!x && richAllowed(x) && (x.visibility === 'public' || x.audience === 'public' || x.audience === 'everyone');
     // A folded row inherits the first item's address, media and identity; its title and counts describe the
     // unfiltered group. Project once at feed/search intake so the reel, fallback, actions and seen ID all agree.
     function visibleMediaGroup(c) {
@@ -2155,9 +2159,11 @@
         if (items.length === rows.length) return c; // preserve the supplied total for an ordinary paged group
         if (!items.length || !richAllowed({ ...c, media: null })) return null;
         const first = items[0], n = items.length;
+        // The lead's visibility is the card's own; another child's is unknown (childPublic), so it leads without a preview.
+        const media = first.id === c.id || childPublic(first) || !first.media ? first.media : { ...first.media, preview: undefined };
         const word = { avatar: 'profile pictures', banner: 'banners', pic: 'pictures', meme: 'memes', video: 'videos', clip: 'clips' }[c.kind];
         return { kind: c.kind, site: c.site, site_name: c.site_name, actor: c.actor, subject: c.subject, at: c.at,
-            id: first.id, url: first.url, media: first.media, title: n === 1 ? first.title : `${n} ${word}`,
+            id: first.id, url: first.url, media, title: n === 1 ? first.title : `${n} ${word}`,
             ...(n === 1 ? {} : { group: { count: n, items } }) };
     }
     function stopPreview() {
@@ -3365,7 +3371,7 @@
         const coupon = kind === 'deal' && c.site === 'coupons';
         const couponRun = coupon && Array.isArray(c.group?.items) && c.group.items.length >= 2;
         // The run contains one real link per offer, never links inside a card-wide anchor.
-        const picRun = rich && photoKind(kind) && Array.isArray(c.group?.items) && c.group.items.filter(x => /^https:/.test(safe(x?.media?.thumb) || '')).length >= 2;
+        const picRun = rich && photoKind(kind) && reelShown(c).length >= 2;
         const a = h(couponRun || picRun ? 'div' : 'a', `ovfd-card ovfd-k-${kind.replace(/[^a-z]/g, '')}${coupon ? ' is-coupon' : ''}${blogPost ? ' ovfd-blog-a' : ''}${story ? ' ovfd-rich-story' : ''}`);
         if (!couponRun && !picRun) a.href = url;
         if (kind === 'rundown') a.setAttribute('aria-label', `The Rundown: ${String(c.title || '').replace(/^Rundown:\s*/i, '').slice(0, 160)}`);
@@ -3578,11 +3584,19 @@
      * under it. Titles all the same ("Recording: Cat" twice) are said once, under the card's title. Pointing at a picture
      * points the card's link at it, so each opens its own page (a middle click and Copy link too).
      */
-    function reelOf(c, a) {
-        if (!['video', 'clip', 'pic', 'meme', 'avatar', 'banner'].includes(String(c.kind || ''))) return null;
+    const reelPic = (x) => { const th = x && x.media && safe(x.media.thumb); return th && /^https:/.test(th) ? th : ''; };
+    /** The tiles a run's reel shows (at most four), or none. Profile pictures and banners were a list of three before
+     *  (groupList): their grid of four is only for children that say they are public (childPublic). */
+    function reelShown(c) {
+        const kind = String(c.kind || '');
+        if (!['video', 'clip', 'pic', 'meme', 'avatar', 'banner'].includes(kind)) return [];
         const g = c.group && Array.isArray(c.group.items) ? c.group.items : [];
-        const pic = (x) => { const th = x && x.media && safe(x.media.thumb); return th && /^https:/.test(th) ? th : ''; };
-        const shown = g.filter((x) => pic(x)).slice(0, 4);
+        const shown = g.filter((x) => reelPic(x)).slice(0, 4);
+        if (shown.length < 2 || ((kind === 'avatar' || kind === 'banner') && !shown.every(childPublic))) return [];
+        return shown;
+    }
+    function reelOf(c, a) {
+        const shown = reelShown(c), pic = reelPic, g = c.group && Array.isArray(c.group.items) ? c.group.items : [];
         if (shown.length < 2) return null;
         const pictures = photoKind(c.kind) && richAllowed(c), links = pictures && a.tagName.toLowerCase() === 'div';
         const reel = h('span', `ovfd-reel is-n${shown.length}${pictures ? ' is-pictures' : ''}`);
@@ -3613,7 +3627,7 @@
             reel.append(tile);
             // A grouped recording or clip keeps its own supplied preview too;
             // the same single active player is shared with standalone cards.
-            if (['video', 'clip'].includes(c.kind) && richAllowed(c) && richAllowed(x)) watchPreview(box, { ...x, kind: c.kind });
+            if (['video', 'clip'].includes(c.kind) && richAllowed(c) && childPublic(x)) watchPreview(box, { ...x, kind: c.kind });
         });
         return { reel, same };
     }

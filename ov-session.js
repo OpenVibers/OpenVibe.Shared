@@ -111,7 +111,7 @@
     }
     function ovFetch(...args) { return ovNetworkFetch((...xs) => fetch(...xs), ...args); }
     // END network origin policy
-    const CSS_REV = { 'ov-session.css': 'c47f36b3b101' };
+    const CSS_REV = { 'ov-session.css': 'e11ea8d1a9b6' };
     // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function cssLink(id, file, rev, d) {

@@ -106,6 +106,21 @@ function saysNoAi(html, header) {
     if ([].concat(header ?? []).some(no)) return true;
     return (String(html || '').match(ROBOTS_META) || []).some((tag) => { const m = tag.match(CONTENT_ATTR); return m && no(attrText(m[1] ?? m[2] ?? m[3])); });
 }
+// A robots meta for every crawler or for one (googlebot, bingbot): each one's noindex keeps the page out of an index.
+const ROBOTS_NAME = /^(?:robots|[a-z0-9_-]*bot)$/i;
+const NOINDEX = /(?:^|[\s,;:])(?:noindex|none)(?=$|[\s,;])/i;
+/** Does the page keep itself out of search indexes, by its X-Robots-Tag (for every crawler or one) or a robots meta (noindex or none)?
+ *  The meta is read from the parsed page, as a crawler reads it: one in a comment, a script, a style, a textarea, a <template> or an
+ *  <svg>/<math> is text or inert markup, not the page's robots meta. */
+function saysNoIndex(html, header) {
+    if ([].concat(header ?? []).some((v) => NOINDEX.test(String(v || '')))) return true;
+    html = String(html || '');
+    // No word that could say it anywhere (entities included): nothing to parse.
+    if (!/noindex|none|&/i.test(html)) return false;
+    const { document } = parseHTML(html);
+    return [...document.querySelectorAll('meta[name][content]')].some((m) => !m.closest('template, svg, math')
+        && ROBOTS_NAME.test(String(m.getAttribute('name')).trim()) && NOINDEX.test(m.getAttribute('content')));
+}
 const estimateTokens = (text) => Math.ceil(String(text || '').length / 4);
 // The body both token counts measure: frontmatter plus the blank separator line after it excluded.
 const afterFrontmatter = (body) => String(body).replace(/^---\n[\s\S]*?\n---\n\n?/, '');
@@ -244,11 +259,13 @@ function publicPage(req, path) {
             // Public: the page may be kept by anyone, or it tells search engines to index it (4.370.1: Community and Space send every page
             // "private, no-store" with "index, follow" in it). A page that says neither has no twin.
             const kept = !/\b(?:private|no-store)\b/i.test(res.headers['cache-control'] || 'private');
-            if (!kept && /\bnoindex\b|\bnone\b/i.test(res.headers['x-robots-tag'] || '')) return drop(null);
+            // A page kept out of search indexes has no copy for them either, however it is cached.
+            if (saysNoIndex('', res.headers['x-robots-tag'])) return drop(null);
             const parts = []; let size = 0;
             res.on('data', (c) => { size += c.length; if (size > AUTO_MAX_BYTES) { ask.destroy(); resolve(null); } else parts.push(c); });
             res.on('end', () => {
                 const html = Buffer.concat(parts).toString('utf8');
+                if (saysNoIndex(html)) return resolve(null);
                 if (!kept && !INDEXED.test(html)) return resolve(null);
                 // A page that says no to AI training (its header or its robots meta) has a twin that says no too.
                 return resolve({ status, html, kept, updated: res.headers['last-modified'] ? new Date(res.headers['last-modified']).toISOString() : null,
@@ -1105,6 +1122,12 @@ function mount(app, { descriptor = {}, render, auto = true, search = null, class
         res.setHeader('Cache-Control', negotiated ? 'private, max-age=300' : 'public, max-age=300');
         res.setHeader('X-Markdown-Tokens', String(estimateTokens(afterFrontmatter(body))));
         res.setHeader('Content-Signal', signalFor(page));
+        // A page that keeps itself out of search indexes keeps its copy out too (render() pages; publicPage makes no copy of one).
+        if (page && saysNoIndex(page.html)) {
+            const had = [].concat(res.getHeader('X-Robots-Tag') ?? []).map(String).filter(Boolean);
+            // A value scoped to one crawler ("googlebot: noindex") stays, and every other crawler is told too.
+            if (!had.some((v) => !/^\s*[a-z0-9_-]+\s*:/i.test(v) && NOINDEX.test(v))) res.setHeader('X-Robots-Tag', had.length ? [...had, 'noindex'] : 'noindex');
+        }
         if (!mayTrain(page)) noTraining(res);
         return tagged(req, res, 'md', body);
     };
@@ -1273,4 +1296,4 @@ function mount(app, { descriptor = {}, render, auto = true, search = null, class
     app.use(layer);
 }
 
-module.exports = { mount, publicPage, answersItself, agentManifest, markdownTwin, searchMarkdown, linkHeaderTags, twinUrl, mayHaveTwin, estimateTokens, SIGNAL, NO_TRAIN_SIGNAL, UNREADABLE_SIGNAL, contentSignal, noTraining, noTrainingMeta, saysNoAi, authorsMayTrain };
+module.exports = { mount, publicPage, answersItself, agentManifest, markdownTwin, searchMarkdown, linkHeaderTags, twinUrl, mayHaveTwin, estimateTokens, SIGNAL, NO_TRAIN_SIGNAL, UNREADABLE_SIGNAL, contentSignal, noTraining, noTrainingMeta, saysNoAi, saysNoIndex, authorsMayTrain };
