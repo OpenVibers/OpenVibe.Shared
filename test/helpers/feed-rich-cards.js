@@ -41,7 +41,8 @@ module.exports = { items, thumb, row, silentVideo };
 // Group producers copy the first child's target and use the unfiltered size for the headline.
 function mixedPictures(kind, order = 'last') {
     const site = {avatar:'network', banner:'network', pic:'pics', meme:'meme'}[kind];
-    const child = (key) => ({ id:`f:${site}:${kind}:${key}`, title:`${key} image`, url:`https://openvibe.${site}/example/${key}`, media:thumb(key) });
+    // This producer flags every child (the public ones too); networkRun below is Network's own shape, with no flag.
+    const child = (key) => ({ id:`f:${site}:${kind}:${key}`, title:`${key} image`, url:`https://openvibe.${site}/example/${key}`, media:thumb(key), visibility:'public' });
     const held = child('withheld-marker');
     if (kind === 'avatar') held.visibility = 'followers';
     if (kind === 'banner') held.media.explicit = true;
@@ -54,3 +55,17 @@ function mixedPictures(kind, order = 'last') {
         group:{count:members.length,items:members}};
 }
 module.exports.mixedPictures = mixedPictures;
+
+// A run exactly as OpenVibe.Network folds and serializes it (server/feed/card.js at 5666487e: foldCards keeps the
+// first card's fields and maps each folded card through groupItem, which keeps id, url, title, media and views only).
+// The fold takes a person's cards whatever their visibility; a followers-only card says so on itself, never in the run.
+function networkRun(kind, n, { followers = [n - 1], preview = false } = {}) {
+    const site = {avatar:'network', banner:'network', pic:'pics', meme:'meme', video:'live', clip:'live'}[kind];
+    const cards = Array.from({ length:n }, (_, i) => ({ ...row(200 + i, kind, site, `${kind} ${i + 1}`, ''),
+        media:thumb(followers.includes(i) ? `followers-only-${i}` : `run-public-${i}`, 1, preview ? { preview:`https://feed-pictures.test/${followers.includes(i) ? 'followers-only' : 'run-public'}-${i}.mp4`, length:20 } : {}),
+        ...(followers.includes(i) ? { visibility:'followers' } : {}) }));
+    const groupItem = (card) => ({ id:card.id, url:card.url, title:card.title, media:card.media, views:card.counts.views });
+    return { ...cards[0], title:`Fixture author added ${n} ${kind}s`, text:'', group:{ count:n, items:cards.slice(0, 20).map(groupItem), views:3 * n },
+        counts:{ ...cards[0].counts, people:n } };
+}
+module.exports.networkRun = networkRun;
