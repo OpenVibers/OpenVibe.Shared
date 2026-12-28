@@ -709,8 +709,12 @@
             });
         };
         repaintRecent = paintRecent;
-        input.addEventListener('focus', paintRecent);
-        input.addEventListener('input', paintRecent);
+        // ov-trending attaches after this, so its own focus and input listeners put its line back only after these have
+        // looked: a menu just opened (the line hidden while it was closed) showed "Suggested" on one opening and not the
+        // next, and an emptied box never (12-28). Look again in the next frame, before it is drawn.
+        const paintRecentNow = () => { paintRecent(); try { requestAnimationFrame(paintRecent); } catch { /* no frames */ } };
+        input.addEventListener('focus', paintRecentNow);
+        input.addEventListener('input', paintRecentNow);
         input.addEventListener('blur', () => { recentEl.hidden = true; });
         // Back closes the search first (12-11): the box in use is a layer of the menu (layerOpen below).
         // The box the menu opened on (a shortcut, a query) is the menu itself: one Back closes it. Only a box the person
