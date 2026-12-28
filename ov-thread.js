@@ -33,7 +33,7 @@
     // Motion off (html[data-ov-motion=off], theme-loader.js) is the only setting that skips an effect; Calm plays it.
     var reduce = document.documentElement.getAttribute('data-ov-motion') === 'off';
     var canCopy = !!(root.navigator && navigator.clipboard && navigator.clipboard.writeText);
-    const THREAD_REV = { 'ov-composer.js': '45dd973d38e1', 'ov-combo.js': 'c983a76246a7', 'player.js': '6e1332099b9d', 'player.css': 'f7a39d80fbe9' };
+    const THREAD_REV = { 'ov-composer.js': '45dd973d38e1', 'ov-combo.js': 'c983a76246a7', 'player.js': 'c5efec87294d', 'player.css': 'f7a39d80fbe9' };
     var selfSrc = (document.currentScript && document.currentScript.src) || '';
     // 4.202.0: the one dropdown for a field (ov-combo.js: a repository, a person), wherever a page asks for it.
     function loadCombo() {
