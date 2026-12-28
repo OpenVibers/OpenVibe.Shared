@@ -8,7 +8,11 @@
 //   - left alone, each plays on to that same frame and stops; off the screen they stop at once;
 //   - the chat grows: the new names are the newest twelve, found without a MutationObserver;
 //   - a focused name scrolled off the screen stands still; a sign 25 ms before the deadline still ends (a page clock);
-//   - Calm plays them slower, Off and a print keep them still; one IntersectionObserver and one listener for the page.
+//   - Calm plays them slower, Off and a print keep them still; one IntersectionObserver and one listener for the page;
+//   - 12-28 second review: under Calm, with the real theme-loader.js, an animation that starts around a moving name, or
+//     another display change, does not slow it below Calm's rate; an OBS browser source with no navbar (items.js alone, as Live's OBS chat) moves its
+//     newest names with nobody touching it; a page that sets Off when the device asks for less motion (Chat's room
+//     embed, no theme-loader) stops them at once, while somebody is still there.
 // Skipped (exit 0) without Chrome or with OV_SKIP_BROWSER=1.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -54,11 +58,24 @@ window.same = (a, b) => a.map((x, i) => { const y = b[i], p = nums(x), q = nums(
 window.load = () => new Promise((ok, no) => { counting = true; const s = document.createElement('script'); s.src = '/shared/name-motion.js'; s.onload = () => { counting = false; ok(1); }; s.onerror = no; document.head.appendChild(s); });
 </script></body></html>`;
 
+// The same chat with something in the head and after the names.
+const pageWith = (head, tail = '') => PAGE.replace('<link rel="icon" href="data:,">', `<link rel="icon" href="data:,">${head}`).replace('</body>', `${tail}</body>`);
+const PAGES = {
+    '/': PAGE,
+    // Calm in this browser (theme-loader.js reads it before the first paint), and a box that can start an animation.
+    '/calm': pageWith(`<script>localStorage.setItem('ov_display', JSON.stringify({ motion: 'reduced', at: 1 }));</script><script src="/shared/theme-loader.js"></script>
+<style>.flash{animation:flash .4s ease-out}@keyframes flash{from{opacity:.8}to{opacity:1}}</style>`, `<script>window.flashed = 0; addEventListener('animationstart', (e) => { if (e.animationName === 'flash') flashed++; });</script>`),
+    // Live's OBS chat: an OBS browser source, items.css and items.js, no navbar.
+    '/obs': pageWith(`<script>window.obsstudio = { pluginVersion: '2.24.0' };</script>`, '<script src="/shared/items.js" defer></script>'),
+    // Chat's room embed (room-embed-mode.js): Off when the device asks for less motion, followed as it changes.
+    '/embed': pageWith(`<script>(function () { const html = document.documentElement, q = matchMedia('(prefers-reduced-motion: reduce)'); const apply = () => { if (q.matches) html.setAttribute('data-ov-motion', 'off'); else html.removeAttribute('data-ov-motion'); }; apply(); q.addEventListener('change', apply); })();</script>`),
+};
+
 const server = http.createServer((req, res) => {
     if (serveCss(req, res)) return;
     const u = req.url.split('?')[0];
-    if (u === '/shared/name-motion.js') { res.writeHead(200, { 'content-type': 'text/javascript' }); return res.end(fs.readFileSync(path.join(ROOT, 'name-motion.js'))); }
-    if (u === '/') { res.writeHead(200, { 'content-type': 'text/html' }); return res.end(PAGE); }
+    if (['/shared/name-motion.js', '/shared/items.js', '/shared/theme-loader.js'].includes(u)) { res.writeHead(200, { 'content-type': 'text/javascript' }); return res.end(fs.readFileSync(path.join(ROOT, u.slice('/shared/'.length)))); }
+    if (PAGES[u]) { res.writeHead(200, { 'content-type': 'text/html' }); return res.end(PAGES[u]); }
     res.writeHead(404); res.end();
 });
 
@@ -185,7 +202,72 @@ const server = http.createServer((req, res) => {
                 await p.close();
             }
         }
-        console.log('name-motion-chrome: animated names move only on the screen while somebody is there, the newest twelve, and rest on their frame, at 390 and 1280 px; a focused name off the screen and a sign at the deadline rest too');
+        // 12-28 second review. Each on its own page at 390 px.
+        const page = async (url, motion = 'no-preference') => {
+            const p = await h.openPage(browser, await browser.newContext(), { width: 390, height: 844 });
+            await p.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: motion }] });
+            await p.goto(base + url);
+            await h.eventually(async () => assert.equal(await p.evaluate('document.getAnimations().length > 60'), true, `${url}: every effect has its run`), { timeout: 5000 });
+            return p;
+        };
+        const rates = `JSON.stringify([...new Set(document.getAnimations().filter((a) => a.playState === 'running' && OURS.test(a.animationName || '')).map((a) => a.playbackRate))])`;
+        // Calm with theme-loader.js: an animation that starts on a box around moving names (theme-loader slows every
+        // endless run under it) leaves them at Calm's 0.6, not 0.6 × 0.6.
+        {
+            const p = await page('/calm');
+            const ev = (js) => p.evaluate(js);
+            try {
+                assert.equal(await ev(`document.documentElement.getAttribute('data-ov-motion')`), 'reduced', 'calm: theme-loader set Calm');
+                await ev('load()');
+                await h.eventually(async () => assert.equal(await ev('made.reports > 0'), true, 'calm: the observer has reported'), { timeout: 2000 });
+                await ev(`dispatchEvent(new MouseEvent('mousemove')); 1`);
+                assert.deepEqual(JSON.parse(await ev(rates)), [0.6], 'calm: the names play at 0.6');
+                // Another display setting changes under Calm (theme-loader paces every endless run, then sends ov:display).
+                await ev(`OpenVibeThemeLoader.display.set({ text: '112' }, { local: true }); dispatchEvent(new MouseEvent('mousemove')); 1`);
+                await ev('new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)))');
+                assert.deepEqual(JSON.parse(await ev(rates)), [0.6], 'calm: a text size change under Calm leaves them at 0.6');
+                // Other names move (the bottom of the chat; theme-loader has not paced them yet), and the box around them
+                // starts an animation.
+                await ev(`scrollTo(0, document.documentElement.scrollHeight); 1`);
+                await h.eventually(async () => assert.equal(await ev(`(dispatchEvent(new MouseEvent('mousemove')), runs(rows().at(-1)).some((a) => a.playState === 'running'))`), true, 'calm: the names at the bottom move'), { timeout: 3000 });
+                assert.deepEqual(JSON.parse(await ev(rates)), [0.6], 'calm: at 0.6');
+                await ev(`document.getElementById('chat').classList.add('flash'); 1`);
+                await h.eventually(async () => assert.equal(await ev('flashed'), 1, 'calm: the box around them started its animation'), { timeout: 2000 });
+                await ev('new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)))');
+                assert.deepEqual(JSON.parse(await ev(rates)), [0.6], 'calm: an animation around a moving name does not slow it below 0.6');
+            } finally { await p.close(); }
+        }
+        // Live's OBS chat: items.js loads name-motion.js (no navbar), and the stream's audience counts as somebody there.
+        {
+            const p = await page('/obs');
+            const ev = (js) => p.evaluate(js);
+            const json = async (js) => JSON.parse(await ev(`JSON.stringify(${js})`));
+            try {
+                await h.eventually(async () => assert.equal(await ev('window.__ovNameMotion === true'), true, 'obs: items.js loaded name-motion.js'), { timeout: 3000 });
+                assert.equal(await ev(`document.querySelectorAll('script[src*="name-motion"]').length`), 1, 'obs: once');
+                await h.eventually(async () => assert.deepEqual(await json('moving()'), await json('newest()'), 'obs: with nobody touching it, the newest twelve on the screen move'), { timeout: 3000 });
+                assert.equal((await json('moving()')).length, 12, 'obs: twelve of them');
+                assert.equal(await ev(`runs(rows().at(-1)).every((a) => a.playState !== 'running')`), true, 'obs: a name off the screen stands still');
+            } finally { await p.close(); }
+        }
+        // Chat's room embed: the device asks for less motion while names move and somebody is there; the page sets Off
+        // (no ov:display, no theme-loader) and the names stop at once.
+        {
+            const p = await page('/embed');
+            const ev = (js) => p.evaluate(js);
+            try {
+                await ev('load()');
+                await h.eventually(async () => assert.equal(await ev('made.reports > 0'), true, 'embed: the observer has reported'), { timeout: 2000 });
+                await ev(`dispatchEvent(new MouseEvent('mousemove')); 1`);
+                assert.equal(await ev('anyRunning() > 0'), true, 'embed: somebody is there, names move');
+                await p.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+                await h.eventually(async () => {
+                    assert.equal(await ev(`document.documentElement.getAttribute('data-ov-motion')`), 'off', 'embed: the page set Off');
+                    assert.equal(await ev(`dispatchEvent(new MouseEvent('mousemove')), anyRunning()`), 0, 'embed: Off from the device stops every name while somebody is still there');
+                }, { timeout: 2000 });
+            } finally { await p.close(); }
+        }
+        console.log('name-motion-chrome: animated names move only on the screen while somebody is there, the newest twelve, and rest on their frame, at 390 and 1280 px; a focused name off the screen and a sign at the deadline rest too; Calm keeps 0.6 beside theme-loader, an OBS chat moves its newest names, and Off from the device stops them at once');
     } finally {
         await browser.close();
         server.close();

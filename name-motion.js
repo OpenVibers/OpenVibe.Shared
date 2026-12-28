@@ -10,8 +10,9 @@
  * Starting again goes on from the frame it stands on, so nothing jumps.
  *
  * One IntersectionObserver and one listener for the page. A new name announces itself: its paused run still starts
- * (animationstart), so the page's changes are never looked at. navbar.js loads this file the first time a page draws
- * such a name. Motion Off: they stand still. Calm: they play slower (theme-loader's rate). A print stands still.
+ * (animationstart), so the page's changes are never looked at. navbar.js (or items.js, on a page without the navbar)
+ * loads this file the first time a page draws such a name. Motion Off: they stand still. Calm: they play slower
+ * (theme-loader's rate). A print stands still. An OBS browser source is watched by its stream: somebody is always there.
  */
 (function () {
     'use strict';
@@ -30,6 +31,9 @@
     let count = 0, here = 0, timer = 0, pointed = null, focused = null, printing = false;
 
     const present = () => Date.now() - here < AWAKE;
+    // An OBS browser source (Live's chat over a stream) is watched by the stream's audience, and nobody there ever moves
+    // a pointer: its names on the screen move as if somebody were there.
+    const watched = () => !!window.obsstudio;
     const motion = () => html.getAttribute('data-ov-motion') || (reduce && reduce.matches ? 'reduced' : '');
     // A warp hat goes with the name after it; anything else is its own.
     function unitOf(el) {
@@ -43,10 +47,12 @@
         return list.filter((a) => RUNS.test(a.animationName || ''));
     }
 
-    function play(u, rate) {
+    // again: set the rate even when it reads right. theme-loader's pacing goes through updatePlaybackRate, which is
+    // pending: playbackRate still reads the old rate, and the slower one lands a moment later.
+    function play(u, rate, again) {
         for (const a of runs(u)) {
             if (a.effect.getTiming().iterations !== Infinity) a.effect.updateTiming({ iterations: Infinity });
-            if (a.playbackRate !== rate) a.updatePlaybackRate(rate);
+            if (again || a.playbackRate !== rate) a.updatePlaybackRate(rate);
             if (a.playState !== 'running') a.play();
         }
     }
@@ -82,13 +88,13 @@
             if (s.seen) seen.push([s.n, u]);
         }
         if (!off) {
-            if (present()) for (const [, u] of seen.sort((x, y) => y[0] - x[0]).slice(0, MOST)) want.add(u);
+            if (watched() || present()) for (const [, u] of seen.sort((x, y) => y[0] - x[0]).slice(0, MOST)) want.add(u);
             // The name under the pointer or with the focus moves too, but only while it is on the screen: a focused name
             // scrolled away would otherwise repaint unseen for as long as it keeps the focus.
             for (const u of [pointed, focused]) if (u && names.has(u) && names.get(u).seen) want.add(u);
         }
         for (const [u, s] of names) {
-            if (want.has(u)) { if (s.rate !== rate || again) { s.rate = rate; s.resting = false; play(u, rate); } }
+            if (want.has(u)) { if (s.rate !== rate || again) { s.rate = rate; s.resting = false; play(u, rate, again); } }
             else if (s.rate || s.resting) {
                 // One playing out its last round stops at once too, when it leaves the screen, for Off or a print.
                 if (off || !s.seen) { still(runs(u)); s.resting = false; } else if (s.rate) { rest(u); s.resting = true; }
@@ -102,6 +108,12 @@
         const s = names.get(u);
         if (!s) { names.set(u, { n: ++count, seen: false, rate: 0, resting: false }); io.observe(u); }
         else if (s.rate) play(u, s.rate);   // a new run on a moving name (its look changed): it moves on
+    }
+    // theme-loader.js slows every endless run under an element whose animation starts, under Calm (paceLoops). A name that
+    // moves here already plays at Calm's rate, so it would play slower still: it gets its rate back (this listener comes
+    // after theme-loader's, on the same document).
+    function keep(t) {
+        if (t && t.contains) for (const [u, s] of names) if (s.rate && t.contains(u)) play(u, s.rate, true);
     }
     function sign() {
         const was = present();
@@ -125,7 +137,7 @@
     const listener = {
         handleEvent(e) {
             switch (e.type) {
-                case 'animationstart': if (RUNS.test(e.animationName || '')) add(e.target); return;
+                case 'animationstart': if (RUNS.test(e.animationName || '')) add(e.target); else keep(e.target); return;
                 case 'pointerover': case 'pointerout': {
                     const u = e.type === 'pointerover' ? nameAt(e.target) : (pointed && pointed.contains(e.relatedTarget) ? pointed : null);
                     if (u !== pointed) { pointed = u; update(); }
@@ -137,7 +149,9 @@
                     break;
                 }
                 case 'beforeprint': case 'afterprint': printing = e.type === 'beforeprint'; update(); return;
-                case 'ov:display': update(true); return;
+                // The device's motion setting changed: a page without theme-loader (Chat's room embed, which sets Off
+                // itself then) sends no ov:display.
+                case 'ov:display': case 'change': update(true); return;
             }
             sign();
         },
@@ -145,5 +159,6 @@
     for (const type of ['animationstart', 'pointerover', 'pointerout', 'focusin', 'focusout']) document.addEventListener(type, listener, true);
     for (const type of SIGNS) window.addEventListener(type, listener, { capture: true, passive: true });
     for (const type of ['beforeprint', 'afterprint', 'ov:display']) window.addEventListener(type, listener);
+    if (reduce && reduce.addEventListener) reduce.addEventListener('change', listener);
     for (const el of document.querySelectorAll(SEL)) add(el);
 })();

@@ -12,6 +12,7 @@
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
+const vm = require('vm');
 const ROOT = path.join(__dirname, '..');
 
 // ── 1. the sweep ────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -206,6 +207,57 @@ const scope = (withSubject) => ({
     {
         const { scripts } = load(true);
         assert.strictEqual(scripts.filter((s) => /name-motion\.js/.test(s.src)).length, 1, 'a name drawn before the navbar loads it too');
+    }
+
+    // 12-28 second review: a page with no navbar that draws its names with items.js (Live's OBS chat, Chat's room embed)
+    // had nothing to play them, so every name there stood still for good. items.js loads name-motion.js beside itself,
+    // the same way; whichever of the two asks first is the only one, so a page with both still loads it once.
+    {
+        const src = fs.readFileSync(path.join(ROOT, 'items.js'), 'utf8');
+        const items = ({ drawn = false, asked = false, loading = false } = {}) => {
+            const scripts = [], listeners = [];
+            const doc = {
+                readyState: loading ? 'loading' : 'complete',
+                currentScript: { src: 'https://live.example/shared/items.js?v=abc' },
+                createElement: (tag) => ({ tagName: tag }),
+                head: { appendChild: (n) => scripts.push(n) },
+                addEventListener: (type, fn) => listeners.push([type, fn]),
+                removeEventListener: (type, fn) => { const i = listeners.findIndex((l) => l[0] === type && l[1] === fn); if (i >= 0) listeners.splice(i, 1); },
+                querySelector: (sel) => (drawn && /\.ov-fx\b/.test(sel) ? {} : null),
+                querySelectorAll: () => [],
+            };
+            const win = { document: doc };
+            if (asked) win.__ovNameMotionAsked = true;
+            vm.runInNewContext(src, { window: win, URL });
+            return { scripts, listeners, win };
+        };
+        const motion = (r) => r.scripts.filter((s) => /name-motion\.js/.test(s.src));
+        const r = items();
+        const start = r.listeners.find(([type]) => type === 'animationstart');
+        assert.ok(start, 'items.js waits for the first animated name');
+        assert.strictEqual(motion(r).length, 0, 'items.js alone loads nothing');
+        start[1]({ animationName: 'ovkShimmer' });
+        assert.strictEqual(motion(r).length, 0, 'another animation does not load it');
+        start[1]({ animationName: 'nameFxGolden' });
+        start[1]({ animationName: 'ovHatWarp' });
+        assert.deepStrictEqual(motion(r).map((s) => s.src), ['https://live.example/shared/name-motion.js'], 'the first animated name loads it from beside items.js, once');
+        assert.ok(!r.listeners.includes(start) && r.win.__ovNameMotionAsked === true, 'items.js stops listening and says it asked');
+        assert.strictEqual(motion(items({ drawn: true })).length, 1, 'a name drawn before items.js loads it too');
+        const later = items({ drawn: true, loading: true });
+        assert.strictEqual(motion(later).length, 0, 'items.js in the head waits for the page');
+        later.listeners.find(([type]) => type === 'DOMContentLoaded')[1]();
+        assert.strictEqual(motion(later).length, 1, 'and then finds the name drawn in it');
+        const both = items({ asked: true });
+        both.listeners.find(([type]) => type === 'animationstart')[1]({ animationName: 'nameFxGolden' });
+        assert.strictEqual(motion(both).length, 0, 'the navbar asked first: items.js does not load a second copy');
+
+        const { scripts, listeners } = load();
+        global.window.__ovNameMotionAsked = true;   // items.js asked first
+        listeners.find(([type]) => type === 'animationstart')[1]({ animationName: 'nameFxRainbow' });
+        assert.strictEqual(scripts.filter((s) => /name-motion\.js/.test(s.src)).length, 0, 'items.js asked first: the navbar does not load a second copy');
+        const again = load();
+        again.listeners.find(([type]) => type === 'animationstart')[1]({ animationName: 'nameFxRainbow' });
+        assert.strictEqual(global.window.__ovNameMotionAsked, true, 'the navbar says it asked, so items.js does not');
     }
 
     console.log('names-decorated: ok');

@@ -668,6 +668,8 @@
         if (fxMotion || (e && !FX_RUN.test(e.animationName || ''))) return;
         fxMotion = true;
         document.removeEventListener('animationstart', nameMotion, true);
+        if (window.__ovNameMotionAsked) return;   // items.js asked first (a page that loads it before the navbar)
+        window.__ovNameMotionAsked = true;
         try { const sc = document.createElement('script'); sc.src = siblingV('name-motion.js'); sc.async = true; document.head.appendChild(sc); } catch { /* they stand still */ }
     }
     // §Z.3: the names the page itself drew (a server-rendered comment, a footer's signed-in row) wear their effect too.

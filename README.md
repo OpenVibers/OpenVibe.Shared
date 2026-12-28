@@ -1167,8 +1167,10 @@ another Inventory (development).
 A name effect (and the warp hat, and `user-card.css`'s rainbow) stands still on a frame chosen for it. `name-motion.js`
 plays it while the name is on the screen and someone is there (a pointer, touch, wheel, scroll or key in the last 5 s):
 at most the newest twelve on the screen, and always the name under the pointer or with the focus. Left alone, each
-plays on to its still frame and stops; Calm plays slower, Off and a print stand still. The navbar loads it the first
-time a page draws such a name; without the navbar, add `<script src="/shared/name-motion.js" defer></script>`. It uses
+plays on to its still frame and stops; Calm plays slower, Off and a print stand still. In an OBS browser source (a chat
+over a stream) the audience is there, so its newest names on the screen move with nobody touching it. The navbar, or
+`items.js` on a page without one, loads it the first time a page draws such a name (once a page); with neither, add
+`<script src="/shared/name-motion.js" defer></script>`. It uses
 one IntersectionObserver and one listener for the page; a new name is found when its paused run starts, not by
 watching the page's changes.
 
