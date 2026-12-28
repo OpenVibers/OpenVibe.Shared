@@ -59,7 +59,7 @@
  * width on a handful of nodes (ranges and markers are rebuilt only when the timeline itself changes).
  */
 (function (root) {
-    const CSS_REV = { 'ov-timeline.css': 'edf82756355a' };
+    const CSS_REV = { 'ov-timeline.css': '780d327da5e2' };
     // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function cssLink(id, file, rev, d) {
