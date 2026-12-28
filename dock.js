@@ -332,9 +332,12 @@
     let markSeq = 0;
     // A Network without the route (a 404) is not asked again for an hour, on any page of this site.
     const reportOff = (v) => { try { if (v) localStorage.setItem('ov-dock-report-off', String(v)); return Number(localStorage.getItem('ov-dock-report-off')) || 0; } catch { return 0; } };
-    function noteReport(seq, rep, n) {
+    // keep: an answer that says nothing (failed, not Report's, or no longer for this panel) changes no mark, but it still
+    // ends every read that began before it, so an older count arriving later cannot take its place.
+    function noteReport(seq, rep, n, keep) {
         if (seq < mark.seq) return;
         mark.seq = seq;
+        if (keep) return;
         const id = rep && n > 0 && onReport(rep.url) && !followedReports.has(String(rep.id)) ? String(rep.id) : '';
         const was = `${mark.id}/${mark.n}`;
         mark.id = id; mark.n = id ? n : 0;
@@ -349,10 +352,11 @@
         const seq = ++markSeq, x = await askReport();
         // The switch turned off, or the token changed and is gone. Another account's late answer is dropped by the mark
         // (mount forgets it at the switch, so an older read no longer decides it).
-        if (!o.reportBadge || (!x.t && !x.refused)) return;
-        if (x.missing) { reportOff(Date.now() + 36e5); return; }
+        if (!o.reportBadge || (!x.t && !x.refused)) return noteReport(seq, null, 0, true);
+        if (x.missing) { reportOff(Date.now() + 36e5); return noteReport(seq, null, 0, true); }
         if (x.refused) return noteReport(seq, null, 0);
         if (x.body) noteReport(seq, x.body.report, Number(x.body.unread) || 0);
+        else noteReport(seq, null, 0, true);
     }
     async function reportTop(id, panel, epoch) {
         const slot = panel.querySelector('.ovdk-report');
@@ -361,12 +365,12 @@
         const live = () => seq === reportSeq && epoch === panelEpoch && slot.isConnected && panelActive(id);
         const clear = () => { slot.hidden = true; slot.replaceChildren(); };
         const x = await askReport();
-        if (!live()) return;
+        if (!live()) return noteReport(mseq, null, 0, true);
         // Signed out, refused, or the token changed while it waited and is gone now: nothing is painted.
-        if (!x.t || x.refused) { clear(); if (x.refused) noteReport(mseq, null, 0); return; }
+        if (!x.t || x.refused) { clear(); noteReport(mseq, null, 0, !x.refused); return; }
         // Report or Network away, or an answer that is not Report's: what is on screen stays, never "nothing unread".
         const body = x.body;
-        if (!body) return;
+        if (!body) return noteReport(mseq, null, 0, true);
         const rep = body.report, n = Number(body.unread) || 0, href = rep && n > 0 ? onReport(rep.url) : '';
         noteReport(mseq, rep, n);
         if (!href || followedReports.has(String(rep.id))) { clear(); return; }

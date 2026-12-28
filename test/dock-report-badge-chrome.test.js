@@ -9,6 +9,8 @@
 //     closing and opening the menu (a read that still names it) does not bring it back;
 //   • a failed read keeps the badge (never "nothing unread"); a refusal clears it;
 //   • two reads at once: the older answer, arriving last, does not bring back what the newer one cleared;
+//   • two reads at once, the newer one fails (on the button or in the open menu's row): the badge keeps its number, and
+//     the older answer, arriving after it, does not change it either;
 //   • another account: the last one's badge goes at the switch, and its late answer is thrown away, though the next
 //     account's own read failed;
 //   • a 404 (Network without the route) is not asked again for an hour (the page's clock moved on).
@@ -30,6 +32,7 @@ const ROOT = path.join(__dirname, '..');
 const PAGE = (badge) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Tasks</title><link rel="icon" href="data:,">
 <style>body{margin:0;font:15px system-ui}main{padding:16px}@media(prefers-color-scheme:light){:root{--bg:#fff;--bg-primary:#fff;--bg-elevated:#fff;--bg-secondary:#f4f6fa;--text-primary:#18202f;--text-secondary:#5d6779;--border:#dce0e8;--accent:#2365dc;--on-accent:#fff}}</style>
 <script>window.__skew=0;const n0=Date.now.bind(Date);Date.now=()=>n0()+window.__skew;document.cookie='ov_session=a-cookie';window.__went=[];
+window.__unreadDone=0;const f0=window.fetch;window.fetch=(...a)=>{const q=f0(...a);if(String(a[0]&&(a[0].url||a[0])).includes('/session-reports/unread')){const d=()=>setTimeout(()=>window.__unreadDone++,0);q.then(d,d);}return q;};
 addEventListener('click',(e)=>{const a=e.target.closest&&e.target.closest('a.ovdk-report-row');if(a){e.preventDefault();window.__went.push(a.href);}},true);</script></head>
 <body><div id="navbar-mount"></div><main><p>Your tasks.</p></main>
 <script src="/navbar.js"></script>
@@ -38,8 +41,8 @@ addEventListener('click',(e)=>{const a=e.target.closest&&e.target.closest('a.ovd
   links: [{ label: 'Tasks', href: '/', icon: 'fa-list' }] });</script></body></html>`;
 
 const report = (id, extra = {}) => ({ id, url: `https://openvibe.report/s/${id}`, title: `Session ${id}`, source: 'codes', outcome: 'done', ...extra });
-let answer, queue = [];
-const asked = [];
+let answer, queue = [], sent = 0;
+const asked = [], held = [];
 const server = http.createServer((req, res) => {
     if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://x');
@@ -49,7 +52,9 @@ const server = http.createServer((req, res) => {
         asked.push({ auth: req.headers.authorization || null, cookie: req.headers.cookie || null });
         // The other account's read fails (Report away): nothing newer stands between it and the last account's late answer.
         const a = queue.length ? queue.shift() : req.headers.authorization === 'Bearer tok_other' ? { status: 502, body: { error: 'bad_gateway' } } : answer;
-        return setTimeout(() => json(a.status, a.body), a.delay || 0);
+        // hold: the answer waits until the test lets it go (held.shift()()).
+        const go = () => { json(a.status, a.body); sent++; };
+        return a.hold ? held.push(go) : setTimeout(go, a.delay || 0);
     }
     if (u.pathname === '/api/v1/me/dock') return json(200, { state: { tab: 'vibe' }, counts: { running: 0, waiting: 0 } });
     if (u.pathname === '/api/v1/me/actions') return json(200, { counts: { running: 0, waiting: 0 }, buckets: { waiting: [], running: [], scheduled: [], done: [], failed: [] } });
@@ -162,6 +167,37 @@ const AGAIN = (ms = 25000) => `(window.__skew += ${ms}, document.dispatchEvent(n
             await until(p, `${TONE} === ''`, 'the newer read clears it');
             await pause(1000);
             assert.strictEqual(await p.evaluate(TONE), '', `${at}: the older answer, arriving last, is thrown away`);
+
+            // Two reads at once and the newer one fails, as the badge's own read or as the open menu's row: the badge keeps
+            // its number, and the older answer (one unread), let go only after the newer failure was taken in, does not
+            // change it. A last good read shows whether the older answer ever painted.
+            answer = { status: 200, body: { unread: 2, report: report('rps_e') } };
+            await p.evaluate(AGAIN()); await until(p, `(${STATUS} || {}).text === '2'`, 'rps_e, two unread');
+            for (const [newer, last] of [['badge', 3], ['row', 4]]) {
+                const was = (await p.evaluate(STATUS)).text;
+                n = asked.length; held.length = 0;
+                queue = [{ status: 200, body: { unread: 1, report: report('rps_e') }, hold: true }];
+                answer = { status: 502, body: { error: 'bad_gateway' } };
+                await p.evaluate(AGAIN()); await asks(n);
+                const done = await p.evaluate('window.__unreadDone');
+                if (newer === 'badge') await p.evaluate(AGAIN());
+                else await p.evaluate("OpenVibeDock.open({ tab: 'agent' })");
+                await asks(n + 1);
+                await until(p, `window.__unreadDone > ${done}`, `the newer ${newer} read failed`);
+                if (newer === 'row') {
+                    await p.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+                    await until(p, "!document.querySelector('.ovs.is-open')", 'the menu closes');
+                }
+                assert.strictEqual((await p.evaluate(STATUS) || {}).text, was, `${at}: a failed newer ${newer} read keeps the badge`);
+                await p.evaluate(`window.__seen = []; window.__seenObs && window.__seenObs.disconnect(); window.__seenObs = new MutationObserver(() => { window.__seen.push((${STATUS} || {}).text || ''); });
+                    window.__seenObs.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['data-ov-status', 'aria-label'] })`);
+                const out = sent; held.shift()();
+                assert.strictEqual(sent, out + 1, 'the older answer went out');
+                answer = { status: 200, body: { unread: last, report: report('rps_e') } };
+                await p.evaluate(AGAIN()); await until(p, `(${STATUS} || {}).text === '${last}'`, `the last good read (${last})`);
+                const seen = await p.evaluate('(window.__seenObs.disconnect(), window.__seen)');
+                assert.ok(!seen.includes('1'), `${at}: after a failed newer ${newer} read, the older count never painted (${seen.join(',')})`);
+            }
 
             // The account changes while the last account's badge is on the button and a read of theirs waits, and the
             // next account's own read fails: the badge goes at the switch, and the late answer never shows on the next.
