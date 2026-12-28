@@ -247,6 +247,44 @@ const res = (status = 200) => ({ statusCode: status });
         assert.strictEqual(await avg(svc), 30);
         await t.destroy();
     }
+    // recount-transition-does-not-double-count: a prune that lands while a recount reads (after the raw rows are
+    // counted, before what the prune took is) moves rows from one count to the other. The recount reads both in one
+    // snapshot, so it sees the rows once, on either side; the saved counts and the next pass stay exact.
+    for (const span of ['hour', 'day']) {
+        const svc = `transition-${span}`;
+        const retention = { days: 1 };
+        now = Date.parse('2026-09-20T12:00:00Z');
+        const t = new AnalyticsTrackerPg(db, svc, { timers: false, now: () => now, retention });
+        await timed(svc, 'pageview', 0, 200, '2026-09-19 09:10:00', 10);
+        await timed(svc, 'pageview', 1, 200, '2026-09-19 09:20:00', 20);
+        await timed(svc, 'api_call', 1, 500, '2026-09-19 09:30:00', 30);
+        const recount = () => (span === 'hour' ? t._aggregateHour('2026-09-19 09:00:00') : t._aggregateDay('2026-09-19'));
+        const saved = () => (span === 'hour' ? four('analytics_hourly', 'hour', svc, '2026-09-19 09:00:00') : four('analytics_daily', 'date', svc, '2026-09-19'));
+        await recount();
+        assert.deepStrictEqual(await saved(), [1, 1, 2, 1], `${svc}: saved before the prune`);
+        let pruned = null;
+        t.db = new Proxy(db, { get(target, key) {
+            if (key === 'maybe') {
+                return async (sql, params) => {
+                    const row = await target.maybe(sql, params);
+                    if (!pruned && /FROM analytics_events WHERE service = \$1 AND created_at >= \$2/.test(sql) && /response_ms_sum/.test(sql)) {
+                        pruned = await pruneRawEventsPg(target, { ...retention, service: svc, now: () => now });
+                    }
+                    return row;
+                };
+            }
+            const v = target[key];
+            return typeof v === 'function' ? v.bind(target) : v;
+        } });
+        await recount();
+        assert.strictEqual(pruned && pruned.removed, 3, `${svc}: the prune ran between the recount's reads`);
+        assert.deepStrictEqual(await saved(), [1, 1, 2, 1], `${svc}: the rows are counted once across the prune`);
+        t.db = db;
+        await recount();
+        assert.deepStrictEqual(await saved(), [1, 1, 2, 1], `${svc}: the next recount reads the same`);
+        assert.strictEqual(Number(await db.value('SELECT COUNT(*) FROM analytics_events WHERE service = $1', [svc])), 0);
+        await t.destroy();
+    }
     // A service that has not added analytics_pruned_hourly yet: the prune still runs, and yesterday keeps what it saved.
     await db.query('DROP TABLE analytics_pruned_hourly');
     now = Date.parse('2026-09-20T12:00:00Z');

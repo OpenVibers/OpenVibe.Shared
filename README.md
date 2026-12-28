@@ -594,7 +594,7 @@ app.use(analytics.middleware());
 A raw event has no IP, user or subject id, or city. It has a route template (never a raw URL), a
 referer origin, a user-agent class, a rotating session id and a country. Raw events are kept for
 30 days, and the rollups for longer. The prune adds what it deletes to `analytics_pruned_hourly` (counts by service and hour), so an
-hour or day counted again after its oldest rows went still counts them, once; an existing service adds that table in a
+hour or day counted again after its oldest rows went still counts them, once (a recount reads the kept rows and the pruned counts in one statement, so a prune running alongside cannot show it a row twice); an existing service adds that table in a
 migration (`analyticsSchema()` has it), and until then the rollups keep the counts they saved. A request with `Sec-GPC: 1` or `DNT: 1` is not recorded at
 all. The row shape is `analytics/event.v1` (`docs/schemas/analytics-event.v1.json`), and
 `require('openvibe-shared/analytics/event').checkRow(row)` checks a stored row against it. PostgreSQL retention uses `pruneRawEventsPg(db, { days })`; `retention.MAX_DAYS` is 30.

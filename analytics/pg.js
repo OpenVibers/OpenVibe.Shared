@@ -378,15 +378,9 @@ class AnalyticsTrackerPg extends AnalyticsTrackerCore {
         const nextHour = sqlTime(Date.parse(hourStart.replace(' ', 'T') + 'Z') + 3600000);
         const svc = this.service;
         const range = [svc, hourStart, nextHour];
-        const stats = await this.db.maybe(`
-            SELECT ${RAW_COUNTS}, CAST(AVG(response_time_ms) AS integer) AS avg_response_ms
-            FROM analytics_events WHERE service = $1 AND created_at >= $2 AND created_at < $3`, range);
-        // Bot API calls counted at ingest are not raw rows: add them once here (raw + counted are disjoint).
-        const botApi = await this.db.maybe(`SELECT COALESCE(SUM(hits), 0)::bigint AS hits,
-                COALESCE(SUM(hits) FILTER (WHERE status_class IN ('4xx', '5xx')), 0)::bigint AS errors
-            FROM analytics_bot_api_hourly WHERE service = $1 AND hour = $2`, [svc, hourStart]);
+        // Bot API calls counted at ingest are not raw rows: they are added once (raw + counted are disjoint).
+        const { stats, botApi, pruned } = await this._countSnapshot(hourStart, nextHour, false);
         const botHits = Number(botApi && botApi.hits || 0);
-        const pruned = await this._prunedCounts(hourStart, nextHour, false);
         if (!stats || (Number(stats.pageviews) === 0 && Number(stats.api_calls) === 0 && Number(stats.error_count) === 0 && botHits === 0 && !pruned.any)) return;
         const v = await this.db.maybe('SELECT COUNT(*) AS visitors, COALESCE(SUM(authenticated), 0)::bigint AS users FROM analytics_visitor_days WHERE service = $1 AND hour = $2', [svc, hourStart]);
         const prev = (await this.db.maybe(`SELECT unique_visitors, unique_users, pageviews, api_calls, bot_hits, error_count, avg_response_ms,
@@ -414,14 +408,8 @@ class AnalyticsTrackerPg extends AnalyticsTrackerCore {
     async _aggregateDay(date) {
         const range = [this.service, `${date} 00:00:00`, `${date} 23:59:59`];
         const svc = this.service;
-        const stats = await this.db.maybe(`
-            SELECT ${RAW_COUNTS}, CAST(AVG(response_time_ms) AS integer) AS avg_response_ms
-            FROM analytics_events WHERE service = $1 AND created_at >= $2 AND created_at <= $3`, range);
-        const botApi = await this.db.maybe(`SELECT COALESCE(SUM(hits), 0)::bigint AS hits,
-                COALESCE(SUM(hits) FILTER (WHERE status_class IN ('4xx', '5xx')), 0)::bigint AS errors
-            FROM analytics_bot_api_daily WHERE service = $1 AND date = $2`, [svc, date]);
+        const { stats, botApi, pruned } = await this._countSnapshot(range[1], range[2], true);
         const botHits = Number(botApi && botApi.hits || 0);
-        const pruned = await this._prunedCounts(range[1], range[2], true);
         if (!stats || (Number(stats.pageviews) === 0 && Number(stats.api_calls) === 0 && Number(stats.error_count) === 0 && botHits === 0 && !pruned.any)) return;
         const v = await this.db.maybe(`SELECT COUNT(DISTINCT vhash) AS visitors, COUNT(DISTINCT CASE WHEN authenticated = 1 THEN vhash END) AS users
             FROM analytics_visitor_days WHERE service = $1 AND day = $2`, [svc, date]);
@@ -453,23 +441,37 @@ class AnalyticsTrackerPg extends AnalyticsTrackerCore {
     }
 
     /**
-     * What the prune took from an hour or day: analytics_pruned_hourly, summed over [from, to) (a day: [from, to]).
-     * A service that has not added the table yet reads none, and the rollups keep what they saved (_keepPruned).
+     * The counts of an hour [from, to) or a day [from, to], in one statement: its raw rows (`stats`), the bot API calls
+     * counted at ingest (`botApi`), and what the prune took from it (`pruned`, from analytics_pruned_hourly). The prune
+     * moves rows from the first to the last in one statement, so one snapshot sees each row once, on one side or the
+     * other; separate reads could see a row on both (a prune between them) and save it twice.
+     * A service that has not added analytics_pruned_hourly yet reads none, and the rollups keep what they saved
+     * (_keepPruned).
      */
-    async _prunedCounts(from, to, inclusive) {
-        const none = { pageviews: 0, api_calls: 0, bot_hits: 0, error_count: 0, response_ms_sum: 0, response_ms_count: 0, any: false };
+    async _countSnapshot(from, to, day) {
         if (this._prunedTable !== true) {
             this._prunedTable = !!(await this.db.value("SELECT to_regclass('analytics_pruned_hourly') IS NOT NULL"));
-            if (!this._prunedTable) return none;
         }
-        const row = await this.db.maybe(`SELECT COUNT(*) AS n, COALESCE(SUM(pageviews), 0)::bigint AS pageviews, COALESCE(SUM(api_calls), 0)::bigint AS api_calls,
-                COALESCE(SUM(bot_hits), 0)::bigint AS bot_hits, COALESCE(SUM(error_count), 0)::bigint AS error_count,
-                COALESCE(SUM(response_ms_sum), 0)::bigint AS response_ms_sum, COALESCE(SUM(response_ms_count), 0)::bigint AS response_ms_count
-            FROM analytics_pruned_hourly WHERE service = $1 AND hour >= $2 AND hour ${inclusive ? '<=' : '<'} $3`, [this.service, from, to]);
-        if (!row || Number(row.n) === 0) return none;
-        const out = { any: true };
-        for (const k of [...COUNT_KEYS, 'response_ms_sum', 'response_ms_count']) out[k] = Number(row[k] || 0);
-        return out;
+        const upTo = day ? '<=' : '<';
+        const params = day ? [this.service, from, to, from.slice(0, 10)] : [this.service, from, to];
+        const pruned = this._prunedTable
+            ? `SELECT COUNT(*) AS n, COALESCE(SUM(pageviews), 0)::bigint AS pageviews, COALESCE(SUM(api_calls), 0)::bigint AS api_calls,
+                    COALESCE(SUM(bot_hits), 0)::bigint AS bot_hits, COALESCE(SUM(error_count), 0)::bigint AS error_count,
+                    COALESCE(SUM(response_ms_sum), 0)::bigint AS response_ms_sum, COALESCE(SUM(response_ms_count), 0)::bigint AS response_ms_count
+                FROM analytics_pruned_hourly WHERE service = $1 AND hour >= $2 AND hour ${upTo} $3`
+            : 'SELECT 0::bigint AS n, 0::bigint AS pageviews, 0::bigint AS api_calls, 0::bigint AS bot_hits, 0::bigint AS error_count, 0::bigint AS response_ms_sum, 0::bigint AS response_ms_count';
+        const row = await this.db.maybe(`SELECT r.*, b.hits AS bot_api_hits, b.errors AS bot_api_errors,
+                p.n AS pruned_n, p.pageviews AS pruned_pageviews, p.api_calls AS pruned_api_calls, p.bot_hits AS pruned_bot_hits,
+                p.error_count AS pruned_error_count, p.response_ms_sum AS pruned_response_ms_sum, p.response_ms_count AS pruned_response_ms_count
+            FROM (SELECT ${RAW_COUNTS}, CAST(AVG(response_time_ms) AS integer) AS avg_response_ms
+                FROM analytics_events WHERE service = $1 AND created_at >= $2 AND created_at ${upTo} $3) r,
+            (SELECT COALESCE(SUM(hits), 0)::bigint AS hits, COALESCE(SUM(hits) FILTER (WHERE status_class IN ('4xx', '5xx')), 0)::bigint AS errors
+                FROM ${day ? 'analytics_bot_api_daily WHERE service = $1 AND date = $4' : 'analytics_bot_api_hourly WHERE service = $1 AND hour = $2'}) b,
+            (${pruned}) p`, params);
+        if (!row) return { stats: null, botApi: null, pruned: { pageviews: 0, api_calls: 0, bot_hits: 0, error_count: 0, response_ms_sum: 0, response_ms_count: 0, any: false } };
+        const out = { any: Number(row.pruned_n) > 0 };
+        for (const k of [...COUNT_KEYS, 'response_ms_sum', 'response_ms_count']) out[k] = out.any ? Number(row[`pruned_${k}`] || 0) : 0;
+        return { stats: row, botApi: { hits: row.bot_api_hits, errors: row.bot_api_errors }, pruned: out };
     }
 
     /**
