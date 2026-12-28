@@ -648,7 +648,7 @@ html[data-ov-motion=off] .ovfd-glimpse-more svg { transition: none; }
 .ovfd-new-slot{position:sticky;top:8px;height:0;z-index:4;display:flex;justify-content:center;overflow:visible}
 .ovfd-new{position:absolute;top:0;min-height:34px;padding:4px 14px;border-radius:999px;box-shadow:0 3px 14px rgb(0 0 0 / .22);font-size:12px;font-weight:750;white-space:nowrap;cursor:pointer}
 .ovfd-new[hidden]{display:none}
-.ovfd-list>:is(.ovfd-post,.ovfd-card,.ovfd-act,.ovfd-update){content-visibility:auto;contain-intrinsic-size:auto 320px}
+.ovfd-list>.ovfd-post,.ovfd-list>.ovfd-card,.ovfd-list>.ovfd-act,.ovfd-list>.ovfd-update{content-visibility:auto;contain-intrinsic-size:auto 320px}
 .ovfd-list>.ovfd-act,.ovfd-list>.ovfd-update{contain-intrinsic-size:auto 84px}
 .ovfd-sheet-wrap{position:fixed;inset:0;z-index:10060;display:flex;align-items:flex-end;justify-content:center}
 .ovfd-sheet-scrim{position:absolute;inset:0;background:rgba(4,8,16,.55);opacity:0;transition:opacity .2s}
