@@ -182,7 +182,8 @@ function twin({ html, markdown, url = '', type = null }) {
     const main = document.querySelector('main') || document.querySelector('article') || document.body;
     const text = norm(visibleText(main));
     const md = String(markdown || '');
-    const links = [...(main ? main.querySelectorAll('a[href]') : [])].map((a) => new URL(a.getAttribute('href'), url || 'https://x/').href).filter((href) => ourHost(hostOf(href)));
+    // The links of the page's own content: a table of contents or a footer is navigation, which a twin need not repeat.
+    const links = [...(main ? main.querySelectorAll('a[href]') : [])].filter((a) => !a.closest('nav,footer,aside')).map((a) => new URL(a.getAttribute('href'), url || 'https://x/').href).filter((href) => ourHost(hostOf(href)));
     const missing = [...new Set(links)].filter((href) => !md.includes(href.replace(/^https?:\/\//, '')) && !md.includes(href));
     if (!md.trim()) problems.push({ code: 'markdown-twin-missing', message: 'the page has no Markdown twin' });
     else {
@@ -241,7 +242,8 @@ async function site({ base, pages = [], discover = false, maxPages = 10, gapMs =
         const row = { url, type: p.type || null, status: res.status, problems: [] };
         if (res.status !== 200) { row.problems.push({ code: 'status', message: 'the page answers ' + res.status }); out.pages.push(row); continue; }
         if (!/text\/html/i.test(res.type)) row.problems.push({ code: 'not-html', message: 'the page answers ' + (res.type || 'no content type') });
-        if (!res.etag) row.problems.push({ code: 'no-etag', message: 'the page sends no ETag' });
+        // A note, not a problem: a CDN drops the ETag of a compressed dynamic answer, so only the origin's own answer tells.
+        if (!res.etag) (row.notes = row.notes || []).push({ code: 'no-etag', message: 'this answer carried no ETag' });
         const md = await ask(url, { accept: 'text/markdown' });
         const markdown = /text\/markdown/i.test(md.type) ? md.body : '';
         if (!/text\/markdown/i.test(md.type)) row.problems.push({ code: 'markdown-twin-missing', message: 'Accept: text/markdown answers ' + (md.type || md.status) });
@@ -251,7 +253,7 @@ async function site({ base, pages = [], discover = false, maxPages = 10, gapMs =
         const audit = twin({ html: res.body, markdown, url, type: p.type });
         row.type = audit.type;
         row.problems.push(...audit.problems);
-        if (p.type && audit.found !== p.type && !row.problems.some((x) => x.code === 'wrong-type')) row.problems.push({ code: 'wrong-type', message: 'expected a ' + p.type + ' page, the structured data says ' + audit.found });
+        if (p.type && p.type !== 'home' && audit.found !== p.type && !row.problems.some((x) => x.code === 'wrong-type')) row.problems.push({ code: 'wrong-type', message: 'expected a ' + p.type + ' page, the structured data says ' + audit.found });
         seenTypes.add(audit.type);
         out.pages.push(row);
         if (log) log(url + ' ' + row.problems.length + ' problem(s)');

@@ -191,6 +191,7 @@
     "./csp": "./csp.js",
     "./crawlable": "./crawlable.js",
     "./related": "./related.js",
+    "./crawler-readability": "./scripts/crawler-readability.js",
     "./ui": "./ui.js",
     "./url-resolver": "./url-resolver.js",
     "./usernames": "./usernames.js",
