@@ -1,5 +1,11 @@
 # Changelog
 
+## 4.566.0 — 2026-12-28
+
+- Kit cards: holding a card on a phone plays its preview, as hovering does with a mouse (#1346)
+- Bottom bar measures only when something moved; the not-found page rests (#1345)
+- Live dots, rings and glows look the same and leave the browser alone (#1348)
+
 ## 4.565.0 — 2026-12-28
 
 - One player for every site: OVPlayer.create with presets, built from the parts we have (#1343)
