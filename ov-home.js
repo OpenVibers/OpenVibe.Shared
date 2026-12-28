@@ -1958,8 +1958,8 @@
         };
         // Network's rolling aggregate has fourteen *complete* UTC days; a missing/invalid day is not a
         // shorter trend. Keep the older dated "today so far" projection (including its dashed pace) separate.
-        const rolling = Array.isArray(t.stats);
-        const glyphs = { now: 'people', people: 'people', streams: 'live', posts: 'page', videos: 'play',
+        const rolling = Array.isArray(t.stats) && t.stats.length > 0;   // an empty list: Network's own counts failed, the day's fields may still be there
+        const glyphs = { now: 'people', people: 'people', streams: 'live', recordings: 'video', posts: 'page', videos: 'play', stories: 'book', jobs: 'briefcase',
             pictures: 'image', accounts: 'user', deals: 'tag', clips: 'scissors', quests: 'trophy',
             games: 'game', chats: 'chat', searches: 'compass', pastes: 'book', updates: 'check', work: 'briefcase' };
         const known = (n) => Number.isSafeInteger(n) && n >= 0 ? n : null;
@@ -1978,11 +1978,13 @@
         s.append(h('span', '', t.title && rolling ? String(t.title).slice(0, 40) : dated && t.day !== today ? 'OpenVibe on ' + t.day : 'Today on OpenVibe')); box.append(s);
         const grid = h('div', rolling ? 'ovh-today ovh-today--rolling' : 'ovh-today');
         if (!rolling) grid.style.setProperty('--n', String(rows.length > 4 ? Math.ceil(rows.length / 2) : rows.length));
+        else grid.style.setProperty('--cols', rows.length % 4 === 1 ? '3' : '4');   // nine stand three by three: no last one alone in its row
         rows.forEach(({ label, actual, series, href, icon }) => {
             const c = h(href ? 'a' : 'div', 'ovh-stat');
             if (href) c.href = href;
             if (rolling) {
                 const mark = svgIcon(icon); mark.setAttribute('class', 'ovh-stat-glyph'); c.append(mark);
+                if (!href) c.setAttribute('role', 'group');   // a plain box's label is not read out
                 c.setAttribute('aria-label', actual == null ? label + ': count unavailable' : label + ': ' + actual.toLocaleString('en-US'));
             }
             c.append(h('b', '', actual == null ? '—' : num(actual)));
@@ -4098,7 +4100,7 @@
         const kinds = h('div', 'ovfd-aiwork-kinds');
         const numbers = AI_WORK_KINDS.map(([key, label]) => {
             const kind = h('div', 'ovfd-aiwork-kind'); kind.dataset.kind = key;
-            const number = h('b', '', '—'); number.setAttribute('aria-label', 'Count unavailable');
+            const number = h('b', '', '—'); number.setAttribute('role', 'img'); number.setAttribute('aria-label', 'Count unavailable');
             kind.append(number, h('small', '', label)); kinds.append(kind); return [key, number];
         });
         const resultSlot = h('div', 'ovfd-aiwork-slot');
@@ -4111,7 +4113,7 @@
             if (asked) return; asked = true;
             readAiWork().then((data) => {
                 if (!data) return;
-                title.textContent = 'AI finished ' + data.total.toLocaleString('en-US') + ' tasks in 24 hours';
+                title.textContent = 'AI finished ' + data.total.toLocaleString('en-US') + (data.total === 1 ? ' task' : ' tasks') + ' in 24 hours';
                 const previous = data.previous_total;
                 if (Number.isSafeInteger(previous) && previous > 0 && data.total > previous) {
                     const pct = Math.round(100 * (data.total - previous) / previous);
@@ -4121,7 +4123,7 @@
                 }
                 const breakdown = aiWorkKinds(data);
                 if (breakdown) for (const [key, number] of numbers) {
-                    number.textContent = breakdown.get(key).toLocaleString('en-US'); number.removeAttribute('aria-label');
+                    number.textContent = breakdown.get(key).toLocaleString('en-US'); number.removeAttribute('role'); number.removeAttribute('aria-label');
                 }
                 const latest = data.latest;
                 if (!latest || latest.public === false || latest.withheld === true ||

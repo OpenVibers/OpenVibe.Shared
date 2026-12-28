@@ -139,7 +139,7 @@ html[data-ov-motion=off] .ovh-head-t { animation: none; }
 a.ovh-stat:focus-visible { outline: 2px solid var(--accent-light, var(--accent, #60a5fa)); outline-offset: 1px; }
 @container ovh (max-width: 440px) { .ovh-stat svg { max-width: 32px; height: 12px; } .ovh-stat { padding: 6px 8px; gap: 1px 6px; } }
 /* The rolling Network counts: three across a phone, four at desktop, with independent glyphs and a complete trend. */
-.ovh-today--rolling{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.ovh-today--rolling{grid-template-columns:repeat(var(--cols,4),minmax(0,1fr));gap:6px}
 .ovh-today--rolling .ovh-stat{grid-template-columns:16px minmax(0,1fr) minmax(0,36px);grid-template-rows:20px 16px;height:54px;gap:2px 4px;padding:7px 6px}
 .ovh-today--rolling .ovh-stat b{grid-column:2;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ovh-today--rolling .ovh-stat small{grid-row:2;grid-column:1/-1;color:var(--text-secondary,#a8b3c4)}

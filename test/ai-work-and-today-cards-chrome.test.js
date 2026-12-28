@@ -22,7 +22,8 @@ const variants = {
     mismatch: { ...snapshot, kinds: kinds.map(k => ({ ...k, count: 1 })), latest: { ...latest, url: 'https://foreign.example/hidden' } },
     malformed: { ...snapshot, previous_total: -1, kinds: [kinds[0], kinds[0], { ...kinds[2], count: -1 }], latest: null },
 };
-const keys = ['now', 'streams', 'posts', 'videos', 'pictures', 'accounts', 'deals', 'clips', 'quests', 'zero', 'unknown'];
+// The ids OpenVibe.Network's frame/today.js and today-counts.js send, in their order; then one without news and one it could not read.
+const keys = ['now', 'streams', 'recordings', 'clips', 'posts', 'videos', 'stories', 'deals', 'jobs', 'zero', 'unknown'];
 const fourteen = Array.from({ length: 14 }, (_, i) => i + 1);
 const stats = keys.map((id, i) => ({ id, label: id === 'now' ? 'Here now' : id === 'videos' ? 'New videos' : id[0].toUpperCase() + id.slice(1),
     value: id === 'zero' ? 0 : id === 'unknown' ? null : i + 1,
@@ -99,7 +100,7 @@ function measure(){
                 await p.evaluate('window.releaseAi(); new Promise(r=>setTimeout(r,60))');
                 const after=await p.evaluate('('+measure.toString()+')()');
                 const where=width+' '+theme+' '+mode;
-                if(!small) assert.equal(after.firstRow,width===390?3:4,where+' actual first metric row');
+                if(!small) assert.equal(after.firstRow,3,where+' actual first metric row');
                 assert.equal(after.title, mode==='badTotal'?'Finished work across OpenVibe':'AI finished '+(mode==='zero'?'0':'2,020')+' tasks in 24 hours',where+' plain complete-window headline');
                 assert.equal(after.height,before.height,where+' same height before and after');
                 assert.ok(after.overflow<=1&&!after.nested&&after.titleFits,where+' no horizontal overflow or nested links');
@@ -116,11 +117,11 @@ function measure(){
                 assert.equal(after.heading,today.title,where+' rolling-window label');
                 if(small) {assert.deepEqual(after.values,['—','2'],where+' zero is omitted, unknown is not a count');assert.deepEqual(after.trends,[false,true],where+' unavailable metric is not a trend');}
                 else{
-                    assert.equal(after.columns,width===390?3:4,where+' fixed column count');
-                    assert.equal(after.firstRow,width===390?3:4,where+' actual first row');
+                    assert.equal(after.columns,3,where+' nine stand three by three at both sizes');
+                    assert.equal(after.firstRow,3,where+' actual first row');
                     assert.deepEqual(after.values,Array.from({length:9},(_,i)=>String(i+1)),where+' all nine ordered nonzero metrics');
                     assert.equal(new Set(after.heights).size,1,where+' equal metric heights');
-                    assert.ok(after.heights.every(v=>v>=44)&&after.glyphs.every(Boolean)&&new Set(after.glyphs).size>=8,where+' real distinct metric glyphs, targets');
+                    assert.ok(after.heights.every(v=>v>=44)&&after.glyphs.every(Boolean)&&new Set(after.glyphs).size===9,where+' nine metrics, nine different glyphs, targets');
                     assert.deepEqual(after.trends,[false,true,false,false,true,true,true,true,true],where+' only exactly fourteen valid days');
                 }
                 assert.equal(after.theme,BUILTIN_THEMES.find(t=>t.id===theme).variables['--bg-primary']);
