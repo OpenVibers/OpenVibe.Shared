@@ -2337,7 +2337,7 @@
     /** A face: the person's picture, else their initial; the site's icon on its hue when nobody is behind the card. */
     /** A face's picture; one that does not load becomes the name's first letter, never an empty ring (11-14). */
     function faceImg(face, src, name) {
-        const img = h('img'); img.alt = ''; img.loading = 'lazy'; img.decoding = 'async'; img.src = src;
+        const img = h('img'); img.alt = ''; img.loading = 'lazy'; img.decoding = 'async'; img.src = feedImageSize(src, 96);
         img.onerror = () => { img.remove(); face.textContent = String(name || '?').trim().charAt(0).toUpperCase() || '?'; inkFace(face); };
         face.append(img);
         return img;
@@ -3258,19 +3258,31 @@
     }
     let imageObserver = null;
     const attachedImages = new WeakSet();
+    // Media's object and thumbnail routes accept width and format. Leave other
+    // hosts alone: their query strings may be signed or have different meaning.
+    function feedImageSize(src, width) {
+        try {
+            const u = new URL(src);
+            if (u.hostname !== 'openvibe.media' || !/^\/(?:o|t)\//.test(u.pathname) || !/^https:$/.test(u.protocol)) return src;
+            u.searchParams.set('w', String(Math.max(32, Math.min(1280, Math.ceil(width / 32) * 32))));
+            u.searchParams.set('fmt', 'webp');
+            return u.href;
+        } catch { return src; }
+    }
     function mediaImage(url, ratio) {
         const img = h('img'); img.alt = ''; img.loading = 'lazy'; img.decoding = 'async'; img.referrerPolicy = 'no-referrer';
         img.width = Math.max(1, Math.round(1000 * ratio)); img.height = 1000;
         // Native lazy-loading can ask for several screens of art on a wide
         // masonry feed. Keep the known frame, but ask only as it becomes visible.
-        if (typeof IntersectionObserver !== 'function') { img.src = url; return img; }
+        if (typeof IntersectionObserver !== 'function') { img.src = feedImageSize(url, 640); return img; }
         img.dataset.ovfdSrc = url; img.classList.add('ovfd-awaiting-image');
         imageObserver = imageObserver || new IntersectionObserver((entries) => entries.forEach(({ target, isIntersecting }) => {
             if (target.isConnected) attachedImages.add(target);
             else if (attachedImages.has(target)) { imageObserver.unobserve(target); return; }
             if (!isIntersecting || !target.isConnected || !target.dataset.ovfdSrc) return;
             const src = target.dataset.ovfdSrc; delete target.dataset.ovfdSrc; imageObserver.unobserve(target);
-            target.src = src; target.classList.remove('ovfd-awaiting-image');
+            const drawn = target.getBoundingClientRect().width || target.parentElement?.getBoundingClientRect().width || 320;
+            target.src = feedImageSize(src, drawn * Math.min(root.devicePixelRatio || 1, 2)); target.classList.remove('ovfd-awaiting-image');
         }), { rootMargin: '0px', threshold: .01 });
         imageObserver.observe(img); return img;
     }
@@ -3363,7 +3375,7 @@
         const face = h('span', 'ovfd-face');
         const av = personOf(c) && safe(c.actor.avatar);
         // No person behind it (the network's trending pictures, a report): the site's icon, not a "?".
-        if (av && /^https:/.test(av)) { const img = h('img'); img.alt = ''; img.loading = 'lazy'; img.decoding = 'async'; img.src = av; img.onerror = () => { img.remove(); face.textContent = String((c.actor && c.actor.name) || '?').charAt(0).toUpperCase(); inkFace(face); }; face.append(img); }
+        if (av && /^https:/.test(av)) { const img = h('img'); img.alt = ''; img.loading = 'lazy'; img.decoding = 'async'; img.src = feedImageSize(av, 96); img.onerror = () => { img.remove(); face.textContent = String((c.actor && c.actor.name) || '?').charAt(0).toUpperCase(); inkFace(face); }; face.append(img); }
         else if (!personOf(c)) { face.classList.add('is-site'); face.append(appFace(c.site || 'ov')); }
         else { face.textContent = String(c.actor.name || '?').charAt(0).toUpperCase(); inkFace(face); }
         const who = h('span', 'ovfd-who');
@@ -3846,12 +3858,15 @@
         });
         // 4.456.0 (the owner, on these runs: "so it doesnt look empty"): their pictures (each stream's first frame), the
         // site's art where a stream has none yet, two or three a row.
-        const pics = items.map((x) => { const t = x.media && safe(x.media.thumb); return t && /^https:/.test(t) ? { t, url: safe(x.url) } : null; }).filter(Boolean).slice(0, 3);
+        const pictured = new Set();
+        const pictureKey = (url) => { try { const u = new URL(url); return u.hostname === 'openvibe.media' ? `${u.origin}${u.pathname}` : url; } catch { return url; } };
+        const pics = items.map((x) => { const t = x.media && safe(x.media.thumb); return t && /^https:/.test(t) ? { t, url: safe(x.url) } : null; })
+            .filter((p) => { if (!p) return false; const key = pictureKey(p.t); if (pictured.has(key)) return false; pictured.add(key); return true; }).slice(0, 3);
         const strip = h('span', `ovfd-reel ovfd-lives-pics${pics.length === 3 ? ' is-n3' : pics.length < 2 ? ' is-n1' : ''}`);
         (pics.length ? pics : [null]).forEach((p) => {
             const cell = h('span', 'ovfd-media'); cell.style.aspectRatio = pics.length ? String(16 / 9) : '2.6';
             if (p) {
-                const img = h('img'); img.alt = ''; img.loading = 'lazy'; img.decoding = 'async'; img.src = p.t;
+                const img = mediaImage(p.t, 16 / 9);
                 img.onerror = () => { cell.classList.add('is-empty'); mediaArt(cell, 'live'); };
                 cell.append(img);
             } else { cell.classList.add('is-empty'); mediaArt(cell, 'live'); }
@@ -3861,17 +3876,14 @@
         return box;
     }
     /**
-     * One page, in order (4.334.0): { live, rest }. live: what is live now (first page only; it leads). rest: newest
-     * first; a card with no time of its own keeps the place of the card before it. The network's numbers of one day (Report's
+     * One page, newest first. A card with no time of its own keeps the place of the card before it. The network's numbers of one day (Report's
      * cards, nobody behind them) become one entry { ovfdPulse: [...] }; the same thing done by several people on one day
      * (kind, site and the words without the name) one entry { ovfdSame: [...] }, at the newest one's place.
      */
-    function arrangeFeed(items, { first = true, kind = '' } = {}) {
-        const live = [];
+    function arrangeFeed(items, { kind = '' } = {}) {
         const timed = [];
         let lastT = Infinity;
         items.forEach((x, i) => {
-            if (first && x.kind === 'live' && x.live_now === true) { live.push(x); return; }
             const t = Date.parse(String(x.at || ''));
             const at = Number.isFinite(t) ? t : lastT;
             if (Number.isFinite(t)) lastT = t;
@@ -3899,7 +3911,7 @@
             rest.push(x);
         }
         // A pulse of one is its own card; a "same" of one is the card it was.
-        return { live, rest: rest.map((e) => (e.ovfdPulse && e.ovfdPulse.length < 2 ? e.ovfdPulse[0] : e.ovfdSame && e.ovfdSame.length < 2 ? e.ovfdSame[0] : e)) };
+        return rest.map((e) => (e.ovfdPulse && e.ovfdPulse.length < 2 ? e.ovfdPulse[0] : e.ovfdSame && e.ovfdSame.length < 2 ? e.ovfdSame[0] : e));
     }
     /** A quiet line like the day's, naming a part of the feed (Live now). */
     function sectionLine(label, tone) {
@@ -4101,10 +4113,13 @@
         const examples = h('div', 'ovfd-examples'); examples.setAttribute('aria-label', 'Example feed searches');
         const resultHead = h('div', 'ovfd-results'); resultHead.hidden = true;
         const chips = h('div', 'ovfd-chips'); chips.setAttribute('role', 'tablist'); chips.setAttribute('aria-label', 'Feed');
+        const newSlot = h('div', 'ovfd-new-slot');
+        const newButton = h('button', 'ovfd-new ovk-btn ovk-btn--quiet'); newButton.type = 'button'; newButton.hidden = true;
+        newSlot.append(newButton);
         const list = h('div', 'ovfd-list');
         const sentinel = h('div', 'ovfd-more');
         const highlight = aiWorkCard(); highlight.hidden = true;
-        el.append(examples, resultHead, chips, list, sentinel);
+        el.append(examples, resultHead, chips, newSlot, list, sentinel);
         el.insertBefore(highlight, list);
         const scope = feedScope(o);
         const emptyNote = () => h('p', 'ovh-note ovfd-caught', 'Nothing here yet.');
@@ -4128,11 +4143,26 @@
         // per page of a Deals poll; Network now names a burst once, and this keeps any repeat off the screen).
         const shownIds = new Set();
         const seen = seenCounter(o, el);
-        const add = (x, card, more = []) => { if (!card) return; list.append(card); seen.watch(card, x && x.id, more.map((one) => one && one.id)); };
+        const known = new Map(), pending = new Map();
+        const stamp = (x) => Date.parse(String(x && x.at || '')) || 0;
+        const add = (x, card, more = [], build = (items) => feedCard(items[0], o)) => {
+            if (!card) return;
+            list.append(card);
+            seen.watch(card, x && x.id, more.map((one) => one && one.id));
+            if (!query) {
+                const items = [x, ...more], row = { card, items, build };
+                card.dataset.ovfdId = String(x.id);
+                card.dataset.ovfdAt = String(stamp(x));
+                items.forEach((one) => { if (one && one.id) known.set(one.id, row); });
+            }
+        };
         // A card of several items: seen once, all of them are, so its views are the most any of them has (never their sum,
         // which would count one person once per row). 4.535.0: "OpenVibe right now" and a site's updates always said 0.
         const mostViews = (items) => mostKnown(items.map((x) => x && x.counts && x.counts.views));
-        const addAll = (items, card, acts) => add(items[0], withActs(card, { ...acts, url: items[0].url, counts: { views: mostViews(items) } }, safe(items[0].url) || acts.home, o), items.slice(1));
+        const addAll = (items, card, acts, render) => {
+            const build = (current) => withActs(render(current), { ...acts, group: { items: current }, url: current[0].url, counts: { views: mostViews(current) } }, safe(current[0].url) || acts.home, o);
+            add(items[0], withActs(card, { ...acts, url: items[0].url, counts: { views: mostViews(items) } }, safe(items[0].url) || acts.home, o), items.slice(1), build);
+        };
         // Names wear what their people wear (OpenVibe.Inventory through items.js, where the page has it).
         const decorate = () => {
             wearSiteLines(list, o);
@@ -4327,7 +4357,7 @@
             busy = true; const my = ++seq;
             syncHighlight();
             if (first) {
-                list.textContent = ''; overflow.replaceChildren(); shownIds.clear(); lastDay = ''; glimpsePages = 0;
+                list.textContent = ''; overflow.replaceChildren(); shownIds.clear(); known.clear(); pending.clear(); newButton.hidden = true; lastDay = ''; glimpsePages = 0;
             }
             skeletons();
             const j = await loadFeed(o, kind, cursor, scope);
@@ -4356,16 +4386,16 @@
             let urun = [];
             // Blog posts back to back (the same day: a day line flushes them) are one post set apart, the rest under it (Ask 46).
             let brun = [];
-            const flushBlogs = () => { if (brun.length) add(brun[0], blogRun(brun, o)); brun = []; };
+            const flushBlogs = () => { if (brun.length) add(brun[0], blogRun(brun, o), brun.slice(1), (current) => blogRun(current, o)); brun = []; };
             const flushUpdates = () => {
                 if (urun.length >= 3) {
-                    addAll(urun, updatesCard(urun), { kind: 'update', group: { items: urun } });
+                    addAll(urun, updatesCard(urun), { kind: 'update', group: { items: urun } }, (current) => updatesCard(current));
                 } else urun.forEach((x) => add(x, feedCard(x, o)));
                 urun = [];
             };
             const flushLives = () => {
                 if (run.length >= 2) {
-                    addAll(run, livesCard(run), { kind: 'stream', group: { items: run } });
+                    addAll(run, livesCard(run), { kind: 'stream', group: { items: run } }, (current) => livesCard(current));
                 } else run.forEach((x) => add(x, feedCard(x, o)));
                 run = [];
             };
@@ -4374,7 +4404,7 @@
             // (no time of their own) sit between, under the day they were woven into.
             // 4.334.0 (the owner, 11-21: "the way everything is organized and listed and ordered is … broken … It needs to be
             // better in order"): For you came ranked (score, then one site at a time), so the day lines read Yesterday,
-            // Today, Yesterday. A page is drawn in time now, newest first; what is live now leads under its own line; a day
+            // Today, Yesterday. A page is drawn in time now, newest first; a day
             // line is drawn only when the day is older than the last one; the network's numbers are one card; and the same
             // thing done by several people (an achievement, a quest) is one card of their faces.
             const dayStart = (t) => { const d = new Date(t); return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(); };
@@ -4389,14 +4419,9 @@
                 flush(); lastDay = String(d); list.append(dayLine(t));
             };
             const fresh = j.items.filter((x) => x && x.id && !shownIds.has(x.id) && shownIds.add(x.id));
-            const parts = arrangeFeed(fresh, { first, kind });
-            if (parts.live.length && (!glimpse || scope.scoped)) {
-                if (!glimpse) list.append(sectionLine('Live now', 'live'));
-                parts.live.forEach((x) => add(x, feedCard(x, o)));
-            }
-            parts.rest.forEach((x) => {
-                if (x.ovfdPulse) { mark(x.ovfdPulse[0]); flush(); addAll(x.ovfdPulse, pulseCard(x.ovfdPulse, o), { kind: 'report', home: 'https://openvibe.report' }); return; }
-                if (x.ovfdSame) { mark(x.ovfdSame[0]); flush(); addAll(x.ovfdSame, sameCard(x.ovfdSame, o), { kind: String(x.ovfdSame[0].kind || 'post'), group: { items: x.ovfdSame } }); return; }
+            arrangeFeed(fresh, { kind }).forEach((x) => {
+                if (x.ovfdPulse) { mark(x.ovfdPulse[0]); flush(); addAll(x.ovfdPulse, pulseCard(x.ovfdPulse, o), { kind: 'report', home: 'https://openvibe.report' }, (current) => pulseCard(current, o)); return; }
+                if (x.ovfdSame) { mark(x.ovfdSame[0]); flush(); addAll(x.ovfdSame, sameCard(x.ovfdSame, o), { kind: String(x.ovfdSame[0].kind || 'post'), group: { items: x.ovfdSame } }, (current) => sameCard(current, o)); return; }
                 mark(x);
                 if (past(x) && !kind) { flushUpdates(); flushBlogs(); run.push(x); return; }
                 if (updateish(x) && !kind) { flushLives(); flushBlogs(); if (urun.length && urun[0].site !== x.site) flushUpdates(); urun.push(x); return; }
@@ -4413,6 +4438,7 @@
             }
             cursor = j.next_cursor || null;
             done = !cursor || (!!glimpse && (list.children.length >= glimpse || glimpsePages >= 4));
+            if (first) lastCheck = Date.now();
             busy = false;
             sentinel.textContent = '';
             if (glimpse) {
@@ -4483,7 +4509,92 @@
         }
         if (!glimpse) startPager();
         more(true);
-        return { update() {}, search: q => search(q), get query() { return query; } };
+        let lastCheck = 0, checking = false;
+        const showPending = () => {
+            const n = [...pending.keys()].filter((id) => !known.has(id)).length;
+            newButton.textContent = n ? `${n} new` : 'Updates';
+            newButton.setAttribute('aria-label', n ? `Show ${n} new feed post${n === 1 ? '' : 's'}` : 'Show feed updates');
+            newButton.hidden = !pending.size;
+        };
+        const redrawDays = () => {
+            if (glimpse) return;
+            list.querySelectorAll(':scope > .ovfd-day').forEach((line) => line.remove());
+            let day = '';
+            for (const card of [...list.children]) {
+                const t = Number(card.dataset.ovfdAt);
+                if (!t) continue;
+                const d = new Date(t), key = `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+                if (key !== day) { day = key; list.insertBefore(dayLine(t), card); }
+            }
+        };
+        newButton.addEventListener('click', () => {
+            if (!pending.size) return;
+            const sc = el.closest('.ovs-list');
+            const scrollable = sc && sc.scrollHeight > sc.clientHeight + 1;
+            const anchor = [...list.children].find((card) => card.dataset.ovfdAt && card.getBoundingClientRect().bottom > (scrollable ? sc.getBoundingClientRect().top : 0));
+            const top = anchor?.getBoundingClientRect().top;
+            const atTop = scrollable ? sc.scrollTop < 24 : root.scrollY < 24;
+            const changes = [...pending.values()].sort((a, b) => stamp(b) - stamp(a));
+            pending.clear();
+            const touched = new Set();
+            changes.forEach((x) => {
+                const row = known.get(x.id);
+                if (row) {
+                    if (touched.has(row)) return;
+                    touched.add(row);
+                    const current = row.items.map((item) => changes.find((one) => one.id === item.id) || item);
+                    const card = row.build(current);
+                    if (!card) return;
+                    card.dataset.ovfdId = String(current[0].id);
+                    card.dataset.ovfdAt = String(stamp(current[0]));
+                    row.card.replaceWith(card); row.card = card; row.items = current;
+                    current.forEach((item) => known.set(item.id, row));
+                    seen.watch(card, current[0].id, current.slice(1).map((item) => item.id));
+                } else {
+                    const card = feedCard(x, o);
+                    if (!card) return;
+                    card.dataset.ovfdId = String(x.id);
+                    card.dataset.ovfdAt = String(stamp(x));
+                    const before = [...list.children].find((node) => node.dataset.ovfdAt && Number(node.dataset.ovfdAt) < stamp(x));
+                    list.insertBefore(card, before || null);
+                    known.set(x.id, { card, items: [x], build: (items) => feedCard(items[0], o) });
+                    shownIds.add(x.id);
+                    seen.watch(card, x.id, []);
+                }
+                const i = loaded.findIndex((item) => item.id === x.id);
+                if (i >= 0) loaded[i] = x; else loaded.push(x);
+            });
+            loaded.sort((a, b) => stamp(b) - stamp(a));
+            redrawDays(); decorate();
+            if (typeof o.mountIcons === 'function') o.mountIcons(list);
+            showPending();
+            if (!atTop && anchor && top != null && anchor.isConnected) {
+                const delta = anchor.getBoundingClientRect().top - top;
+                if (scrollable) sc.scrollTop += delta; else root.scrollBy(0, delta);
+            }
+        });
+        async function refresh() {
+            if (glimpse || checking || busy || query || !el.isConnected || Date.now() - lastCheck < 15000) return;
+            checking = true; lastCheck = Date.now();
+            try {
+                const currentKind = kind, currentSeq = seq;
+                const j = await loadFeed(o, kind, null, scope);
+                if (!j || query || kind !== currentKind || seq !== currentSeq) return;
+                for (const x of j.items) {
+                    if (!x || !x.id || scope.scoped && !inScope(scope, x)) continue;
+                    const row = known.get(x.id);
+                    if (!row || JSON.stringify(row.items.find((item) => item.id === x.id)) !== JSON.stringify(x)) pending.set(x.id, x);
+                }
+                showPending();
+            } finally { checking = false; }
+        }
+        if (typeof setInterval === 'function') {
+            const poll = setInterval(() => {
+                if (!el.isConnected) { clearInterval(poll); return; }
+                if (el.closest('.ovs.is-open') || !el.closest('.ovs')) refresh();
+            }, 45000);
+        }
+        return { update(next) { if (next) o = next; refresh(); }, search: q => search(q), get query() { return query; } };
     }
     function feedStyles() { cssLink('ovh-styles', 'ov-home.css', CSS_REV['ov-home.css']); }
 
