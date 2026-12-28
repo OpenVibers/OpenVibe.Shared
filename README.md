@@ -737,6 +737,9 @@ site:
 - what needs saying is a status on the bar's menu button: a breathing dot while agents work, an amber one when one
   needs you (the button then opens on Agents), a timer's minutes in a small label under it;
 - a 404 from a Network without the route keeps the status away for a day.
+- `dockReportBadge: true` (off by default) adds your newest unread session report to that status: its number in the
+  accent, and the button then opens on Agents, where the report's row is. OpenVibe.Report keeps the one unread mark
+  (read through Network's `/api/frame/session-reports/unread`); a 404 there keeps the badge away for an hour.
 
 `OpenVibeNavbar.openDock('chats' | 'vibe' | 'code' | 'agent')`, `OpenVibeDock.open({ tab })`, `ask({ text })` and
 `share({ text, title })` open the menu there (`OpenVibeSearch.open({ door })` or `OpenVibeSearch.door(id)` when it is

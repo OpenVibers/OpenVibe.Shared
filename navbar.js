@@ -1757,9 +1757,17 @@
     // ── The menu's Chat and Vibe (dock.js's panels; 4.220.0: no floating Dock). For a signed-in person dock.js reads their
     // state (a Network without the route is not asked again for a day) and paints its status on the menu button.
     const dockBase = () => String(_config.dockApiBase || 'https://openvibe.network').replace(/\/+$/, '');
-    const dockOpts = () => ({ token: () => _config.token, renew: () => renewToken(), apiBase: dockBase(), chatBase: _config.dockChatBase, agentBase: _config.dockAgentBase, me: _config.user && _config.user.username, meSubject: subjectOf(_config.user), sibling,
+    const dockOpts = () => ({ token: () => _config.token, renew: () => renewToken(), apiBase: dockBase(), chatBase: _config.dockChatBase, agentBase: _config.dockAgentBase, reportBadge: _config.dockReportBadge === true, me: _config.user && _config.user.username, meSubject: subjectOf(_config.user), sibling,
         status: (s) => { _menuStatus = s || null; }, openMenu: (id) => openMenuOn(id), closeMenu: () => { if (root.OpenVibeSearch && menuOpen()) root.OpenVibeSearch.close(); } });
     let _menuStatus = null;
+    /** The menu button's press when its status names a door: an agent waiting for you, or a new session report (DESK-04),
+     *  both on Agents. False when the status names none, and the press does what it always does. */
+    function statusDoor(done) {
+        const t = _menuStatus && _menuStatus.tone;
+        if (t !== 'waiting' && t !== 'report') return false;
+        if (t === 'waiting') root.__ovNeedsYou = Date.now();
+        openMenuOn('agent', done); return true;
+    }
     /** The menu on one of its places ('chats', 'vibe', 'code', 'agent'): opened there, or moved there if it is open. */
     /** 4.229.0: Back to a page the menu was left from opens the menu again, where it was (its place, its door, its
      *  scroll), whether the page comes back from the browser's cache, loads again, or is swapped in place. Only for a
@@ -1814,8 +1822,7 @@
     const siteMenuOn = () => _config.search !== false && _config.drawer !== 'legacy';
     function toggleSiteMenu(fromEl, done) {
         if (menuOpen() && root.OpenVibeSearch) { root.OpenVibeSearch.close(); if (done) done(true); }
-        else if (_menuStatus && _menuStatus.tone === 'waiting') { root.__ovNeedsYou = Date.now(); openMenuOn('agent', done); }
-        else openSearch('', 'here', fromEl || null, null, null, null, done);
+        else if (!statusDoor(done)) openSearch('', 'here', fromEl || null, null, null, null, done);
     }
     function openMenuOn(id, done) {
         if (menuOpen() && root.OpenVibeSearch && root.OpenVibeSearch.door && root.OpenVibeSearch.door(id)) { if (done) done(true); return; }
@@ -3214,7 +3221,7 @@
     // Every site: the menu on its first tab, scrolled to the sites, out of the menu button on screen.
     function openSwitcher() {
         if (menuOpen() && root.OpenVibeSearch) { root.OpenVibeSearch.close(); return; }
-        if (_menuStatus && _menuStatus.tone === 'waiting') { root.__ovNeedsYou = Date.now(); openMenuOn('agent'); return; }
+        if (statusDoor()) return;
         const orbs = _navEl && _navEl.querySelectorAll ? [..._navEl.querySelectorAll('#openvibe-burger.ovnav-orb, #openvibe-search-btn')] : [];
         openSearch('', 'sites', orbs.find((o) => o.getBoundingClientRect && o.getBoundingClientRect().width > 0) || null);
     }
@@ -3292,7 +3299,7 @@
         const b = nav.querySelector('#openvibe-search-btn');
         if (b) {
             // An agent that needs the person opens the menu on Agents (the Dock's pill did, 4.220.0).
-            b.addEventListener('click', () => { if (menuOpen() && root.OpenVibeSearch) root.OpenVibeSearch.close(); else if (_menuStatus && _menuStatus.tone === 'waiting') { root.__ovNeedsYou = Date.now(); openMenuOn('agent'); } else openSearch(); });
+            b.addEventListener('click', () => { if (menuOpen() && root.OpenVibeSearch) root.OpenVibeSearch.close(); else if (!statusDoor()) openSearch(); });
             for (const ev of ['pointerenter', 'touchstart', 'focus']) b.addEventListener(ev, () => { loadOvIcons(); OVFrame.get(); }, { once: true, passive: true });
             if (menuOpen()) b.setAttribute('aria-expanded', 'true');
             // One ripple a tab, a moment after the first paint: here is the menu.

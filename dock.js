@@ -309,30 +309,66 @@
     let reportSeq = 0;
     const OUTCOME_WORD = { done: 'Done', stopped: 'Stopped', failed: 'Failed' };
     const onReport = (u) => { try { const x = new URL(String(u || '')); return x.protocol === 'https:' && (x.hostname === 'openvibe.report' || x.hostname.endsWith('.openvibe.report')) ? x.href : ''; } catch { return ''; } };
-    async function reportTop(id, panel, epoch, again) {
-        const slot = panel.querySelector('.ovdk-report');
-        if (!slot) return;
-        const seq = ++reportSeq;
-        const live = () => seq === reportSeq && epoch === panelEpoch && slot.isConnected && panelActive(id);
-        const clear = () => { slot.hidden = true; slot.replaceChildren(); };
+    /** One read of the unread report: { t, refused, missing, body } (body null: Report or Network away, or not Report's
+     *  answer). A token that changed while it waited is read once more with the token there is now; t is '' when the
+     *  answer belongs to no token that is still here. */
+    async function askReport(again) {
         const t = await tokenOf();
-        if (!t) { if (live()) clear(); return; }
-        let body, refused = false;
+        if (!t) return { t: '', refused: true };
+        let body = null, refused = false, missing = false;
         try {
             const r = await ovFetch(`${frameBase()}/session-reports/unread`, { headers: { accept: 'application/json', authorization: `Bearer ${t}` }, credentials: 'omit', cache: 'no-store' });
-            refused = r.status === 401 || r.status === 403;
+            refused = r.status === 401 || r.status === 403; missing = r.status === 404;
             body = r.ok ? await r.json() : null;
         } catch { body = null; }
-        if (!live()) return;
         const now = await tokenOf();
+        if (now !== t) return now && !again ? askReport(true) : { t: '' };
+        return { t, refused, missing, body: body && typeof body.unread === 'number' ? body : null };
+    }
+    // The badge (DESK-04, o.reportBadge, off unless the site turns it on): the same unread mark on the bar's menu button
+    // while the menu is closed. The row and the badge keep one mark: whichever read began last decides it, so an older
+    // answer that arrives late never brings back what a newer one cleared; following the row clears it at once.
+    const mark = { seq: 0, at: 0, who: null, id: '', n: 0 };
+    let markSeq = 0;
+    // A Network without the route (a 404) is not asked again for an hour, on any page of this site.
+    const reportOff = (v) => { try { if (v) localStorage.setItem('ov-dock-report-off', String(v)); return Number(localStorage.getItem('ov-dock-report-off')) || 0; } catch { return 0; } };
+    function noteReport(seq, rep, n) {
+        if (seq < mark.seq) return;
+        mark.seq = seq;
+        const id = rep && n > 0 && onReport(rep.url) && !followedReports.has(String(rep.id)) ? String(rep.id) : '';
+        const was = `${mark.id}/${mark.n}`;
+        mark.id = id; mark.n = id ? n : 0;
+        if (was !== `${mark.id}/${mark.n}` && o.reportBadge) paintStatus();
+    }
+    function forgetReport() { mark.seq = ++markSeq; mark.who = null; mark.at = 0; mark.id = ''; mark.n = 0; }
+    async function readBadge() {
+        if (!o.reportBadge || document.hidden) return;
+        const who = reader();
+        if (reportOff() > Date.now() || (mark.who === who && Date.now() - mark.at < 20000)) return;
+        mark.who = who; mark.at = Date.now();
+        const seq = ++markSeq, x = await askReport();
+        // The switch turned off, or the token changed and is gone. Another account's late answer is dropped by the mark
+        // (mount forgets it at the switch, so an older read no longer decides it).
+        if (!o.reportBadge || (!x.t && !x.refused)) return;
+        if (x.missing) { reportOff(Date.now() + 36e5); return; }
+        if (x.refused) return noteReport(seq, null, 0);
+        if (x.body) noteReport(seq, x.body.report, Number(x.body.unread) || 0);
+    }
+    async function reportTop(id, panel, epoch) {
+        const slot = panel.querySelector('.ovdk-report');
+        if (!slot) return;
+        const seq = ++reportSeq, mseq = ++markSeq;
+        const live = () => seq === reportSeq && epoch === panelEpoch && slot.isConnected && panelActive(id);
+        const clear = () => { slot.hidden = true; slot.replaceChildren(); };
+        const x = await askReport();
         if (!live()) return;
-        // The token changed while it waited (renewed for the same person, or another account): this answer is not
-        // painted; it is read once more with the token there is now.
-        if (now !== t) { clear(); if (now && !again) reportTop(id, panel, epoch, true); return; }
-        if (refused) { clear(); return; }
+        // Signed out, refused, or the token changed while it waited and is gone now: nothing is painted.
+        if (!x.t || x.refused) { clear(); if (x.refused) noteReport(mseq, null, 0); return; }
         // Report or Network away, or an answer that is not Report's: what is on screen stays, never "nothing unread".
-        if (!body || typeof body.unread !== 'number') return;
+        const body = x.body;
+        if (!body) return;
         const rep = body.report, n = Number(body.unread) || 0, href = rep && n > 0 ? onReport(rep.url) : '';
+        noteReport(mseq, rep, n);
         if (!href || followedReports.has(String(rep.id))) { clear(); return; }
         const title = String(rep.title || 'Your session').slice(0, 140);
         const a = h('a', 'ovdk-row ovdk-report-row'); a.href = href;
@@ -341,7 +377,7 @@
         a.append(icon, text);
         if (n > 1) a.append(h('b', 'ovdk-unread', n > 99 ? '99+' : String(n)));
         a.setAttribute('aria-label', `New report: ${title}${n > 1 ? `, ${n} unread` : ''}`);
-        const drop = (e) => { if (e.type === 'auxclick' && e.button !== 1) return; followedReports.add(String(rep.id)); reportSeq++; slot.hidden = true; };
+        const drop = (e) => { if (e.type === 'auxclick' && e.button !== 1) return; followedReports.add(String(rep.id)); reportSeq++; slot.hidden = true; noteReport(++markSeq, null, 0); };
         a.addEventListener('click', drop); a.addEventListener('auxclick', drop);
         slot.replaceChildren(a); slot.hidden = false;
     }
@@ -1780,6 +1816,8 @@
         // to do"): the dot carries the number, and says once, in words, what is waiting.
         if (w) return { tone: 'waiting', text: w > 9 ? '9+' : String(w), count: w, label: `${w === 1 ? 'An agent is' : `${w} agents are`} waiting for your answer: tap to answer`, part: 'agent' };
         if (tm) return { tone: tm.tone, text: tm.text, label: tm.label, part: 'vibe' };
+        // DESK-04: a new session report waits to be read (only where the site turned the badge on); its number, in the accent.
+        if (mark.id && o.reportBadge) return { tone: 'report', text: mark.n > 9 ? '9+' : String(mark.n), count: mark.n, label: mark.n === 1 ? 'A new session report: tap to see it' : `${mark.n} new session reports: tap to see them`, part: 'agent' };
         if (r) return { tone: 'running', text: r > 1 ? `${r} working` : 'Working', label: `${r} working`, part: 'agent' };
         return null;
     }
@@ -1791,7 +1829,7 @@
             if (!s) { if (chip) chip.remove(); b.removeAttribute('data-ov-status'); if (b.dataset.ovLabel) { b.setAttribute('aria-label', b.dataset.ovLabel); b.setAttribute('data-ov-tip', b.dataset.ovTip || b.dataset.ovLabel); } return; }
             // An i, not a span: the old burger draws its spans as lines.
             if (!chip) { chip = document.createElement('i'); chip.className = 'ovnav-st'; chip.setAttribute('aria-hidden', 'true'); b.appendChild(chip); }
-            chip.textContent = /^timer/.test(s.tone) ? (s.tone === 'timer-done' ? 'Done' : s.text) : s.tone === 'waiting' ? s.text : '';
+            chip.textContent = /^timer/.test(s.tone) ? (s.tone === 'timer-done' ? 'Done' : s.text) : s.tone === 'waiting' || s.tone === 'report' ? s.text : '';
             b.setAttribute('data-ov-status', s.tone);
             if (!b.dataset.ovLabel) { b.dataset.ovLabel = b.getAttribute('aria-label') || 'Menu'; b.dataset.ovTip = b.getAttribute('data-ov-tip') || ''; }
             b.setAttribute('aria-label', `${b.dataset.ovLabel}: ${s.label}`);
@@ -1862,14 +1900,15 @@
         // the list were fetched for the one before, so they go and the chats are drawn again for this one. Each account
         // acknowledges only the messages it fetched itself.
         if ((before && before !== reader()) || (chats.view && chats.view.owner !== reader())) accountChanged();
+        if (before !== reader()) forgetReport();
         styles();
         offerSearchRows();
         const kept = store();
         off = !!(kept && kept.off > Date.now());
         if (kept && kept.state && !doc) doc = kept;
         paintStatus();
-        if (!bound) { bound = true; document.addEventListener('visibilitychange', () => { if (!document.hidden) read(); }); }
-        read();
+        if (!bound) { bound = true; document.addEventListener('visibilitychange', () => { if (!document.hidden) { read(); readBadge(); } }); }
+        read(); readBadge();
     }
 
     // ── The top bar's rows for Chat (4.263.0; the owner, 11-15: "add a friend … from the top bar"): typed @name, the menu
