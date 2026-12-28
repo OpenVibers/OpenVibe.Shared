@@ -51,18 +51,20 @@ const server = http.createServer((req, res) => {
     const run = async (p) => {
         const page = await h.openPage(browser, await browser.newContext(), { width: 1280, height: 900 });
         await page.goto(`http://127.0.0.1:${server.address().port}${p}`, { maxMs: 6000 });
-        await new Promise((ok) => setTimeout(ok, 6500));   // the roll starts 1.4 s after opening, a beat every 0.82 s
+        await new Promise((ok) => setTimeout(ok, 5000));
+        const still = await page.evaluate('window.__seq.length');
+        assert.strictEqual(still, 1, 'the opening itself stays calm');
+        await new Promise((ok) => setTimeout(ok, 13000));   // it starts after twelve quiet seconds, a beat every 0.82 s
         const seq = await page.evaluate('window.__seq');
         await page.close();
         return seq;
     };
     try {
-        const seq = await run('/');
+        const [seq, quiet] = await Promise.all([run('/'), run('/noflows')]);
         assert.ok(seq.length >= 5, `the tab rolled: ${JSON.stringify(seq)}`);
         const own = seq[0];
         assert.deepStrictEqual(seq.slice(1, 4), ['Live', 'Community', 'Bot'], `where people go next from Chat, in order: ${JSON.stringify(seq)}`);
         assert.strictEqual(seq[seq.length - 1], own, 'and back to its own name');
-        const quiet = await run('/noflows');
         assert.deepStrictEqual(quiet.slice(1, 3), ['Community', 'VIP'], `no flows yet: its own section: ${JSON.stringify(quiet)}`);
         console.log('menu-roll-flows-chrome: rolls through where people go next, else its section, and back');
     } finally { await browser.close(); server.close(); }

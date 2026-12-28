@@ -788,7 +788,7 @@ html[data-ov-motion=off] .ovs-starttabs .ovs-tab::after, html[data-ov-motion=off
   .ovs.is-sizing, .ovs.is-sizing * { user-select: none; -webkit-user-select: none; }
   .ovs.is-sizing iframe { pointer-events: none; }
 }
-@media (min-width: 641px) and (hover: hover) and (pointer: fine) {
+@media (min-width: 641px) and (not (pointer: coarse)) {
   .ovs.ovs-anchored .ovs-size { display: block; position: absolute; z-index: 6; margin: 0; padding: 0; border: 0; background: none; touch-action: none; }
   .ovs-size--x { top: 0; bottom: 18px; right: 0; width: 7px; cursor: ew-resize; }
   .ovs-size--y { left: 0; right: 0; bottom: 0; height: 7px; cursor: ns-resize; }

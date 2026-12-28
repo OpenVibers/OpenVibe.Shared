@@ -2519,15 +2519,16 @@
         try { requestAnimationFrame(() => fitDoor(tabsEl && tabsEl.querySelector('.ovs-tab[data-tab="here"]'))); } catch { /* */ }
         if (rolledOpen) return;
         rolledOpen = true;
-        // Not as the menu opens (12-27: "less flashing … and blinking stuff"): the first one comes with the menu left open.
+        // Not as the menu opens (12-27: "less flashing … and blinking stuff"): the first one comes once it has stood open for twelve seconds.
         clearInterval(rollTimer);
-        rollTimer = setInterval(() => {
+        const turn = () => {
             if (!el || !el.classList.contains('is-open')) { clearInterval(rollTimer); rolledOpen = false; return; }
             if (document.hidden || input.value || tabsEl.matches(':hover, :focus-within')) return;
             // Calm sees it once an opening (it came as the menu opened, until 12-27).
             if (document.documentElement.getAttribute('data-ov-motion') === 'reduced') { if (calmRolled === openSeq) return; calmRolled = openSeq; }
             rollHere();
-        }, 40000);
+        };
+        rollTimer = setTimeout(() => { rollTimer = setInterval(turn, 40000); turn(); }, 12000);
     }
     const bsvg = (d) => `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
     /** The app each door of the tab row is (its glyph and hue in the grid): Chat, Vibe. */
