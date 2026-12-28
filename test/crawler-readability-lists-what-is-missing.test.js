@@ -60,6 +60,14 @@ assert.ok(!audit.page(textOnly, { url: 'https://openvibe.blog/x', type: 'blog' }
 const withPicture = textOnly.replace('<h1>A post</h1>', '<h1>A post</h1><img src="/p.jpg" alt="A picture">');
 assert.ok(audit.page(withPicture, { url: 'https://openvibe.blog/x', type: 'blog' }).problems.some((p) => p.code === 'schema-incomplete' && /image/.test(p.message)), 'a post that shows a picture names it');
 
+// A tool may be said as a SoftwareApplication as well as a WebApplication (an AI model served over an API is the first).
+const toolPage = (type) => '<html><head><title>A model</title><link rel="canonical" href="https://openvibe.exchange/models/a">'
+    + ld([{ '@context': 'https://schema.org', '@type': type, name: 'A model', url: 'https://openvibe.exchange/models/a' }])
+    + '</head><body><main><h1>A model</h1><p>' + words + '</p></main></body></html>';
+assert.ok(!audit.page(toolPage('SoftwareApplication'), { url: 'https://openvibe.exchange/models/a', type: 'tool' }).problems.some((p) => p.code === 'wrong-type'), 'a SoftwareApplication is a tool');
+assert.ok(!audit.page(toolPage('WebApplication'), { url: 'https://openvibe.exchange/models/a', type: 'tool' }).problems.some((p) => p.code === 'wrong-type'), 'so is a WebApplication');
+assert.ok(audit.page(toolPage('Product'), { url: 'https://openvibe.exchange/models/a', type: 'tool' }).problems.some((p) => p.code === 'wrong-type'), 'a product is not');
+
 // A date inside a person's own words or code is theirs: only a short line the site writes is asked to be a <time>.
 const theirs = audit.page('<html><head><title>x</title></head><body><main><h1>A paste</h1><p>' + words + '</p>'
     + '<pre>invite code 8AKKY5 (2026-12-28 published)</pre>'

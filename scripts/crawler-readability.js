@@ -84,7 +84,7 @@ const typesOf = (node) => (Array.isArray(node['@type']) ? node['@type'] : [node[
 const nodeOf = (list, type) => list.find((n) => typesOf(n).includes(type));
 
 function detect(list) {
-    for (const n of list) for (const t of typesOf(n)) if (TYPE_OF[t] && t !== 'WebApplication') return TYPE_OF[t];
+    for (const n of list) for (const t of typesOf(n)) if (TYPE_OF[t] && t !== 'WebApplication' && t !== 'SoftwareApplication') return TYPE_OF[t];
     for (const n of list) for (const t of typesOf(n)) if (TYPE_OF[t]) return TYPE_OF[t];
     return 'page';
 }
@@ -154,7 +154,9 @@ function page(html, { url = '', type = null } = {}) {
         if (website && !(publisher['@id'] || publisher.name || (org && publisher['@id'] === org['@id']))) add('website-not-in-org', 'the WebSite does not name its organization as publisher');
     }
     if (kind !== 'home' && kind !== 'listing' && !nodeOf(list, 'BreadcrumbList')) add('no-breadcrumbs', 'no BreadcrumbList');
-    const nodeType = TYPE_NODE[kind];
+    // A tool may be said as a WebApplication or as a SoftwareApplication (both are schema.org's types for a program a person uses).
+    const nodeTypes = kind === 'tool' ? ['WebApplication', 'SoftwareApplication'] : (TYPE_NODE[kind] ? [TYPE_NODE[kind]] : []);
+    const nodeType = nodeTypes.find((t) => nodeOf(list, t)) || nodeTypes[0] || null;
     const node = nodeType ? nodeOf(list, nodeType) : null;
     if (nodeType && !node) add('wrong-type', 'a ' + kind + ' page should carry a ' + nodeType + ' (found: ' + ([...new Set(list.flatMap(typesOf))].join(', ') || 'nothing') + ')');
     if (node && RULES[nodeType]) {
