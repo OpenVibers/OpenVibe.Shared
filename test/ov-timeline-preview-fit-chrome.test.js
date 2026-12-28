@@ -153,31 +153,31 @@ const server = http.createServer((req, res) => {
     res.writeHead(200, { 'content-type': 'text/html' }); res.end(p === '/after' ? after : p === '/pairs' ? pairs : inBar);
 });
 
-const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-
 async function check(browser, base, route, width, height) {
     const label = `${route} at ${width}`;
     const type = width < 700 ? 'touch' : 'mouse';
     const p = await h.openPage(browser, await browser.newContext(), { width, height });
     try {
         await p.goto(`${base}${route}`, { maxMs: 8000 });
-        const end = Date.now() + 8000;
-        while (Date.now() < end && !(await p.evaluate(`!!window.tl && !!document.querySelector('.ovtl-track') && parseFloat(getComputedStyle(document.querySelector('.ovtl-track')).height) > 0`))) await wait(50);
+        await h.eventually(async () => assert.ok(await p.evaluate(`!!window.tl && !!document.querySelector('.ovtl-track') && parseFloat(getComputedStyle(document.querySelector('.ovtl-track')).height) > 0`), `${label}: the bar is drawn`), { timeout: 8000 });
         await p.evaluate(probe);
         assert.ok(await p.evaluate(`document.querySelector('.ov-player').classList.contains('is-start')`), `${label}: paused before the first play`);
         for (const share of [0.005, 0.5, 0.995]) {
             const fingerY = await p.evaluate(`window.__point(${share}, '${type}')`);
-            await wait(350);
-            const m = await p.evaluate('window.__measure()');
             const at = `${label}, ${Math.round(share * 1000) / 10} % along`;
-            assert.ok(m.shown, `${at}: the preview shows`);
-            assert.ok(m.r.top >= m.box.top - 0.5 && m.r.bottom <= m.box.bottom + 0.5 && m.r.left >= m.box.left - 0.5 && m.r.right <= m.box.right + 0.5,
-                `${at}: the preview lies inside the player (preview ${JSON.stringify(m.r)}, player ${JSON.stringify(m.box)}, ${m.cls})`);
-            assert.deepStrictEqual(m.over, [], `${at}: nothing lies over the preview (${m.over.join(', ')})`);
-            assert.strictEqual(m.bigOpacity, '0', `${at}: the big Play button steps back while the preview shows`);
-            if (type === 'touch') assert.ok(m.r.bottom <= fingerY - 24 + 0.5, `${at}: the preview stands above the finger (bottom ${m.r.bottom}, finger ${fingerY})`);
-            if (!m.empty && m.thumbW) assert.strictEqual(parseFloat(m.bgSize), m.thumbW * 10, `${at}: the sprite tile fills the picture's box (${m.bgSize}, ${m.thumbW} px)`);
-            assert.ok(m.thumbH === 0 || m.thumbH >= 30, `${at}: a picture, when shown, is at least 30 px high (${m.thumbH})`);
+            // Until the preview has settled (its fade and the Play button's step back), not after a guessed sleep.
+            const m = await h.eventually(async () => {
+                const m = await p.evaluate('window.__measure()');
+                assert.ok(m.shown, `${at}: the preview shows`);
+                assert.ok(m.r.top >= m.box.top - 0.5 && m.r.bottom <= m.box.bottom + 0.5 && m.r.left >= m.box.left - 0.5 && m.r.right <= m.box.right + 0.5,
+                    `${at}: the preview lies inside the player (preview ${JSON.stringify(m.r)}, player ${JSON.stringify(m.box)}, ${m.cls})`);
+                assert.deepStrictEqual(m.over, [], `${at}: nothing lies over the preview (${m.over.join(', ')})`);
+                assert.strictEqual(m.bigOpacity, '0', `${at}: the big Play button steps back while the preview shows`);
+                if (type === 'touch') assert.ok(m.r.bottom <= fingerY - 24 + 0.5, `${at}: the preview stands above the finger (bottom ${m.r.bottom}, finger ${fingerY})`);
+                if (!m.empty && m.thumbW) assert.strictEqual(parseFloat(m.bgSize), m.thumbW * 10, `${at}: the sprite tile fills the picture's box (${m.bgSize}, ${m.thumbW} px)`);
+                assert.ok(m.thumbH === 0 || m.thumbH >= 30, `${at}: a picture, when shown, is at least 30 px high (${m.thumbH})`);
+                return m;
+            });
             if (share === 0.5 && type === 'mouse') {
                 // A press on the picture while the preview shows still plays.
                 const hit = await p.evaluate(`(() => { const b = document.querySelector('.ov-player').getBoundingClientRect(); const e = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
@@ -187,11 +187,12 @@ async function check(browser, base, route, width, height) {
             }
             await p.evaluate(`window.__leave('${type}')`);
         }
-        await wait(350);
-        const back = await p.evaluate(`(() => { const b = document.querySelector('.ov-player-big'); const r = b.getBoundingClientRect();
-            return { opacity: getComputedStyle(b).opacity, top: document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) === b || b.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)),
-                shown: document.querySelector('.ovtl-preview').classList.contains('is-show') }; })()`);
-        assert.ok(!back.shown && back.opacity === '1' && back.top, `${label}: the big Play button returns when the preview goes (${JSON.stringify(back)})`);
+        await h.eventually(async () => {
+            const back = await p.evaluate(`(() => { const b = document.querySelector('.ov-player-big'); const r = b.getBoundingClientRect();
+                return { opacity: getComputedStyle(b).opacity, top: document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) === b || b.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)),
+                    shown: document.querySelector('.ovtl-preview').classList.contains('is-show') }; })()`);
+            assert.ok(!back.shown && back.opacity === '1' && back.top, `${label}: the big Play button returns when the preview goes (${JSON.stringify(back)})`);
+        });
         await p.evaluate(`document.querySelector('.ov-player-big').click()`);
         assert.ok(await p.evaluate(`!document.querySelector('video').paused`), `${label}: the big Play button still plays`);
         const errors = p.state.errors.filter((e) => e.source === 'exception');
@@ -207,8 +208,7 @@ async function checkPairs(browser, base, width, height, mode) {
     const p = await h.openPage(browser, await browser.newContext(), { width, height });
     try {
         await p.goto(`${base}/pairs`, { maxMs: 8000 });
-        const end = Date.now() + 8000;
-        while (Date.now() < end && !(await p.evaluate(`!!window.tls && document.querySelectorAll('.ovtl-track').length === 2 && parseFloat(getComputedStyle(document.querySelectorAll('.ovtl-track')[1]).height) > 0`))) await wait(50);
+        await h.eventually(async () => assert.ok(await p.evaluate(`!!window.tls && document.querySelectorAll('.ovtl-track').length === 2 && parseFloat(getComputedStyle(document.querySelectorAll('.ovtl-track')[1]).height) > 0`), `${label}: both bars are drawn`), { timeout: 8000 });
         await p.evaluate(`document.documentElement.setAttribute('data-theme-mode', '${mode}')`);
         const state = () => p.evaluate(`[...document.querySelectorAll('.ov-player-big')].map((b) => { const cs = getComputedStyle(b); return { opacity: cs.opacity, events: cs.pointerEvents }; })`);
         const point = (i) => p.evaluate(`(() => { const t = document.querySelectorAll('.ovtl-track')[${i}]; const r = t.getBoundingClientRect();
@@ -219,17 +219,17 @@ async function checkPairs(browser, base, width, height, mode) {
         assert.deepStrictEqual(await state(), [shown, shown], `${label}: both Play buttons shown before any preview`);
         for (const [i, want] of [[1, [shown, back]], [0, [back, shown]]]) {
             await point(i);
-            await wait(350);
-            assert.ok(await p.evaluate(`document.querySelectorAll('.ovtl-preview')[${i}].classList.contains('is-show')`), `${label}: preview ${i + 1} shows`);
-            assert.deepStrictEqual(await state(), want, `${label}, preview on pair ${i + 1}: only its own Play button steps back`);
+            await h.eventually(async () => {
+                assert.ok(await p.evaluate(`document.querySelectorAll('.ovtl-preview')[${i}].classList.contains('is-show')`), `${label}: preview ${i + 1} shows`);
+                assert.deepStrictEqual(await state(), want, `${label}, preview on pair ${i + 1}: only its own Play button steps back`);
+            });
             if (i === 1) {
                 await p.evaluate(`document.querySelectorAll('.ov-player-big')[0].click()`);
                 assert.deepStrictEqual(await p.evaluate(`[...document.querySelectorAll('video')].map((v) => !v.paused)`), [true, false], `${label}: the first Play button still plays its own player`);
                 await p.evaluate(`document.querySelectorAll('video')[0].pause(); document.querySelectorAll('.ov-player')[0].classList.add('is-start')`);
             }
             await leave(i);
-            await wait(350);
-            assert.deepStrictEqual(await state(), [shown, shown], `${label}: both Play buttons back after preview ${i + 1} goes`);
+            await h.eventually(async () => assert.deepStrictEqual(await state(), [shown, shown], `${label}: both Play buttons back after preview ${i + 1} goes`));
         }
         assert.deepStrictEqual(p.state.errors.filter((e) => e.source === 'exception'), [], `${label}: no page errors`);
     } finally {

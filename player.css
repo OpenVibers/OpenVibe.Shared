@@ -193,8 +193,20 @@
    big Play button and the other floats step back until it goes. A press on the picture still plays. Only the player the
    bar belongs to: another player beside it (its own bar after it) keeps its controls. */
 .ov-player:has(.ovtl.is-previewing) .ov-player-bar { z-index: 40; }
-.ov-player:has(.ovtl.is-previewing) :is(.ov-player-big, .ov-player-flash, .ov-player-unmute, .ov-player-cred, .ov-player-message, .ov-player-ad-line, .ov-player-audio-tag),
-.ov-player:has(+ .ovtl.is-previewing, + * .ovtl.is-previewing) :is(.ov-player-big, .ov-player-flash, .ov-player-unmute, .ov-player-cred, .ov-player-message, .ov-player-ad-line, .ov-player-audio-tag) { opacity: 0; pointer-events: none; }
+.ov-player:has(.ovtl.is-previewing) .ov-player-big,
+.ov-player:has(.ovtl.is-previewing) .ov-player-flash,
+.ov-player:has(.ovtl.is-previewing) .ov-player-unmute,
+.ov-player:has(.ovtl.is-previewing) .ov-player-cred,
+.ov-player:has(.ovtl.is-previewing) .ov-player-message,
+.ov-player:has(.ovtl.is-previewing) .ov-player-ad-line,
+.ov-player:has(.ovtl.is-previewing) .ov-player-audio-tag,
+.ov-player:has(+ .ovtl.is-previewing, + * .ovtl.is-previewing) .ov-player-big,
+.ov-player:has(+ .ovtl.is-previewing, + * .ovtl.is-previewing) .ov-player-flash,
+.ov-player:has(+ .ovtl.is-previewing, + * .ovtl.is-previewing) .ov-player-unmute,
+.ov-player:has(+ .ovtl.is-previewing, + * .ovtl.is-previewing) .ov-player-cred,
+.ov-player:has(+ .ovtl.is-previewing, + * .ovtl.is-previewing) .ov-player-message,
+.ov-player:has(+ .ovtl.is-previewing, + * .ovtl.is-previewing) .ov-player-ad-line,
+.ov-player:has(+ .ovtl.is-previewing, + * .ovtl.is-previewing) .ov-player-audio-tag { opacity: 0; pointer-events: none; }
 
 /* Buffering: three dots hopping in turn over the picture (nothing spins). */
 .ov-player-spinner { position: relative; display: inline-block; width: 8px; height: 8px; margin: 0 14px; border: 0; border-radius: 50%; background: #fff; animation: ov-player-hop 1s ease-in-out .15s infinite; }

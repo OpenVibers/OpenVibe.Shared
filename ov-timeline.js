@@ -35,6 +35,8 @@
  *       onAction(action, atMs, extra),    // 'golive' | 'back10' | 'start' | 'share' (extra = url) | 'catchup' (extra = on)
  *       shareUrl(atMs),                   // optional; default adds ?t=<ISO> to the page URL (plan §1)
  *       thumbAt(atMs),                    // optional override: { url, x, y, w, h } in sprite px
+ *       framesUrl: 'https://…/v1/timelines/<id>',  // optional: Media's snapshot, read by OVSeekPreview (ov-seek-preview.js) when
+ *                                       // the page has it; frames, sprite or VTT storyboard, with its retry (tl.preview())
  *       mode: 'vod',                     // a finished recording: elapsed clocks, no Go live/Catch up
  *       snapMs: 5000,                     // touch scrub snaps to a marker within this many ms
  *       stepKinds: ['highlight'],         // optional: Prev/Next moment steps only these marker kinds
@@ -608,6 +610,12 @@
             } catch { /* private mode: resume is a courtesy, never a fault */ }
         }
         let scrubbing = false, scrubAt = null, snappedTo = null, catchUp = false, destroyed = false, landing = null;
+        // framesUrl (plan-one-player §5.1): the pictures come from OVSeekPreview (ov-seek-preview, loaded by the page or by
+        // OVPlayer); without it, or until it answers, the hover shows the time alone. Pictures given in the timeline win.
+        let fetched = null;
+        const previewLoad = opts.framesUrl && !frames && !thumbs && globalThis.OVSeekPreview ? globalThis.OVSeekPreview.load(String(opts.framesUrl), {
+            onChange(r) { if (destroyed) return; fetched = r; frames = r.frames || null; thumbs = r.thumbs || null; preloaded.clear(); },
+        }) : null;
         const seekHooks = [];
         const landingCancels = new Set();   // pending seek measurements: destroy() cancels them all
 
@@ -1002,8 +1010,8 @@
                 seg = segments(timeline || {});
                 if (!broadcastId && seg.broadcastId) broadcastId = seg.broadcastId;
                 markers = normMarkers(timeline || {});
-                thumbs = (timeline && timeline.thumbs) || null;
-                const nextFrames = (timeline && timeline.frames) || null;
+                thumbs = (timeline && timeline.thumbs) || (fetched && fetched.thumbs) || null;
+                const nextFrames = (timeline && timeline.frames) || (fetched && fetched.frames) || null;
                 if (nextFrames !== frames) { frames = nextFrames; preloaded.clear(); }
                 position = clamp(position, seg.start, Math.max(seg.liveEdge, seg.start));
                 drawSegments();
@@ -1084,8 +1092,11 @@
                     if (i >= 0) seekHooks.splice(i, 1);
                 };
             },
+            /** The hover pictures' source: 'loading' | 'ready' | 'pending' | 'time' with framesUrl, else null. */
+            preview: () => (previewLoad ? previewLoad.state() : null),
             destroy() {
                 destroyed = true;
+                if (previewLoad) previewLoad.stop();
                 for (const cancel of [...landingCancels]) cancel();
                 landingCancels.clear();
                 if (raf) cancelAnimationFrame(raf);

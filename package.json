@@ -225,6 +225,8 @@
     "./ov-color-picker": "./ov-color-picker.js",
     "./ov-timeline": "./ov-timeline.js",
     "./ov-stream-player": "./ov-stream-player.js",
+    "./ov-player-core": "./ov-player-core.js",
+    "./ov-seek-preview": "./ov-seek-preview.js",
     "./ov-picker": "./ov-picker.js",
     "./ov-session": "./ov-session.js",
     "./ov-guest-ask": "./ov-guest-ask.js",
