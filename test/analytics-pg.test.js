@@ -178,6 +178,37 @@ const res = (status = 200) => ({ statusCode: status });
     for (let i = 0; i < 31; i++) await whole.aggregate();
     assert.deepStrictEqual(await daily('recount30', '2026-08-23'), [2, 0, 0], 'a day 28 days old is counted again');
     await whole.destroy();
+
+    // shortest-retention-keeps-yesterday: with botDays 1, at noon the bot rows of yesterday morning are already pruned,
+    // yet every pass counts yesterday again (and its visitors' hours). The counts saved before the prune stay; rows
+    // that came in after them still add.
+    const four = async (table, col, svc, at) => (await db.many(`SELECT pageviews, api_calls, bot_hits, error_count FROM ${table} WHERE service = $1 AND ${col} = $2`, [svc, at]))
+        .map((x) => [x.pageviews, x.api_calls, x.bot_hits, x.error_count].map(Number))[0];
+    const at = (svc, type, isBot, status, when) => db.query(`INSERT INTO analytics_events (service, event_type, path, status_code, is_bot, created_at)
+        VALUES ($1, $2, '/', $3, $4, $5)`, [svc, type, status, isBot, when]);
+    for (const botDays of [1, null]) {
+        const svc = botDays ? 'short' : 'short-all';
+        const retention = botDays ? { days: 30, botDays } : { days: 1 };
+        now = Date.parse('2026-09-20T12:00:00Z');
+        const short = new AnalyticsTrackerPg(db, svc, { timers: false, now: () => now, retention });
+        await at(svc, 'pageview', 0, 200, '2026-09-19 09:10:00');
+        await at(svc, 'pageview', 1, 200, '2026-09-19 09:20:00');
+        await at(svc, 'api_call', 1, 500, '2026-09-19 09:30:00');
+        await short._aggregateHour('2026-09-19 09:00:00'); await short._aggregateDay('2026-09-19');
+        assert.deepStrictEqual(await four('analytics_daily', 'date', svc, '2026-09-19'), [1, 1, 2, 1]);
+        await db.query("INSERT INTO analytics_visitor_days (service, day, hour, vhash) VALUES ($1, '2026-09-19', '2026-09-19 09:00:00', 'v')", [svc]);
+        await pruneRawEventsPg(db, { ...retention, service: svc, now: () => now });
+        if (botDays) {                                                            // people's rows are kept 30 days: late ones still add
+            await at(svc, 'pageview', 0, 200, '2026-09-19 22:00:00');
+            await at(svc, 'pageview', 0, 200, '2026-09-19 09:40:00');
+        }
+        await short.aggregate();
+        assert.deepStrictEqual(await four('analytics_daily', 'date', svc, '2026-09-19'), botDays ? [3, 1, 2, 1] : [1, 1, 2, 1],
+            `${svc}: yesterday keeps the bot hits, API calls and errors saved before the prune`);
+        assert.deepStrictEqual(await four('analytics_hourly', 'hour', svc, '2026-09-19 09:00:00'), botDays ? [2, 1, 2, 1] : [1, 1, 2, 1],
+            `${svc}: so does yesterday's hour`);
+        await short.destroy();
+    }
     await a.destroy(); await b.destroy(); await db.close();
     console.log('analytics-pg: all checks passed');
 })().catch((err) => { console.error(err); process.exit(1); });

@@ -164,6 +164,8 @@ class AnalyticsTrackerPg extends AnalyticsTrackerCore {
         const botDays = r.botDays || days;
         // The oldest day aggregate() counts again: the last whole day whose raw rows, the bots' too, are all still kept.
         this._recountMax = Math.min(30, days, botDays) - 1;
+        this._keepDays = days;         // the retention the prune uses: _keepPruned reads what it may already have taken
+        this._keepBotDays = botDays;
         if (opts.timers !== false) {
             const every = (fn, ms) => { const t = setInterval(fn, ms); if (t.unref) t.unref(); this._timers.push(t); };
             const once = (fn, ms) => { const t = setTimeout(fn, ms); if (t.unref) t.unref(); this._timers.push(t); };
@@ -347,6 +349,8 @@ class AnalyticsTrackerPg extends AnalyticsTrackerCore {
             // 4.397.0: page views became people's only. Each pass also counts one older day again (from yesterday back over
             // the days raw events are kept), so the history reads the same way within a month of passes. It stops at the
             // shorter of days and botDays: a day whose bot rows are already pruned would lose its bot hits and API calls.
+            // Yesterday and its visitors' hours are counted on every pass; with a one-day retention the prune has reached
+            // them, and _keepPruned keeps what was saved from the rows it took.
             this._recount = this._recount == null ? 2 : this._recount;
             if (this._recount <= this._recountMax) { days.add(dayOf(nowMs - this._recount * DAY)); this._recount += 1; }
             for (const h of hours) await this._aggregateHour(h);
@@ -374,20 +378,25 @@ class AnalyticsTrackerPg extends AnalyticsTrackerCore {
         const botHits = Number(botApi && botApi.hits || 0);
         if (!stats || (Number(stats.pageviews) === 0 && Number(stats.api_calls) === 0 && Number(stats.error_count) === 0 && botHits === 0)) return;
         const v = await this.db.maybe('SELECT COUNT(*) AS visitors, COALESCE(SUM(authenticated), 0)::bigint AS users FROM analytics_visitor_days WHERE service = $1 AND hour = $2', [svc, hourStart]);
-        const prev = (await this.db.maybe('SELECT unique_visitors, unique_users FROM analytics_hourly WHERE service = $1 AND hour = $2', [svc, hourStart])) || {};
+        const prev = (await this.db.maybe(`SELECT unique_visitors, unique_users, pageviews, api_calls, bot_hits, error_count, avg_response_ms,
+            top_paths, top_referers FROM analytics_hourly WHERE service = $1 AND hour = $2`, [svc, hourStart])) || {};
         const topPaths = await this.db.many(`SELECT path, COUNT(*) AS cnt FROM analytics_events WHERE service = $1 AND created_at >= $2 AND created_at < $3 AND ${TOP_PATH}
             GROUP BY path ORDER BY cnt DESC LIMIT 10`, range);
         const topReferers = await this.db.many(`SELECT referer, COUNT(*) AS cnt FROM analytics_events WHERE service = $1 AND created_at >= $2 AND created_at < $3
             AND referer != '' AND referer IS NOT NULL AND is_bot = 0 GROUP BY referer ORDER BY cnt DESC LIMIT 10`, range);
+        const c = this._keepPruned(hourStart, prev, {
+            pageviews: Number(stats.pageviews), api_calls: Number(stats.api_calls) + botHits, bot_hits: Number(stats.bot_hits) + botHits,
+            error_count: Number(stats.error_count) + Number(botApi && botApi.errors || 0), avg_response_ms: stats.avg_response_ms || 0,
+        }, { top_paths: JSON.stringify(topPaths), top_referers: JSON.stringify(topReferers) });
         await this.db.query(`
             INSERT INTO analytics_hourly (service, hour, pageviews, api_calls, unique_visitors, unique_users, bot_hits, avg_response_ms, error_count, top_paths, top_referers)
             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
             ON CONFLICT (service, hour) DO UPDATE SET pageviews = excluded.pageviews, api_calls = excluded.api_calls,
                 unique_visitors = excluded.unique_visitors, unique_users = excluded.unique_users, bot_hits = excluded.bot_hits,
                 avg_response_ms = excluded.avg_response_ms, error_count = excluded.error_count, top_paths = excluded.top_paths, top_referers = excluded.top_referers`,
-        [svc, hourStart, stats.pageviews, Number(stats.api_calls) + botHits, Math.max(Number(prev.unique_visitors || 0), Number(v.visitors || 0)),
-            Math.max(Number(prev.unique_users || 0), Number(v.users || 0)), Number(stats.bot_hits) + botHits, stats.avg_response_ms || 0,
-            Number(stats.error_count) + Number(botApi && botApi.errors || 0), JSON.stringify(topPaths), JSON.stringify(topReferers)]);
+        [svc, hourStart, c.pageviews, c.api_calls, Math.max(Number(prev.unique_visitors || 0), Number(v.visitors || 0)),
+            Math.max(Number(prev.unique_users || 0), Number(v.users || 0)), c.bot_hits, c.avg_response_ms,
+            c.error_count, c.top_paths, c.top_referers]);
     }
 
     async _aggregateDay(date) {
@@ -405,11 +414,17 @@ class AnalyticsTrackerPg extends AnalyticsTrackerCore {
         if (!stats || (Number(stats.pageviews) === 0 && Number(stats.api_calls) === 0 && Number(stats.error_count) === 0 && botHits === 0)) return;
         const v = await this.db.maybe(`SELECT COUNT(DISTINCT vhash) AS visitors, COUNT(DISTINCT CASE WHEN authenticated = 1 THEN vhash END) AS users
             FROM analytics_visitor_days WHERE service = $1 AND day = $2`, [svc, date]);
-        const prev = (await this.db.maybe('SELECT unique_visitors, unique_users, new_users FROM analytics_daily WHERE service = $1 AND date = $2', [svc, date])) || {};
+        const prev = (await this.db.maybe(`SELECT unique_visitors, unique_users, new_users, pageviews, api_calls, bot_hits, error_count, avg_response_ms,
+            top_paths, top_referers, top_countries, device_breakdown, browser_breakdown FROM analytics_daily WHERE service = $1 AND date = $2`, [svc, date])) || {};
         const top = (col, limit, extra = '') => this.db.many(`SELECT ${col}, COUNT(*) AS cnt FROM analytics_events WHERE service = $1 AND created_at >= $2 AND created_at <= $3
             AND is_bot = 0 ${extra} GROUP BY ${col} ORDER BY cnt DESC${limit ? ` LIMIT ${limit}` : ''}`, range);
         const [topPaths, topReferers, topCountries, devices, browsers] = [await top('path', 15, `AND ${TOP_PATH}`), await top('referer', 10, "AND referer != '' AND referer IS NOT NULL"),
             await top('country', 10, 'AND country IS NOT NULL'), await top('device_type', 0), await top('browser', 0)];
+        const c = this._keepPruned(`${date} 00:00:00`, prev, {
+            pageviews: Number(stats.pageviews), api_calls: Number(stats.api_calls) + botHits, bot_hits: Number(stats.bot_hits) + botHits,
+            error_count: Number(stats.error_count) + Number(botApi && botApi.errors || 0), avg_response_ms: stats.avg_response_ms || 0,
+        }, { top_paths: JSON.stringify(topPaths), top_referers: JSON.stringify(topReferers), top_countries: JSON.stringify(topCountries),
+            device_breakdown: JSON.stringify(devices), browser_breakdown: JSON.stringify(browsers) });
         await this.db.query(`
             INSERT INTO analytics_daily (service, date, pageviews, api_calls, unique_visitors, unique_users, new_users, bot_hits,
                 avg_response_ms, error_count, top_paths, top_referers, top_countries, device_breakdown, browser_breakdown)
@@ -419,10 +434,28 @@ class AnalyticsTrackerPg extends AnalyticsTrackerCore {
                 bot_hits = excluded.bot_hits, avg_response_ms = excluded.avg_response_ms, error_count = excluded.error_count,
                 top_paths = excluded.top_paths, top_referers = excluded.top_referers, top_countries = excluded.top_countries,
                 device_breakdown = excluded.device_breakdown, browser_breakdown = excluded.browser_breakdown`,
-        [svc, date, stats.pageviews, Number(stats.api_calls) + botHits, Math.max(Number(prev.unique_visitors || 0), Number(v.visitors || 0)),
+        [svc, date, c.pageviews, c.api_calls, Math.max(Number(prev.unique_visitors || 0), Number(v.visitors || 0)),
             Math.max(Number(prev.unique_users || 0), Number(v.users || 0)), prev.new_users != null ? prev.new_users : null,
-            Number(stats.bot_hits) + botHits, stats.avg_response_ms || 0, Number(stats.error_count) + Number(botApi && botApi.errors || 0),
-            JSON.stringify(topPaths), JSON.stringify(topReferers), JSON.stringify(topCountries), JSON.stringify(devices), JSON.stringify(browsers)]);
+            c.bot_hits, c.avg_response_ms, c.error_count,
+            c.top_paths, c.top_referers, c.top_countries, c.device_breakdown, c.browser_breakdown]);
+    }
+
+    /**
+     * A recount of an hour or day (`start`, 'YYYY-MM-DD HH:MM:SS') that began before a retention cutoff reads fewer raw
+     * rows than its saved rollup was counted from: the prune took some. Each count keeps the larger of the saved and the
+     * new one, so rows that came later still add and pruned ones are not subtracted; the average response time stays as
+     * saved. People's lists (top pages, referrers, countries, devices, browsers) are counted from people's rows only: they
+     * stay as saved once those are pruned too, and are counted again while only the bots' rows are gone.
+     */
+    _keepPruned(start, prev, counts, lists) {
+        const startMs = Date.parse(start.replace(' ', 'T') + 'Z');
+        const nowMs = this._now();
+        const people = startMs < nowMs - this._keepDays * DAY;
+        if (prev.pageviews == null || (!people && startMs >= nowMs - this._keepBotDays * DAY)) return { ...counts, ...lists };
+        const out = { avg_response_ms: prev.avg_response_ms != null ? Number(prev.avg_response_ms) : counts.avg_response_ms };
+        for (const k of ['pageviews', 'api_calls', 'bot_hits', 'error_count']) out[k] = Math.max(counts[k], Number(prev[k] || 0));
+        for (const k of Object.keys(lists)) out[k] = people && prev[k] != null ? prev[k] : lists[k];
+        return out;
     }
 
     // ── Reads (admin dashboards): dashboard shapes ──
