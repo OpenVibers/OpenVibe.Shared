@@ -74,6 +74,7 @@
     "./purse": "./purse.js",
     "./drop": "./ov-drop.js",
     "./tip": "./ov-tip.js",
+    "./preview": "./ov-preview.js",
     "./trending": "./ov-trending.js",
     "./face": "./ov-face.js",
     "./linkcard": "./ov-linkcard.js",

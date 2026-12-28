@@ -343,7 +343,7 @@
         + 'ov-share:ov-share*;ov-stage:ovst*;ov-tabs:ovtb*;ov-timeline:ovtl*;ov-tip:ovtip*;ov-trending:ovt-dive ovt-line ovt-chips;ov-user:ovu ovu-*;ov-view-switch:ov-view-switch ov-vs-*;'
         + 'ov-views:ov-view-count ov-view-sheet;ov-wallet:ov-wallet*;ov-window:ovw ovw-*;overlay:ovo-*;presence:ovp-wrap ovp-pop;search:ovs;shipped:ov-shipped ov-shipped-*;tooltip:ovtip*;ui:ovui-*;'
         + 'user-card:openvibe-usercard*;vibes-pay:ov-vibes-*;agent-session:ovas-head ovas-bar ovas-feed ovas-files ovas-actions;ov-feed:ovfeed-item ovfeed-empty;ov-find:ovfn ovfn-*;ov-locker:ovl-sheet ovl-card ovl-meter;'
-        + 'ov-payments-note:ov-paynote;ov-upload:ov-upload ov-progress;player:ov-player';
+        + 'ov-payments-note:ov-paynote;ov-upload:ov-upload ov-progress;player:ov-player;ov-preview:ovprev*';
     const LOOK_WAIT_MS = 4000;
     function coverLateLooks() {
         if (CRAWLER || root.__ovLateLooks || typeof MutationObserver !== 'function' || !document.head) return;
