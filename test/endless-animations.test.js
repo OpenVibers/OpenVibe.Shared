@@ -30,6 +30,20 @@ assert.throws(() => ends.check(heavy, [], quiet), /moves or fades only/, 'a new 
 assert.deepStrictEqual(ends.check(heavy, ['a.css pulse: box-shadow', 'b.css glow: filter', 'css/c.css pulse: box-shadow'], quiet).length, 3, 'on the list it passes');
 assert.throws(() => ends.check(heavy, ['a.css pulse: box-shadow', 'b.css glow: filter', 'css/c.css pulse: box-shadow', 'e.css gone: filter'], quiet), /take it off the list/, 'the list may only shrink');
 
+// In one block the later declaration wins, as in the browser: a shorthand without a count is made endless by the
+// count after it, a count before a shorthand is reset by it, and a count after an endless shorthand ends it.
+// !important wins over a later plain one.
+const cascade = site({
+    'a.css': '.dot { animation: pulse 1s; animation-iteration-count: infinite; }\n@keyframes pulse { 50% { box-shadow: 0 0 0 5px red; } }',
+    'b.css': '.dot { animation: pulse 1s infinite; animation-iteration-count: 1; }',
+    'c.css': '.dot { animation-iteration-count: infinite; animation: pulse 1s; }',
+    'd.css': '.dot { animation-name: glow; animation: pulse 1s infinite; }\n@keyframes glow { 50% { filter: blur(1px); } }',
+    'e.css': '.dot { animation: pulse 1s; animation-name: glow; animation-iteration-count: 2, infinite; animation-name: glow, pulse; }',
+    'f.css': '.dot { animation-iteration-count: infinite !important; animation: pulse 1s; }',
+    'g.css': '.dot { animation: pulse 1s infinite !important; animation-iteration-count: 1; }',
+});
+assert.deepStrictEqual(ends.scan(cascade).heavy, ['a.css pulse: box-shadow', 'd.css pulse: box-shadow', 'e.css pulse: box-shadow', 'f.css pulse: box-shadow', 'g.css pulse: box-shadow']);
+
 // Once, or moving and fading only: nothing to say. The shared ring passes with its one text and fails without it.
 const light = site({
     'a.css': `.dot::after { animation: ov-ring 2s ease-in-out infinite; }\n.b { animation: flash .4s; }\n@keyframes flash { 50% { box-shadow: 0 0 4px red; } }\n${ends.KEYFRAMES['ov-ring']}`,

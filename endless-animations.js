@@ -23,6 +23,8 @@
  *
  * check() fails on an endless animation that repaints and is not on the list, on a name on the list that is gone (the
  * list may shrink, never grow), and on a stylesheet that uses ov-ring or ov-ripple without their one text.
+ * Within one rule it reads animation, animation-name and animation-iteration-count in order, as the browser does; a
+ * name and a count set in two different rules for the same element are not joined.
  */
 const assert = require('assert');
 const fs = require('fs');
@@ -90,16 +92,31 @@ function scan(root) {
         for (const k of [...s.frames].reverse()) rest = rest.slice(0, k.start) + rest.slice(k.end);
         const used = new Set();
         for (const m of rest.matchAll(/\{([^{}]*)\}/g)) {
-            const decl = new Map();
-            for (const d of m[1].split(';')) { const i = d.indexOf(':'); if (i > 0) decl.set(d.slice(0, i).trim().toLowerCase(), d.slice(i + 1).trim()); }
-            // Each animation of a list on its own: [name text, endless?].
-            const list = splitTop(decl.get('animation') || '').map((a) => [a, /\binfinite\b/.test(a)]);
-            const counts = splitTop(decl.get('animation-iteration-count') || '');
-            splitTop(decl.get('animation-name') || '').forEach((n, i) => list.push([n, /\binfinite\b/.test(counts.length ? counts[i % counts.length] : '')]));
-            for (const [text, endless] of list) {
-                const name = text.split(/\s+/).find((w) => props.has(w) || KEYFRAMES[w]);
+            // The block's names and counts as the browser ends up with them: declarations in order, the later one wins
+            // unless the earlier is !important; a shorthand sets both (its count is 1 when it names none).
+            const known = (text) => text.split(/\s+/).find((w) => props.has(w) || KEYFRAMES[w]);
+            const set = { names: { list: [], important: false }, counts: { list: [], important: false } };
+            const put = (key, list, important) => { if (important || !set[key].important) set[key] = { list, important }; };
+            for (const d of m[1].split(';')) {
+                const i = d.indexOf(':');
+                if (i <= 0) continue;
+                const prop = d.slice(0, i).trim().toLowerCase();
+                let value = d.slice(i + 1).trim();
+                const important = /!\s*important\s*$/i.test(value);
+                value = value.replace(/!\s*important\s*$/i, '').trim();
+                if (prop === 'animation') {
+                    const items = splitTop(value);
+                    put('names', items.map(known), important);
+                    put('counts', items.map((a) => /\binfinite\b/.test(a)), important);
+                } else if (prop === 'animation-name') put('names', splitTop(value).map(known), important);
+                else if (prop === 'animation-iteration-count') put('counts', splitTop(value).map((c) => /\binfinite\b/.test(c)), important);
+                else continue;
+                for (const n of splitTop(value).map(known)) if (n && KEYFRAMES[n]) used.add(n);
+            }
+            const counts = set.counts.list;
+            const list = set.names.list.map((name, i) => [name, counts.length ? counts[i % counts.length] : false]);
+            for (const [name, endless] of list) {
                 if (!name) continue;
-                if (KEYFRAMES[name]) used.add(name);
                 if (!endless || !props.has(name)) continue;
                 const h = [...props.get(name)].filter((p) => !LIGHT.has(p));
                 if (h.length) heavy.add(`${s.file} ${name}: ${h.sort().join(', ')}`);
