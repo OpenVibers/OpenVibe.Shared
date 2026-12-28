@@ -54,7 +54,11 @@ html[data-ov-motion=off] .ovc-file-ai.is-busy svg { animation: none; opacity: .6
 /* 4.249.0 (the owner, 11-14: the listening glow was cut off into a square): listening is a ring inside the disk, never a glow
    spread past it that a row clips; blocked is its own state: a red ring and a short shake, and the note says why. */
 .ovc-mic { border-radius: 50%; }
-.ovc-mic[aria-pressed="true"] { color: var(--live-red, #ef4444); background: color-mix(in srgb, var(--live-red, #ef4444) 16%, transparent); animation: ovc-listen 1.4s ease-in-out infinite; }
+.ovc-mic[aria-pressed="true"] { position: relative; color: var(--live-red, #ef4444); background: color-mix(in srgb, var(--live-red, #ef4444) 16%, transparent); }
+/* Listening: the thin ring and the wide one are each drawn once and cross-fade (openvibe-shared/endless-animations). */
+.ovc-mic[aria-pressed="true"]::before, .ovc-mic[aria-pressed="true"]::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; animation: ov-ring 1.4s ease-in-out infinite; }
+.ovc-mic[aria-pressed="true"]::before { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--live-red, #ef4444) 55%, transparent); --ov-ring-o: 0; }
+.ovc-mic[aria-pressed="true"]::after { box-shadow: inset 0 0 0 4px color-mix(in srgb, var(--live-red, #ef4444) 30%, transparent); opacity: 0; }
 .ovc-mic.is-denied { color: var(--live-red, #ef4444); box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--live-red, #ef4444) 70%, transparent) !important; animation: ovc-deny .42s cubic-bezier(.36,.07,.19,.97) both; }
 .ovc-count { flex: none; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--text-muted, #7386a3); }
 .ovc-count.is-low { color: var(--live-red, #ef4444); }
@@ -63,9 +67,10 @@ html[data-ov-motion=off] .ovc-file-ai.is-busy svg { animation: none; opacity: .6
 .ovt-composer.ovc-compact .ovt-c-row { margin-top: 0; }
 .ovt-composer.ovc-compact .ovt-btn, .ovt-composer.ovc-compact .ovt-send { width: 36px; min-width: 36px; height: 36px; }
 @keyframes ovc-in { from { opacity: 0; transform: translateY(4px) scale(.98); } }
-@keyframes ovc-listen { 0%, 100% { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--live-red, #ef4444) 55%, transparent); } 50% { box-shadow: inset 0 0 0 4px color-mix(in srgb, var(--live-red, #ef4444) 30%, transparent); } }
+@keyframes ov-ring { 50% { opacity: var(--ov-ring-o, 1); transform: scale(var(--ov-ring-s, 1)); } }
 @keyframes ovc-deny { 20%, 60% { translate: -3px 0; } 40%, 80% { translate: 3px 0; } }
 html[data-ov-motion=off] .ovc-file, html[data-ov-motion=off] .ovc-pop, html[data-ov-motion=off] .ovc-mic { animation: none; }
+html[data-ov-motion=off] .ovc-mic[aria-pressed="true"]::before, html[data-ov-motion=off] .ovc-mic[aria-pressed="true"]::after { animation: none; opacity: 0; }
 .ovc-set { width: min(460px, calc(100vw - 24px)); max-height: min(640px, calc(100vh - 32px)); padding: 0; border: 1px solid var(--ovt-line, rgba(148, 163, 184, .2)); border-radius: 20px; background: var(--bg-card, #131c2e); color: var(--text-primary, #e6edf7); box-shadow: 0 30px 80px rgba(0, 0, 0, .5); }
 .ovc-set::backdrop { background: rgba(2, 6, 14, .55); }
 .ovc-set.ovc-set-in { width: auto; max-height: none; border: 0; border-radius: 0; background: none; box-shadow: none; }
@@ -642,6 +647,8 @@ html[data-ov-motion=off] .ovc-v2 .ovt-send--round, html[data-ov-motion=off] .ovc
     box-shadow: inset 0 1px 0 rgba(255,255,255,.16), inset 0 -1px 0 rgba(0,0,0,.3); }
   .ovc-v2[data-preset=chat] .ovt-c-tools > .ovt-btn:is(:hover, :focus-visible, :active, [aria-expanded="true"], [aria-pressed="true"])::before { opacity: 1; scale: 1; }
   html[data-ov-motion=off] .ovc-v2[data-preset=chat] .ovt-c-tools > .ovt-btn::before { transition: none; }
+  /* Here ::before is the pressed button's disc: the listening mic keeps it still and breathes with its wide ring alone. */
+  .ovc-v2[data-preset=chat] .ovt-c-tools > .ovc-mic[aria-pressed="true"]::before { animation: none; }
 }
 @container ovc (max-width: 240px) {
   .ovc-v2[data-preset=chat] .ovc-body { grid-template-columns: minmax(0, 1fr); }

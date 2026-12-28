@@ -16,7 +16,7 @@ assert.ok(/\/status`/.test(src) && /viewer\.can_post/.test(src), 'the composer p
 assert.ok(/\/wall\?/.test(src) && /for', 'me'/.test(src), 'the wall reads the pulse (through Network), personal when signed in');
 assert.ok(/const FRAME = 'https:\/\/openvibe\.network\/api\/frame'/.test(src) && !/openvibe\.community\/api/.test(src), 'the menu reaches Community only through Network (every site allows openvibe.network)');
 assert.ok(/LONG_MS = 450/.test(src) && /ArrowLeft/.test(src) && /Delete/.test(src), 'long-press, and keys for people who cannot drag');
-assert.ok(/prefers-reduced-motion: reduce/.test(src), 'the wiggle and the pulse stop for reduced motion');
+assert.ok(/html\[data-ov-motion=reduced\] \.ovh\.is-edit \.ovh-grid:not\(\.ovh-recent\) \.ovh-ic \{ animation-name: ovh-wiggle-calm/.test(fs.readFileSync(path.join(__dirname, '..', 'ov-home.css'), 'utf8')), 'the wiggle calms down under Calm (ov-home.css; the feed previews\' still is ov-card-preview.js)');
 assert.ok(!/@keyframes [a-z-]*spin|ovh-spin|rotate\(360deg\)/i.test(src), 'no spinners');
 
 // The default Home without the network's frame: the person's places first, then the popular places, then the folders.
