@@ -1,5 +1,12 @@
 # Changelog
 
+## 4.564.0 — 2026-12-28
+
+- Player: the hover picture is never covered or cut off (#1336)
+- Feed: a paste card shows three whole lines, never half of a fourth (#1337)
+- Player: the hover picture's rules are quick for the browser to find (#1341)
+- App row: steps on while someone is there, rests on one app when nobody is (#1340)
+
 ## 4.563.0 — 2026-12-28
 
 - Read aloud: your own computer as a voice, beside this device and OpenVibe voices (#1169)
