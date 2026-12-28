@@ -49,7 +49,8 @@ class names, the keys and the saved settings are the same, and `OVPlayer` calls 
 index, one sprite (`thumbs`), or a WebVTT storyboard (`thumbnails.vtt_url`, each sheet measured from its image). A failed
 answer or an index still `pending` is asked again after 2, 5, 15, 30 and 60 s. Whatever fails, the state is `time`:
 the bar shows the time alone and still seeks. `OpenVibeTimeline.create(el, { framesUrl })` uses it when the page has
-it (`tl.preview()` says the state). Its pure helpers (`readIndex`, `parseStoryboard`, `absolutize`, `retryUrl`) are
+it (`tl.preview()` says the state). Pictures in the timeline itself (`frames` or `thumbs`, at create or in a later
+`tl.setTimeline`) win: an answer that arrives after them is kept for a timeline with none, never painted over them. Its pure helpers (`readIndex`, `parseStoryboard`, `absolutize`, `retryUrl`) are
 exported for players that draw their own bar.
 
 ## Try it

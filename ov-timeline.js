@@ -611,10 +611,17 @@
         }
         let scrubbing = false, scrubAt = null, snappedTo = null, catchUp = false, destroyed = false, landing = null;
         // framesUrl (plan-one-player §5.1): the pictures come from OVSeekPreview (ov-seek-preview, loaded by the page or by
-        // OVPlayer); without it, or until it answers, the hover shows the time alone. Pictures given in the timeline win.
+        // OVPlayer); without it, or until it answers, the hover shows the time alone. Pictures given in the timeline win:
+        // while the last timeline named frames or thumbs (explicit), a late answer is kept for later but never painted.
         let fetched = null;
-        const previewLoad = opts.framesUrl && !frames && !thumbs && globalThis.OVSeekPreview ? globalThis.OVSeekPreview.load(String(opts.framesUrl), {
-            onChange(r) { if (destroyed) return; fetched = r; frames = r.frames || null; thumbs = r.thumbs || null; preloaded.clear(); },
+        let explicit = !!(frames || thumbs);
+        const previewLoad = opts.framesUrl && !explicit && globalThis.OVSeekPreview ? globalThis.OVSeekPreview.load(String(opts.framesUrl), {
+            onChange(r) {
+                if (destroyed) return;
+                fetched = r;
+                if (explicit) return;
+                frames = r.frames || null; thumbs = r.thumbs || null; preloaded.clear();
+            },
         }) : null;
         const seekHooks = [];
         const landingCancels = new Set();   // pending seek measurements: destroy() cancels them all
@@ -1010,8 +1017,10 @@
                 seg = segments(timeline || {});
                 if (!broadcastId && seg.broadcastId) broadcastId = seg.broadcastId;
                 markers = normMarkers(timeline || {});
-                thumbs = (timeline && timeline.thumbs) || (fetched && fetched.thumbs) || null;
-                const nextFrames = (timeline && timeline.frames) || (fetched && fetched.frames) || null;
+                explicit = !!(timeline && (timeline.frames || timeline.thumbs));
+                const from = explicit ? timeline : fetched;
+                thumbs = (from && from.thumbs) || null;
+                const nextFrames = (from && from.frames) || null;
                 if (nextFrames !== frames) { frames = nextFrames; preloaded.clear(); }
                 position = clamp(position, seg.start, Math.max(seg.liveEdge, seg.start));
                 drawSegments();
