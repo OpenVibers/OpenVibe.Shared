@@ -7,6 +7,11 @@
     // focus and make it bigger … so its not all smashed next to eachother", "this shit gets stuck"): it drifted without a stop,
     // so two apps stood equally large side by side half of the time, and a stop left it between two.
     const REST = 2800, GLIDE = 900, REACH = 4;
+    // A home at rest does nothing (heroes-hold-still, #1318; openvibe.live at rest, 12-28: the row stepped on without end,
+    // 370 restyles of its tiles and a layout every step in 8 s). It steps on by itself only while someone is there: the
+    // first seconds after opening, or a pointer, touch, scroll, wheel or key in the last AWAKE ms, the footer's signs. (A
+    // moving pointer is read as mousemove: a pointermove listener on the window let Chrome drop the row's drag capture.)
+    const AWAKE = 8000, SIGNS = ['mousemove', 'pointerdown', 'touchstart', 'wheel', 'scroll', 'keydown'];
     const ease = (t) => (t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
     const aside = (d) => d * Math.exp(-d * d / 3.2) * 1.367;   // how far the apps beside the middle one make room: 1 at the first, .78 at the second, gone after the fourth
 
@@ -19,6 +24,14 @@
         let currentCaption = 0, arrival = null;
         const apps = Array.from(track.children);
         const count = apps.length;
+        // Every app's words are written once, all in one place; a step only shows another. Words rewritten every step
+        // changed the page's text, and each change woke the frame's watchers (bottom.js measured the whole page again).
+        const copies = apps.map((app, i) => {
+            const copy = captions[i] || captions[0].parentNode.appendChild(captions[1].cloneNode(true));
+            if (copy.firstElementChild.textContent !== app.textContent) copy.firstElementChild.textContent = app.textContent;
+            if (copy.lastElementChild.textContent !== app.dataset.desc) copy.lastElementChild.textContent = app.dataset.desc || '';
+            return copy;
+        });
         const colors = apps.map((app) => app.style.getPropertyValue('--row-color'));
         const haloColors = [];
         if (!count) return;
@@ -30,6 +43,10 @@
         let step = 0, width = 0, padding = 0, cells = [], lit = [];
         let drift = null, position = 0, target = null, pointer = null, blockClick = false;
         let resume = 0, raf = 0, timer = 0, wheelTimer = 0, last = 0, active = -1;
+        // here: the last sign of a person. kept: the last glide's animations, which hold where it ended, so a row at rest
+        // writes nothing (each glide's end used to write an inline style on every tile it had moved).
+        let here = performance.now(), kept = [];
+        const awake = () => performance.now() - here < AWAKE;
 
         function resetCell(cell) {
             cell.link.removeAttribute('data-near');
@@ -40,11 +57,9 @@
         }
 
         function words(index) {
-            const previous = captions[currentCaption];
-            currentCaption = 1 - currentCaption;
-            const next = captions[currentCaption];
-            next.firstElementChild.textContent = apps[index].textContent;
-            next.lastElementChild.textContent = apps[index].dataset.desc;
+            const previous = copies[currentCaption], next = copies[index];
+            currentCaption = index;
+            if (previous === next) return;
             previous.removeAttribute('data-current');
             previous.setAttribute('aria-hidden', 'true');
             next.removeAttribute('aria-hidden');
@@ -75,10 +90,14 @@
 
         function paint(travel = 0) {
             if (!step) return;
+            kept.forEach((animation) => animation.cancel());   // what follows draws the same pose anew, in the same frame
+            kept = [];
             const center = padding + wrap(position, count);
+            // A tile past the row's edge is not seen, so it is not moved: it waits there in the pose of the apps far out.
+            const reach = Math.min(REACH, width / 2 / step + .5);
             draw(track, (t) => ({ transform: 'translate3d(' + (width / 2 - (center + travel * t + .5) * step) + 'px,0,0)' }));
             const near = [];
-            for (let i = Math.max(0, Math.ceil(center - REACH)); i <= Math.min(cells.length - 1, center + travel + REACH); i++) {
+            for (let i = Math.max(0, Math.ceil(center - reach)); i <= Math.min(cells.length - 1, center + travel + reach); i++) {
                 const cell = cells[i];
                 if (!lit.includes(i)) cell.link.setAttribute('data-near', '');
                 const away = (t) => i - center - t * travel, distance = (t) => Math.abs(away(t));
@@ -166,16 +185,24 @@
                     if (!between || off) return;
                     target = Math.round(position);   // never left standing between two
                 } else {
+                    // Nobody there: it stays on the app it shows (a glide under way has finished first), with no timer set.
+                    if (timer || !awake() && !between) return;
                     const wait = resume - performance.now();
                     if (wait > 0) {
-                        clearTimeout(timer);
-                        timer = setTimeout(schedule, wait + 1);
+                        if (between || resume - here < AWAKE) timer = setTimeout(() => { timer = 0; schedule(); }, wait + 1);
                         return;
                     }
                     const travel = Math.floor(position + 1.001) - position;
                     drift = { travel, duration: GLIDE * (calm ? 1.4 : 1) * Math.max(.4, travel), animations: [] };
                     paint(travel);
-                    drift.animations[0].onfinish = () => { stop(); position = Math.round(position); paint(); resume = performance.now() + REST * (calm ? 1.6 : 1); schedule(); };
+                    // At the end the glide's own last frame stays: nothing is cancelled or written until the next move.
+                    drift.animations[0].onfinish = () => {
+                        position = Math.round(position + drift.travel);
+                        kept = drift.animations;
+                        drift = null;
+                        resume = performance.now() + REST * (calm ? 1.6 : 1);
+                        schedule();
+                    };
                     return;
                 }
             }
@@ -344,7 +371,10 @@
         const preferences = new MutationObserver(settings);
         preferences.observe(document.documentElement, { attributes: true, attributeFilter: ['data-ov-motion'] });
         on(motion, 'change', settings);
-        on(document, 'visibilitychange', () => { stop(); schedule(); });
+        on(document, 'visibilitychange', () => { if (!document.hidden) here = performance.now(); stop(); schedule(); });
+        // The first sign of a person sets it going again at once (a step that is due starts now).
+        const wake = () => { here = performance.now(); if (!timer && !raf && !drift) schedule(); };
+        for (const sign of SIGNS) on(window, sign, wake, { capture: true, passive: true });
         const initialFocus = apps.indexOf(document.activeElement);
         if (initialFocus >= 0) {
             position = initialFocus;
@@ -361,6 +391,7 @@
         function unmount() {
             scope.abort();
             stop();
+            kept.forEach((animation) => animation.cancel());
             clearTimeout(wheelTimer);
             resize.disconnect();
             intersection.disconnect();
@@ -371,8 +402,9 @@
             track.style.transform = '';
             apps.forEach((app) => app.style.removeProperty('--row-wait'));
             halos.forEach((halo) => { halo.style.opacity = ''; });
-            currentCaption = 1; // Restore the server's first slot for a subsequent mount.
-            words(0);
+            words(0);   // the server's first words, and its empty second slot, for a later mount
+            copies.slice(captions.length).forEach((copy) => copy.remove());
+            if (count > 1) captions[1].firstElementChild.textContent = captions[1].lastElementChild.textContent = '';
             row.removeAttribute('data-fade');
             if (pause) pause.removeAttribute('aria-pressed');
             delete row.dataset.mounted;
