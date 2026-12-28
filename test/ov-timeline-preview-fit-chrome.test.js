@@ -161,8 +161,7 @@ async function check(browser, base, route, width, height) {
     const p = await h.openPage(browser, await browser.newContext(), { width, height });
     try {
         await p.goto(`${base}${route}`, { maxMs: 8000 });
-        const end = Date.now() + 8000;
-        while (Date.now() < end && !(await p.evaluate(`!!window.tl && !!document.querySelector('.ovtl-track') && parseFloat(getComputedStyle(document.querySelector('.ovtl-track')).height) > 0`))) await wait(50);
+        await h.eventually(async () => assert.ok(await p.evaluate(`!!window.tl && !!document.querySelector('.ovtl-track') && parseFloat(getComputedStyle(document.querySelector('.ovtl-track')).height) > 0`), `${label}: the bar is there`), { timeout: 8000 });
         await p.evaluate(probe);
         assert.ok(await p.evaluate(`document.querySelector('.ov-player').classList.contains('is-start')`), `${label}: paused before the first play`);
         for (const share of [0.005, 0.5, 0.995]) {
@@ -207,8 +206,7 @@ async function checkPairs(browser, base, width, height, mode) {
     const p = await h.openPage(browser, await browser.newContext(), { width, height });
     try {
         await p.goto(`${base}/pairs`, { maxMs: 8000 });
-        const end = Date.now() + 8000;
-        while (Date.now() < end && !(await p.evaluate(`!!window.tls && document.querySelectorAll('.ovtl-track').length === 2 && parseFloat(getComputedStyle(document.querySelectorAll('.ovtl-track')[1]).height) > 0`))) await wait(50);
+        await h.eventually(async () => assert.ok(await p.evaluate(`!!window.tls && document.querySelectorAll('.ovtl-track').length === 2 && parseFloat(getComputedStyle(document.querySelectorAll('.ovtl-track')[1]).height) > 0`), `${label}: the bar is there`), { timeout: 8000 });
         await p.evaluate(`document.documentElement.setAttribute('data-theme-mode', '${mode}')`);
         const state = () => p.evaluate(`[...document.querySelectorAll('.ov-player-big')].map((b) => { const cs = getComputedStyle(b); return { opacity: cs.opacity, events: cs.pointerEvents }; })`);
         const point = (i) => p.evaluate(`(() => { const t = document.querySelectorAll('.ovtl-track')[${i}]; const r = t.getBoundingClientRect();
@@ -219,17 +217,17 @@ async function checkPairs(browser, base, width, height, mode) {
         assert.deepStrictEqual(await state(), [shown, shown], `${label}: both Play buttons shown before any preview`);
         for (const [i, want] of [[1, [shown, back]], [0, [back, shown]]]) {
             await point(i);
-            await wait(350);
-            assert.ok(await p.evaluate(`document.querySelectorAll('.ovtl-preview')[${i}].classList.contains('is-show')`), `${label}: preview ${i + 1} shows`);
-            assert.deepStrictEqual(await state(), want, `${label}, preview on pair ${i + 1}: only its own Play button steps back`);
+            await h.eventually(async () => {
+                assert.ok(await p.evaluate(`document.querySelectorAll('.ovtl-preview')[${i}].classList.contains('is-show')`), `${label}: preview ${i + 1} shows`);
+                assert.deepStrictEqual(await state(), want, `${label}, preview on pair ${i + 1}: only its own Play button steps back`);
+            });
             if (i === 1) {
                 await p.evaluate(`document.querySelectorAll('.ov-player-big')[0].click()`);
                 assert.deepStrictEqual(await p.evaluate(`[...document.querySelectorAll('video')].map((v) => !v.paused)`), [true, false], `${label}: the first Play button still plays its own player`);
                 await p.evaluate(`document.querySelectorAll('video')[0].pause(); document.querySelectorAll('.ov-player')[0].classList.add('is-start')`);
             }
             await leave(i);
-            await wait(350);
-            assert.deepStrictEqual(await state(), [shown, shown], `${label}: both Play buttons back after preview ${i + 1} goes`);
+            await h.eventually(async () => assert.deepStrictEqual(await state(), [shown, shown], `${label}: both Play buttons back after preview ${i + 1} goes`));
         }
         assert.deepStrictEqual(p.state.errors.filter((e) => e.source === 'exception'), [], `${label}: no page errors`);
     } finally {
