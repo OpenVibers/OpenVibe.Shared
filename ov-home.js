@@ -1977,8 +1977,8 @@
         const s = h('div', 'ovh-sec');
         s.append(h('span', '', t.title && rolling ? String(t.title).slice(0, 40) : dated && t.day !== today ? 'OpenVibe on ' + t.day : 'Today on OpenVibe')); box.append(s);
         const grid = h('div', rolling ? 'ovh-today ovh-today--rolling' : 'ovh-today');
+        // The rolling counts take their columns from ov-home.css alone: four at desktop, three on a phone.
         if (!rolling) grid.style.setProperty('--n', String(rows.length > 4 ? Math.ceil(rows.length / 2) : rows.length));
-        else grid.style.setProperty('--cols', rows.length % 4 === 1 ? '3' : '4');   // nine stand three by three: no last one alone in its row
         rows.forEach(({ label, actual, series, href, icon }) => {
             const c = h(href ? 'a' : 'div', 'ovh-stat');
             if (href) c.href = href;

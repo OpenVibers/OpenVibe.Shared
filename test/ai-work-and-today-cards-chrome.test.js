@@ -100,7 +100,8 @@ function measure(){
                 await p.evaluate('window.releaseAi(); new Promise(r=>setTimeout(r,60))');
                 const after=await p.evaluate('('+measure.toString()+')()');
                 const where=width+' '+theme+' '+mode;
-                if(!small) assert.equal(after.firstRow,3,where+' actual first metric row');
+                const across=width>=1280?4:3;   // desktop-grid: four at desktop, three on a phone
+                if(!small) assert.equal(after.firstRow,across,where+' actual first metric row');
                 assert.equal(after.title, mode==='badTotal'?'Finished work across OpenVibe':'AI finished '+(mode==='zero'?'0':'2,020')+' tasks in 24 hours',where+' plain complete-window headline');
                 assert.equal(after.height,before.height,where+' same height before and after');
                 assert.ok(after.overflow<=1&&!after.nested&&after.titleFits,where+' no horizontal overflow or nested links');
@@ -117,8 +118,8 @@ function measure(){
                 assert.equal(after.heading,today.title,where+' rolling-window label');
                 if(small) {assert.deepEqual(after.values,['—','2'],where+' zero is omitted, unknown is not a count');assert.deepEqual(after.trends,[false,true],where+' unavailable metric is not a trend');}
                 else{
-                    assert.equal(after.columns,3,where+' nine stand three by three at both sizes');
-                    assert.equal(after.firstRow,3,where+' actual first row');
+                    assert.equal(after.columns,across,where+' desktop-grid: four columns at desktop, three on a phone');
+                    assert.equal(after.firstRow,across,where+' actual first row');
                     assert.deepEqual(after.values,Array.from({length:9},(_,i)=>String(i+1)),where+' all nine ordered nonzero metrics');
                     assert.equal(new Set(after.heights).size,1,where+' equal metric heights');
                     assert.ok(after.heights.every(v=>v>=44)&&after.glyphs.every(Boolean)&&new Set(after.glyphs).size===9,where+' nine metrics, nine different glyphs, targets');
