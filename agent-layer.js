@@ -171,9 +171,11 @@ function markdownTwin(input) {
         const tag = node.localName;
         // A breadcrumb trail is where the page sits, not a menu: it is kept, as one line below.
         const isTrail = tag === 'nav' && (/breadcrumb/i.test(node.getAttribute('aria-label') || '') || /\b(?:ov-breadcrumbs|oc-crumbs)\b/.test(node.getAttribute('class') || ''));
+        // What the page hides is hidden here too, a trail included.
+        if (node.hasAttribute('hidden') || node.getAttribute('aria-hidden') === 'true') return '';
         // Controls are not content: buttons, inputs, icons, players, and a card's ⋯ menu (Save, Share) say nothing to a reader.
         if (!isTrail && (['script', 'style', 'template', 'nav', 'footer', 'button', 'svg', 'select', 'input', 'textarea', 'video', 'audio', 'dialog'].includes(tag)
-            || node.hasAttribute('hidden') || node.getAttribute('aria-hidden') === 'true' || (tag === 'details' && /\bovk-more\b/.test(node.getAttribute('class') || '')))) return '';
+            || (tag === 'details' && /\bovk-more\b/.test(node.getAttribute('class') || '')))) return '';
         // Pieces the page sets side by side with no space between them (a card's who · count · when, a tile's name and
         // line) keep a space between them, so "Maticus12 viewsTue" reads "Maticus 12 views Tue".
         const inside = () => Array.from(node.childNodes).reduce((out, child) => {
@@ -182,7 +184,9 @@ function markdownTwin(input) {
         }, '');
         // The trail as one line, links and all, so a twin says where the page sits too.
         if (isTrail) {
-            const items = Array.from(node.querySelectorAll('li')).map((li) => walk(li).trim()).filter(Boolean);
+            // Each item by its own words: a trail written as nested lists names every step once, not once per level.
+            const own = (li) => { const c = li.cloneNode(true); for (const sub of Array.from(c.children)) if (sub.localName === 'ul' || sub.localName === 'ol') sub.remove(); return walk(c).trim(); };
+            const items = Array.from(node.querySelectorAll('li')).map(own).filter(Boolean);
             const line = items.length ? items.join(' / ') : inside().trim();
             return line ? `\n\n${line}\n\n` : '';
         }

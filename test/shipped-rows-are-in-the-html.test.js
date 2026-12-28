@@ -31,7 +31,12 @@ assert.match(home, /<time datetime="2026-12-28T06:34:32\.000Z">25m ago<\/time>/)
 assert.match(home, /<h3>Recently shipped on OpenVibe\.Wiki<\/h3>/);
 assert.match(home, /<div class="ov-shipped-links"><a href="\/updates">All updates/);
 assert.match(home, /<a class="ov-shipped-notes" href="https:\/\/openvibe\.blog\/@openvibe\/december">Patch notes: December/);
-assert.match(home, /<link id="ov-shipped-style" rel="stylesheet" href="https:\/\/openvibe\.network\/shared\/shipped\.css\?v=[0-9a-f]+">/, 'the rows come with their stylesheet');
+// The stylesheet is printed before the box, not in it (shipped.js empties the box when it redraws the list and uses this
+// link instead of adding its own), and from the site's own /shared, which csp.js's default style-src 'self' allows.
+assert.match(home, /^<section class="ov-shipped-home" aria-label="What shipped"><link id="ov-shipped-style" rel="stylesheet" href="\/shared\/shipped\.css\?v=[0-9a-f]+"><div data-ov-shipped="list"/, 'the rows come with their stylesheet, before the box');
+assert.ok(!home.slice(home.indexOf('<div data-ov-shipped=')).includes('ov-shipped-style'), 'the box itself holds no stylesheet');
+const stylePolicy = /(?:^|; )style-src ([^;]*)/.exec(require('../csp').policy())[1].split(' ');
+assert.ok(!stylePolicy.some((s) => s.includes('openvibe.network')) && stylePolicy.includes("'self'"), 'the default policy allows only this site\'s own stylesheets');
 assert.ok(!home.includes('openvibe-sdk v0.261.0'), 'the short list leaves library bumps out');
 assert.ok(!home.includes('<noscript>'), 'a drawn list needs no link instead');
 assert.equal((home.match(/<li class="ov-shipped-row">/g) || []).length, 2);
@@ -45,6 +50,17 @@ assert.match(log, /<time datetime="2026-12-28T06:34:32\.000Z">06:34 UTC<\/time>/
 assert.match(log, /<details class="ov-shipped-house"><summary>1 housekeeping change \(library updates and internal work\)<\/summary>/);
 assert.ok(log.includes('openvibe-sdk v0.261.0 (was v0.260.0)'), 'the log keeps every change');
 assert.ok(!log.includes('<noscript>'), 'a drawn log needs no link instead');
+assert.match(log, /<link id="ov-shipped-style" rel="stylesheet" href="\/shared\/shipped\.css\?v=[0-9a-f]+"><div class="ov-shipped-days" data-ov-ssr="log"[^>]*>/, 'the log comes with its stylesheet');
+assert.match(log, /<\/section><\/div><div data-ov-shipped="log" data-service="wiki" data-limit="50"><\/div><\/section>$/, 'the printed log sits before the box, and the box is empty');
+// Codes' /updates cuts the box out with /<div data-ov-shipped=[\s\S]*?<\/div>/ and prints its own list: on a two-day log
+// that cut must leave whole markup, never a stray day or closing tags.
+const cut = frame.updatesBody({ service: 'codes', siteName: 'OpenVibe.Codes', items: data }).replace(/<div data-ov-shipped=[\s\S]*?<\/div>/, '');
+const count = (re) => (cut.match(re) || []).length;
+assert.ok(!cut.includes('data-ov-shipped'), 'the cut takes the whole box');
+assert.equal(count(/<div\b/g), count(/<\/div>/g), 'every div the cut leaves is closed');
+assert.equal(count(/<section\b/g), count(/<\/section>/g), 'every section the cut leaves is closed');
+assert.equal(count(/<section class="ov-shipped-day"/g), 2, 'both days are whole');
+assert.ok(cut.endsWith('</div></section>'), 'nothing stray after the log');
 assert.ok(!/class="ov-shipped-site"/.test(log), 'a site\'s own log does not name the site on every row');
 const all = frame.updatesBody({ items: data });
 assert.match(all, /<span class="ov-shipped-site">Wiki<\/span>/, 'the whole network\'s log names each site');

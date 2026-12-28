@@ -13,6 +13,7 @@
  *   ssr.snapshot('wiki');                                   // the cached answer ({ entries, latest_post }) or null; refreshes in the background
  *   ssr.listHtml(data, { limit: 5, more: '/updates' });     // the home page's short list
  *   ssr.logHtml(data, { showSite: false });                 // the updates page's log, by day
+ *   ssr.styleHtml(rev);                                     // their stylesheet, /shared/shipped.css by its hash
  */
 const API_PATH = '/api/v1/changelog';
 const NETWORK = 'https://openvibe.network';
@@ -126,9 +127,14 @@ function snapshot(service, { base = NETWORK, off = process.env.NODE_ENV === 'tes
 
 // ── the markup shipped.css styles ────────────────────────────────────────────
 const ARROW = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" width="14" height="14" style="margin-left:5px;vertical-align:-2px"><path d="M3.2 12h16.7M13.7 5.7l6.3 6.3l-6.3 6.3"/></svg>';
-const styleLink = (base, rev) => (rev ? '<link id="ov-shipped-style" rel="stylesheet" href="' + esc(String(base).replace(/\/+$/, '') + '/shared/shipped.css?v=' + rev) + '">' : '');
+/**
+ * The rows' stylesheet, printed beside the box and never inside it: shipped.js empties the box when it redraws it, and
+ * finds this link by id instead of adding its own, so a link inside the box would leave the redrawn rows unstyled.
+ * Same origin on purpose (every site serves this package at /shared): a site on csp.js's default style-src 'self' loads it.
+ */
+const styleHtml = (rev) => (rev ? '<link id="ov-shipped-style" rel="stylesheet" href="/shared/shipped.css?v=' + esc(rev) + '">' : '');
 /** The home page's short list (the browser file's list view, in HTML). '' when there is nothing a visitor is shown. */
-function listHtml(data, { limit = 5, showSite = false, more = '', title = '', base = NETWORK, cssRev = '', now = Date.now() } = {}) {
+function listHtml(data, { limit = 5, showSite = false, more = '', title = '', now = Date.now() } = {}) {
     const entries = forVisitors(data && data.entries, clamp(limit, 1, 20, 5));
     if (!entries.length) return '';
     const rows = entries.map((e) => {
@@ -146,8 +152,7 @@ function listHtml(data, { limit = 5, showSite = false, more = '', title = '', ba
     if (moreHref) links.push('<a href="' + esc(moreHref) + '">All updates' + ARROW + '</a>');
     const post = data && data.latest_post && safeUrl(data.latest_post.url) ? data.latest_post : null;
     if (post) links.push('<a class="ov-shipped-notes" href="' + esc(post.url) + '">Patch notes: ' + esc(String(post.title || 'latest').replace(/^Patch notes:\s*/, '')) + ARROW + '</a>');
-    return styleLink(base, cssRev)
-        + '<div class="ov-shipped" data-ov-ssr>' + (title ? '<h3>' + esc(title) + '</h3>' : '')
+    return '<div class="ov-shipped" data-ov-ssr>' + (title ? '<h3>' + esc(title) + '</h3>' : '')
         + '<ul class="ov-shipped-rows">' + rows + '</ul>'
         + (links.length ? '<div class="ov-shipped-links">' + links.join('') + '</div>' : '') + '</div>';
 }
@@ -166,8 +171,12 @@ function entryHtml(e, showSite) {
         + '<span class="ov-shipped-meta">' + author + '<time datetime="' + esc(e.deployed_at) + '">' + esc(hhmm(e.deployed_at)) + '</time></span></div>';
 }
 
-/** The updates page's log: the changes by day, newest first, housekeeping folded as the browser file folds it. '' when empty. */
-function logHtml(data, { showSite = false, base = NETWORK, cssRev = '' } = {}) {
+/**
+ * The updates page's log: the changes by day, newest first, housekeeping folded as the browser file folds it. '' when empty.
+ * It is printed before the [data-ov-shipped="log"] box, not inside it (a caller that cuts that box out keeps whole markup),
+ * and shipped.js removes it once its own log has loaded.
+ */
+function logHtml(data, { showSite = false } = {}) {
     const entries = (Array.isArray(data && data.entries) ? data.entries : []).filter((e) => e && words(e) && e.deployed_at && dayOf(e.deployed_at));
     if (!entries.length) return '';
     const days = [];
@@ -184,7 +193,7 @@ function logHtml(data, { showSite = false, base = NETWORK, cssRev = '' } = {}) {
             + (n ? '<details class="ov-shipped-house"><summary>' + n + ' housekeeping ' + (n === 1 ? 'change' : 'changes') + ' (library updates and internal work)</summary><div class="ov-shipped-entries">' + d.house.map((e) => entryHtml(e, showSite)).join('') + '</div></details>' : '')
             + '</section>';
     }).join('');
-    return styleLink(base, cssRev) + '<div class="ov-shipped-days" style="display:flex;flex-direction:column;gap:24px;min-width:0">' + body + '</div>';
+    return '<div class="ov-shipped-days" data-ov-ssr="log" style="display:flex;flex-direction:column;gap:24px;min-width:0">' + body + '</div>';
 }
 
-module.exports = { snapshot, refresh, listHtml, logHtml, forVisitors, words, siteName, REFRESH_MS, API_PATH };
+module.exports = { snapshot, refresh, listHtml, logHtml, styleHtml, forVisitors, words, siteName, REFRESH_MS, API_PATH };

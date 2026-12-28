@@ -151,10 +151,13 @@ function shipped({ service, updates = '/updates', title = null, limit = 5, items
     // `items` is a caller's own answer ({ entries, latest_post }); `items: null` leaves the list to the script alone.
     const ssr = require('./shipped-ssr');
     const data = items === undefined ? ssr.snapshot(id, { base }) : items;
-    const rows = data ? ssr.listHtml(data, { limit: n, more: updates, title: title || '', showSite: !id, base, cssRev: shippedCssRev(), ...(now != null ? { now } : {}) }) : '';
+    const rows = data ? ssr.listHtml(data, { limit: n, more: updates, title: title || '', showSite: !id, ...(now != null ? { now } : {}) }) : '';
     // 4.410.0: no "latest" card above the list (the owner, 12-12: "small and awkward pos"): the list's first row is the
     // same change, and the footer shows it too.
+    // The rows' stylesheet goes before the box, not in it: shipped.js empties the box when it redraws the list and uses
+    // this link (by id) instead of adding its own.
     return `<section class="ov-shipped-home" aria-label="What shipped">`
+        + (rows ? ssr.styleHtml(shippedCssRev()) : '')
         + `<div data-ov-shipped="list" data-service="${esc(id)}" data-limit="${n}" data-more="${esc(updates)}"${title ? ` data-title="${esc(title)}"` : ''}${rows ? '' : ' hidden'}>${rows}</div>`
         + (rows ? '' : `<noscript><p><a href="${esc(updates)}">What shipped recently</a></p></noscript>`)
         + `</section>`;
@@ -169,11 +172,14 @@ function updatesBody({ service, siteName = null, base = NETWORK, items } = {}) {
     // runs. `items` is a caller's own answer; `items: null` leaves the log to the script alone.
     const ssr = require('./shipped-ssr');
     const data = items === undefined ? ssr.snapshot(id, { base }) : items;
-    const log = data ? ssr.logHtml(data, { showSite: !id, base, cssRev: shippedCssRev() }) : '';
+    const log = data ? ssr.logHtml(data, { showSite: !id }) : '';
     return `<section class="ov-updates">`
         + `<h1>What shipped on ${esc(name)}</h1>`
         + `<p class="ov-updates-lede">Every change deployed to ${esc(name)}, newest first. Each line is a commit from the OpenVibers repositories, linked to the change itself; batches become <a href="https://openvibe.blog/@openvibe">Patch notes on openvibe.blog</a>. Switch to <a href="${esc(String(base).replace(/\/+$/, ''))}/updates">the whole network</a>.</p>`
-        + `<div data-ov-shipped="log" data-service="${esc(id)}" data-limit="50">${log || `<noscript><p>The update log needs JavaScript here; <a href="${esc(network)}">the same log on openvibe.network</a> works without it.</p></noscript>`}</div>`
+        // The printed log and its stylesheet sit before the box, never in it: a caller that cuts the box out (Codes'
+        // /updates) keeps whole markup, and shipped.js takes the printed log away once its own has loaded.
+        + (log ? ssr.styleHtml(shippedCssRev()) + log : '')
+        + `<div data-ov-shipped="log" data-service="${esc(id)}" data-limit="50">${log ? '' : `<noscript><p>The update log needs JavaScript here; <a href="${esc(network)}">the same log on openvibe.network</a> works without it.</p></noscript>`}</div>`
         + `</section>`;
 }
 
