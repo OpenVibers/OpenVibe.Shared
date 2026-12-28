@@ -209,6 +209,53 @@ const res = (status = 200) => ({ statusCode: status });
             `${svc}: so does yesterday's hour`);
         await short.destroy();
     }
+
+    // shortest-retention-late-distinct-count: a row that comes in after the prune took the ones yesterday's counts were
+    // saved from adds to them, once, of either kind: people and bots kept one day (C1), or only the bots one day (C2).
+    const timed = (svc, type, isBot, status, when, ms) => db.query(`INSERT INTO analytics_events (service, event_type, path, status_code, is_bot,
+        response_time_ms, created_at) VALUES ($1, $2, '/', $3, $4, $5, $6)`, [svc, type, status, isBot, ms, when]);
+    const avg = async (svc) => Number(await db.value("SELECT avg_response_ms FROM analytics_daily WHERE service = $1 AND date = '2026-09-19'", [svc]));
+    for (const [svc, retention, late, expected] of [
+        ['late-c1', { days: 1 }, ['pageview', 0, 200], [2, 1, 2, 1]],
+        ['late-c2', { days: 30, botDays: 1 }, ['api_call', 1, 500], [1, 2, 3, 2]],
+    ]) {
+        now = Date.parse('2026-09-20T12:00:00Z');
+        const t = new AnalyticsTrackerPg(db, svc, { timers: false, now: () => now, retention });
+        await timed(svc, 'pageview', 0, 200, '2026-09-19 09:10:00', 10);
+        await timed(svc, 'pageview', 1, 200, '2026-09-19 09:20:00', 20);
+        await timed(svc, 'api_call', 1, 500, '2026-09-19 09:30:00', 30);
+        await t._aggregateHour('2026-09-19 09:00:00'); await t._aggregateDay('2026-09-19');
+        assert.deepStrictEqual(await four('analytics_daily', 'date', svc, '2026-09-19'), [1, 1, 2, 1], `${svc}: saved before the prune`);
+        const gone = await pruneRawEventsPg(db, { ...retention, service: svc, now: () => now });
+        assert.strictEqual(gone.removed, retention.botDays ? 2 : 3, `${svc}: the prune took the oldest rows`);
+        await timed(svc, ...late, '2026-09-19 22:00:00', 60);             // after the cutoff (09-19 12:00): it stays
+        for (let pass = 0; pass < 2; pass++) {
+            await t.aggregate();
+            assert.deepStrictEqual(await four('analytics_daily', 'date', svc, '2026-09-19'), expected, `${svc}: the late row adds once (pass ${pass + 1})`);
+        }
+        assert.strictEqual(await avg(svc), 30, `${svc}: the average is over the pruned rows and the late one`);
+        await t._aggregateHour('2026-09-19 09:00:00');
+        assert.deepStrictEqual(await four('analytics_hourly', 'hour', svc, '2026-09-19 09:00:00'), [1, 1, 2, 1], `${svc}: the pruned hour keeps its counts`);
+        await t._aggregateHour('2026-09-19 22:00:00');
+        assert.deepStrictEqual(await four('analytics_hourly', 'hour', svc, '2026-09-19 22:00:00'), expected.map((n, i) => n - [1, 1, 2, 1][i]),
+            `${svc}: the late row's hour counts it`);
+        // The late row expires too: the next prune counts it as it goes, and yesterday reads the same.
+        now = Date.parse('2026-09-20T23:30:00Z');
+        assert.strictEqual((await pruneRawEventsPg(db, { ...retention, service: svc, now: () => now })).removed, 1, `${svc}: the late row expires`);
+        await t.aggregate(); await t.aggregate();
+        assert.deepStrictEqual(await four('analytics_daily', 'date', svc, '2026-09-19'), expected, `${svc}: no row counted twice after both expire`);
+        assert.strictEqual(await avg(svc), 30);
+        await t.destroy();
+    }
+    // A service that has not added analytics_pruned_hourly yet: the prune still runs, and yesterday keeps what it saved.
+    await db.query('DROP TABLE analytics_pruned_hourly');
+    now = Date.parse('2026-09-20T12:00:00Z');
+    const old = new AnalyticsTrackerPg(db, 'no-table', { timers: false, now: () => now, retention: { days: 1 } });
+    await timed('no-table', 'pageview', 0, 200, '2026-09-19 09:10:00', 10); await old._aggregateDay('2026-09-19');
+    assert.strictEqual((await pruneRawEventsPg(db, { days: 1, service: 'no-table', now: () => now })).removed, 1);
+    await old.aggregate();
+    assert.deepStrictEqual(await four('analytics_daily', 'date', 'no-table', '2026-09-19'), [1, 0, 0, 0], 'without the table the saved counts stay');
+    await old.destroy();
     await a.destroy(); await b.destroy(); await db.close();
     console.log('analytics-pg: all checks passed');
 })().catch((err) => { console.error(err); process.exit(1); });
