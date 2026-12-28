@@ -1,5 +1,9 @@
 # Changelog
 
+## 4.565.0 — 2026-12-28
+
+- One player for every site: OVPlayer.create with presets, built from the parts we have (#1343)
+
 ## 4.564.0 — 2026-12-28
 
 - Player: the hover picture is never covered or cut off (#1336)
