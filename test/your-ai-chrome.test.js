@@ -79,6 +79,8 @@ const SHEET = `(() => { const s = document.querySelector('.ovse-sheet.is-in'); i
         await p.evaluate('window.__s.refresh()');
         await pause(300);
         await p.evaluate("document.querySelector('.ovse-ai-row .ovse-actor-who').click()");
+        await until(p, "!!document.querySelector('.ovse-ai-settings')");
+        await p.evaluate("document.querySelector('.ovse-ai-settings').click()");
         const sh = await until(p, SHEET);
         assert.strictEqual(sh.title, 'Your AI');
         // 4.311.0 (the owner, 11-18: "confusing"): your agents apart from the coding agents; your keys beside the sign-ins.
@@ -110,6 +112,8 @@ const SHEET = `(() => { const s = document.querySelector('.ovse-sheet.is-in'); i
         // A ready coding agent becomes the new session's; one to set up opens Codes' setup.
         await p.evaluate("document.querySelector('.ovse-ai-row .ovse-actor-who') ? null : document.querySelector('.ovse-menu').click()");
         await p.evaluate("(document.querySelector('.ovse-ai-row .ovse-actor-who') || {}).click && document.querySelector('.ovse-ai-row .ovse-actor-who').click()");
+        await until(p, "!!document.querySelector('.ovse-ai-settings')");
+        await p.evaluate("document.querySelector('.ovse-ai-settings').click()");
         await until(p, SHEET);
         await p.evaluate('window.__opened = []');
         await clickRow('Codex');
@@ -131,6 +135,8 @@ const SHEET = `(() => { const s = document.querySelector('.ovse-sheet.is-in'); i
         await p.evaluate("window.__s.blank(); document.querySelector('.ovse-menu').click()");
         await until(p, "!!document.querySelector('.ovse-ai-row .ovse-actor-who')");
         await p.evaluate("document.querySelector('.ovse-ai-row .ovse-actor-who').click()");
+        await until(p, "!!document.querySelector('.ovse-ai-settings')");
+        await p.evaluate("document.querySelector('.ovse-ai-settings').click()");
         const live = await until(p, `(() => { const s = document.querySelector('.ovse-sheet.is-in'); if (!s || !s.querySelector('.ovse-yai-keys .ovse-yai-r:nth-child(3)')) return null;
             const rows = [...s.querySelectorAll('.ovse-yai-r')].map((r) => [r.querySelector('.ovse-yai-t b').textContent, (r.querySelector('.ovse-yai-chip') || {}).textContent || '']);
             return { free: rows.find((x) => x[0] === 'Free AI'), balance: rows.find((x) => x[0] === 'Your Vibes'), keys: [...s.querySelectorAll('.ovse-yai-keys .ovse-yai-r')].map((r) => [r.querySelector('.ovse-yai-t b').textContent, (r.querySelector('.ovse-yai-chip') || {}).textContent || '', r.querySelector('small').textContent]),

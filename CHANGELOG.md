@@ -1,5 +1,16 @@
 # Changelog
 
+## 4.556.0 — 2026-12-27
+
+- Menu: My's Display and theme row stands in line with the rows above it (#1293)
+- Actor session controls keep clicks and retain agent choices (#1246)
+- Every page lists all OpenVibe sites in its footer, short on a phone and steady when the script starts (#1294)
+- Keep noindex pages out of Markdown copies, back off analytics flushes, make settings saves on the checked revision (#1295)
+
+## 4.555.0 — 2026-12-27
+
+- ov-emotes: My emotes set for the composer panel (chat-overhaul §3) (#913)
+
 ## 4.554.0 — 2026-12-27
 
 - Let shared actions use a paired row palette and hide Jump before its look (#1290)
