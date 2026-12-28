@@ -1550,7 +1550,7 @@
         try { document.documentElement.classList.toggle('ovnav-has-burger', !!burger); } catch { /* */ }
         const closeDrawer = () => { if (drawer) drawer.classList.remove('open'); if (burger) burger.setAttribute('aria-expanded', 'false'); };
         // A finger or pointer on its way to the menu fetches it now (warmMenu above).
-        ['pointerenter', 'pointerdown', 'focusin'].forEach((t) => nav.addEventListener(t, (e) => { if (e.target && e.target.closest && e.target.closest('#openvibe-burger, #openvibe-search-btn')) warmMenu(); }, { passive: true, capture: t === 'pointerenter' }));
+        ['pointerenter', 'pointerdown', 'focusin'].forEach((t) => nav.addEventListener(t, (e) => { if (e.target && e.target.closest && e.target.closest('#openvibe-burger, #openvibe-search-btn')) { warmMenu(); runMenu(); } }, { passive: true, capture: t === 'pointerenter' }));
         nav.addEventListener('click', (e) => {
             const a = e.target.closest && e.target.closest('a.ovnav-link, .ovnav-net'); if (!a || !nav.contains(a)) return;
             if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
@@ -3153,6 +3153,23 @@
     // release. At idle after the page settles (not on Save-Data or 2G), and at once when a finger or pointer reaches the
     // burger or the orb; the first open then has nothing to wait for.
     let _menuWarm = false;
+    // Run, not only fetched, once somebody is about to press (12-27): a pointer or the focus on the button, or a finger down.
+    // search.js and the Apps (ov-home.js) then start before the press, and the first drawing already has them.
+    let _menuScript = null;
+    const menuScript = () => _menuScript || (_menuScript = new Promise((ok, no) => {
+        if (root.OpenVibeSearch) { ok(); return; }
+        const sc = document.createElement('script'); sc.src = siblingV('search.js'); sc.async = true;
+        sc.onload = () => ok(); sc.onerror = () => { _menuScript = null; sc.remove(); no(new Error('search.js did not load')); };
+        document.head.appendChild(sc);
+    }));
+    function runMenu() {
+        if (typeof document === 'undefined') return;
+        menuScript().catch(() => { /* the press tries again and says so */ });
+        if (root.OpenVibeHome || document.getElementById('ov-home-loader')) return;
+        const sc = document.createElement('script'); sc.id = 'ov-home-loader'; sc.src = siblingV('ov-home.js'); sc.async = true;
+        sc.onerror = () => sc.remove();
+        document.head.appendChild(sc);
+    }
     function warmMenu() {
         if (_menuWarm || root.OpenVibeSearch || typeof document === 'undefined') return;
         _menuWarm = true;
@@ -3214,7 +3231,7 @@
         if (_searchLoading) return;
         _searchLoading = true;
         if (orb) orb.classList.add('is-busy');
-        try { const sc = document.createElement('script'); sc.src = siblingV('search.js'); sc.async = true; sc.onload = go; sc.onerror = () => { _searchLoading = false; if (orb) orb.classList.remove('is-busy'); searchSettled(false); }; document.head.appendChild(sc); } catch { _searchLoading = false; if (orb) orb.classList.remove('is-busy'); searchSettled(false); }
+        menuScript().then(go, () => { _searchLoading = false; if (orb) orb.classList.remove('is-busy'); searchSettled(false); });
     }
     const menuOpen = () => !!(typeof document !== 'undefined' && document.querySelector && document.querySelector('.ovs.is-open'));
 
@@ -3312,7 +3329,7 @@
         _searchKeys = true;
         document.addEventListener('keydown', (e) => {
             const t = e.target, typing = t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
-            if ((e.key === '/' && !typing && !e.ctrlKey && !e.metaKey && !e.altKey) || ((e.ctrlKey || e.metaKey) && (e.key === 'k' || e.key === 'K'))) { e.preventDefault(); openSearch(); }
+            if ((e.key === '/' && !typing && !e.ctrlKey && !e.metaKey && !e.altKey) || ((e.ctrlKey || e.metaKey) && (e.key === 'k' || e.key === 'K'))) { e.preventDefault(); openSearch('', undefined, null, null, null, { keys: true }); }
         });
     }
     function renderAppBar() {

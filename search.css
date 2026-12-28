@@ -751,3 +751,52 @@ html[data-ov-motion=off] .ovs-youpanel { animation: none; }
   .ovs.ovs-anchored .ovs-links .ovs-link > span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .ovs.ovs-anchored .ovs-links .ovs-link > svg { width: 20px; height: 20px; flex: none; }
 }
+
+/* ── The five places, edge to edge (12-27, the owner: "make these modern, use full width/height available, no margins, more
+   minimalistic look, less background, bigger text with better font style and shades, improved sizing and better
+   responsiveness"). No boxes: the chosen place has its own hue rising from the foot and a line under it, the others are
+   words. The row's own width decides its sizes, so it holds in a menu made narrow or wide. ─── */
+.ovs-starttabs { flex-wrap: nowrap; gap: 0; container: ovs-places / inline-size; }
+.ovs-starttabs .ovs-tab, .ovs-starttabs .ovs-tab.has-hue[aria-selected="true"] { position: relative; border-radius: 0; background: none; box-shadow: none; }
+.ovs-starttabs .ovs-tab > span:not(.ovs-tab-ic) { font-weight: 800; letter-spacing: -.005em; transition: color .18s; }
+.ovs-starttabs .ovs-tab[aria-selected="true"] > span:not(.ovs-tab-ic) { color: var(--text-primary, #e6edf7); }
+.ovs-starttabs .ovs-tab.has-hue[aria-selected="true"], .ovs-starttabs .ovs-tab[aria-selected="true"] { background: linear-gradient(to top, hsl(var(--ovh-h, 215) 80% 55% / .2), transparent 88%); }
+.ovs-starttabs .ovs-tab::after { content: ""; position: absolute; left: 16%; right: 16%; bottom: -1px; height: 3px; border-radius: 3px 3px 0 0; background: hsl(var(--ovh-h, 215) 85% 62%); transform: scaleX(0); transition: transform .24s cubic-bezier(.2, .9, .25, 1); pointer-events: none; }
+.ovs-starttabs .ovs-tab[aria-selected="true"]::after { transform: none; }
+.ovs-starttabs .ovs-tab:focus-visible { outline-offset: -3px; border-radius: 10px; }
+@media (hover: hover) { .ovs-starttabs .ovs-tab:not([aria-selected="true"]):hover { background: color-mix(in srgb, var(--text-primary, #e6edf7) 5%, transparent); } .ovs-starttabs .ovs-tab:not([aria-selected="true"]):hover > span:not(.ovs-tab-ic) { color: var(--text-primary, #e6edf7); } }
+@media (min-width: 641px) {
+  .ovs .ovs-tabs.ovs-starttabs { padding: 0; }
+  .ovs-starttabs .ovs-tab { height: 60px; padding: 0 6px; gap: 10px; font-size: 17px; }
+  .ovs-starttabs .ovs-tab .ovs-tab-ic, .ovs-starttabs .ovs-tab .ovs-tab-ic .ov-icon { width: 28px; height: 28px; }
+  .ovs-starttabs .ovs-tab .ovs-tab-av { width: 28px; height: 28px; }
+}
+@container ovs-places (min-width: 900px) { .ovs-starttabs .ovs-tab { font-size: 18.5px; } }
+@container ovs-places (max-width: 560px) { .ovs-starttabs .ovs-tab { gap: 7px; font-size: 15px; } }
+@container ovs-places (max-width: 470px) { .ovs-starttabs .ovs-tab { flex-direction: column; justify-content: center; gap: 4px; font-size: 13px; } }
+html[data-ov-motion=off] .ovs-starttabs .ovs-tab::after, html[data-ov-motion=off] .ovs-starttabs .ovs-tab > span { transition: none; }
+
+/* ── A computer's menu can be made any size (12-27): the side away from its button, the foot, and their corner. ─── */
+.ovs-size { display: none; }
+@media (min-width: 641px) {
+  .ovs.ovs-anchored .ovs-panel { --ovs-pl: clamp(8px, var(--ovs-left, 12px), calc(100vw - min(var(--ovs-w, 720px), calc(100vw - 16px)) - 8px)); width: min(var(--ovs-w, 720px), calc(100vw - 16px)); }
+  /* Its border counts in its size, or every drag of the corner would add it once more. */
+  .ovs.ovs-anchored .ovs-panel { box-sizing: border-box; }
+  .ovs.ovs-anchored.has-size .ovs-panel { height: min(var(--ovs-h, 80vh), calc(100dvh - var(--ovs-top, 0px) - 24px)); max-height: none; }
+  .ovs.is-sizing, .ovs.is-sizing * { user-select: none; -webkit-user-select: none; }
+  .ovs.is-sizing iframe { pointer-events: none; }
+}
+@media (min-width: 641px) and (hover: hover) and (pointer: fine) {
+  .ovs.ovs-anchored .ovs-size { display: block; position: absolute; z-index: 6; margin: 0; padding: 0; border: 0; background: none; touch-action: none; }
+  .ovs-size--x { top: 0; bottom: 18px; right: 0; width: 7px; cursor: ew-resize; }
+  .ovs-size--y { left: 0; right: 0; bottom: 0; height: 7px; cursor: ns-resize; }
+  .ovs-size--xy { right: 0; bottom: 0; width: 20px; height: 20px; cursor: nwse-resize; }
+  .ovs.is-right .ovs-size--x { right: auto; left: 0; }
+  .ovs.is-right .ovs-size--xy { right: auto; left: 0; cursor: nesw-resize; }
+  .ovs-size--xy::before { content: ""; position: absolute; right: 5px; bottom: 5px; width: 9px; height: 9px; border: solid var(--text-muted, #93a0b4); border-width: 0 2px 2px 0; border-radius: 0 0 4px 0; opacity: .55; transition: opacity .15s; }
+  .ovs.is-right .ovs-size--xy::before { right: auto; left: 5px; border-width: 0 0 2px 2px; border-radius: 0 0 0 4px; }
+  .ovs-size--xy:is(:hover, :focus-visible)::before, .ovs.is-sizing .ovs-size--xy::before { opacity: 1; border-color: var(--accent, #3b82f6); }
+  .ovs-size--xy:focus-visible { outline: 2px solid var(--accent, #3b82f6); outline-offset: -2px; border-radius: 6px; }
+}
+/* The panel holds the focus when the menu opens (nothing in it is chosen yet): it is a place, not a control, so no ring. */
+.ovs-panel:focus, .ovs-panel:focus-visible { outline: none; }
