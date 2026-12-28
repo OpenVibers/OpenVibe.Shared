@@ -7,6 +7,7 @@
 //     they stood on, and the name under the pointer moves as well;
 //   - left alone, each plays on to that same frame and stops; off the screen they stop at once;
 //   - the chat grows: the new names are the newest twelve, found without a MutationObserver;
+//   - a focused name scrolled off the screen stands still; a sign 25 ms before the deadline still ends (a page clock);
 //   - Calm plays them slower, Off and a print keep them still; one IntersectionObserver and one listener for the page.
 // Skipped (exit 0) without Chrome or with OV_SKIP_BROWSER=1.
 const assert = require('node:assert/strict');
@@ -32,9 +33,10 @@ const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta n
 <body><main id="chat">${Array.from({ length: 60 }, (_, i) => row(i + 1)).join('')}</main>
 <script>
 // What the file makes: observers and listeners, counted from before it loads.
-window.made = { io: 0, mo: 0, listeners: new Set() };
+window.made = { io: 0, mo: 0, reports: 0, listeners: new Set() };
 const IO = IntersectionObserver, MO = MutationObserver, add = EventTarget.prototype.addEventListener;
-window.IntersectionObserver = class extends IO { constructor(...a) { super(...a); made.io++; } };
+// Its reports are counted too: until the first one no name is known to be on the screen.
+window.IntersectionObserver = class extends IO { constructor(cb, o) { super((...a) => { made.reports++; return cb(...a); }, o); made.io++; } };
 window.MutationObserver = class extends MO { constructor(...a) { super(...a); made.mo++; } };
 EventTarget.prototype.addEventListener = function (type, fn, o) { if (window.counting) made.listeners.add(fn); return add.call(this, type, fn, o); };
 const OURS = /^(nameFx|ovHatWarp$|openvibe-rainbow$)/;
@@ -84,7 +86,8 @@ const server = http.createServer((req, res) => {
 
                 await ev('load()');
                 assert.deepEqual(await json('[made.io, made.mo, made.listeners.size]'), [1, 0, 1], `${label}: one IntersectionObserver, no MutationObserver, one listener`);
-                await h.eventually(async () => assert.equal(await ev('anyRunning()'), 0, `${label}: loaded, nothing moves while nobody is there`), { timeout: 2000 });
+                await h.eventually(async () => assert.equal(await ev('made.reports > 0'), true, `${label}: the observer has said which names are on the screen`), { timeout: 2000 });
+                assert.equal(await ev('anyRunning()'), 0, `${label}: loaded, nothing moves while nobody is there`);
 
                 // Somebody is there: the newest twelve on the screen move, from the frame they stood on.
                 assert.deepEqual(await json(`(() => { const a = snap(); dispatchEvent(new MouseEvent('mousemove')); return same(a, snap()); })()`), [], `${label}: starting, no name jumps from its still frame`);
@@ -116,6 +119,20 @@ const server = http.createServer((req, res) => {
                 await h.eventually(async () => assert.deepEqual(await json('moving()'), await json('newest()'), `${label}: back at the top, only the names there move`), { timeout: 3000 });
                 assert.equal(await ev(`runs(rows().at(-1)).every((a) => a.playState !== 'running')`), true, `${label}: a name off the screen stands still`);
 
+                // 12-28 review C1: a name with the focus, scrolled wholly off the screen while it keeps it, stands still too.
+                const kept = await ev(`(() => { const a = document.querySelector('a.ov-fx'); a.focus({ preventScroll: true }); return a.textContent; })()`);
+                await point(width - 6, 6);
+                await h.eventually(async () => assert.ok((await json('moving()')).includes(kept), `${label}: the focused name moves while it is on the screen`), { timeout: 3000 });
+                await ev(`scrollTo(0, document.documentElement.scrollHeight); 1`);
+                await point(width - 4, 4);
+                assert.equal(await ev(`document.activeElement.textContent`), kept, `${label}: the name keeps the focus off the screen`);
+                await h.eventually(async () => {
+                    assert.equal(await ev(`runs(document.activeElement).some((a) => a.playState === 'running')`), false, `${label}: a focused name off the screen stands still`);
+                    assert.deepEqual(await json('moving()'), await json('newest()'), `${label}: and only the names on the screen move`);
+                }, { timeout: 3000 });
+                await ev(`document.activeElement.blur(); scrollTo(0, 0); 1`);
+                await point(width - 6, 6);
+
                 // Calm plays them slower.
                 await ev(`document.documentElement.setAttribute('data-ov-motion', 'reduced'); dispatchEvent(new CustomEvent('ov:display')); 1`);
                 await h.eventually(async () => assert.deepEqual(await json(`[...new Set(document.getAnimations().filter((a) => a.playState === 'running' && OURS.test(a.animationName || '')).map((a) => a.playbackRate))]`), [0.6], `${label}: Calm plays them at 0.6`), { timeout: 2000 });
@@ -136,7 +153,39 @@ const server = http.createServer((req, res) => {
                 await p.close();
             }
         }
-        console.log('name-motion-chrome: animated names move only on the screen while somebody is there, the newest twelve, and rest on their frame, at 390 and 1280 px');
+        // 12-28 review C2: a sign a hair before the deadline still ends. On a page clock moved by hand (Date.now and
+        // setTimeout, nothing waits): a sign at 0 and one at 25 ms; at 5000 ms the first timer finds 25 ms left, and the
+        // names must still rest at 5025 ms with nobody there (the old cut-off kept them playing with no timer left).
+        {
+            const p = await h.openPage(browser, await browser.newContext(), { width: 390, height: 844 });
+            const ev = (js) => p.evaluate(js);
+            try {
+                await p.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
+                await p.goto(base + '/');
+                await h.eventually(async () => assert.equal(await ev('document.getAnimations().length > 60'), true, 'clock: every effect has its run'), { timeout: 5000 });
+                await ev(`(() => {
+                    window.clock = { now: Date.now(), timers: [] };
+                    Date.now = () => clock.now;
+                    window.setTimeout = (fn, ms) => { clock.timers.push({ fn, at: clock.now + (ms || 0) }); return clock.timers.length; };
+                    window.pending = () => clock.timers.filter((t) => !t.done).length;
+                    window.advance = (ms) => { clock.now += ms; for (let due; (due = clock.timers.filter((t) => !t.done && t.at <= clock.now)).length;) for (const t of due) { t.done = true; t.fn(); } return pending(); };
+                    return 1;
+                })()`);
+                await ev('load()');
+                await h.eventually(async () => assert.equal(await ev('made.reports > 0'), true, 'clock: the observer has said which names are on the screen'), { timeout: 2000 });
+                await ev(`dispatchEvent(new MouseEvent('mousemove')); 1`);
+                assert.equal(await ev('anyRunning() > 0'), true, 'clock: somebody is there, names move');
+                await ev(`advance(25); dispatchEvent(new MouseEvent('mousemove')); 1`);
+                assert.equal(await ev('advance(4975)'), 1, 'clock: at the first deadline, 25 ms are left and a timer waits for them');
+                assert.equal(await ev('anyRunning() > 0'), true, 'clock: 25 ms before the end they still move');
+                await ev('advance(25)');
+                await h.eventually(async () => assert.equal(await ev('anyRunning()'), 0, 'clock: 5000 ms after the last sign the names come to rest'), { timeout: 20000, every: 250 });
+                assert.equal(await ev('pending()'), 0, 'clock: and no timer is left');
+            } finally {
+                await p.close();
+            }
+        }
+        console.log('name-motion-chrome: animated names move only on the screen while somebody is there, the newest twelve, and rest on their frame, at 390 and 1280 px; a focused name off the screen and a sign at the deadline rest too');
     } finally {
         await browser.close();
         server.close();

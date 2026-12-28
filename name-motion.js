@@ -83,7 +83,9 @@
         }
         if (!off) {
             if (present()) for (const [, u] of seen.sort((x, y) => y[0] - x[0]).slice(0, MOST)) want.add(u);
-            for (const u of [pointed, focused]) if (u && names.has(u)) want.add(u);
+            // The name under the pointer or with the focus moves too, but only while it is on the screen: a focused name
+            // scrolled away would otherwise repaint unseen for as long as it keeps the focus.
+            for (const u of [pointed, focused]) if (u && names.has(u) && names.get(u).seen) want.add(u);
         }
         for (const [u, s] of names) {
             if (want.has(u)) { if (s.rate !== rate || again) { s.rate = rate; s.resting = false; play(u, rate); } }
@@ -109,8 +111,9 @@
     }
     function idle() {
         timer = 0;
-        const left = here + AWAKE - Date.now();
-        if (left > 50) { timer = setTimeout(idle, left); return; }
+        // Somebody came back since this was set: wait for the rest. Checked with present() itself, so a sign a hair before
+        // the deadline still gets its own end (a cut-off here left the names playing with no timer to stop them).
+        if (present()) { timer = setTimeout(idle, Math.max(1, here + AWAKE - Date.now())); return; }
         update();
     }
     const nameAt = (t) => { const el = t && t.closest ? t.closest(SEL) : null; return el ? unitOf(el) : null; };
