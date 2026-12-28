@@ -1956,22 +1956,40 @@
             const series = (Array.isArray(v.series) ? v.series : []).map(todayNumber).filter((n) => n != null).slice(-14).map((value) => ({ value }));
             return { id: k, label, actual: todayNumber(v.today), series };
         };
-        // Network's own list (`stats`: id, label, value, its last days, where it leads) as it comes; without it, the day's fields.
-        const rows = (Array.isArray(t.stats) ? t.stats.filter((x) => x && x.label).map((x) => ({ id: String(x.id || ''), label: String(x.label).slice(0, 24), actual: todayNumber(x.value), href: safe(x.href),
-            series: (Array.isArray(x.series) ? x.series : []).map(todayNumber).filter((n) => n != null).slice(-14).map((value) => ({ value })) }))
-            : [['people', 'people', 'People'], ['streams', 'streams', 'Streams'], ['posts', 'posts', 'Posts'], ['videos', 'new_videos', 'New videos']].map((x) => read(...x)))
-            // A zero is no news: "0 People" stood here every evening, when the day begins anew (2026-12-26).
-            .filter(({ actual }) => actual > 0).slice(0, 8);
+        // Network's rolling aggregate has fourteen *complete* UTC days; a missing/invalid day is not a
+        // shorter trend. Keep the older dated "today so far" projection (including its dashed pace) separate.
+        const rolling = Array.isArray(t.stats) && t.stats.length > 0;   // an empty list: Network's own counts failed, the day's fields may still be there
+        const glyphs = { now: 'people', people: 'people', streams: 'live', recordings: 'video', posts: 'page', videos: 'play', stories: 'book', jobs: 'briefcase',
+            pictures: 'image', accounts: 'user', deals: 'tag', clips: 'scissors', quests: 'trophy',
+            games: 'game', chats: 'chat', searches: 'compass', pastes: 'book', updates: 'check', work: 'briefcase' };
+        const known = (n) => Number.isSafeInteger(n) && n >= 0 ? n : null;
+        const rows = rolling ? t.stats.filter((x) => x && typeof x.label === 'string' && x.label.trim()).map((x) => {
+            const id = String(x.id || '');
+            const actual = known(x.value);
+            const days = Array.isArray(x.series) ? x.series.slice(-14) : [];
+            return { id, label: x.label.trim().slice(0, 40), actual, href: safe(x.href),
+                icon: typeof x.icon === 'string' && Object.hasOwn(ICON, x.icon) ? x.icon : Object.hasOwn(glyphs, id) ? glyphs[id] : 'chart',
+                series: actual != null && days.length === 14 && days.every((n) => known(n) != null) ? days.map((value) => ({ value })) : [] };
+        }).filter(({ actual }) => actual !== 0).slice(0, 9)
+            : [['people', 'people', 'People'], ['streams', 'streams', 'Streams'], ['posts', 'posts', 'Posts'], ['videos', 'new_videos', 'New videos']].map((x) => read(...x))
+                .filter(({ actual }) => actual > 0).slice(0, 8);
         if (!rows.length) return;
         const s = h('div', 'ovh-sec');
-        s.append(h('span', '', t.title && Array.isArray(t.stats) ? String(t.title).slice(0, 40) : dated && t.day !== today ? 'OpenVibe on ' + t.day : 'Today on OpenVibe')); box.append(s);
-        const grid = h('div', 'ovh-today');
-        grid.style.setProperty('--n', String(rows.length > 4 ? Math.ceil(rows.length / 2) : rows.length));
-        rows.forEach(({ label, actual, series, href }) => {
+        s.append(h('span', '', t.title && rolling ? String(t.title).slice(0, 40) : dated && t.day !== today ? 'OpenVibe on ' + t.day : 'Today on OpenVibe')); box.append(s);
+        const grid = h('div', rolling ? 'ovh-today ovh-today--rolling' : 'ovh-today');
+        // The rolling counts take their columns from ov-home.css alone: four at desktop, three on a phone.
+        if (!rolling) grid.style.setProperty('--n', String(rows.length > 4 ? Math.ceil(rows.length / 2) : rows.length));
+        rows.forEach(({ label, actual, series, href, icon }) => {
             const c = h(href ? 'a' : 'div', 'ovh-stat');
             if (href) c.href = href;
-            c.append(h('b', '', num(actual)));
-            const sp = spark(series); if (sp) c.append(sp);
+            if (rolling) {
+                const mark = svgIcon(icon); mark.setAttribute('class', 'ovh-stat-glyph'); c.append(mark);
+                if (!href) c.setAttribute('role', 'group');   // a plain box's label is not read out
+                c.setAttribute('aria-label', actual == null ? label + ': count unavailable' : label + ': ' + actual.toLocaleString('en-US'));
+            }
+            c.append(h('b', '', actual == null ? '—' : num(actual)));
+            const sp = spark(series);
+            if (sp) { if (rolling) sp.setAttribute('class', 'ovh-stat-trend'); c.append(sp); }
             c.append(h('small', '', label));
             grid.append(c);
         });
@@ -4057,26 +4075,59 @@
         }
         return !u.search && ['openvibe.live', 'openvibe.food', 'openvibe.blog', 'openvibe.trade', 'openvibe.tours'].includes(u.hostname) ? u.href : null;
     }
+    // The additive Network #1861 contract: counts belong to these three disjoint kinds and must add up to
+    // the released total. An older or unavailable breakdown stays unknown; it is never inferred from the total.
+    const AI_WORK_KINDS = [['stream', 'Stream work'], ['search', 'Pages read'], ['writing', 'Writing and ideas']];
+    function aiWorkKinds(data) {
+        if (!Array.isArray(data.kinds) || data.kinds.length !== AI_WORK_KINDS.length) return null;
+        const counts = new Map();
+        for (const k of data.kinds) {
+            if (!k || !AI_WORK_KINDS.some(([key]) => key === k.key) || counts.has(k.key) ||
+                !Number.isSafeInteger(k.count) || k.count < 0) return null;
+            counts.set(k.key, k.count);
+        }
+        return [...counts.values()].reduce((sum, n) => sum + n, 0) === data.total ? counts : null;
+    }
     function aiWorkCard() {
         const box = h('aside', 'ovfd-aiwork'); box.setAttribute('aria-label', 'AI at work');
-        const a = h('a', 'ovfd-card'); a.href = AI_WORK_URL;
-        const head = h('span', 'ovfd-head'), face = h('span', 'ovfd-aiwork-face'); face.append(glyph('spark'));
-        const who = h('span', 'ovfd-who'); who.append(h('b', '', 'AI at work'));
-        const meta = h('small', ''); joinMeta(meta, [brandOf({ url: 'https://openvibe.network/', site: 'network' }, { mark: false }), 'Across OpenVibe']);
-        who.append(meta); head.append(face, who);
-        const title = h('span', 'ovfd-title', 'Finished work across OpenVibe');
-        const detail = h('p', 'ovfd-text', 'See the daily figures and the newest public results.');
-        a.append(head, title, detail, h('span', 'ovfd-aiwork-more', 'Open AI at work')); box.append(a);
+        // Two independent links in one card, never an anchor wrapped around another anchor.
+        const card = h('div', 'ovfd-card');
+        const head = h('div', 'ovfd-aiwork-head'), face = h('span', 'ovfd-aiwork-face'); face.append(glyph('spark'));
+        const words = h('div', 'ovfd-aiwork-headwords');
+        const title = h('span', 'ovfd-title ovfd-aiwork-title', 'Finished work across OpenVibe');
+        const trend = h('span', 'ovfd-aiwork-trend');
+        words.append(title, trend); head.append(face, words);
+        const kinds = h('div', 'ovfd-aiwork-kinds');
+        const numbers = AI_WORK_KINDS.map(([key, label]) => {
+            const kind = h('div', 'ovfd-aiwork-kind'); kind.dataset.kind = key;
+            const number = h('b', '', '—'); number.setAttribute('role', 'img'); number.setAttribute('aria-label', 'Count unavailable');
+            kind.append(number, h('small', '', label)); kinds.append(kind); return [key, number];
+        });
+        const resultSlot = h('div', 'ovfd-aiwork-slot');
+        const fallback = h('span', 'ovfd-aiwork-fallback', 'Latest public result unavailable');
+        resultSlot.append(fallback);
+        const more = h('a', 'ovfd-aiwork-more', 'See all of it'); more.href = AI_WORK_URL; more.append(glyph('go'));
+        card.append(head, kinds, resultSlot, more); box.append(card);
         let asked = false;
         box.load = () => {
             if (asked) return; asked = true;
             readAiWork().then((data) => {
                 if (!data) return;
-                title.textContent = `${data.total.toLocaleString()} pieces of work finished`;
-                const delta = Number.isSafeInteger(data.previous_total) ? data.total - data.previous_total : null;
-                detail.textContent = `Last 24 completed hours${delta == null ? '' : ` · ${delta > 0 ? '+' : ''}${delta.toLocaleString()} vs the day before`}. Through ${new Date(data.as_of).toISOString().slice(0, 16).replace('T', ' ')} UTC.`;
+                title.textContent = 'AI finished ' + data.total.toLocaleString('en-US') + (data.total === 1 ? ' task' : ' tasks') + ' in 24 hours';
+                const previous = data.previous_total;
+                if (Number.isSafeInteger(previous) && previous > 0 && data.total > previous) {
+                    const pct = Math.round(100 * (data.total - previous) / previous);
+                    const up = h('span', 'ovfd-aiwork-up', pct ? pct.toLocaleString('en-US') + '%' : '<1%');
+                    up.setAttribute('aria-label', 'Up ' + up.textContent + ' from the previous 24 hours');
+                    up.prepend(glyph('arrow')); trend.append(up);
+                }
+                const breakdown = aiWorkKinds(data);
+                if (breakdown) for (const [key, number] of numbers) {
+                    number.textContent = breakdown.get(key).toLocaleString('en-US'); number.removeAttribute('role'); number.removeAttribute('aria-label');
+                }
                 const latest = data.latest;
-                if (!latest || typeof latest.title !== 'string' || !latest.title.trim()) return;
+                if (!latest || latest.public === false || latest.withheld === true ||
+                    (latest.visibility != null && latest.visibility !== 'public') || typeof latest.title !== 'string' || !latest.title.trim()) return;
                 const href = aiWorkResultUrl(latest.url);
                 if (!href) return;
                 const result = h('a', 'ovfd-aiwork-result'); result.href = href;
@@ -4088,7 +4139,14 @@
                         }
                     } catch { /* An unavailable image leaves the result's title. */ }
                 }
-                result.append(h('span', '', `Latest public result: ${latest.title.slice(0, 180)}`), glyph('arrow')); box.append(result);
+                const resultWords = h('span', 'ovfd-aiwork-resultwords');
+                const site = new URL(href).hostname.split('.').pop();
+                const chip = h('span', 'ovfd-aiwork-site');
+                chip.append(brandOf({ url: href, site, site_name: site.charAt(0).toUpperCase() + site.slice(1) }));
+                const meta = h('small', 'ovfd-aiwork-meta'); meta.append(chip, h('span', '', 'Latest public result'));
+                resultWords.append(meta, h('span', 'ovfd-aiwork-resulttitle', latest.title.trim().slice(0, 180)));
+                result.append(resultWords, glyph('arrow')); resultSlot.replaceChildren(result);
+                try { if (root.OVMark && typeof root.OVMark.mount === 'function') root.OVMark.mount(result); } catch { /* site words remain */ }
             });
         };
         return box;
