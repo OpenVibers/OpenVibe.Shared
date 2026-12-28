@@ -1,5 +1,11 @@
 # Changelog
 
+## 4.562.0 — 2026-12-28
+
+- Test cache tracer: promisify(execFile) gives { stdout, stderr } again (#1332)
+- Every llms.txt names every site; relatives in the HTML; a crawler check (#1317)
+- Feed: one person's streams show one picture, the others as chips (#1333)
+
 ## 4.561.0 — 2026-12-28
 
 - Footer: the live dots rest while the footer is off the screen (#1330)
