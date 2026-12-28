@@ -441,6 +441,19 @@
         return best;
     }
 
+    /** The box a node may paint in, in client px: the window cut by every ancestor that clips (a player's overflow). */
+    function clipBox(node) {
+        const de = document.documentElement;
+        const box = { left: 0, top: 0, right: de.clientWidth || window.innerWidth, bottom: window.innerHeight || de.clientHeight };
+        for (let n = node.parentElement; n && n !== document.body && n !== de; n = n.parentElement) {
+            const cs = getComputedStyle(n);
+            if (cs.overflowX === 'visible' && cs.overflowY === 'visible') continue;
+            const r = n.getBoundingClientRect();
+            if (cs.overflowX !== 'visible') { box.left = Math.max(box.left, r.left); box.right = Math.min(box.right, r.right); }
+            if (cs.overflowY !== 'visible') { box.top = Math.max(box.top, r.top); box.bottom = Math.min(box.bottom, r.bottom); }
+        }
+        return box;
+    }
     /** Sprite cell for a moment: index by stepSec from thumbs.from, row-major over cols×rows. */
     function thumbCell(thumbs, at) {
         if (!thumbs || !thumbs.url) return null;
@@ -836,9 +849,7 @@
                 }
             }
         }
-        function showPreview(at, xPx, large) {
-            const inTail = seg.tail && at > seg.tail.from;
-            const cell = inTail ? null : previewCell(at, large);
+        function paintThumb(cell, at) {
             if (cell && cell.url) {
                 thumbEl.classList.remove('is-empty');
                 const dispW = thumbEl.clientWidth || 168;
@@ -868,6 +879,10 @@
                 thumbEl.classList.add('is-empty');
                 thumbEl.style.display = 'grid';
             }
+        }
+        function showPreview(at, xPx, large, fingerY) {
+            const inTail = seg.tail && at > seg.tail.from;
+            const cell = inTail ? null : previewCell(at, large);
             const nearMarker = snapTo(at, markers, opts.snapMs || 5000);
             const hoverGap = gapAt(seg, at);
             if (hoverGap) {
@@ -885,16 +900,38 @@
                     pSub.textContent = `${elapsed(at - seg.start)} · ${inTail ? 'Not recorded yet' : nearMarker && nearMarker.label ? nearMarker.label : behindLabel(at, seg.liveEdge)}`;
                 }
             }
-            const r = wrap.getBoundingClientRect();
-            const x = clamp(xPx, 92, Math.max(92, r.width - 92));
-            preview.style.left = `${x}px`;
+            fitPreview(xPx, fingerY);
+            paintThumb(cell, at);
             preview.classList.add('is-show');
+            root.classList.add('is-previewing');
         }
-        function hidePreview() { preview.classList.remove('is-show'); }
+        // The preview never leaves what clips the bar (a player's box, else the window): above the bar when there is
+        // room; else the picture beside the time, then a smaller picture, then the time alone. On touch it ends 24 px
+        // above the finger (a fingertip is about 44 px). Sideways it keeps 4 px inside the bar and that box.
+        function fitPreview(xPx, fingerY) {
+            const r = wrap.getBoundingClientRect();
+            const box = clipBox(wrap);
+            preview.classList.remove('is-side', 'is-small', 'is-tight');
+            preview.style.bottom = '';
+            const raise = fingerY == null ? 0 : Math.max(0, Math.ceil((r.top - 8) - (fingerY - 24)));
+            const room = r.top - 8 - raise - box.top - 2;
+            for (const step of ['is-side', 'is-small', 'is-tight']) {
+                if (preview.offsetHeight <= room) break;
+                preview.classList.add(step);
+            }
+            const over = Math.max(0, preview.offsetHeight - room);
+            if (raise || over) preview.style.bottom = `calc(100% + ${8 + raise - Math.ceil(over)}px)`;
+            const half = (preview.offsetWidth || 168) / 2;
+            const lo = Math.max(box.left, r.left) - r.left + half + 4;
+            const hi = Math.min(box.right, r.right) - r.left - half - 4;
+            preview.style.marginLeft = `${-half}px`;
+            preview.style.left = `${hi < lo ? (lo + hi) / 2 : clamp(xPx, lo, hi)}px`;
+        }
+        function hidePreview() { preview.classList.remove('is-show'); root.classList.remove('is-previewing'); }
 
-        let raf = 0, pendingX = null, pendingPointer = null;
-        function schedulePaint(xPx, pointer) {
-            pendingX = xPx; pendingPointer = pointer;
+        let raf = 0, pendingX = null, pendingPointer = null, pendingY = null;
+        function schedulePaint(xPx, pointer, yPx) {
+            pendingX = xPx; pendingPointer = pointer; pendingY = yPx;
             if (raf) return;
             raf = requestAnimationFrame(() => {
                 raf = 0;
@@ -915,7 +952,7 @@
                     scrubAt = clamp(at, seg.start, seg.end);
                     paintPosition();
                 }
-                showPreview(at, x - wrap.getBoundingClientRect().left, !!(boundVideo && boundVideo.paused));
+                showPreview(at, x - wrap.getBoundingClientRect().left, !!(boundVideo && boundVideo.paused), pointerType === 'touch' && Number.isFinite(pendingY) ? pendingY : null);
             });
         }
 
@@ -924,12 +961,12 @@
             scrubbing = true; snappedTo = null;
             root.classList.add('is-scrubbing');
             try { track.setPointerCapture(e.pointerId); } catch { /* synthetic pointers */ }
-            schedulePaint(e.clientX, e.pointerType);
+            schedulePaint(e.clientX, e.pointerType, e.clientY);
             e.preventDefault();
         });
         track.addEventListener('pointermove', (e) => {
-            if (scrubbing) schedulePaint(e.clientX, e.pointerType);
-            else if (e.pointerType === 'mouse') schedulePaint(e.clientX, e.pointerType);
+            if (scrubbing) schedulePaint(e.clientX, e.pointerType, e.clientY);
+            else if (e.pointerType === 'mouse') schedulePaint(e.clientX, e.pointerType, e.clientY);
         });
         const endScrub = (commit) => {
             if (!scrubbing) return;

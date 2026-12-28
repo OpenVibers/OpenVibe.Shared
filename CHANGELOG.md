@@ -1,5 +1,9 @@
 # Changelog
 
+## 4.563.0 — 2026-12-28
+
+- Read aloud: your own computer as a voice, beside this device and OpenVibe voices (#1169)
+
 ## 4.562.0 — 2026-12-28
 
 - Test cache tracer: promisify(execFile) gives { stdout, stderr } again (#1332)
