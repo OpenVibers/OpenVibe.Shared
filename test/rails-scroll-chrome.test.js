@@ -127,6 +127,38 @@ const server = http.createServer((req, res) => {
         })`, 10000);
         assert.ok(mid.at >= 3 && mid.at < 48, `the peek began, and is still on its way out (${JSON.stringify(mid)})`);
         assert.ok(mid.far - mid.at <= 2 && Math.abs(mid.end - mid.at) <= 2, `a touch mid-glide stops the peek where it is (${JSON.stringify(mid)})`);
+        // exit-during-peek: the strip scrolled out of sight while the peek glides out stops there, and its way back is
+        // dropped too (the glide used to run on to 96 px out of sight, then glide back to 0: a dozen restyles nobody saw).
+        await q.goto(`${base}/below`);
+        const gone = await q.evaluate(`new Promise((done) => {
+            const d = document.getElementById('drift');
+            d.scrollIntoView({ block: 'center' });
+            const t0 = performance.now();
+            const wait = () => {
+                if (performance.now() - t0 > 5000) return done({ at: -1 });
+                if (d.scrollLeft < 3) return requestAnimationFrame(wait);
+                const at = d.scrollLeft;
+                window.scrollTo({ top: 0, behavior: 'instant' });
+                // Made after the kit's own observer, so the kit has been told the strip is out before this reads it.
+                const io = new IntersectionObserver((es) => {
+                    if (es.some((e) => e.isIntersecting)) return;
+                    io.disconnect();
+                    const out = d.scrollLeft, t1 = performance.now();
+                    let last = out, far = out, changes = 0;
+                    const look = () => {
+                        const now = d.scrollLeft;
+                        if (now !== last) { changes++; last = now; }
+                        far = Math.max(far, now);
+                        if (performance.now() - t1 < 1500) requestAnimationFrame(look); else done({ at, out, far, end: now, changes });
+                    };
+                    requestAnimationFrame(look);
+                });
+                io.observe(d);
+            };
+            requestAnimationFrame(wait);
+        })`, 10000);
+        assert.ok(gone.at >= 3 && gone.out < 48, `the peek began, and was on its way out when the strip left the view (${JSON.stringify(gone)})`);
+        assert.ok(gone.changes === 0 && gone.far === gone.out && gone.end === gone.out, `out of view mid-glide: the peek stops where it is, and does not glide back (${JSON.stringify(gone)})`);
         await q.close();
         // exit-before-peek: a strip seen and then scrolled away before its peek is due does not scroll out of sight, and
         // the peek it never showed is still there when the strip comes back.
@@ -143,6 +175,6 @@ const server = http.createServer((req, res) => {
         const off = await r.evaluate(SEEN_THEN("() => document.documentElement.setAttribute('data-ov-motion', 'off')", 1200), 10000);
         assert.strictEqual(off.far, 0, `Off before the peek is due: no peek (${JSON.stringify(off)})`);
         await r.close();
-        console.log('rails-scroll-chrome: edge fades, the position bar, one drift peek then still, a touch stops it mid-glide, no peek unseen, nothing on a short strip');
+        console.log('rails-scroll-chrome: edge fades, the position bar, one drift peek then still, a touch or leaving the view stops it mid-glide, no peek unseen, nothing on a short strip');
     } finally { await browser.close(); server.close(); fs.rmSync(tmpDir, { recursive: true, force: true }); }
 })().catch((e) => { console.error(e); process.exit(1); });

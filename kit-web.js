@@ -487,19 +487,31 @@
             // data-ovk-scroll="drift" says the strip scrolls on its own; every other strip only nudges on a phone.
             // Either way it is one short peek, the first time the strip is mostly in view, then still for good
             // (heroes-hold-still): the endless per-frame scroller restyled idle pages every frame. A touch, wheel,
-            // focus or pointer press stops the peek at once, where it is, even mid-glide. Off never peeks (the return
-            // above, and again when the peek is due: motion can be turned off in between).
+            // focus or pointer press stops the peek at once, where it is, even mid-glide; so does the strip leaving the
+            // view (a glide nobody sees is not run on, nor its way back). Off never peeks (the return above, and again
+            // when the peek is due: motion can be turned off in between).
             const drift = track.getAttribute('data-ovk-scroll') === 'drift';
-            let touched = false, peeked = false, inView = false, due = 0, moving = false;
-            const stop = () => {
-                touched = true; clearTimeout(due); due = 0; document.removeEventListener('visibilitychange', arm);
-                // A smooth scroll already under way would glide on to its end: an instant scroll to here ends it (a
-                // browser without the 'instant' keyword throws, and a plain write to scrollLeft does the same).
-                if (!moving) return;
-                moving = false;
-                const here = track.scrollLeft;
-                try { track.scrollTo({ left: here, behavior: 'instant' }); } catch (err) { track.scrollLeft = here; }
+            let touched = false, peeked = false, inView = false, due = 0, raf = 0, snap = null;
+            // The glide is the kit's own few frames, not the browser's smooth scroll: that one runs a frame ahead off the
+            // page's thread, so a stop from the view's observer landed where the glide already was (3 px seen, 21 px kept)
+            // and could not be undone without a second jump. A frame not yet drawn is simply not drawn. Snapping is off
+            // while the strip glides (a snapping strip would pull every step back to its card) and back on at the end or
+            // at the first touch; a strip stopped out of view keeps it off until then, so it does not jump unseen.
+            const halt = () => { cancelAnimationFrame(raf); raf = 0; };
+            const resnap = () => { if (snap === null) return; track.style.scrollSnapType = snap; snap = null; };
+            const glide = (to, ms, then) => {
+                const from = track.scrollLeft;
+                let t0 = 0;
+                const step = (t) => {
+                    raf = 0;
+                    if (!t0) t0 = t;
+                    const k = Math.min(1, (t - t0) / ms);
+                    track.scrollLeft = from + (to - from) * (k < 0.5 ? 2 * k * k : 1 - 2 * (1 - k) * (1 - k));
+                    if (k < 1) raf = requestAnimationFrame(step); else then();
+                };
+                raf = requestAnimationFrame(step);
             };
+            const stop = () => { touched = true; clearTimeout(due); due = 0; document.removeEventListener('visibilitychange', arm); halt(); resnap(); };
             ['pointerdown', 'wheel', 'focusin', 'touchstart'].forEach((ev) => track.addEventListener(ev, stop, { passive: true, once: true }));
             // Whether the peek may run now: read again when it is due, since the strip can leave the view, the tab can be
             // hidden, the strip can be removed or motion turned off in the 350 ms between. A peek nobody saw is not spent.
@@ -512,23 +524,22 @@
             const peek = () => {
                 due = 0;
                 if (!may()) return;
-                peeked = true; moving = true; document.removeEventListener('visibilitychange', arm);
+                peeked = true; document.removeEventListener('visibilitychange', arm);
                 // The peek: out along the strip and back, 48 px on a phone, 96 where a strip drifts by itself
-                // (half as far under Calm), then never again.
+                // (half as far under Calm), then never again. A hidden tab draws no frames, so it waits there too.
                 const far = (drift ? 96 : 48) * gentle();
-                track.scrollBy({ left: far, behavior: 'smooth' });
-                setTimeout(() => {
-                    if (touched) return;
-                    track.scrollBy({ left: -far, behavior: still() ? 'auto' : 'smooth' });
-                    setTimeout(() => { moving = false; }, 700);
-                }, 500);
+                snap = track.style.scrollSnapType; track.style.scrollSnapType = 'none';
+                glide(far, 500, () => {
+                    if (!still()) { glide(0, 700, resnap); return; }
+                    track.scrollLeft = 0; resnap();
+                });
             };
             const arm = () => { if (!due && may()) due = setTimeout(peek, 350); };
             document.addEventListener('visibilitychange', arm);
             new IntersectionObserver((entries) => {
                 for (const e of entries) {
                     inView = e.isIntersecting && e.intersectionRatio >= 0.6;
-                    if (inView) arm(); else { clearTimeout(due); due = 0; }
+                    if (inView) arm(); else { clearTimeout(due); due = 0; if (!e.isIntersecting) halt(); }
                 }
             }, { threshold: [0, 0.6] }).observe(track);
         });
