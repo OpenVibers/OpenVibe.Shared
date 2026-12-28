@@ -1,5 +1,10 @@
 # Changelog
 
+## 4.560.0 — 2026-12-28
+
+- First paint: the bar shows its menu button once (#1327)
+- Keep Feed updates quiet and cards stable (#1315)
+
 ## 4.559.0 — 2026-12-28
 
 - Shared: a repeated send or upload is the same send (#1320)
