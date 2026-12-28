@@ -4201,14 +4201,16 @@
         // per page of a Deals poll; Network now names a burst once, and this keeps any repeat off the screen).
         const shownIds = new Set();
         const seen = seenCounter(o, el);
+        // known: each drawn item's row (its card, items, how to draw it again, and the cursor of the page it came from).
         const known = new Map(), pending = new Map();
+        let drawingPage = null;
         const stamp = (x) => Date.parse(String(x && x.at || '')) || 0;
         const add = (x, card, more = [], build = (items) => feedCard(items[0], o)) => {
             if (!card) return;
             list.append(card);
             seen.watch(card, x && x.id, more.map((one) => one && one.id));
             if (!query) {
-                const items = [x, ...more], row = { card, items, build };
+                const items = [x, ...more], row = { card, items, build, page: drawingPage };
                 card.dataset.ovfdId = String(x.id);
                 card.dataset.ovfdAt = String(stamp(x));
                 items.forEach((one) => { if (one && one.id) known.set(one.id, row); });
@@ -4336,6 +4338,8 @@
             resultHead.textContent = '';
             resultHead.hidden = !query; chips.hidden = !!query || !!glimpse; sentinel.hidden = !!query;
             examples.hidden = !!query || !!glimpse;
+            // What waits behind the button belongs to the feed, not to these results: it is out of reach while a search shows.
+            if (query) newButton.hidden = true;
             syncHighlight();
             // Only the current view may consume a reply or move the feed cursor.
             ++seq;
@@ -4354,6 +4358,7 @@
                         player.observe(box);
                     });
                     pausedCards = null;
+                    showPending();
                     more(!cursor);
                 } else {
                     cursor = null; done = false; more(true);
@@ -4418,8 +4423,10 @@
                 list.textContent = ''; overflow.replaceChildren(); shownIds.clear(); known.clear(); pending.clear(); newButton.hidden = true; lastDay = ''; glimpsePages = 0;
             }
             skeletons();
-            const j = await loadFeed(o, kind, cursor, scope);
+            const from = cursor;
+            const j = await loadFeed(o, kind, from, scope);
             if (my !== seq) return;
+            drawingPage = from;
             clearSkels();
             if (j && scope.scoped) j.items = j.items.filter((x) => inScope(scope, x) && (!kind || kind === 'following' || String(x.kind || '') === kind));   // and a tab is its kind
             if (!j) {
@@ -4568,28 +4575,41 @@
         if (!glimpse) startPager();
         more(true);
         let lastCheck = 0, checking = false;
-        const showPending = () => {
+        function showPending() {
             const n = [...pending.keys()].filter((id) => !known.has(id)).length;
             newButton.textContent = n ? `${n} new` : 'Updates';
             newButton.setAttribute('aria-label', n ? `Show ${n} new feed post${n === 1 ? '' : 's'}` : 'Show feed updates');
-            newButton.hidden = !pending.size;
-        };
+            newButton.hidden = !pending.size || !!query;
+        }
         const redrawDays = () => {
             if (glimpse) return;
             list.querySelectorAll(':scope > .ovfd-day').forEach((line) => line.remove());
-            let day = '';
+            let day = Infinity;
             for (const card of [...list.children]) {
-                const t = Number(card.dataset.ovfdAt);
-                if (!t) continue;
-                const d = new Date(t), key = `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
-                if (key !== day) { day = key; list.insertBefore(dayLine(t), card); }
+                const at = Number(card.dataset.ovfdAt);
+                if (!at) continue;
+                // As mark(): a time ahead of this clock counts as now, and a line is drawn only where the day gets older.
+                const t = Math.min(at, Date.now()), d = new Date(t), start = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+                if (start >= day) continue;
+                day = start; list.insertBefore(dayLine(t), card);
             }
+            if (day !== Infinity) lastDay = String(day);
+        };
+        // The cards the person is reading: the first one under the top edge, and those down to the bottom edge.
+        const inView = () => {
+            const sc = el.closest('.ovs-list');
+            const scrollable = !!sc && sc.scrollHeight > sc.clientHeight + 1;
+            const box = scrollable ? sc.getBoundingClientRect() : { top: 0, bottom: root.innerHeight || document.documentElement.clientHeight || 0 };
+            const cards = [...list.children].filter((card) => card.dataset.ovfdAt);
+            const first = cards.findIndex((card) => card.getBoundingClientRect().bottom > box.top);
+            const shown = first < 0 ? [] : cards.slice(first).filter((card, i) => i === 0 || card.getBoundingClientRect().top < box.bottom);
+            return { sc, scrollable, cards: shown };
         };
         newButton.addEventListener('click', () => {
-            if (!pending.size) return;
-            const sc = el.closest('.ovs-list');
-            const scrollable = sc && sc.scrollHeight > sc.clientHeight + 1;
-            const anchor = [...list.children].find((card) => card.dataset.ovfdAt && card.getBoundingClientRect().bottom > (scrollable ? sc.getBoundingClientRect().top : 0));
+            // A search's results are not the feed: nothing queued is put among them (the button is hidden then too).
+            if (query || !pending.size) return;
+            const { sc, scrollable, cards: reading } = inView();
+            const anchor = reading[0];
             const top = anchor?.getBoundingClientRect().top;
             const atTop = scrollable ? sc.scrollTop < 24 : root.scrollY < 24;
             const changes = [...pending.values()].sort((a, b) => stamp(b) - stamp(a));
@@ -4615,7 +4635,7 @@
                     card.dataset.ovfdAt = String(stamp(x));
                     const before = [...list.children].find((node) => node.dataset.ovfdAt && Number(node.dataset.ovfdAt) < stamp(x));
                     list.insertBefore(card, before || null);
-                    known.set(x.id, { card, items: [x], build: (items) => feedCard(items[0], o) });
+                    known.set(x.id, { card, items: [x], build: (items) => feedCard(items[0], o), page: null });
                     shownIds.add(x.id);
                     seen.watch(card, x.id, []);
                 }
@@ -4636,15 +4656,27 @@
             checking = true; lastCheck = Date.now();
             try {
                 const currentKind = kind, currentSeq = seq;
-                const j = await loadFeed(o, kind, null, scope);
-                if (!j || query || kind !== currentKind || seq !== currentSeq) return;
-                for (const x of j.items) {
-                    if (!x || !x.id || scope.scoped && !inScope(scope, x)) continue;
-                    const row = known.get(x.id);
-                    // The newest answer decides: a card that is back to what is drawn drops its queued change; other queued posts stay.
-                    if (!row || JSON.stringify(row.items.find((item) => item.id === x.id)) !== JSON.stringify(x)) pending.set(x.id, x);
-                    else pending.delete(x.id);
+                // Page one brings what is new; an older page the person has scrolled to is read again (Network's cursor is a
+                // place in time, so it is the same stretch) for changes to the cards drawn from it, at most two of them.
+                const pages = [null];
+                for (const card of inView().cards) {
+                    const row = known.get(card.dataset.ovfdId);
+                    if (row && row.page && !pages.includes(row.page) && pages.length < 3) pages.push(row.page);
                 }
+                const answers = await Promise.all(pages.map((c) => loadFeed(o, kind, c, scope)));
+                if (query || kind !== currentKind || seq !== currentSeq) return;
+                answers.forEach((j, n) => {
+                    if (!j) return;   // a page that did not load says nothing: what is queued stays queued
+                    for (const x of j.items) {
+                        if (!x || !x.id || scope.scoped && !inScope(scope, x)) continue;
+                        const row = known.get(x.id);
+                        // An older page's card not drawn yet is the next page's, not news.
+                        if (!row && n > 0) continue;
+                        // The newest answer decides: a card that is back to what is drawn drops its queued change; other queued posts stay.
+                        if (!row || JSON.stringify(row.items.find((item) => item.id === x.id)) !== JSON.stringify(x)) pending.set(x.id, x);
+                        else pending.delete(x.id);
+                    }
+                });
                 showPending();
             } finally { checking = false; }
         }

@@ -11,6 +11,8 @@ const root = path.join(__dirname, '..');
 const server = http.createServer((req, res) => {
     if (serveCss(req, res)) return;
     if (req.url.startsWith('/shared/ov-home.js')) { res.writeHead(200, { 'content-type': 'application/javascript' }); res.end(fs.readFileSync(path.join(root, 'ov-home.js'))); return; }
+    // ?scoped: a site's own Feed, a glimpse that expands in place (its search keeps the drawn cards aside).
+    const mount = req.url.includes('scoped') ? `{ views: false, aiHighlight: false, sites: ['network'], glimpse: 2 }` : `{ views: false, aiHighlight: false }`;
     res.writeHead(200, { 'content-type': 'text/html' });
     res.end(`<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><script src="/shared/ov-home.js"></script></head><body style="margin:0;width:390px"><div id="feed"></div><script>
         const at = (n) => new Date(Date.now() - n * 60000).toISOString();
@@ -21,14 +23,18 @@ const server = http.createServer((req, res) => {
             const s = String(url);
             if (s.includes('/feed/examples')) return Promise.resolve({ ok: true, json: async () => ({ examples: [] }) });
             if (s.includes('/feed?')) {
+                // __pages (when set): one answer per cursor, '' for page one, which points on to the next.
+                const cursor = new URL(s, location.href).searchParams.get('cursor') || '';
+                window.__asked = (window.__asked || []).concat(cursor);
+                const answer = window.__pages ? { items: window.__pages[cursor] || [], next_cursor: cursor === '' ? 'c2' : null } : { items: window.__items, next_cursor: null };
                 // __answered settles once the Feed has read this answer (a macrotask after every chained microtask).
-                const json = Promise.resolve({ items: window.__items, next_cursor: null });
+                const json = Promise.resolve(answer);
                 window.__answered = json.then(() => new Promise((resolve) => setTimeout(resolve, 0)));
                 return Promise.resolve({ ok: true, json: () => json });
             }
             return Promise.resolve({ ok: false, json: async () => ({}) });
         };
-        window.__view = OpenVibeHome.feed(document.getElementById('feed'), { views: false, aiHighlight: false });
+        window.__view = OpenVibeHome.feed(document.getElementById('feed'), ${mount});
     </script></body></html>`);
 });
 
@@ -109,6 +115,77 @@ const server = http.createServer((req, res) => {
         assert.deepStrictEqual(await page.evaluate(ids), ['C', 'B', 'A'], 'the new post leads, the others keep their order');
         assert.ok(await page.evaluate(`${keptA} === window.__keptA && ${keptA}.textContent.includes('A Original') && !${keptA}.textContent.includes('A Changed')`), 'the obsolete change is not applied');
         assert.strictEqual(await page.evaluate(`document.querySelector('.ovfd-new').hidden`), true, 'nothing left queued');
-        console.log('feed-calm-chrome: retained cards, quiet new button, stable scroll, full order, unique stream pictures, stale updates canceled ok');
+        // A post dated ahead of this clock (tomorrow) goes under Today, as the first page draws it, not under a second Today.
+        const days = `[...document.querySelectorAll('.ovfd-list>.ovfd-day')].map((x) => x.textContent)`;
+        const daysBefore = await page.evaluate(days);
+        await page.evaluate(`(() => {
+            const d = new Date(); d.setDate(d.getDate() + 1); d.setHours(12, 0, 0, 0);
+            return window.__check([{ ...__row('F', 'F Ahead', 0), at: d.toISOString() }, __row('C', 'C Original', 1), __row('B', 'B Original', 2), __row('A', 'A Original', 3)]);
+        })()`);
+        await page.evaluate(`document.querySelector('.ovfd-new').click()`);
+        assert.deepStrictEqual(await page.evaluate(ids), ['F', 'C', 'B', 'A'], 'the post ahead of the clock leads');
+        assert.deepStrictEqual(await page.evaluate(days), daysBefore, 'a future-dated card adds no day line of its own');
+        assert.strictEqual(await page.evaluate(`document.querySelector('.ovfd-list').firstElementChild.className`), 'ovfd-day', 'the day line still heads the list');
+        // Pending during a search: out of reach, and nothing is put among the results.
+        await page.evaluate(`window.__check([__row('G', 'G Original', 0), __row('F', 'F Ahead', 0), __row('C', 'C Original', 1), __row('B', 'B Original', 2), __row('A', 'A Original', 3)])`);
+        assert.strictEqual(await page.evaluate(`!document.querySelector('.ovfd-new').hidden && document.querySelector('.ovfd-new').textContent`), '1 new', 'G queued');
+        await page.evaluate(`window.__view.search('Original')`);
+        assert.ok(await until(`!!document.querySelector('.ovfd-results [role=status]') && !/Searching/.test(document.querySelector('.ovfd-results').textContent)`), 'search answered');
+        const results = await page.evaluate(`[...document.querySelectorAll('.ovfd-list>*')].map((x) => x.textContent)`);
+        assert.strictEqual(await page.evaluate(`document.querySelector('.ovfd-new').hidden`), true, 'the button is hidden while a search shows');
+        await page.evaluate(`document.querySelector('.ovfd-new').click()`);
+        assert.deepStrictEqual(await page.evaluate(`[...document.querySelectorAll('.ovfd-list>*')].map((x) => x.textContent)`), results, 'a click during a search adds nothing to the results');
+        // Older pages: a change to a card on page two, in view, is queued; a page-two card not drawn yet is not news.
+        const many = (prefix, from) => `Array.from({ length: 12 }, (_, i) => __row('${prefix}' + i, '${prefix}' + i + ' Original', ${from} + i))`;
+        await page.evaluate(`(() => {
+            window.__view.search('');
+            window.__pages = { '': ${many('p', 10)}, c2: ${many('q', 40)} };
+            [...document.querySelectorAll('.ovfd-chip')].find((x) => x.textContent === 'Live').click();
+            [...document.querySelectorAll('.ovfd-chip')].find((x) => x.textContent === 'For you').click();
+        })()`);
+        assert.ok(await until(`document.querySelectorAll('.ovfd-list>[data-ovfd-id]').length >= 12`), 'page one drawn');
+        await page.evaluate(`window.scrollTo(0, document.body.scrollHeight)`);
+        assert.ok(await until(`document.querySelectorAll('.ovfd-list>[data-ovfd-id]').length === 24 || (window.scrollTo(0, document.body.scrollHeight), false)`), 'page two drawn');
+        const keptQ = `document.querySelector('[data-ovfd-id="q5"]')`;
+        await page.evaluate(`(() => { ${keptQ}.scrollIntoView({ block: 'center' }); window.__keptQ = ${keptQ}; })()`);
+        const topQ = await page.evaluate(`${keptQ}.getBoundingClientRect().top`);
+        await page.evaluate(`(() => {
+            window.__pages.c2 = window.__pages.c2.map((x) => x.id === 'q5' ? { ...x, title: 'q5 Changed', text: 'q5 Changed' } : x).concat(__row('q99', 'q99 Older', 90));
+            window.__asked = [];
+            const now = Date.now; window.__skew += 30000; Date.now = () => now() + window.__skew; window.__answered = null; window.__view.update(); Date.now = now;
+            return window.__answered;
+        })()`);
+        assert.deepStrictEqual(await page.evaluate(`window.__asked`), ['', 'c2'], 'page one and the page in view are read again');
+        assert.strictEqual(await page.evaluate(`!document.querySelector('.ovfd-new').hidden && document.querySelector('.ovfd-new').textContent`), 'Updates', 'a change on an older page in view is queued, and its undrawn card is not counted new');
+        await page.evaluate(`document.querySelector('.ovfd-new').click()`);
+        assert.ok(await page.evaluate(`${keptQ} !== window.__keptQ && ${keptQ}.isConnected && ${keptQ}.textContent.includes('q5 Changed')`), 'the older card is drawn changed in place');
+        assert.ok(Math.abs(await page.evaluate(`${keptQ}.getBoundingClientRect().top`) - topQ) <= 1, 'the reading position holds');
+        assert.strictEqual(await page.evaluate(`!!document.querySelector('[data-ovfd-id="q99"]')`), false, 'an older card not drawn yet stays for its page');
+        // A site's expanded Feed keeps its cards aside during a search: the queued change waits and lands on the card it was for.
+        await page.goto(`http://127.0.0.1:${server.address().port}/?scoped=1`);
+        await page.evaluate(`(() => {
+            const base = Date.now();
+            window.__row = (id, title, n) => ({ id, kind: 'post', url: 'https://openvibe.network/p/' + id, title, text: title, at: new Date(base - n * 60000).toISOString(), site: 'network', site_name: 'Network', actor: { name: 'Alex' }, counts: {} });
+            window.__skew = 0;
+        })()`);
+        assert.ok(await until(`!!document.querySelector('.ovfd-glimpse-more')`), 'the glimpse drew');
+        await page.evaluate(`document.querySelector('.ovfd-glimpse-more').click()`);
+        assert.ok(await until(`document.querySelectorAll('.ovfd-list>[data-ovfd-id]').length === 12`), 'the glimpse expanded in place');
+        await page.evaluate(`(() => {
+            window.__items = window.__items.map((x) => x.id === 'p2' ? { ...x, title: 'Post 2 Changed' } : x);
+            const now = Date.now; window.__skew += 30000; Date.now = () => now() + window.__skew; window.__answered = null; window.__view.update(); Date.now = now;
+            return window.__answered;
+        })()`);
+        assert.strictEqual(await page.evaluate(`!document.querySelector('.ovfd-new').hidden && document.querySelector('.ovfd-new').textContent`), 'Updates', 'the change is queued');
+        await page.evaluate(`window.__view.search('Post')`);
+        assert.ok(await until(`!!document.querySelector('.ovfd-results [role=status]')`), 'the search answered');
+        assert.strictEqual(await page.evaluate(`document.querySelector('.ovfd-new').hidden`), true, 'hidden while the search shows');
+        await page.evaluate(`document.querySelector('.ovfd-new').click()`);
+        await page.evaluate(`window.__view.search('')`);
+        assert.strictEqual(await page.evaluate(`!document.querySelector('.ovfd-new').hidden && document.querySelector('.ovfd-new').textContent`), 'Updates', 'the button returns with the feed');
+        await page.evaluate(`document.querySelector('.ovfd-new').click()`);
+        assert.ok(await page.evaluate(`(() => { const c = document.querySelector('.ovfd-list>[data-ovfd-id="p2"]'); return !!c && c.isConnected && c.textContent.includes('Post 2 Changed'); })()`), 'the update lands on the drawn card');
+        assert.strictEqual(await page.evaluate(`document.querySelectorAll('.ovfd-list>[data-ovfd-id]').length`), 12, 'no card lost or doubled');
+        console.log('feed-calm-chrome: retained cards, quiet new button, stable scroll, full order, unique stream pictures, stale updates canceled, future days under Today, quiet during search, older pages refreshed ok');
     } finally { await page.close(); await context.dispose(); await browser.close(); server.close(); }
 })().catch((err) => { console.error(err.stack); process.exitCode = 1; server.close(); });
