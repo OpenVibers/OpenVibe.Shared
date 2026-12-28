@@ -696,7 +696,9 @@ const NO_FLOATING = "!document.querySelector('#ovdk-pill, .ovdk-pill') && [...do
             await p.evaluate("document.querySelector('.ovs-door-host .ovse-ai-settings').click()");
             await until(p, "!![...document.querySelectorAll('.ovse-yai-r')].find(r => r.querySelector('b').textContent === 'Juniper')", 'Actor settings');
             await p.evaluate("[...document.querySelectorAll('.ovse-yai-r')].find(r => r.querySelector('b').textContent === 'Juniper').click()");
-            const me = await until(p, "(() => { const a = document.querySelector('.ovse-sheet .ovse-ag-top'); return a ? { text: a.textContent, name: a.querySelector('.ovse-ag-name').value, go: document.querySelector('.ovse-ag-acts button').getAttribute('aria-label') } : null; })()", 'its settings');
+            // The sheet is in (is-in, its next frame) before it is read and closed: a busy runner drew the frame late and
+            // the Close below was not there yet (12-28, CI: reading 'click' of null).
+            const me = await until(p, "(() => { const a = document.querySelector('.ovse-sheet.is-in .ovse-ag-top'); return a ? { text: a.textContent, name: a.querySelector('.ovse-ag-name').value, go: document.querySelector('.ovse-ag-acts button').getAttribute('aria-label') } : null; })()", 'its settings');
             assert.strictEqual(me.name, 'Juniper', 'its name');
             assert.match(me.text, /Ready · \$0\.12 of \$1\.00 today/, 'its state and today\'s spend');
             assert.strictEqual(me.go, 'Pause Juniper', 'and Pause in its settings');
@@ -744,7 +746,10 @@ const NO_FLOATING = "!document.querySelector('#ovdk-pill, .ovdk-pill') && [...do
             await p.evaluate(OPEN('vibe'));
             await until(p, "!!document.querySelector('.ovs.is-open .ovs-door-host .ovse-compose textarea')", 'the menu on Vibe');
             // 4.223.0: the timer is in the box's + (every composer's), not a button of Vibe's own.
-            await p.evaluate("(document.querySelector('.ovs .ovdk-vibe-new') || { click() {} }).click()");
+            // Opened on Vibe, the menu shows the sessions: their drawer and its scrim lie over the box, so New first, as a
+            // person would. Pressed through the scrim, the + lost its tray to the drawer's own focus 180 ms later (12-28).
+            await p.evaluate("(document.querySelector('.ovs .ovse-new') || { click() {} }).click()");
+            await until(p, "!document.querySelector('.ovs .ovse.is-drawer:not(.is-wide)')", 'the sessions put away');
             await until(p, "!!document.querySelector('.ovs .ovc-more')", 'the box and its +');
             await p.evaluate("document.querySelector('.ovs .ovc-more').click()");
             await until(p, "!!document.querySelector('.ovs .ovc-add-row[data-tool=timer]')", 'Timer in the +');
