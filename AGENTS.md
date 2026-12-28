@@ -17,7 +17,7 @@ service: it owns no database, port or process, and nothing is deployed from this
   `metrics`, `config`, `csp`, `analytics`, `assets`, `agent-layer`, `test-runner`, `egress`,
   `trace`, `indexnow`, `release`.
 - **Design docs:** `docs/` (`docs/kit.md`, `docs/agent-layer.md`, `docs/agent-session.md`,
-  `docs/tokens.md`, `docs/forms.md`, `docs/player-startup.md`, `docs/home-pages.md`,
+  `docs/tokens.md`, `docs/forms.md`, `docs/player.md`, `docs/player-startup.md`, `docs/home-pages.md`,
   `docs/migration-plan.md`); architecture decisions in `docs/adr/`.
 - **Build helpers:** `scripts/build-styles.js` (CSS bundles), `scripts/build-theme-loader.js`
   (generated theme block), `scripts/build-icons.js`, `scripts/build-glyphs.js` (`ov-glyphs.js` and the sprite),

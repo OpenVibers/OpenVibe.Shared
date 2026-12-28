@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>One player: the presets</title>
+<!-- The OVPlayer demo (docs/player.md). Serve the package root and open /docs/player-demo.html; add ?src= (a video),
+     &frames= (a Media timeline address) and &float=1 to try your own. test/ov-player-core-chrome.test.js runs this page. -->
+<style>
+:root { color-scheme: light dark; }
+body { margin: 0; background: var(--bg-page, Canvas); color: var(--text-primary, CanvasText); font: 16px/1.5 system-ui, sans-serif; }
+main { max-width: 960px; margin: 0 auto; padding: 16px; }
+h1 { font-size: 1.5rem; margin: 0 0 8px; }
+.pick { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+.pick a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border: 1px solid var(--border, GrayText); border-radius: 22px; color: inherit; text-decoration: none; }
+.pick a[aria-current] { background: var(--accent, Highlight); border-color: var(--accent, Highlight); color: var(--text-on-accent, HighlightText); }
+.box video { display: block; width: 100%; aspect-ratio: 16 / 9; }
+</style>
+</head>
+<body>
+<main>
+<h1>One player</h1>
+<p>Each preset is the same player with other parts on. Pick one.</p>
+<nav class="pick" aria-label="Presets"></nav>
+<div class="box"><video playsinline preload="metadata"></video></div>
+</main>
+<script src="../ov-player-core.js"></script>
+<script>
+(function () {
+    const q = new URLSearchParams(location.search);
+    const preset = Object.prototype.hasOwnProperty.call(OVPlayer.PRESETS, q.get('preset')) ? q.get('preset') : 'recording';
+    const nav = document.querySelector('.pick');
+    for (const name of Object.keys(OVPlayer.PRESETS)) {
+        const a = document.createElement('a');
+        a.href = `?preset=${name}`;
+        a.textContent = name[0].toUpperCase() + name.slice(1);
+        if (name === preset) a.setAttribute('aria-current', 'page');
+        nav.append(a);
+    }
+    const video = document.querySelector('video');
+    if (q.get('src')) video.src = q.get('src');
+    const data = q.get('frames') ? { framesUrl: q.get('frames') } : {};
+    if (preset === 'live') {
+        // A live bar draws the host's ranges: here the last hour, its first moment at the video's zero.
+        const now = Date.now(), start = now - 3600000;
+        Object.assign(data, { startMs: start, timeline: { start, ranges: [{ from: start, to: now }], liveEdge: now } });
+    }
+    window.demoPlayer = OVPlayer.create(document.querySelector('.box'), { preset, data, controls: q.get('float') ? { float: true } : {} });
+})();
+</script>
+</body>
+</html>

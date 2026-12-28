@@ -5,7 +5,7 @@
 **Docs:** https://openvibe.services · **For AI:** https://openvibe.network/llms.txt
 **Install and test:** `npm ci && npm test`
 
-**Status:** alpha, v4.563.0 (every release is a tag; see [CHANGELOG.md](CHANGELOG.md)). Every deployed
+**Status:** alpha, v4.564.0 (every release is a tag; see [CHANGELOG.md](CHANGELOG.md)). Every deployed
 consumer installs a tagged release and none keeps a vendored copy
 ([docs/migration-plan.md](docs/migration-plan.md) is done); each repository's `package.json` names
 the tag it pins.
@@ -1115,6 +1115,13 @@ and fullscreen; the controls hide while playing and idle. Keys while the player 
 only the media element and listens to its events, so a page's own script (HLS, chapters, next-up, view counts) keeps
 working. Colours follow the site's `--accent`. `OpenVibePlayer.enhance(video)` for a video added later.
 
+### One player from parts (`ov-player-core.js`)
+
+`OVPlayer.create(box, { preset, controls, data })` mounts the parts above by preset (`recording`, `clip`, `live`,
+`audio`): the player, the seek bar with its hover pictures (`ov-timeline.js` with `ov-seek-preview.js`), captions,
+player-prefs and, when asked, the float. It loads only what the preset needs; `destroy()` takes it all away. The table
+of presets, parts and options, and a demo: [docs/player.md](docs/player.md).
+
 ### What people wear (`items.js`, `items.css`)
 
 The items a person has equipped in OpenVibe.Inventory, drawn the same on every site (plan T21). Mark each name with
@@ -1343,6 +1350,9 @@ GitHub, Discord and All apps have the IDs `github`, `discord` and `all`. A sidew
 Vertical scrolling belongs to the page. Focusing a link glides it to the center by the shortest route, or centers it immediately with motion Off.
 The buttons beside the name step one app at a time, and Pause stops the drift until it is pressed again. They appear once
 the script runs; without it the row scrolls natively. The device's reduced-motion setting counts only when motion is Auto.
+The row steps on by itself only while someone is there: the first 8 seconds after opening, or a pointer, touch,
+scroll, wheel or key in the last 8 seconds. Then it finishes its step and rests on the app it shows, with nothing
+running; the next sign of a person starts it again at once. Off the screen and in a background tab it does nothing.
 
 Include `ov-icons.css` and `ov-app-row.css` in the head and defer `ov-app-row.js`, using `serve.url()` for
 each asset. The script mounts server-rendered rows automatically. For a row inserted later,
@@ -1408,7 +1418,7 @@ vendored or rsynced from Network.
 ## Depends on
 
 - runtime dependencies in `package.json`: `acorn`, `clean-css`, `htmlparser2`, `jsonwebtoken`, `linkedom`, `saxes`, `structured-headers`, and `terser`
-- OpenVibe.Contracts (the release manifest contract; `openvibe-contracts` v0.517.0 is a devDependency
+- OpenVibe.Contracts (the release manifest contract; `openvibe-contracts` v0.518.0 is a devDependency
   the tests validate against)
 - in the browser, at run time: OpenVibe.Network (sessions, notifications and realtime tickets, the
   changelog feed) and OpenVibe.Events (the realtime stream for the notification bell)
@@ -1460,7 +1470,7 @@ Part of the [OpenVibe network](https://openvibe.network). Built in the open by [
 The Locker browser core and the arrange core are generated from the pinned SDK release (`node scripts/build-locker-core.js`, `node scripts/build-arrange-core.js`); after an SDK pin bump, run both and commit the result.
 
 <!-- versions:start -->
-- openvibe-contracts: v0.517.0
+- openvibe-contracts: v0.518.0
 - openvibe-sdk: v0.261.0
 <!-- versions:end -->
 

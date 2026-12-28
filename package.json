@@ -1,6 +1,6 @@
 {
   "name": "openvibe-shared",
-  "version": "4.563.0",
+  "version": "4.564.0",
   "description": "Shared navbar, footer, themes, icons, legal pages, SEO, auth and analytics for every OpenVibe site",
   "main": "index.js",
   "bin": {
@@ -225,6 +225,8 @@
     "./ov-color-picker": "./ov-color-picker.js",
     "./ov-timeline": "./ov-timeline.js",
     "./ov-stream-player": "./ov-stream-player.js",
+    "./ov-player-core": "./ov-player-core.js",
+    "./ov-seek-preview": "./ov-seek-preview.js",
     "./ov-picker": "./ov-picker.js",
     "./ov-session": "./ov-session.js",
     "./ov-guest-ask": "./ov-guest-ask.js",
@@ -309,7 +311,7 @@
   "devDependencies": {
     "@electric-sql/pglite": "^0.5.8",
     "express": "^4.22.3",
-    "openvibe-contracts": "https://git.openvibe.codes/api/v1/repos/openvibers/openvibe.contracts/archive/v0.517.0.tar.gz",
+    "openvibe-contracts": "https://git.openvibe.codes/api/v1/repos/openvibers/openvibe.contracts/archive/v0.518.0.tar.gz",
     "openvibe-sdk": "https://git.openvibe.codes/api/v1/repos/openvibers/openvibe.sdk/archive/v0.261.0.tar.gz"
   },
   "pinBump": {
