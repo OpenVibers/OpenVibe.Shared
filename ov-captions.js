@@ -25,7 +25,7 @@
     if (root.OVCaptions) return;
     let captionMenuSerial = 0;
 
-    const CSS_REV = { 'ov-captions.css': '3dc377115b87' };
+    const CSS_REV = { 'ov-captions.css': '8d6ffa31889b' };
     // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function cssLink(id, file, rev, d) {
