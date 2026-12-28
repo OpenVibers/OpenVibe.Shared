@@ -112,6 +112,35 @@ window.__opts = () => ({ mode: 'vod', timeline: { start: 0, ranges: [{ from: 0, 
 })();
 </script></body></html>`;
 
+// explicit-picture-wins-late-fallback: two bars with framesUrl and an ordinary timeline with no picture. OVSeekPreview is
+// a stand-in whose answer the test delivers when it chooses (late, after the host gave its own pictures to bar 0).
+const late = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="/ov-timeline.css"><style>body { margin: 0; padding: 160px 16px 0; background: #0b1120; } .bar { margin-bottom: 160px; }</style></head><body>
+<div class="bar"></div><div class="bar"></div>
+<script>
+window.__answers = [];
+window.OVSeekPreview = { load(url, o) { window.__answers.push(o); return { state: () => 'loading', stop() {} }; } };
+const sheet = (name) => ({ status: 'ready', max_distance_ms: 60000, sheets: [{ url: '/frames/' + name + '.svg', from_ms: 0, to_ms: ${D}, cols: 10, rows: 10, tile_w: 160, tile_h: 90,
+    tiles: Array.from({ length: 100 }, (_, i) => ({ index: i, at_ms: i * 30000 })) }], recent: [] });
+window.__plain = () => ({ start: 0, ranges: [{ from: 0, to: ${D} }], liveEdge: ${D}, windowEnd: ${D} });
+window.__fresh = () => ({ ...window.__plain(), frames: sheet('fresh') });
+window.__late = () => ({ state: 'ready', frames: sheet('late'), thumbs: null });
+window.__picture = (i) => {
+    const t = document.querySelectorAll('.ovtl-track')[i]; const r = t.getBoundingClientRect();
+    const o = { clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, pointerType: 'mouse', pointerId: 7, bubbles: true };
+    t.dispatchEvent(new PointerEvent('pointerleave', o));
+    t.dispatchEvent(new PointerEvent('pointermove', o));
+    // The hover paints on the next animation frame; read it after that frame, not after a guessed sleep.
+    return new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => {
+        const m = /frames\\/(\\w+)\\.svg/.exec(document.querySelectorAll('.ovtl-thumb')[i].style.backgroundImage);
+        ok(m ? m[1] : 'none');
+    })));
+};
+</script>
+<script src="/ov-timeline.js"></script>
+<script>window.tls = [...document.querySelectorAll('.bar')].map((bar) => OpenVibeTimeline.create(bar, { mode: 'vod', framesUrl: 'https://media.test/v1/timelines/t', timeline: window.__plain() }));</script>
+</body></html>`;
+
 // Runs in the page: points at a share of the bar with a mouse or a finger and measures the preview.
 const probe = `window.__point = (share, type) => {
     const t = document.querySelector('.ovtl-track'); const r = t.getBoundingClientRect();
@@ -150,10 +179,8 @@ const server = http.createServer((req, res) => {
     const p = req.url.split('?')[0];
     if (FILES[p]) { res.writeHead(200, { 'content-type': FILES[p] }); return res.end(fs.readFileSync(path.join(root, p.slice(1)))); }
     if (p.startsWith('/frames/')) { res.writeHead(200, { 'content-type': 'image/svg+xml' }); return res.end('<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900"><rect width="1600" height="900" fill="#456"/></svg>'); }
-    res.writeHead(200, { 'content-type': 'text/html' }); res.end(p === '/after' ? after : p === '/pairs' ? pairs : inBar);
+    res.writeHead(200, { 'content-type': 'text/html' }); res.end(p === '/after' ? after : p === '/pairs' ? pairs : p === '/late' ? late : inBar);
 });
-
-const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function check(browser, base, route, width, height) {
     const label = `${route} at ${width}`;
@@ -166,17 +193,20 @@ async function check(browser, base, route, width, height) {
         assert.ok(await p.evaluate(`document.querySelector('.ov-player').classList.contains('is-start')`), `${label}: paused before the first play`);
         for (const share of [0.005, 0.5, 0.995]) {
             const fingerY = await p.evaluate(`window.__point(${share}, '${type}')`);
-            await wait(350);
-            const m = await p.evaluate('window.__measure()');
             const at = `${label}, ${Math.round(share * 1000) / 10} % along`;
-            assert.ok(m.shown, `${at}: the preview shows`);
-            assert.ok(m.r.top >= m.box.top - 0.5 && m.r.bottom <= m.box.bottom + 0.5 && m.r.left >= m.box.left - 0.5 && m.r.right <= m.box.right + 0.5,
-                `${at}: the preview lies inside the player (preview ${JSON.stringify(m.r)}, player ${JSON.stringify(m.box)}, ${m.cls})`);
-            assert.deepStrictEqual(m.over, [], `${at}: nothing lies over the preview (${m.over.join(', ')})`);
-            assert.strictEqual(m.bigOpacity, '0', `${at}: the big Play button steps back while the preview shows`);
-            if (type === 'touch') assert.ok(m.r.bottom <= fingerY - 24 + 0.5, `${at}: the preview stands above the finger (bottom ${m.r.bottom}, finger ${fingerY})`);
-            if (!m.empty && m.thumbW) assert.strictEqual(parseFloat(m.bgSize), m.thumbW * 10, `${at}: the sprite tile fills the picture's box (${m.bgSize}, ${m.thumbW} px)`);
-            assert.ok(m.thumbH === 0 || m.thumbH >= 30, `${at}: a picture, when shown, is at least 30 px high (${m.thumbH})`);
+            // Until the preview has settled (its fade and the Play button's step back), not after a guessed sleep.
+            const m = await h.eventually(async () => {
+                const m = await p.evaluate('window.__measure()');
+                assert.ok(m.shown, `${at}: the preview shows`);
+                assert.ok(m.r.top >= m.box.top - 0.5 && m.r.bottom <= m.box.bottom + 0.5 && m.r.left >= m.box.left - 0.5 && m.r.right <= m.box.right + 0.5,
+                    `${at}: the preview lies inside the player (preview ${JSON.stringify(m.r)}, player ${JSON.stringify(m.box)}, ${m.cls})`);
+                assert.deepStrictEqual(m.over, [], `${at}: nothing lies over the preview (${m.over.join(', ')})`);
+                assert.strictEqual(m.bigOpacity, '0', `${at}: the big Play button steps back while the preview shows`);
+                if (type === 'touch') assert.ok(m.r.bottom <= fingerY - 24 + 0.5, `${at}: the preview stands above the finger (bottom ${m.r.bottom}, finger ${fingerY})`);
+                if (!m.empty && m.thumbW) assert.strictEqual(parseFloat(m.bgSize), m.thumbW * 10, `${at}: the sprite tile fills the picture's box (${m.bgSize}, ${m.thumbW} px)`);
+                assert.ok(m.thumbH === 0 || m.thumbH >= 30, `${at}: a picture, when shown, is at least 30 px high (${m.thumbH})`);
+                return m;
+            });
             if (share === 0.5 && type === 'mouse') {
                 // A press on the picture while the preview shows still plays.
                 const hit = await p.evaluate(`(() => { const b = document.querySelector('.ov-player').getBoundingClientRect(); const e = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
@@ -186,11 +216,12 @@ async function check(browser, base, route, width, height) {
             }
             await p.evaluate(`window.__leave('${type}')`);
         }
-        await wait(350);
-        const back = await p.evaluate(`(() => { const b = document.querySelector('.ov-player-big'); const r = b.getBoundingClientRect();
-            return { opacity: getComputedStyle(b).opacity, top: document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) === b || b.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)),
-                shown: document.querySelector('.ovtl-preview').classList.contains('is-show') }; })()`);
-        assert.ok(!back.shown && back.opacity === '1' && back.top, `${label}: the big Play button returns when the preview goes (${JSON.stringify(back)})`);
+        await h.eventually(async () => {
+            const back = await p.evaluate(`(() => { const b = document.querySelector('.ov-player-big'); const r = b.getBoundingClientRect();
+                return { opacity: getComputedStyle(b).opacity, top: document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) === b || b.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)),
+                    shown: document.querySelector('.ovtl-preview').classList.contains('is-show') }; })()`);
+            assert.ok(!back.shown && back.opacity === '1' && back.top, `${label}: the big Play button returns when the preview goes (${JSON.stringify(back)})`);
+        });
         await p.evaluate(`document.querySelector('.ov-player-big').click()`);
         assert.ok(await p.evaluate(`!document.querySelector('video').paused`), `${label}: the big Play button still plays`);
         const errors = p.state.errors.filter((e) => e.source === 'exception');
@@ -235,11 +266,39 @@ async function checkPairs(browser, base, width, height, mode) {
     }
 }
 
+// explicit-picture-wins-late-fallback: a picture the host gives in the timeline stays, though OVSeekPreview answers after
+// it and the host refreshes; the opposite, a bar whose timeline names no picture, takes the late answer and keeps it.
+async function checkLate(browser, base) {
+    const p = await h.openPage(browser, await browser.newContext(), { width: 1280, height: 800 });
+    try {
+        await p.goto(`${base}/late`, { maxMs: 8000 });
+        await h.eventually(async () => assert.strictEqual(await p.evaluate('window.__answers.length'), 2, 'both bars asked OVSeekPreview'), { timeout: 8000 });
+        const seen = [];
+        await p.evaluate('window.tls[0].setTimeline(window.__fresh())');
+        seen.push(await p.evaluate('window.__picture(0)'));
+        await p.evaluate('window.__answers[0].onChange(window.__late())');
+        seen.push(await p.evaluate('window.__picture(0)'));
+        await p.evaluate('window.tls[0].setTimeline(window.__fresh())');
+        seen.push(await p.evaluate('window.__picture(0)'));
+        assert.deepStrictEqual(seen, ['fresh', 'fresh', 'fresh'], 'explicit-picture-wins-late-fallback: the timeline\'s own picture is never replaced by a late fallback');
+        const other = [await p.evaluate('window.__picture(1)')];
+        await p.evaluate('window.__answers[1].onChange(window.__late())');
+        other.push(await p.evaluate('window.__picture(1)'));
+        await p.evaluate('window.tls[1].setTimeline(window.__plain())');
+        other.push(await p.evaluate('window.__picture(1)'));
+        assert.deepStrictEqual(other, ['none', 'late', 'late'], 'no explicit source: the fallback is taken and survives a refresh with no picture');
+        assert.deepStrictEqual(p.state.errors.filter((e) => e.source === 'exception'), [], '/late: no page errors');
+    } finally {
+        await p.close();
+    }
+}
+
 (async () => {
     await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
     const browser = await h.launch({ tmpDir: fs.mkdtempSync(path.join(os.tmpdir(), 'ovtlfit-')) });
     const base = `http://127.0.0.1:${server.address().port}`;
     try {
+        await checkLate(browser, base);
         await check(browser, base, '/', 320, 640);
         await check(browser, base, '/', 390, 844);
         await check(browser, base, '/', 1280, 800);
@@ -248,7 +307,7 @@ async function checkPairs(browser, base, width, height, mode) {
             await checkPairs(browser, base, 390, 844, mode);
             await checkPairs(browser, base, 1280, 800, mode);
         }
-        console.log('ov-timeline-preview-fit-chrome: the preview lies inside the player and nothing covers it at 320, 390 and 1280 (in the bar and after it), above the finger, Play steps back and returns, only its own player\'s in two pairs side by side');
+        console.log('ov-timeline-preview-fit-chrome: the preview lies inside the player and nothing covers it at 320, 390 and 1280 (in the bar and after it), above the finger, Play steps back and returns, only its own player\'s in two pairs side by side; the timeline\'s own picture wins over a late fallback');
     } finally {
         await browser.close().catch(() => {});
         server.close();

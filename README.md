@@ -1115,6 +1115,13 @@ and fullscreen; the controls hide while playing and idle. Keys while the player 
 only the media element and listens to its events, so a page's own script (HLS, chapters, next-up, view counts) keeps
 working. Colours follow the site's `--accent`. `OpenVibePlayer.enhance(video)` for a video added later.
 
+### One player from parts (`ov-player-core.js`)
+
+`OVPlayer.create(box, { preset, controls, data })` mounts the parts above by preset (`recording`, `clip`, `live`,
+`audio`): the player, the seek bar with its hover pictures (`ov-timeline.js` with `ov-seek-preview.js`), captions,
+player-prefs and, when asked, the float. It loads only what the preset needs; `destroy()` takes it all away. The table
+of presets, parts and options, and a demo: [docs/player.md](docs/player.md).
+
 ### What people wear (`items.js`, `items.css`)
 
 The items a person has equipped in OpenVibe.Inventory, drawn the same on every site (plan T21). Mark each name with
