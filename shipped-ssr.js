@@ -51,11 +51,21 @@ function versionLine(title) {
         || /^merge (?:remote-tracking )?branch\b/i.test(s)
         || PIN_LINE.test(s);
 }
+// The subject without a leading "Tips: " that names the entry's own site, as shipped.js reads it: "Tips: Pin openvibe-sdk
+// v0.512.0" is a library bump too.
+const squash = (x) => String(x || '').replace(/[\s.-]/g, '').toLowerCase();
+function plainSubject(e) {
+    const s = String((e && e.subject) || '').replace(/\s*\(#\d+\)\s*$/, '').trim();
+    const m = /^([A-Za-z][\w .-]{0,24}):\s+(.+)$/.exec(s);
+    if (!m || !e) return s;
+    const p = squash(m[1]).replace(/^openvibe/, '');
+    return p && (p === squash(e.service) || p === squash(siteName(e.service))) ? m[2].charAt(0).toUpperCase() + m[2].slice(1) : s;
+}
 function isHousekeeping(e) { return Boolean(e && (e.kind === 'internal' || PIN_BUMP.test(String(e.subject || '')))); }
 /** The changes a visitor is shown in the short list: real changes only, never a library bump or a version line. */
 function forVisitors(entries, n) {
     return (Array.isArray(entries) ? entries : []).filter((e) => e && words(e) && !isHousekeeping(e)
-        && !versionLine(words(e))).slice(0, n);
+        && !versionLine(plainSubject(e)) && !versionLine(e.plain)).slice(0, n);
 }
 function kindTag(e) {
     const k = KINDS[e && e.kind];

@@ -93,6 +93,20 @@ for (const e of pinData.entries) {
     assert.strictEqual(folded, browserShipped.isHousekeeping(e), 'the server folds what the browser folds: ' + e.plain);
 }
 
+// A version line behind the site's own name ("Tips: Pin openvibe-sdk v0.512.0") is one too: the server's short list and the
+// browser's keep the same rows.
+{
+    const rows = [
+        { service: 'tips', kind: 'better', subject: 'Tips: Pin openvibe-sdk v0.512.0 (#12)' },
+        { service: 'tips', kind: 'better', subject: 'openvibe-shared v4.500.0 (was v4.499.0)' },
+        { service: 'tips', kind: 'better', subject: 'Tips: a goal shows who gave last (#13)' },
+        { service: 'tips', kind: 'better', subject: 'Pin a goal to the top: it stays there (#14)' },
+    ];
+    const server = ssr.forVisitors(rows, 9).map((e) => e.subject);
+    assert.deepStrictEqual(server, [rows[2].subject, rows[3].subject], 'real changes only');
+    if (typeof browserShipped.forVisitors === 'function') assert.deepStrictEqual(server, browserShipped.forVisitors(rows, 9).map((e) => e.subject), 'the browser keeps the same');
+}
+
 // ── the cached answer: one request, kept a minute, never a throw ──
 (async () => {
     let asked = 0;
