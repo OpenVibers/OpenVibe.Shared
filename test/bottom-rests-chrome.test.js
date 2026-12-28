@@ -38,11 +38,25 @@ const GONE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta n
 <link rel="stylesheet" href="/shared/kit.css"><style>body{margin:0;background:#0b1120;color:#e6edf7;font:15px system-ui}</style></head>
 <body><main>${kit.gone({ status: 404, title: 'Paste not found', text: 'It may have been deleted.', actions: [{ href: '/new', label: 'New paste' }, { href: '/', label: 'Home' }] })}</main></body></html>`;
 
+// fixed-scrollport-earlier-child-growth (review of f07b3c9a, 12-28): <main> is the page's own fixed-height scrollport and
+// keeps its size while what is in it grows; the first of 30 lines grows, not the last. And its twin: a scrolling shell
+// around <main> (not itself a landmark) that gets a new last child of its own.
+const FIXED_HEAD = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>A scrolling main</title><link rel="icon" href="data:,">
+<link id="ovb-styles" rel="stylesheet" href="/shared/bottom.css"><link id="openvibe-appbar-styles" rel="stylesheet" href="/shared/appbar.css">
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#0b1120;color:#e6edf7;font:15px system-ui}.port{box-sizing:border-box;height:100vh;overflow-y:auto;padding:0 16px}p{margin:0 0 4px;line-height:20px}</style>
+<script src="/shared/bottom.js"></script><script src="/shared/appbar.js"></script></head><body>`;
+const FIXED_BAR = `<script>OpenVibeAppBar.render({ config: { appBar: [{ label: 'Home', icon: 'fa-house', href: '/' }, { label: 'Chat', icon: 'fa-comment', href: '/chat' }] },
+  links: [], navIcon: () => '<span aria-hidden="true">●</span>', escapeAttr: String, escapeHtml: String, flatLinks: (x) => x });</script></body></html>`;
+const DUMMIES = Array.from({ length: 30 }, (_, i) => `<p id="c${i}">line ${i}</p>`).join('');
+const FIXED = `${FIXED_HEAD}<main class="port">${DUMMIES}</main>${FIXED_BAR}`;
+const SHELL = `${FIXED_HEAD}<div class="port" id="shell"><main>${DUMMIES}</main></div>${FIXED_BAR}`;
+
 const server = http.createServer((req, res) => {
     const u = req.url.split('?')[0];
     const m = /^\/shared\/([a-z0-9-]+\.(js|css))$/.exec(u);
     if (m && fs.existsSync(path.join(ROOT, m[1]))) { res.writeHead(200, { 'content-type': m[2] === 'js' ? 'application/javascript' : 'text/css' }); return res.end(fs.readFileSync(path.join(ROOT, m[1]))); }
-    if (u === '/channel' || u === '/gone') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(u === '/gone' ? GONE : CHANNEL); }
+    const pages = { '/channel': CHANNEL, '/gone': GONE, '/fixed': FIXED, '/shell': SHELL };
+    if (pages[u]) { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(pages[u]); }
     res.writeHead(404); res.end();
 });
 
@@ -158,6 +172,48 @@ const frames = 'new Promise((r) => requestAnimationFrame(() => requestAnimationF
                 await p.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: at[0], y: at[1] });
                 await wait(300);
                 assert.equal(await p.evaluate(`${RUNNING} + ':' + ${POSE}`), ':none | none', `${label}: Off keeps them still`);
+            } finally { await p.close(); await ctx.dispose(); }
+        }
+        // fixed-scrollport-earlier-child-growth: a phone, the bar on screen, the page's own scrollport a fixed height.
+        {
+            const ctx = await browser.newContext();
+            const p = await h.openPage(browser, ctx, { width: 390, height: 844 });
+            const PORT = `(() => { const port = document.querySelector('.port'), last = port.lastElementChild;
+                port.scrollTop = 1e7; const bar = document.querySelector('.ovnav-appbar').getBoundingClientRect();
+                return { end: last.getBoundingClientRect().bottom, barTop: bar.top, barHeight: bar.height, pad: parseFloat(getComputedStyle(port).paddingBottom) || 0,
+                    scrolls: port.scrollHeight > port.clientHeight + 1 }; })()`;
+            const clears = (why) => h.eventually(async () => {
+                const v = await p.evaluate(PORT);
+                assert.ok(v.scrolls, `fixed scrollport ${why}: it scrolls now: ${JSON.stringify(v)}`);
+                assert.ok(v.end <= v.barTop + 1, `fixed scrollport ${why}: the last line clears the bar: ${JSON.stringify(v)}`);
+                assert.ok(v.pad > 0 && v.pad <= v.barHeight + 2, `fixed scrollport ${why}: the room is the bar's, no more: ${JSON.stringify(v)}`);
+            }, { timeout: 3000 });
+            const atRest = async (url) => {
+                await p.goto(`${base}${url}`, { maxMs: 8000 });
+                await h.eventually(async () => { const v = await p.evaluate(PORT); assert.ok(v.barHeight > 0 && !v.scrolls && v.end <= v.barTop, `${url}: 30 lines fit above the bar: ${JSON.stringify(v)}`); }, { timeout: 4000 });
+                await p.evaluate(frames);
+                await p.evaluate(COUNT_WRITES);
+            };
+            try {
+                // The first line grows (its text, not an element): no line is added, <main> keeps its size, the end moves down.
+                await atRest('/fixed');
+                await p.evaluate("document.getElementById('c0').textContent = 'a line that grew '.repeat(200); true");
+                await clears('after its first child grew');
+                const grown = (await p.evaluate('window.__ovbWrites')).length;
+                assert.ok(grown > 0, 'fixed scrollport: the growth was measured and written');
+                // Then it rests: a size that does not move the end writes nothing more.
+                await p.evaluate("document.getElementById('c0').style.color = '#fff'; true");
+                await p.evaluate(frames); await p.evaluate(frames);
+                assert.equal((await p.evaluate('window.__ovbWrites')).length, grown, 'fixed scrollport: a restyle that moves nothing writes nothing');
+                // A child in the middle grows: still seen.
+                await p.evaluate("document.getElementById('c15').insertAdjacentHTML('beforeend', '<span style=\"display:block;height:400px\"></span>'); true");
+                await clears('after a middle child grew');
+
+                // The twin: a scrolling shell (not a landmark) around <main> gets a new child after <main>.
+                await atRest('/shell');
+                await p.evaluate("document.getElementById('shell').insertAdjacentHTML('beforeend', '<p style=\"height:600px\">after main</p><p>the very end</p>'); true");
+                await clears('after the shell got a new last child');
+                report.push('390px fixed scrollport: an early, a middle and a shell child grew; the last line clears the bar');
             } finally { await p.close(); await ctx.dispose(); }
         }
         for (const r of report) console.log(`bottom-rests-chrome ${r}`);

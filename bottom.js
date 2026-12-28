@@ -53,7 +53,7 @@
     let observer = null;
     let resize = null;
     let watched = [];
-    let pageDirty = true, pageCheck = false, pageSize = '', pageObserver = null, pageWatched = [], visibilityObserver = null;
+    let pageDirty = true, pageCheck = false, pageSize = '', pageObserver = null, pageWatched = new Set(), visibilityObserver = null;
     const pageStyles = new Map();
     // Each scrollport the last full measurement gave room to, and the room below its content it was left with (read on the
     // next look, never right after writing it).
@@ -166,17 +166,23 @@
         return end - contentEnd;
     }
 
-    // What the bars make room for: each scrollport, each main landmark and the last of its own children (a scrolling main
-    // keeps its size while what is in it grows). A change deeper inside reaches one of them when it moves anything.
+    // What the bars make room for: each scrollport, each main landmark and the last of its own children, and every own child
+    // of a scrollport that scrolls by itself. Such a scrollport keeps its size while what is in it grows, so a line that grows
+    // anywhere in it, the first as much as the last, has to move one of them (12-28 review: the first of 30 lines in a
+    // fixed-height <main> grew and the end went under the bar unseen). A change deeper inside reaches one of them when it
+    // moves anything. Only what came or went is observed or let go: re-observing all of a long list would report each again.
     function watchPages(ports) {
         const marks = [...document.querySelectorAll(pageLandmarks)];
         const kids = marks.flatMap(m => [...m.children].slice(-24));
-        const next = [...new Set(ports.flatMap(p => [p.padding, p.scroll]).concat(marks, kids))].filter(el => el !== html);
-        if (next.length === pageWatched.length && next.every((el, i) => el === pageWatched[i])) return;
-        if (pageObserver) pageObserver.disconnect();
-        else if (typeof ResizeObserver === 'function') pageObserver = new ResizeObserver(pageSeen);
+        const inPorts = ports.filter(p => !p.viewport).flatMap(p => [...p.scroll.children]);
+        const next = new Set(ports.flatMap(p => [p.padding, p.scroll]).concat(marks, kids, inPorts).filter(el => el !== html));
+        if (!pageObserver) {
+            if (typeof ResizeObserver !== 'function') return;
+            pageObserver = new ResizeObserver(pageSeen);
+        }
+        for (const el of pageWatched) if (!next.has(el)) pageObserver.unobserve(el);
+        for (const el of next) if (!pageWatched.has(el)) pageObserver.observe(el);
         pageWatched = next;
-        if (pageObserver) for (const el of next) pageObserver.observe(el);
     }
 
     const samePorts = (a, b) => a.length === b.length && a.every((p, i) => p.padding === b[i].padding && p.scroll === b[i].scroll);
@@ -375,7 +381,9 @@
                     for (const n of r.removedNodes) if (n.nodeType === 1) { removed = true; if (!parts && (n.matches(sel) || n.querySelector(sel))) parts = true; }
                     if (!added && !removed) continue;
                     if (r.target === document.body || (removed && added && r.target.matches(pageLandmarks))) swap = true;
-                    else if (r.target.matches(pageLandmarks)) grew = true;
+                    // A child of a landmark, or of a scrollport that scrolls by itself (an app shell around <main>), came or
+                    // went: look, and watch the new one.
+                    else if (r.target.matches(pageLandmarks) || activePagePorts.some(p => !p.viewport && p.scroll === r.target)) grew = true;
                 }
                 if (parts) watch();
                 if (swap) pageLater(); else if (grew) pageSeen();
@@ -394,7 +402,7 @@
         refresh: pageLater,
         lift: () => { const n = parseFloat(html.style.getPropertyValue('--ovb-lift')); return Number.isFinite(n) ? n : 0; },
         height: () => { const vv = root.visualViewport; return vv ? vv.height : root.innerHeight; },
-        _stop: () => { if (observer) observer.disconnect(); if (resize) resize.disconnect(); if (pageObserver) pageObserver.disconnect(); if (visibilityObserver) visibilityObserver.disconnect(); releasePageStyles(); },
+        _stop: () => { if (observer) observer.disconnect(); if (resize) resize.disconnect(); if (pageObserver) { pageObserver.disconnect(); pageWatched = new Set(); } if (visibilityObserver) visibilityObserver.disconnect(); releasePageStyles(); },
     };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start, { once: true });
     else start();
