@@ -484,36 +484,25 @@
             const againEdges = whenNear(track, edges);
             if (typeof ResizeObserver === 'function') new ResizeObserver(againEdges).observe(track);
             if (still() || typeof IntersectionObserver !== 'function') return;
+            // data-ovk-scroll="drift" says the strip scrolls on its own; every other strip only nudges on a phone.
+            // Either way it is one short peek, the first time the strip is mostly in view, then still for good
+            // (heroes-hold-still): the endless per-frame scroller restyled idle pages every frame. A touch, wheel,
+            // focus or pointer press stops the peek at once. Off never peeks (the return above).
             const drift = track.getAttribute('data-ovk-scroll') === 'drift';
-            let touched = false, inView = false, raf = 0, dir = 1, last = 0, pos = -1;
-            const stop = () => { touched = true; cancelAnimationFrame(raf); raf = 0; };
+            let touched = false, peeked = false;
+            const stop = () => { touched = true; };
             ['pointerdown', 'wheel', 'focusin', 'touchstart'].forEach((ev) => track.addEventListener(ev, stop, { passive: true, once: true }));
-            const step = (t) => {
-                raf = 0;
-                if (touched || !inView || document.hidden) return;
-                const dt = last ? Math.min(64, t - last) : 16; last = t;
-                const max = track.scrollWidth - track.clientWidth;
-                if (max <= 4) return;
-                // A float of its own: a browser rounds scrollLeft, and under a pixel a frame would never move.
-                if (pos < 0 || Math.abs(pos - track.scrollLeft) > 2) pos = track.scrollLeft;
-                pos = Math.max(0, Math.min(max, pos + dir * dt * 0.028 * gentle()));
-                track.scrollLeft = pos;
-                if (pos >= max - 1) dir = -1; else if (pos <= 0) dir = 1;
-                raf = requestAnimationFrame(step);
-            };
-            let nudged = false;
             new IntersectionObserver((entries) => {
                 for (const e of entries) {
-                    inView = e.isIntersecting && e.intersectionRatio >= 0.6;
-                    if (!inView || touched) continue;
+                    if (!e.isIntersecting || e.intersectionRatio < 0.6 || peeked || touched) continue;
                     const max = track.scrollWidth - track.clientWidth;
-                    if (max <= 4) continue;
-                    if (drift) { last = 0; if (!raf) raf = requestAnimationFrame(step); continue; }
-                    // One nudge, phones only (a computer has the ‹ › buttons): 48 px along and back (24 under Calm).
-                    if (!nudged && !fine && typeof matchMedia === 'function' && matchMedia('(any-pointer: coarse)').matches && track.scrollLeft < 4) {
-                        nudged = true;
-                        setTimeout(() => { if (touched) return; const far = 48 * gentle(); track.scrollBy({ left: far, behavior: 'smooth' }); setTimeout(() => { if (!touched) track.scrollBy({ left: -far, behavior: 'smooth' }); }, 420); }, 350);
-                    }
+                    if (max <= 4 || track.scrollLeft >= 4) continue;
+                    if (!drift && (fine || typeof matchMedia !== 'function' || !matchMedia('(any-pointer: coarse)').matches)) continue;
+                    peeked = true;
+                    // The peek: out along the strip and back, 48 px on a phone, 96 where a strip drifts by itself
+                    // (half as far under Calm), then never again.
+                    const far = (drift ? 96 : 48) * gentle();
+                    setTimeout(() => { if (touched) return; track.scrollBy({ left: far, behavior: 'smooth' }); setTimeout(() => { if (!touched) track.scrollBy({ left: -far, behavior: 'smooth' }); }, 500); }, 350);
                 }
             }, { threshold: [0, 0.6] }).observe(track);
         });

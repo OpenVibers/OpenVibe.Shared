@@ -1,8 +1,8 @@
 'use strict';
 // Sideways strips say they scroll (11-09, the owner: "it's not very apparent you can horizontal scroll… a little bounce…
 // or auto scroll until you tap"), in a real headless Chrome: a kit rail's track and any [data-ovk-scroll] get edge fades
-// where more is hidden and a position bar under them; data-ovk-scroll="drift" moves on its own while in view and stops for
-// good at the first touch; a strip with nothing hidden shows neither. Skipped without Chrome.
+// where more is hidden and a position bar under them; data-ovk-scroll="drift" peeks once by itself, then holds still,
+// and a touch stops the peek at once; a strip with nothing hidden shows neither. Skipped without Chrome.
 const assert = require('assert');
 const { eventually } = require('../browser-harness');   // a check retries until the page is there (5 s ceiling)
 const fs = require('fs');
@@ -60,19 +60,23 @@ const server = http.createServer((req, res) => {
         assert.strictEqual(await p.evaluate("document.getElementById('far').classList.contains('is-more-end')"), false, 'far below in a skipped section: not measured yet');
         await p.evaluate("document.getElementById('farsec').scrollIntoView()");
         await eventually(async () => assert.ok(await p.evaluate("document.getElementById('far').classList.contains('is-more-end')"), 'near: measured, its far edge fades'));
-        await p.evaluate('window.scrollTo(0, 0)');
-        await wait(150);
-        // Drift: it moves on its own, and a touch stops it for good.
-        // A slow runner (CI) gets more time. A browser that asks for less motion drifts too, at half the speed (Calm
-        // reduces, it does not remove); it may already be on its way back, so any change counts.
-        const a = await p.evaluate("document.getElementById('drift').scrollLeft");
-        let b = a;
-        for (let i = 0; i < 40 && b === a; i++) { await wait(100); b = await p.evaluate("document.getElementById('drift').scrollLeft"); }
-        assert.ok(b !== a, `a drifting strip moves by itself (${a} → ${b})`);
-        await p.evaluate("document.getElementById('drift').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))");
-        const c = await p.evaluate("document.getElementById('drift').scrollLeft");
+        // Drift: one peek by itself (out and back), then still for good; a touch stops the peek at once.
+        // A slow runner (CI) gets more time. Calm shortens the peek, it does not remove it.
+        const q = await h.openPage(browser, context, { width: 390, height: 844 });
+        await q.goto(`${base}/`);
+        let seen = 0;
+        for (let i = 0; i < 50 && !seen; i++) { await wait(100); seen = await q.evaluate("document.getElementById('drift').scrollLeft"); }
+        assert.ok(seen > 0, `a drifting strip peeks by itself (reached ${seen})`);
+        await eventually(async () => assert.strictEqual(await q.evaluate("document.getElementById('drift').scrollLeft"), 0, 'the peek glides back'));
+        await wait(2000);
+        assert.strictEqual(await q.evaluate("document.getElementById('drift').scrollLeft"), 0, 'and then holds still without a touch');
+        await q.goto(`${base}/`);
+        await wait(450);
+        await q.evaluate("document.getElementById('drift').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))");
+        const c = await q.evaluate("document.getElementById('drift').scrollLeft");
         await wait(700);
-        await eventually(async () => assert.strictEqual(await p.evaluate("document.getElementById('drift').scrollLeft"), c, 'and stops at the first touch'));
-        console.log('rails-scroll-chrome: edge fades, the position bar, drift that stops at a touch, nothing on a short strip');
+        await eventually(async () => assert.strictEqual(await q.evaluate("document.getElementById('drift').scrollLeft"), c, 'and a touch stops the peek'));
+        await q.close();
+        console.log('rails-scroll-chrome: edge fades, the position bar, one drift peek then still, nothing on a short strip');
     } finally { await browser.close(); server.close(); fs.rmSync(tmpDir, { recursive: true, force: true }); }
 })().catch((e) => { console.error(e); process.exit(1); });
