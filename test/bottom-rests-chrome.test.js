@@ -170,7 +170,10 @@ const frames = 'new Promise((r) => requestAnimationFrame(() => requestAnimationF
                 await h.eventually(async () => assert.equal(await p.evaluate(`${RUNNING} + ':' + ${POSE}`), ':none | none', `${label}: they glide back when the pointer leaves`), { timeout: 5000, every: 200 });
                 await p.evaluate("document.documentElement.setAttribute('data-ov-motion', 'off'); true");
                 await p.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: at[0], y: at[1] });
-                await wait(300);
+                // Not a guessed sleep: the pointer is on the card (its :hover rules apply) and two frames have been drawn since,
+                // so a transition the hover would start has started; with motion Off none has.
+                await h.eventually(async () => assert.ok(await p.evaluate("document.querySelector('.ovk-gone-card').matches(':hover')"), `${label}: the pointer is on the card again`), { timeout: 2000 });
+                await p.evaluate(frames);
                 assert.equal(await p.evaluate(`${RUNNING} + ':' + ${POSE}`), ':none | none', `${label}: Off keeps them still`);
             } finally { await p.close(); await ctx.dispose(); }
         }
