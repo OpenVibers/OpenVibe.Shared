@@ -91,6 +91,17 @@ RANKS.forEach(([role, caps, rank, tag, staff, owner, extra]) => {
     assert.deepStrictEqual(seen, ['guest', 'member', 'guest']);
 }
 
+// One account after another without a usr_ subject (a site's own user, a name only): the event fires for each, so what
+// follows the person (the composer's drafts and settings) leaves with the one before.
+{
+    const { navbar, events } = load();
+    navbar.init(base);
+    navbar.setUser({ id: 7, username: 'maya', role: 'user' });
+    navbar.setUser({ id: 8, username: 'sam', role: 'user' });
+    const seen = events.filter((e) => e.type === 'openvibe-viewer').map((e) => e.detail.username);
+    assert.deepStrictEqual(seen, [null, 'maya', 'sam'], 'maya then sam is a change of viewer');
+}
+
 // The visit counts from the tab's first page, and the device reads the media queries and the motion setting.
 {
     const started = Date.now() - 12.5 * 60000;

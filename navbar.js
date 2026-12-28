@@ -2194,7 +2194,12 @@
         }
     }
 
+    // The composer's unsent drafts (ov-composer.js keeps them per account): a sign-out or another account drops them all.
+    function dropDrafts() {
+        try { for (let i = localStorage.length - 1; i >= 0; i--) { const k = localStorage.key(i); if (k && k.startsWith('ov:draft:')) localStorage.removeItem(k); } } catch { /* storage unavailable */ }
+    }
     function clearAuthState() {
+        dropDrafts();
         if (typeof document !== 'undefined') {
             document.cookie = 'ov_token=;path=/;max-age=0;SameSite=Lax';
             if (onToolsDomain()) {
@@ -2849,7 +2854,9 @@
         if (!html) return;
         if (html.getAttribute('data-ov-viewer') !== tag) html.setAttribute('data-ov-viewer', tag);
         if (html.getAttribute('data-ov-rank') !== v.rank) html.setAttribute('data-ov-rank', v.rank);
-        const key = `${tag}|${v.rank}|${v.id || ''}`;
+        // The name too (12-27): a person without a usr_ subject is told apart by it, so one such account after another is
+        // a change (the composer's drafts and settings follow this event).
+        const key = `${tag}|${v.rank}|${v.id || ''}|${v.username || ''}`;
         if (key === _viewerKey) return;
         _viewerKey = key;
         try { root.dispatchEvent(new CustomEvent('openvibe-viewer', { detail: v })); } catch { /* */ }
@@ -3069,6 +3076,7 @@
             dropdown.querySelectorAll('[data-account-id]').forEach(el => {
                 el.addEventListener('click', () => {
                     const id = el.dataset.accountId;
+                    dropDrafts();
                     document.dispatchEvent(new CustomEvent('openvibe-switch-account', { detail: { accountId: id } }));
                     dropdown.classList.remove('open');
                 });
@@ -3077,7 +3085,7 @@
             dropdown.querySelector('#openvibe-logout-btn')?.addEventListener('click', () => {
                 dropdown.classList.remove('open');
                 forgetSearches();   // a site's own sign-out (onLogout) too
-                if (_config.onLogout) _config.onLogout();
+                if (_config.onLogout) { dropDrafts(); _config.onLogout(); }
                 else if (!_config.logoutUrl && /^(www\.)?openvibe\.network$/i.test(currentHost())) {
                     void signOutOnNetwork();
                 } else {

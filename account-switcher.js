@@ -225,7 +225,12 @@
     }
 
     function setActiveId(id) {
+        if (String(getActiveId() || '') !== String(id)) dropDrafts();
         localStorage.setItem(ACTIVE_KEY, id);
+    }
+    // The composer's unsent drafts (ov-composer.js keeps them per account): another account or a sign-out drops them all.
+    function dropDrafts() {
+        try { for (let i = localStorage.length - 1; i >= 0; i--) { const k = localStorage.key(i); if (k && k.startsWith('ov:draft:')) localStorage.removeItem(k); } } catch { /* storage unavailable */ }
     }
 
     function addAccount(user, token) {
@@ -440,6 +445,7 @@
 
     function logout() {
         serverLogout();
+        dropDrafts();
         const activeId = getActiveId();
         if (activeId) removeAccount(activeId);
         localStorage.removeItem(TOKEN_KEY);
@@ -451,6 +457,7 @@
 
     function logoutAll() {
         serverLogout();
+        dropDrafts();
         localStorage.removeItem(STORAGE_KEY);
         localStorage.removeItem(TOKEN_KEY);
         localStorage.removeItem(ACTIVE_KEY);
