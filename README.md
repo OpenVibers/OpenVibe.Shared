@@ -5,7 +5,7 @@
 **Docs:** https://openvibe.services · **For AI:** https://openvibe.network/llms.txt
 **Install and test:** `npm ci && npm test`
 
-**Status:** alpha, v4.557.0 (every release is a tag; see [CHANGELOG.md](CHANGELOG.md)). Every deployed
+**Status:** alpha, v4.559.0 (every release is a tag; see [CHANGELOG.md](CHANGELOG.md)). Every deployed
 consumer installs a tagged release and none keeps a vendored copy
 ([docs/migration-plan.md](docs/migration-plan.md) is done); each repository's `package.json` names
 the tag it pins.
@@ -593,7 +593,9 @@ app.use(analytics.middleware());
 
 A raw event has no IP, user or subject id, or city. It has a route template (never a raw URL), a
 referer origin, a user-agent class, a rotating session id and a country. Raw events are kept for
-30 days, and the rollups for longer. A request with `Sec-GPC: 1` or `DNT: 1` is not recorded at
+30 days, and the rollups for longer. The prune adds what it deletes to `analytics_pruned_hourly` (counts by service and hour), so an
+hour or day counted again after its oldest rows went still counts them, once (a recount reads the kept rows and the pruned counts in one statement, so a prune running alongside cannot show it a row twice); an existing service adds that table in a
+migration (`analyticsSchema()` has it), and until then the rollups keep the counts they saved. A request with `Sec-GPC: 1` or `DNT: 1` is not recorded at
 all. The row shape is `analytics/event.v1` (`docs/schemas/analytics-event.v1.json`), and
 `require('openvibe-shared/analytics/event').checkRow(row)` checks a stored row against it. PostgreSQL retention uses `pruneRawEventsPg(db, { days })`; `retention.MAX_DAYS` is 30.
 
@@ -1406,7 +1408,7 @@ vendored or rsynced from Network.
 ## Depends on
 
 - runtime dependencies in `package.json`: `acorn`, `clean-css`, `htmlparser2`, `jsonwebtoken`, `linkedom`, `saxes`, `structured-headers`, and `terser`
-- OpenVibe.Contracts (the release manifest contract; `openvibe-contracts` v0.514.0 is a devDependency
+- OpenVibe.Contracts (the release manifest contract; `openvibe-contracts` v0.516.0 is a devDependency
   the tests validate against)
 - in the browser, at run time: OpenVibe.Network (sessions, notifications and realtime tickets, the
   changelog feed) and OpenVibe.Events (the realtime stream for the notification bell)
@@ -1458,7 +1460,7 @@ Part of the [OpenVibe network](https://openvibe.network). Built in the open by [
 The Locker browser core and the arrange core are generated from the pinned SDK release (`node scripts/build-locker-core.js`, `node scripts/build-arrange-core.js`); after an SDK pin bump, run both and commit the result.
 
 <!-- versions:start -->
-- openvibe-contracts: v0.514.0
+- openvibe-contracts: v0.516.0
 - openvibe-sdk: v0.261.0
 <!-- versions:end -->
 
