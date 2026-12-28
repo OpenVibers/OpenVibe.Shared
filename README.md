@@ -1115,6 +1115,13 @@ and fullscreen; the controls hide while playing and idle. Keys while the player 
 only the media element and listens to its events, so a page's own script (HLS, chapters, next-up, view counts) keeps
 working. Colours follow the site's `--accent`. `OpenVibePlayer.enhance(video)` for a video added later.
 
+### One player from parts (`ov-player-core.js`)
+
+`OVPlayer.create(box, { preset, controls, data })` mounts the parts above by preset (`recording`, `clip`, `live`,
+`audio`): the player, the seek bar with its hover pictures (`ov-timeline.js` with `ov-seek-preview.js`), captions,
+player-prefs and, when asked, the float. It loads only what the preset needs; `destroy()` takes it all away. The table
+of presets, parts and options, and a demo: [docs/player.md](docs/player.md).
+
 ### What people wear (`items.js`, `items.css`)
 
 The items a person has equipped in OpenVibe.Inventory, drawn the same on every site (plan T21). Mark each name with
@@ -1411,7 +1418,7 @@ vendored or rsynced from Network.
 ## Depends on
 
 - runtime dependencies in `package.json`: `acorn`, `clean-css`, `htmlparser2`, `jsonwebtoken`, `linkedom`, `saxes`, `structured-headers`, and `terser`
-- OpenVibe.Contracts (the release manifest contract; `openvibe-contracts` v0.517.0 is a devDependency
+- OpenVibe.Contracts (the release manifest contract; `openvibe-contracts` v0.518.0 is a devDependency
   the tests validate against)
 - in the browser, at run time: OpenVibe.Network (sessions, notifications and realtime tickets, the
   changelog feed) and OpenVibe.Events (the realtime stream for the notification bell)
@@ -1463,7 +1470,7 @@ Part of the [OpenVibe network](https://openvibe.network). Built in the open by [
 The Locker browser core and the arrange core are generated from the pinned SDK release (`node scripts/build-locker-core.js`, `node scripts/build-arrange-core.js`); after an SDK pin bump, run both and commit the result.
 
 <!-- versions:start -->
-- openvibe-contracts: v0.517.0
+- openvibe-contracts: v0.518.0
 - openvibe-sdk: v0.261.0
 <!-- versions:end -->
 
