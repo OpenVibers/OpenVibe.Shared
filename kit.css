@@ -169,8 +169,9 @@ html[data-ov-motion=off] .ovk-btn--primary, html[data-ov-motion=off] .ovk-btn--p
 /* The one next step (data-attention): a soft ring goes out from it now and then, until it is pressed. */
 .ovk-btn[data-attention]:not([disabled])::after, .ovk-icon-btn[data-attention]:not([disabled])::after {
     content: ""; position: absolute; inset: -1px; border-radius: inherit; pointer-events: none;
-    box-shadow: 0 0 0 0 color-mix(in srgb, var(--ovk-accent) 55%, transparent); animation: ovkAttention 3.2s var(--ov-ease-out, ease-out) infinite; }
-@keyframes ovkAttention { 0%, 55% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ovk-accent) 55%, transparent); } 85%, 100% { box-shadow: 0 0 0 calc(10px * var(--ov-move, 1)) transparent; } }
+    opacity: 0; box-shadow: 0 0 0 calc(8px * var(--ov-move, 1)) color-mix(in srgb, var(--ovk-accent) 14%, transparent); animation: ovkAttention 3.2s var(--ov-ease-out, ease-out) infinite; }
+/* The ring is drawn once and only fades in and out: a box-shadow that grows is painted again every frame (openvibe-shared/endless-animations). */
+@keyframes ovkAttention { 0%, 55% { opacity: 0; } 66% { opacity: 1; } 85%, 100% { opacity: 0; } }
 
 /* A count (data-badge="3") and a status dot (data-dot="ok|warn|bad|live") at the top right. */
 .ovk-btn[data-badge]:not([data-badge=""])::before, .ovk-icon-btn[data-badge]:not([data-badge=""])::before {

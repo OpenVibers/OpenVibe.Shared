@@ -46,6 +46,7 @@
     "./config": "./config.js",
     "./config-pg": "./config-pg.js",
     "./egress": "./egress.js",
+    "./endless-animations": "./endless-animations.js",
     "./files": "./files.js",
     "./footer": "./footer-server.js",
     "./frame": "./frame.js",

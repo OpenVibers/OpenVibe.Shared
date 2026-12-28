@@ -19,10 +19,11 @@
 .ovhr-row small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-muted, #8b93a3); font-size: 12px; }
 .ovhr-row time { color: var(--text-muted, #8b93a3); font-size: 12px; }
 .ovhr-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--text-muted, #8b93a3); }
-.ovhr-dot.is-run { background: var(--accent, #3b82f6); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent, #3b82f6) 25%, transparent); }
+.ovhr-dot.is-run { position: relative; background: var(--accent, #3b82f6); }
+.ovhr-dot.is-run::after { content: ""; position: absolute; inset: -3px; border-radius: 50%; pointer-events: none; background: color-mix(in srgb, var(--accent, #3b82f6) 25%, transparent); --ov-ring-o: 0; --ov-ring-s: 1.4286; }
 .ovhr-dot.is-wait { background: #f59e0b; } .ovhr-dot.is-ok { background: #22c55e; } .ovhr-dot.is-bad { background: #ef4444; }
-html:not([data-ov-motion="off"]) .ovhr-dot.is-run { animation: ovhr-pulse 1.6s ease-in-out infinite; }
-@keyframes ovhr-pulse { 50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent, #3b82f6) 0%, transparent); } }
+html:not([data-ov-motion="off"]) .ovhr-dot.is-run::after { animation: ov-ring 1.6s ease-in-out infinite; }
+@keyframes ov-ring { 50% { opacity: var(--ov-ring-o, 1); transform: scale(var(--ov-ring-s, 1)); } }
 .ovhr-empty { margin: 16px 8px; color: var(--text-muted, #8b93a3); font-size: 13.5px; line-height: 1.5; }
 .ovhr-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .ovhr-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-height: 48px; padding: 8px 14px; border-bottom: 1px solid var(--border, rgba(255,255,255,.08)); font-size: 13.5px; }

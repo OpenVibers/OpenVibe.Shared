@@ -118,7 +118,10 @@ html[data-ov-motion=off] .ovs-tab .ovs-roll { animation: none; }
 /* 4.237.0: one badge for every count in the menu (the You tab's, Feed's, Notifications'), on the icon's corner; the live
    dot after the word, breathing. */
 .ovs-tab-ic > .ovs-tabnew { position: absolute; top: -7px; left: calc(100% - 8px); z-index: 1; }
-.ovs-tab span > .ovs-tabdot { display: inline-block; margin: 0 0 1px 5px; vertical-align: middle; animation: ovsLiveDot 2s ease-in-out infinite; }
+.ovs-tab span > .ovs-tabdot { position: relative; display: inline-block; margin: 0 0 1px 5px; vertical-align: middle; box-shadow: none; }
+/* Live: the dot's halo is a disc drawn once over it that grows and fades (openvibe-shared/endless-animations). */
+.ovs-tab span > .ovs-tabdot::after { content: ""; position: absolute; inset: -3px; border-radius: 50%; pointer-events: none;
+    background: color-mix(in srgb, var(--live-red, #ef4444) 22%, transparent); --ov-ring-o: .4545; --ov-ring-s: 1.3077; animation: ov-ring 2s ease-in-out infinite; }
 .ovs-tab > span:not(.ovs-tab-ic) { display: inline-flex; align-items: center; text-box-trim: trim-both; text-box-edge: cap alphabetic; }
 /* 4.238.0, round two (the owner, 11-13: "the icons aren't big enough, not even nearly"): the place tabs' glyphs grow,
    24 px beside the word and 30 px over it on a phone. */
@@ -132,7 +135,7 @@ html[data-ov-motion=off] .ovs-tab .ovs-roll { animation: none; }
   .ovs-starttabs.has-doors .ovs-tab .ovs-tab-ic > svg, .ovs-starttabs.has-doors .ovs-tab[data-dock] .ovs-tab-ic > svg { width: 30px; height: 30px; }
   .ovs-starttabs.has-doors .ovs-tab .ovs-tab-ic .ov-icon svg { width: 54px; height: 54px; margin: -12px; }
 }
-@keyframes ovsLiveDot { 50% { box-shadow: 0 0 0 5px color-mix(in srgb, var(--live-red, #ef4444) 10%, transparent); } }
+@keyframes ov-ring { 50% { opacity: var(--ov-ring-o, 1); transform: scale(var(--ov-ring-s, 1)); } }
 /* 4.415.0 (the owner 12-12, the menu on a phone with "generic icons" over its top row and its pages): each place wears its
    app's own tile (the squircle and steady hue it has in the grid), and each page of a site its own glyph. */
 .ovs-starttabs .ovs-tab .ovs-tab-ic .ovs-tab-tile { position: relative; display: block; width: 100%; height: 100%; border-radius: 30%; overflow: hidden;
@@ -159,7 +162,7 @@ html[data-ov-motion=off] .ovs-starttabs .ovs-tab .ovs-tab-ic .ovs-tab-tile { tra
 .ovs-links .ovs-pg .ov-icon svg { position: absolute; left: -40%; top: -40%; width: 180%; height: 180%; margin: 0; }
 .ovs-links .ovs-pg .ovi-ring, .ovs-links .ovs-pg .ovi-bg, .ovs-links .ovs-pg .ovi-comet, .ovs-links .ovs-pg .ovi-prog { display: none; }
 @keyframes ovsBadgeIn { from { transform: scale(.5); opacity: 0; } }
-html[data-ov-motion=off] .ovs-tab span > .ovs-tabdot, html[data-ov-motion=off] .ovs-tabnew { animation: none; }
+html[data-ov-motion=off] .ovs-tab span > .ovs-tabdot::after, html[data-ov-motion=off] .ovs-tabnew { animation: none; }
 .ovs-grid.is-mini { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px; padding: 0 2px 4px; }
 .ovs-grid.is-mini .ovs-tile { gap: 8px; min-height: 40px; padding: 4px 8px; border-radius: 10px; }
 .ovs-grid.is-mini .ovs-ic { width: 26px; height: 26px; border-radius: 8px; }
@@ -339,8 +342,11 @@ html[data-ov-motion=off] .ovs-place .ovs-place-from { display: none; }
 .ovs-appname { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; font-weight: 650; color: var(--text-secondary, #a8b3c4); }
 /* This site's pages: named as such, in the case they are written in, behind a dot that says "you are here"; each a tile. */
 .ovs-group[data-sec="here"] { gap: 9px; padding-top: 12px; font-size: 13.5px; font-weight: 750; letter-spacing: 0; text-transform: none; color: var(--text-secondary, #a8b3c4); }
-.ovs-group[data-sec="here"]::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--accent-light, var(--accent, #60a5fa)); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent, #3b82f6) 22%, transparent); animation: ovs-here 2.4s ease-in-out infinite; }
-@keyframes ovs-here { 50% { box-shadow: 0 0 0 calc(4px + 3px * var(--ov-move, 1)) color-mix(in srgb, var(--accent, #3b82f6) 8%, transparent); } }
+.ovs-group[data-sec="here"]::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--accent-light, var(--accent, #60a5fa)); }
+/* The dot's halo is a disc drawn once under it that grows and fades (openvibe-shared/endless-animations). */
+.ovs-group[data-sec="here"] { position: relative; isolation: isolate; }
+.ovs-group[data-sec="here"]::after { content: ""; position: absolute; z-index: -1; left: 6px; top: calc(50% - 4px); width: 16px; height: 16px; border-radius: 50%; pointer-events: none;
+    background: color-mix(in srgb, var(--accent, #3b82f6) 22%, transparent); --ov-ring-o: .3636; --ov-ring-s: calc(1 + .375 * var(--ov-move, 1)); animation: ov-ring 2.4s ease-in-out infinite; }
 .ovs-links { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; padding: 2px 4px 6px; }
 /* 4.391.0 (the owner, 12-10: "organize and reorder things"): on a computer the site's own pages repeat the navbar's
    links just above, as a two-column grid of tall buttons that pushed the apps below the fold. There they are one
@@ -522,11 +528,11 @@ html[data-ov-motion=off] .ovs-gans, html[data-ov-motion=off] .ovs-gans-t.is-in {
   animation: ovs-comet 1.25s linear infinite; }
 @keyframes ovs-comet { to { transform: rotate(360deg); } }
 .ovs-stack-f.is-asks, .ovs-active-f.is-asks { box-shadow: 0 0 0 2px var(--bg-secondary, #121826), 0 0 0 4px #f59e0b; }
-.ovs-stack-f.is-asks { animation: ovs-fan .42s cubic-bezier(.2, 1.3, .3, 1) both, ovs-asks 2.2s ease-in-out 1s infinite; animation-delay: calc(90ms + var(--i, 0) * 70ms), 1s; }
-@keyframes ovs-asks { 50% { box-shadow: 0 0 0 2px var(--bg-secondary, #121826), 0 0 0 4px #f59e0b, 0 0 0 8px color-mix(in srgb, #f59e0b 22%, transparent); } }
+.ovs-stack-f.is-asks::before { content: ""; position: absolute; inset: -4px; border-radius: 50%; pointer-events: none; opacity: 0;
+    box-shadow: 0 0 0 4px color-mix(in srgb, #f59e0b 22%, transparent); animation: ov-ring 2.2s ease-in-out 1s infinite; }
 html[data-ov-motion=reduced] .ovs-stack-f.is-working::after, html[data-ov-motion=reduced] .ovs-active-f.is-working::after { animation-duration: 2.6s; }
 html[data-ov-motion=reduced] .ovs-stack-f, html[data-ov-motion=reduced] .ovs-stack-more { animation-duration: .2s; animation-delay: 0s; }
-html[data-ov-motion=off] .ovs-stack-f, html[data-ov-motion=off] .ovs-stack-more { animation: none; }
+html[data-ov-motion=off] .ovs-stack-f, html[data-ov-motion=off] .ovs-stack-f.is-asks::before, html[data-ov-motion=off] .ovs-stack-more { animation: none; }
 html[data-ov-motion=off] .ovs-stack-f.is-working::after, html[data-ov-motion=off] .ovs-active-f.is-working::after { animation: none; background: var(--accent-light, #60a5fa); opacity: .8; }
 /* Your sheet's rows of what is running. */
 .ovs-active { display: grid; gap: 4px; }
@@ -580,9 +586,10 @@ html[data-ov-motion=off] :is(.ovs-plus-x),html[data-ov-motion=off] :is(.ovs-plus
 .ovs-send { color: #fff; background: linear-gradient(160deg, color-mix(in srgb, var(--accent, #3b82f6) 72%, #fff), var(--accent, #3b82f6) 50%, color-mix(in srgb, var(--accent, #3b82f6) 78%, #000)); box-shadow: inset 0 1px 0 rgba(255,255,255,.38), inset 0 -2px 0 rgba(0,0,0,.22), 0 8px 18px -8px color-mix(in srgb, var(--accent, #3b82f6) 85%, transparent); animation: ovs-send-in .22s cubic-bezier(.3, 1.4, .4, 1); }
 @media (hover: hover) { .ovs-send:hover { color: var(--on-accent, #fff); background: var(--accent-hover, color-mix(in oklab, var(--accent, #3b82f6) 85%, #fff)); } }
 @keyframes ovs-send-in { from { transform: scale(.5); opacity: 0; } }
-.ovs-mic.is-on { color: #fff; background: var(--live-red, #ef4444); animation: ovs-mic 1.2s ease-in-out infinite; }
-@keyframes ovs-mic { 50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--live-red, #ef4444) 25%, transparent); } }
-html[data-ov-motion=off] .ovs-send, html[data-ov-motion=off] .ovs-mic.is-on { animation: none; }
+.ovs-mic.is-on { position: relative; color: #fff; background: var(--live-red, #ef4444); }
+.ovs-mic.is-on::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0;
+    box-shadow: 0 0 0 6px color-mix(in srgb, var(--live-red, #ef4444) 25%, transparent); animation: ov-ring 1.2s ease-in-out infinite; }
+html[data-ov-motion=off] .ovs-send, html[data-ov-motion=off] .ovs-mic.is-on::after { animation: none; }
 .ovs-panel { position: relative; }
 /* 4.262.0: recent searches under the field while it is focused and empty: a small sheet of rows that rise in turn. */
 .ovs-bar { position: relative; }
