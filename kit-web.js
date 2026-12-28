@@ -204,6 +204,7 @@
     }
     // A Saver pick made while a card's preview plays (the Look panel, another tab: ov:display) stops it there: the card
     // goes back to its still art and the file stops loading (its src is dropped; a later hover under Full sets it again).
+    // A touch hold that already shows Saver's still from the middle (touchPeek.still) is what Saver asks for: left alone.
     let peekWatch = false;
     function watchPeekData() {
         if (peekWatch || typeof window === 'undefined' || !window.addEventListener) return;
@@ -211,6 +212,7 @@
         window.addEventListener('ov:display', () => {
             if (!dataSaver()) return;
             Array.prototype.forEach.call(document.querySelectorAll('.ovk-card.is-playing'), (c) => {
+                if (c === touchPeek.still) return;
                 c.classList.remove('is-playing');
                 const v = c.querySelector('video.ovk-card-video[data-src]');
                 if (!v) return;
@@ -220,8 +222,9 @@
         });
     }
     // The touch previews' shared state: the card previewed last (its next hold is the browser's), and whether the click
-    // a lift may still send is the preview's to eat. Any next press, from a finger, a mouse or a key, clears that.
-    const touchPeek = { last: null, eat: false };
+    // a lift may still send is the preview's to eat. Any next press, from a finger, a mouse or a key, clears that. still:
+    // the card a hold shows as a still (Calm, Off, Saver) until it is let go.
+    const touchPeek = { last: null, eat: false, still: null };
     function enhance(rootEl) {
         try { refreshAgo(rootEl); } catch { /* times stay as drawn */ }
         if (typeof document === 'undefined') return;
@@ -652,7 +655,7 @@
                 // Read again when it is due: the page can replace the card in the 350 ms (a boosted swap, a list
                 // redrawn). A card that left the page plays, loads and marks nothing.
                 if (!c.isConnected) { c.classList.remove('is-pressing'); spent = true; return; }
-                on = true; calm = quiet(); touchPeek.last = c;
+                on = true; calm = quiet(); touchPeek.last = c; touchPeek.still = calm ? c : null;
                 c.classList.add('is-playing');
                 if (calm) v.preload = 'metadata';
                 if (!v.getAttribute('src')) v.src = v.getAttribute('data-src');
@@ -667,6 +670,7 @@
                 if (!held) return;
                 if (on) {
                     on = false; c.classList.remove('is-playing');
+                    if (touchPeek.still === c) touchPeek.still = null;
                     try { v.pause(); } catch (err) { /* not started */ }
                 }
                 // The lift is the preview's, never a tap: on this card, or on whatever slid under the finger (Live #2078),

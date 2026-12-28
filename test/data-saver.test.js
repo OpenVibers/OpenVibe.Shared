@@ -150,6 +150,50 @@ assert.deepStrictEqual(kitCard('', undefined).hover(), PLAYS, 'no connection inf
     k.pick('saver');
     assert.deepStrictEqual(k.state(), { src: '', loads: 1, playing: false, shown: false, pauses: 1 }, 'Saver from Auto: still art, paused');
 }
+// kit-card-hold-saver: on a touch screen with a fine pointer as well (a touch laptop), main's hold preview (#1346) and the
+// Saver watcher meet. Under Saver a hold shows a still from the middle (main's rule); a later ov:display (any Look pick
+// while Saver stays on) leaves that still alone. A hold that plays under Full stops when Saver is picked.
+function kitHold(mark) {
+    const kit = require('../kit.js');
+    const { window, document } = parseHTML('<html><body>' + kit.card({ title: 'A clip', href: '/c/1', image: 'https://openvibe.live/t.jpg', video: 'https://openvibe.live/p.mp4' }) + '</body></html>');
+    if (mark) document.documentElement.setAttribute('data-ov-data', mark);
+    // The 350 ms hold timer is run by hand: no waiting in the test.
+    const timers = new Map(); let next = 1;
+    const c = { window, document, navigator: {}, matchMedia: (q) => ({ matches: /pointer: fine/.test(q), addEventListener() {} }), setTimeout: (fn) => { timers.set(next, fn); return next++; }, clearTimeout: (id) => timers.delete(id), requestAnimationFrame: () => 0, cancelAnimationFrame() {}, ResizeObserver: class { observe() {} }, IntersectionObserver: class { observe() {} }, console, URL, module: { exports: {} } };
+    c.globalThis = c;
+    vm.createContext(c);
+    vm.runInContext(read('kit-web.js'), c);
+    c.module.exports.enhance(document);
+    const card = document.querySelector('.ovk-card'), v = card.querySelector('video'), pic = card.querySelector('.ovk-card-media');
+    Object.defineProperty(v, 'src', { configurable: true, get: () => v.getAttribute('src') || '', set: (x) => v.setAttribute('src', x) });
+    v.pauses = 0; v.loads = 0; v.load = () => { v.loads++; }; v.readyState = 0;
+    v.play = () => { v.playing = true; return Promise.resolve(); }; v.pause = () => { v.playing = false; v.pauses++; };
+    pic.getBoundingClientRect = () => ({ left: 0, top: 0, right: 100, bottom: 60, width: 100, height: 60 });
+    const touch = (type, pts) => { const e = new window.Event(type, { bubbles: true, cancelable: true }); e.touches = pts; pic.dispatchEvent(e); };
+    const hold = () => { touch('touchstart', [{ clientX: 50, clientY: 30 }]); const due = Array.from(timers.values()); timers.clear(); due.forEach((fn) => fn()); };
+    const lift = () => touch('touchend', []);
+    const state = () => ({ src: v.src, playing: !!v.playing, shown: card.classList.contains('is-playing'), preload: v.preload || '' });
+    const pick = (m) => { if (m) document.documentElement.setAttribute('data-ov-data', m); else document.documentElement.removeAttribute('data-ov-data'); window.dispatchEvent(new window.Event('ov:display')); };
+    return { hold, lift, state, pick };
+}
+{
+    const k = kitHold('saver');
+    k.hold();
+    assert.deepStrictEqual(k.state(), { src: 'https://openvibe.live/p.mp4', playing: false, shown: true, preload: 'metadata' }, 'Saver: a hold shows a still from the middle (main #1346)');
+    k.pick('saver');
+    assert.deepStrictEqual(k.state(), { src: 'https://openvibe.live/p.mp4', playing: false, shown: true, preload: 'metadata' }, 'a later Look pick under Saver leaves the held still in place');
+    k.lift();
+    assert.strictEqual(k.state().shown, false, 'letting go ends the still');
+}
+{
+    const k = kitHold('full');
+    k.hold();
+    assert.deepStrictEqual(k.state(), { src: 'https://openvibe.live/p.mp4', playing: true, shown: true, preload: '' }, 'Full: a hold plays the preview');
+    k.pick('saver');
+    assert.deepStrictEqual(k.state(), { src: '', playing: false, shown: false, preload: '' }, 'Saver picked during a playing hold: still art, no file loading');
+    k.lift();
+    assert.deepStrictEqual(k.state(), { src: '', playing: false, shown: false, preload: '' }, 'letting go after that changes nothing');
+}
 
 (async () => {
     // 8. A player already on the page follows a later Data pick (ov:display, sent by theme-loader.js for the Look panel
