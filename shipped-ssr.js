@@ -124,12 +124,18 @@ function refresh(service, { base = NETWORK, fetch: fetchImpl, timeoutMs = 5000, 
     cache.set(key, { at: hit ? hit.at : 0, data: hit ? hit.data : null, pending });
     return pending;
 }
+/** A process that must not ask the network: a test, or a restore drill (each service has its own switch, so the name's end counts). */
+function quiet(env = process.env) {
+    if (Object.keys(env).some((k) => /(^|_)DRILL$/.test(k) && /^(1|true|on|yes)$/i.test(String(env[k]).trim()))) return true;
+    return env.NODE_ENV === 'test' && env.OV_SHIPPED_SSR !== '1';
+}
 /**
  * The cached answer for one service ({ entries, latest_post }) or null, and a background refresh when it is older than a
- * minute. Nothing here waits: a page renders at once with what is known. 'off' (a test process, NODE_ENV=test) never
- * asks the network; a caller that wants the rows passes its own 'items' to frame.shipped / frame.updatesBody.
+ * minute. Nothing here waits: a page renders at once with what is known. 'off' (a test process, NODE_ENV=test, or a
+ * restore drill: any <SERVICE>_DRILL or OV_DRILL that is on) never asks the network; a caller that wants the rows
+ * passes its own 'items' to frame.shipped / frame.updatesBody.
  */
-function snapshot(service, { base = NETWORK, off = process.env.NODE_ENV === 'test' && process.env.OV_SHIPPED_SSR !== '1', refreshMs = REFRESH_MS, now = Date.now, ...rest } = {}) {
+function snapshot(service, { base = NETWORK, off = quiet(), refreshMs = REFRESH_MS, now = Date.now, ...rest } = {}) {
     const key = keyOf(service, base);
     const hit = cache.get(key);
     if (off) return hit && hit.data ? hit.data : null;
@@ -208,4 +214,4 @@ function logHtml(data, { showSite = false } = {}) {
     return '<div class="ov-shipped-days" data-ov-ssr="log" style="display:flex;flex-direction:column;gap:24px;min-width:0">' + body + '</div>';
 }
 
-module.exports = { snapshot, refresh, listHtml, logHtml, styleHtml, forVisitors, words, siteName, REFRESH_MS, API_PATH };
+module.exports = { snapshot, refresh, quiet, listHtml, logHtml, styleHtml, forVisitors, words, siteName, REFRESH_MS, API_PATH };
