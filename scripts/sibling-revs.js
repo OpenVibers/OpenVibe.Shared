@@ -127,6 +127,8 @@ const OWN = { 'player.js': { name: 'CREDENTIALS_REV', files: ['credentials.js'] 
     'ov-stage.js': { name: 'CSS_REV', files: ['ov-stage.css'] },
     'ov-tabs.js': { name: 'CSS_REV', files: ['ov-tabs.css'] },
     'ov-tip.js': { name: 'CSS_REV', files: ['ov-tip.css'] },
+    // 12-27: the content preview's look, the rich tip and the code highlighter, loaded from beside ov-preview.js.
+    'ov-preview.js': { name: 'PREVIEW_REV', files: ['ov-preview.css', 'ov-tip.js', 'agent-session.js'] },
     'ov-trending.js': { name: 'CSS_REV', files: ['ov-trending.css'] },
     'ov-views.js': { name: 'CSS_REV', files: ['ov-views.css'] },
     // M8-PIPCHAT: the mini-player's chat helper, loaded from beside overlay.js by its hash too.

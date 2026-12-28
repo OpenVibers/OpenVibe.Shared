@@ -1,12 +1,14 @@
 # Changelog
 
-## Unreleased
+## 4.557.0 — 2026-12-28
 
-- Every site's llms.txt ends with the same two sections: what an agent can do there (without signing in, with a key, as a person, and how to hear of changes) and every other OpenVibe site from the directory, with its own llms.txt address
-- OpenVibe.Media, OpenVibe.Party and OpenVibe.Link join the public directory the footer prints
-- `openvibe-shared/related` prints an item's relatives on the other sites in the HTML the server sends; ov-related.js leaves a server-drawn place alone
-- Every page's head names the site it belongs to and OpenVibe, in one structured-data script, unless the page says so itself (`siteNodes: false` opts out)
-- `openvibe-shared/crawler-readability` (scripts/crawler-readability.js) reads a page as a crawler and lists what is missing, for a site's own tests and for a run over every site
+- Feed runs: no fourth picture or preview from a child whose visibility is unknown (#1301)
+- Test runner: pass stops on to the tests' groups, and reap them if the runner dies (#1303)
+- TV mode: follow boosted page moves, and let up and down leave the player (#1304)
+- Person card alerts offer: readable button, focus kept in the card (#1306)
+- Menu button: an optional badge for your newest unread session report (#1305)
+- Make the AI work and daily metrics feed cards plain and steady (#1299)
+- Add shared rich paste preview renderer (#1313)
 
 ## 4.556.0 — 2026-12-27
 
