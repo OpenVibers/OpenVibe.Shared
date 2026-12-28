@@ -17,11 +17,15 @@ const server = http.createServer((req, res) => {
         const post = (n) => ({ id: 'p' + n, kind: 'post', url: 'https://openvibe.network/p/' + n, title: 'Post ' + n, text: 'A paragraph to make the card tall enough for scrolling. '.repeat(3), at: at(n), site: 'network', site_name: 'Network', actor: { name: 'Alex' }, counts: {} });
         window.__items = Array.from({ length: 12 }, (_, i) => post(i + 1));
         window.__stream = false;
-        const J = (items) => Promise.resolve({ ok: true, json: async () => ({ items, next_cursor: null }) });
         window.fetch = (url) => {
             const s = String(url);
             if (s.includes('/feed/examples')) return Promise.resolve({ ok: true, json: async () => ({ examples: [] }) });
-            if (s.includes('/feed?')) return J(window.__items);
+            if (s.includes('/feed?')) {
+                // __answered settles once the Feed has read this answer (a macrotask after every chained microtask).
+                const json = Promise.resolve({ items: window.__items, next_cursor: null });
+                window.__answered = json.then(() => new Promise((resolve) => setTimeout(resolve, 0)));
+                return Promise.resolve({ ok: true, json: () => json });
+            }
             return Promise.resolve({ ok: false, json: async () => ({}) });
         };
         window.__view = OpenVibeHome.feed(document.getElementById('feed'), { views: false, aiHighlight: false });
@@ -76,6 +80,35 @@ const server = http.createServer((req, res) => {
         const pictures = await page.evaluate(`[...document.querySelectorAll('.ovfd-lives-pics img')].map((x) => x.dataset.ovfdSrc || x.getAttribute('src'))`);
         assert.strictEqual(pictures.length, 2, `one tile per distinct stream picture: ${JSON.stringify(pictures)}`);
         assert.strictEqual(new Set(pictures).size, pictures.length, 'no equal pictures in one card');
-        console.log('feed-calm-chrome: retained cards, quiet new button, stable scroll, full order, unique stream pictures ok');
+        // latest-matching-row-cancels-pending: A changes, then the newest answer has A as drawn again.
+        const ids = `[...document.querySelectorAll('.ovfd-list>[data-ovfd-id]')].map((x) => x.dataset.ovfdId)`;
+        await page.evaluate(`(() => {
+            const base = Date.now();
+            const one = (id, title, n) => ({ id, kind: 'post', url: 'https://openvibe.network/p/' + id, title, text: title, at: new Date(base - n * 60000).toISOString(), site: 'network', site_name: 'Network', actor: { name: 'Alex' }, counts: {} });
+            window.__row = one;
+            window.__items = [one('B', 'B Original', 2), one('A', 'A Original', 3)];
+            window.__skew = 0;
+            window.__check = (items) => { window.__items = items; window.__skew += 30000; const now = Date.now; Date.now = () => now() + window.__skew; window.__answered = null; window.__view.update(); Date.now = now; if (!window.__answered) throw new Error('the Feed did not check'); return window.__answered; };
+            [...document.querySelectorAll('.ovfd-chip')].find((x) => x.textContent === 'Live').click();
+            [...document.querySelectorAll('.ovfd-chip')].find((x) => x.textContent === 'For you').click();
+        })()`);
+        assert.ok(await until(`${ids}.join() === 'B,A'`), 'A and B mounted');
+        const keptA = `document.querySelector('[data-ovfd-id="A"]')`;
+        await page.evaluate(`window.__keptA = ${keptA}`);
+        await page.evaluate(`window.__check([__row('B', 'B Original', 2), __row('A', 'A Changed', 3)])`);
+        assert.strictEqual(await page.evaluate(`!document.querySelector('.ovfd-new').hidden && document.querySelector('.ovfd-new').textContent`), 'Updates', 'a changed card queues an update');
+        await page.evaluate(`window.__check([__row('B', 'B Original', 2), __row('A', 'A Original', 3)])`);
+        assert.strictEqual(await page.evaluate(`document.querySelector('.ovfd-new').hidden`), true, 'the newest answer matching what is drawn cancels the queued change');
+        await page.evaluate(`document.querySelector('.ovfd-new').click()`);
+        assert.ok(await page.evaluate(`${keptA} === window.__keptA && ${keptA}.textContent.includes('A Original') && !${keptA}.textContent.includes('A Changed')`), 'the drawn card keeps its original text');
+        // A real new post stays queued while A's change comes and goes, and is shown newest first.
+        await page.evaluate(`window.__check([__row('C', 'C Original', 1), __row('B', 'B Original', 2), __row('A', 'A Changed', 3)])`);
+        await page.evaluate(`window.__check([__row('B', 'B Original', 2), __row('A', 'A Original', 3)])`);
+        assert.strictEqual(await page.evaluate(`!document.querySelector('.ovfd-new').hidden && document.querySelector('.ovfd-new').textContent`), '1 new', 'an unrelated new post stays queued');
+        await page.evaluate(`document.querySelector('.ovfd-new').click()`);
+        assert.deepStrictEqual(await page.evaluate(ids), ['C', 'B', 'A'], 'the new post leads, the others keep their order');
+        assert.ok(await page.evaluate(`${keptA} === window.__keptA && ${keptA}.textContent.includes('A Original') && !${keptA}.textContent.includes('A Changed')`), 'the obsolete change is not applied');
+        assert.strictEqual(await page.evaluate(`document.querySelector('.ovfd-new').hidden`), true, 'nothing left queued');
+        console.log('feed-calm-chrome: retained cards, quiet new button, stable scroll, full order, unique stream pictures, stale updates canceled ok');
     } finally { await page.close(); await context.dispose(); await browser.close(); server.close(); }
 })().catch((err) => { console.error(err.stack); process.exitCode = 1; server.close(); });

@@ -4641,7 +4641,9 @@
                 for (const x of j.items) {
                     if (!x || !x.id || scope.scoped && !inScope(scope, x)) continue;
                     const row = known.get(x.id);
+                    // The newest answer decides: a card that is back to what is drawn drops its queued change; other queued posts stay.
                     if (!row || JSON.stringify(row.items.find((item) => item.id === x.id)) !== JSON.stringify(x)) pending.set(x.id, x);
+                    else pending.delete(x.id);
                 }
                 showPending();
             } finally { checking = false; }
