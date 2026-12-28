@@ -921,6 +921,9 @@
             if (!same) { n.__ovsSays = says; return n; }
             const was = same.querySelectorAll('.ovs-opt');
             n.querySelectorAll('.ovs-opt').forEach((o, i) => { if (was[i]) { was[i].id = o.id; was[i].setAttribute('data-i', o.getAttribute('data-i')); } });
+            // What a box holds is not in its markup.
+            const boxes = same.querySelectorAll('input');
+            n.querySelectorAll('input').forEach((o, i) => { if (boxes[i] && boxes[i].checked !== o.checked) boxes[i].checked = o.checked; });
             return same;
         });
         const keep = new Set(now);
@@ -2436,7 +2439,7 @@
      * opens, then every 40 s while it is open and nobody is typing or pointing at the tabs. Calm rolls once an opening;
      * Off never. Its accessible name stays its own, and a press stops it at once.
      */
-    let rollTimer = 0, rollRun = 0, rolledOpen = false;
+    let rollTimer = 0, rollRun = 0, rolledOpen = false, calmRolled = -1;
     function rollSteps() {
         try {
             const b0 = basis();
@@ -2518,7 +2521,8 @@
         rollTimer = setInterval(() => {
             if (!el || !el.classList.contains('is-open')) { clearInterval(rollTimer); rolledOpen = false; return; }
             if (document.hidden || input.value || tabsEl.matches(':hover, :focus-within')) return;
-            if (document.documentElement.getAttribute('data-ov-motion') === 'reduced') return;
+            // Calm sees it once an opening (it came as the menu opened, until 12-27).
+            if (document.documentElement.getAttribute('data-ov-motion') === 'reduced') { if (calmRolled === openSeq) return; calmRolled = openSeq; }
             rollHere();
         }, 40000);
     }
@@ -3362,7 +3366,7 @@
             grip.addEventListener('pointerdown', (e) => {
                 if (e.button !== 0) return;
                 e.preventDefault(); e.stopPropagation();
-                const r = panel.getBoundingClientRect(), right = r.left + r.width / 2 > innerWidth / 2;
+                const r = panel.getBoundingClientRect(), right = el.classList.contains('is-right');   // the side the grip is drawn on, also at full width
                 const from = { x: e.clientX, y: e.clientY, w: r.width, h: r.height };
                 let next = null, frame = 0;
                 try { grip.setPointerCapture(e.pointerId); } catch { /* */ }
@@ -3380,7 +3384,8 @@
             });
             grip.addEventListener('dblclick', () => setSize(null, true));
             if (way === 'xy') grip.addEventListener('keydown', (e) => {
-                const step = { ArrowLeft: [-24, 0], ArrowRight: [24, 0], ArrowUp: [0, -24], ArrowDown: [0, 24] }[e.key];
+                const out = el.classList.contains('is-right') ? -24 : 24;   // the free edge goes where the arrow points
+                const step = { ArrowLeft: [-out, 0], ArrowRight: [out, 0], ArrowUp: [0, -24], ArrowDown: [0, 24] }[e.key];
                 if (!step) return;
                 e.preventDefault(); e.stopPropagation();
                 const r = panel.getBoundingClientRect();

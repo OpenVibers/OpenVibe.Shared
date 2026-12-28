@@ -83,6 +83,14 @@ const BOX = `(() => { const r = document.querySelector('.ovs-panel').getBounding
         assert.ok(Math.abs(big.w - a.w - 180) <= 2 && Math.abs(big.h - a.h - 60) <= 2, `the corner follows the mouse: ${JSON.stringify([a, big])}`);
         assert.ok(Math.abs((a.right_side ? big.right - a.right : big.left - a.left)) <= 1, 'the side at the button stays');
         assert.deepStrictEqual(JSON.parse(big.saved), { w: big.w, h: big.h });
+        // As wide as the window, the grip still pulls the edge it sits on; the arrow keys move that edge too.
+        await drag(out * 3000, 0);
+        const full = await box();
+        await drag(out * -100, 0);
+        const back = await box();
+        assert.ok(Math.abs(full.w - back.w - 100) <= 2, `from full width the corner follows the mouse back: ${JSON.stringify([full, back])}`);
+        await p.evaluate(`document.querySelector('.ovs-size--xy').dispatchEvent(new KeyboardEvent('keydown', { key: '${out < 0 ? 'ArrowRight' : 'ArrowLeft'}', bubbles: true, cancelable: true })), true`);
+        assert.ok(Math.abs(back.w - (await box()).w - 24) <= 2, 'an arrow moves the free edge its way');
         await drag(out * -2000, -2000);
         const small = await box();
         assert.ok(small.w >= 380 && small.h >= 340, `never too small to use: ${JSON.stringify(small)}`);
