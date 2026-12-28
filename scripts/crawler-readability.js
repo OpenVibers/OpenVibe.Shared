@@ -237,13 +237,24 @@ async function site({ base, pages = [], discover = false, maxPages = 10, gapMs =
     }
     const map = await ask(origin + '/sitemap.xml', { accept: 'application/xml' });
     let urls = [];
+    let entries = [];
     if (map.status !== 200) add('no-sitemap', 'sitemap.xml answers ' + map.status);
     else {
         urls = [...map.body.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1].trim());
+        entries = [...map.body.matchAll(/<url>([\s\S]*?)<\/url>/g)].map((m) => m[1]);
         if (urls.length && /<sitemapindex/i.test(map.body)) {
-            const child = await ask(urls[0], { accept: 'application/xml' });
-            urls = [...child.body.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1].trim());
-            out.sitemaps = [urls[0]];
+            // A sitemap index names the sitemaps: each one on this site is read (at most eight), so that a page can be
+            // found in them and a page to look at can be chosen from them.
+            const children = urls.filter((u) => u.startsWith(origin)).slice(0, 8);
+            out.sitemaps = children;
+            urls = [];
+            entries = [];
+            for (const child of children) {
+                const res = await ask(child, { accept: 'application/xml' });
+                if (res.status !== 200) continue;
+                urls.push(...[...res.body.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1].trim()));
+                entries.push(...[...res.body.matchAll(/<url>([\s\S]*?)<\/url>/g)].map((m) => m[1]));
+            }
         }
     }
 
@@ -270,7 +281,7 @@ async function site({ base, pages = [], discover = false, maxPages = 10, gapMs =
         const md = await ask(url, { accept: 'text/markdown' });
         const markdown = /text\/markdown/i.test(md.type) ? md.body : '';
         if (!/text\/markdown/i.test(md.type)) row.problems.push({ code: 'markdown-twin-missing', message: 'Accept: text/markdown answers ' + (md.type || md.status) });
-        const entry = [...map.body.matchAll(/<url>([\s\S]*?)<\/url>/g)].map((m) => m[1]).find((block) => { const loc = /<loc>([^<]+)<\/loc>/.exec(block); return loc && sameUrl(loc[1].trim(), url); });
+        const entry = entries.find((block) => { const loc = /<loc>([^<]+)<\/loc>/.exec(block); return loc && sameUrl(loc[1].trim(), url); });
         if (map.status === 200 && !entry) row.problems.push({ code: 'sitemap-missing', message: 'the page is not in the sitemap' });
         else if (entry && !/<lastmod>/.test(entry)) row.problems.push({ code: 'sitemap-no-lastmod', message: 'the sitemap entry has no lastmod' });
         const audit = twin({ html: res.body, markdown, url, type: p.type });

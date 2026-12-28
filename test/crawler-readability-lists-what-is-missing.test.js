@@ -102,5 +102,12 @@ assert.ok(audit.twin({ html: twoLinks, markdown: '# A recording of the stream', 
     const siteCodes = worse.problems.map((p) => p.code);
     assert.ok(siteCodes.includes('llms-no-tail') && siteCodes.includes('llms-no-account'), 'a thin llms.txt is named');
     assert.ok(worse.pages[0].problems.some((p) => p.code === 'markdown-twin-missing'), 'a page that answers HTML to Accept: text/markdown is named');
+    // A sitemap index names the sitemaps: the pages in them are found there.
+    files['/sitemap.xml'] = { type: 'application/xml', body: '<sitemapindex><sitemap><loc>https://openvibe.video/sitemaps/pages.xml</loc></sitemap><sitemap><loc>https://openvibe.video/sitemaps/videos.xml</loc></sitemap></sitemapindex>' };
+    files['/sitemaps/pages.xml'] = { type: 'application/xml', body: '<urlset><url><loc>https://openvibe.video/</loc><lastmod>2026-12-27</lastmod></url></urlset>' };
+    files['/sitemaps/videos.xml'] = { type: 'application/xml', body: '<urlset><url><loc>https://openvibe.video/watch?v=1</loc><lastmod>2026-12-26</lastmod></url></urlset>' };
+    const indexed = await audit.site({ base: 'https://openvibe.video', pages: ['/', '/watch?v=1:video'], gapMs: 0, fetch: fake });
+    assert.deepStrictEqual(indexed.pages.map((p) => p.problems.filter((x) => x.code.startsWith('sitemap'))), [[], []], 'a page in a sitemap the index names is found');
+    assert.deepStrictEqual(indexed.sitemaps, ['https://openvibe.video/sitemaps/pages.xml', 'https://openvibe.video/sitemaps/videos.xml']);
     console.log('crawler readability: a good page is clean, a broken one is named problem by problem');
 })().catch((e) => { console.error(e); process.exit(1); });
