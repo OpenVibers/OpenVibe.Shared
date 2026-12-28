@@ -22,6 +22,9 @@ assert.ok(types(own).includes('Organization'), 'a WebSite alone still gets its p
 // An address that is not one of our sites gets the organization and no invented site.
 const other = seo.headTags({ title: 'X', canonical: 'https://example.test/x' });
 assert.ok(types(other).includes('Organization') && !types(other).includes('WebSite'), 'no site is invented');
+// A page kept out of the index is left as it was: no nodes are added to it.
+const hidden = seo.headTags({ title: 'Page 2', canonical: 'https://openvibe.wiki/x?page=2', robots: 'noindex,follow' });
+assert.ok(!types(hidden).includes('Organization') && !types(hidden).includes('WebSite'), 'a noindex page gets none');
 // A page that opts out is left as it was.
 const bare = seo.headTags({ title: 'X', canonical: 'https://openvibe.wiki/x', siteNodes: false });
 assert.ok(!types(bare).includes('Organization') && !types(bare).includes('WebSite'), 'siteNodes: false');

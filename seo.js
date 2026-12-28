@@ -136,7 +136,8 @@ function headTags(o = {}) {
     if (names('WebSite') && !namesOpenVibe()) addNodes([jsonLd.organization()]);
     // Every page says which site it belongs to and that the site is part of OpenVibe (the owner, 12-27): a page that
     // names neither gets both, the site read from the public directory by its canonical address. `siteNodes: false` opts out.
-    if (o.siteNodes !== false && !names('WebSite') && !namesOpenVibe()) {
+    // A page kept out of the index is left as it is: it says nothing to a search engine, and sites already rely on that.
+    if (o.siteNodes !== false && !/noindex/i.test(String(o.robots || '')) && !names('WebSite') && !namesOpenVibe()) {
         let origin = '';
         try { origin = new URL(canonical).origin; } catch { origin = ''; }
         let site = null;

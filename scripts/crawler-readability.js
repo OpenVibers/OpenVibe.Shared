@@ -137,13 +137,18 @@ function page(html, { url = '', type = null } = {}) {
     if (!document.querySelector('link[rel="alternate"][type="text/markdown"]')) add('no-markdown-link', 'no <link rel="alternate" type="text/markdown">');
     if (!document.querySelector('link[rel="alternate"][type*="rss"],link[rel="alternate"][type*="atom"],link[rel="alternate"][type*="json"]')) add('no-feed-link', 'no feed link in the head');
 
-    if (!list.length) add('no-structured-data', 'the page has no JSON-LD');
+    // A page the site keeps out of the index is not asked to say what it belongs to: it says nothing to a search engine.
+    const robotsTag = document.querySelector('meta[name="robots"]');
+    const noindex = /\bnoindex\b/i.test((robotsTag && robotsTag.getAttribute('content')) || '');
+    if (!list.length && !noindex) add('no-structured-data', 'the page has no JSON-LD');
     const website = nodeOf(list, 'WebSite');
     const org = nodeOf(list, 'Organization');
-    if (!website) add('no-website', 'no WebSite in the structured data');
-    if (!org || !Array.isArray(org.sameAs) || org.sameAs.length < 2) add('no-organization', 'no Organization with its sameAs (OpenVibe) in the structured data');
-    const publisher = website && (get(website, 'publisher') || {});
-    if (website && !(publisher['@id'] || publisher.name || (org && publisher['@id'] === org['@id']))) add('website-not-in-org', 'the WebSite does not name its organization as publisher');
+    if (!noindex) {
+        if (!website) add('no-website', 'no WebSite in the structured data');
+        if (!org || !Array.isArray(org.sameAs) || org.sameAs.length < 2) add('no-organization', 'no Organization with its sameAs (OpenVibe) in the structured data');
+        const publisher = website && (get(website, 'publisher') || {});
+        if (website && !(publisher['@id'] || publisher.name || (org && publisher['@id'] === org['@id']))) add('website-not-in-org', 'the WebSite does not name its organization as publisher');
+    }
     if (kind !== 'home' && kind !== 'listing' && !nodeOf(list, 'BreadcrumbList')) add('no-breadcrumbs', 'no BreadcrumbList');
     const nodeType = TYPE_NODE[kind];
     const node = nodeType ? nodeOf(list, nodeType) : null;
