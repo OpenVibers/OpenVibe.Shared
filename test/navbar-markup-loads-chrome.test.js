@@ -7,7 +7,8 @@ const serveCss = require('./helpers/serve-css');
 //   2. markup added later loads its file once, beside navbar.js, by its content hash; markup added again loads nothing;
 //   3. a page that already has kit-web.js of its own gets no second copy;
 //   4. once every file is loaded the observer stops (nothing left to watch);
-//   5. video cards added later (data-ov-preview) load ov-card-preview.js once, with its look.
+//   5. video cards added later (data-ov-preview), or a card that only later gets data-ov-preview-strip or -hls, load
+//      ov-card-preview.js once, with its look.
 //
 //   node test/navbar-markup-loads-chrome.test.js
 const assert = require('node:assert/strict');
@@ -80,9 +81,13 @@ const server = http.createServer((req, res) => {
         assert.equal(count('ov-upload.js'), 1, 'once');
 
         // 2c. Ask 57: video cards added later, with nothing but their attributes, bring the one card preview once, and its look.
+        // A card that is already there and only now gets its pictures (data-ov-preview-strip, or -hls for a live one) counts
+        // as one too: the attribute alone, no node added, loads the file.
         assert.equal(count('ov-card-preview.js'), 0, 'no video card, no card preview');
-        await p.evaluate(`document.getElementById('main').insertAdjacentHTML('beforeend', '<a href="/v" data-ov-preview="/v.mp4">A recording</a><a href="/w" data-ov-preview="/w.mp4">Another</a>')`);
+        await p.evaluate(`document.querySelector('#main h1').setAttribute('data-ov-preview-strip', '/s.svg')`);
         await until(p, `!!(window.OVCardPreview && window.OVCardPreview.stop) && !!document.getElementById('ov-card-preview-loader') && !!(document.getElementById('ov-card-preview-css') || {}).sheet`);
+        await p.evaluate(`document.getElementById('main').insertAdjacentHTML('beforeend', '<a href="/v" data-ov-preview="/v.mp4">A recording</a><a href="/w" data-ov-preview="/w.mp4" data-ov-preview-hls="/w.m3u8">Another</a>')`);
+        await until(p, `document.querySelectorAll('#main [data-ov-preview]').length === 2`);
         assert.equal(count('ov-card-preview.js'), 1, 'the card preview once, beside navbar.js');
 
         // The link-name loader also catches real in-place href and Text-node changes without touching destinations.

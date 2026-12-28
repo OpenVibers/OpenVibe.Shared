@@ -30,6 +30,8 @@
     const safe = (u) => (typeof u === 'string' && /^(https:\/\/|\/(?!\/))/.test(u) ? u : '');
     const attr = (c, n) => safe(c.getAttribute(n));
     const boxOf = (card) => card.querySelector('[data-ov-preview-box]') || card;
+    // A card with an address to play: OpenVibe.Live's paste cards carry data-ov-preview as an OvPreview tip's JSON.
+    const playable = (c) => !!(attr(c, 'data-ov-preview') || attr(c, 'data-ov-preview-hls') || attr(c, 'data-ov-preview-strip'));
     let look = document.getElementById('ov-card-preview-css');
     if (!look) {
         look = document.createElement('link'); look.id = 'ov-card-preview-css'; look.rel = 'stylesheet';
@@ -51,13 +53,18 @@
     let rest = 0;
     const seen = new Map();       // auto cards on screen → how much of each is in view
     const loud = new Set();       // the page's own sounds playing: no card plays by itself over them
+    const failed = new WeakSet(); // cards whose preview did not load: none of them plays by itself again on this page
     const held = { card: null, timer: 0, x: 0, y: 0, on: false, spent: false, gone: false, last: null, eat: false, move: null };
 
+    // A sound counts while it plays aloud on the page: one paused, muted or taken off the page (its pause never reaches
+    // the document then) no longer holds back a card that plays by itself.
+    const aloud = (m) => m.isConnected && !m.paused && !m.ended && !m.muted && m.volume > 0;
     function choose() {
+        for (const m of loud) if (!aloud(m)) loud.delete(m);
         let pick = hand && hand.isConnected ? hand : null;
         if (!pick && !loud.size && !quiet()) {
             let best = 0.6;
-            for (const [c, r] of seen) if (c.isConnected && r >= best) { pick = c; best = r; }
+            for (const [c, r] of seen) if (c.isConnected && c.matches(AUTO) && playable(c) && !failed.has(c) && r >= best) { pick = c; best = r; }
         }
         if (document.hidden) pick = null;
         if (pick === (cur && cur.card)) return;
@@ -67,6 +74,9 @@
     const tell = (card, on, video) => { try { card.dispatchEvent(new CustomEvent('ov:card-preview', { bubbles: true, detail: { on, video: video || null } })); } catch (e) { /* old browser */ } };
     const progress = (e, f) => { if (e.bar) e.bar.style.setProperty('--ovcp-p', String(Math.max(0, Math.min(1, f)))); };
     const shown = (e) => { if (cur === e) e.el.classList.add('is-on'); };
+    // Its file did not come (a 404, a 5xx, a picture that did not load, no way to play HLS): the preview ends and the
+    // card keeps its picture; the next card that plays by itself takes the place, and the hand that asked is spent.
+    function fail(e) { if (cur !== e) return; failed.add(e.card); if (hand === e.card) hand = null; stop(); choose(); }
 
     function start(card) {
         const box = boxOf(card), still = quiet();
@@ -75,7 +85,7 @@
         const e = { card, box, still, el: null, bar: null, hls: null, frames: null, at: 0, timer: 0, moved: false };
         if (still && poster) {
             e.el = document.createElement('img'); e.el.alt = ''; e.el.decoding = 'async';
-            e.el.addEventListener('load', () => shown(e)); e.el.src = poster;
+            e.el.addEventListener('load', () => shown(e)); e.el.addEventListener('error', () => fail(e)); e.el.src = poster;
         } else if (strip && (still || (!mp4 && !hls && !webm))) e.el = stripOf(e, strip);
         else if (mp4 || webm || (hls && !still)) e.el = videoOf(e, mp4, webm, still ? '' : hls);
         else return;
@@ -100,18 +110,20 @@
         v.addEventListener('timeupdate', () => { if (v.duration > 0 && Number.isFinite(v.duration)) progress(e, v.currentTime / v.duration); });
         v.addEventListener('loadedmetadata', () => { if (cur === e && e.still && v.duration > 0 && Number.isFinite(v.duration)) v.currentTime = v.duration / 2; });
         v.addEventListener('seeked', () => { if (e.still) shown(e); });
+        // The video's own address failed, or the last of its sources (a source's error does not bubble: caught here).
+        v.addEventListener('error', (x) => { if (x.target === v || x.target === v.lastElementChild) fail(e); }, true);
         if (hls) {
             const native = v.canPlayType('application/vnd.apple.mpegurl');
             if (native || root.Hls || api.hlsSrc || (!mp4 && !webm)) {
                 if (native) { v.src = hls; queueMicrotask(play); return v; }
                 hlsLib().then((Hls) => {
                     if (cur !== e) return;
-                    if (!Hls.isSupported()) { stop(); return; }
+                    if (!Hls.isSupported()) { fail(e); return; }
                     const h = new Hls({ maxBufferLength: 6, backBufferLength: 0, liveSyncDurationCount: 2, startLevel: 0, capLevelToPlayerSize: true });
                     e.hls = h; h.loadSource(hls); h.attachMedia(v);
                     h.on(Hls.Events.MANIFEST_PARSED, play);
-                    h.on(Hls.Events.ERROR, (_x, d) => { if (d && d.fatal && cur === e) stop(); });
-                }).catch(() => { if (cur === e) stop(); });
+                    h.on(Hls.Events.ERROR, (_x, d) => { if (d && d.fatal) fail(e); });
+                }).catch(() => fail(e));
                 return v;
             }
             v.loop = true;
@@ -139,6 +151,7 @@
         const el = document.createElement('span');
         el.style.backgroundImage = `url("${url.replace(/["\\\n]/g, encodeURIComponent)}")`;
         const im = new Image();
+        im.onerror = () => fail(e);
         im.onload = () => {
             if (cur !== e || !im.naturalHeight) return;
             const g = /^(\d{1,3})(?:x(\d{1,3}))?$/.exec(e.card.getAttribute('data-ov-preview-frames') || ''), r = e.box.getBoundingClientRect();
@@ -184,13 +197,13 @@
     const ask = (card, ok) => { clearTimeout(rest); rest = setTimeout(() => { if (card.isConnected && ok()) { hand = card; choose(); } }, REST); };
     const leave = (card) => { clearTimeout(rest); if (hand && hand === card) { hand = null; choose(); } };
     const cardAt = (t) => (t && t.matches && t.matches(SEL) ? t : null);
-    document.addEventListener('pointerenter', (e) => { const c = e.pointerType === 'mouse' && cardAt(e.target); if (c) ask(c, () => true); }, true);
+    document.addEventListener('pointerenter', (e) => { const c = e.pointerType === 'mouse' && cardAt(e.target); if (c && playable(c)) ask(c, () => true); }, true);
     document.addEventListener('pointerleave', (e) => { const c = e.pointerType === 'mouse' && cardAt(e.target); if (c) leave(c); }, true);
     document.addEventListener('focusin', (e) => {
         const t = e.target, card = (t.closest && t.closest(SEL)) || (t.matches && t.matches('a[href]') ? t.querySelector(SEL) : null);
         let keys = true;
         try { keys = t.matches(':focus-visible'); } catch (x) { /* an older browser: focus counts */ }
-        if (card && keys) ask(card, () => document.activeElement === t);
+        if (card && keys && playable(card)) ask(card, () => document.activeElement === t);
     });
     document.addEventListener('focusout', (e) => {
         const t = e.target;
@@ -213,7 +226,7 @@
         held.eat = false;
         release();
         const t = e.touches[0], card = e.target.closest && e.target.closest(SEL);
-        if (!card || !t || e.touches.length !== 1) return;
+        if (!card || !t || e.touches.length !== 1 || !playable(card)) return;
         const r = boxOf(card).getBoundingClientRect(), ctl = e.target.closest('button, summary, input, select, textarea, details');
         if (t.clientX < r.left || t.clientX > r.right || t.clientY < r.top || t.clientY > r.bottom || (ctl && ctl !== card && card.contains(ctl))) return;
         // The next hold on a card just previewed is the browser's (its menu for the link).
@@ -238,6 +251,8 @@
             // Read again when it is due: a card the page removed (or swapped out and back) in the 350 ms starts nothing.
             if (!card.isConnected || held.gone) { card.classList.remove('ovcp-pressing'); held.spent = true; return; }
             held.on = true; held.last = card; clearTimeout(rest); hand = card; choose();
+            // Nothing to show (a live picture under Calm with no still, its look not there yet): the hold is the browser's.
+            if (!cur || cur.card !== card) { held.on = false; held.last = null; hand = null; card.classList.remove('ovcp-pressing'); choose(); }
         }, HOLD);
     }, { capture: true, passive: true });
     document.addEventListener('contextmenu', (e) => { if (held.timer || held.on) e.preventDefault(); }, true);
@@ -262,16 +277,25 @@
                 if (held.card && n.contains(held.card)) held.gone = true;
                 if (hand && n.contains(hand)) { hand = null; changed = true; }
                 if (cur && n.contains(cur.card)) { stop(); changed = true; }
+                for (const m of loud) if (n.contains(m)) changed = true;
             }
             for (const n of r.addedNodes) if (n.nodeType === 1) find(n);
+            // A card already on the page that becomes auto (it went live) is watched now; one that stops being auto
+            // (its stream ended) no longer plays by itself.
+            if (r.type === 'attributes') {
+                find(r.target); changed = true;
+                // The playing card's preview changed or was taken away (the item hidden, made private): not a moment more.
+                if (cur && r.target === cur.card && r.attributeName !== 'data-ov-preview-auto') stop();
+            }
         }
         if (changed) choose();
-    }).observe(html, { childList: true, subtree: true });
+    }).observe(html, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-ov-preview-auto', 'data-ov-preview', 'data-ov-preview-webm', 'data-ov-preview-hls', 'data-ov-preview-strip', 'data-ov-preview-poster'] });
 
     // The page's own sound stops a card that plays by itself; hidden tabs and a new Motion or Data choice end any.
     document.addEventListener('play', (e) => { const m = e.target; if (cur && m === cur.el) return; if (m && !m.muted && m.volume > 0) { loud.add(m); if (cur && cur.card !== hand) stop(); choose(); } }, true);
     const quietNow = (e) => { if (loud.delete(e.target)) choose(); };
     ['pause', 'ended', 'emptied'].forEach((t) => document.addEventListener(t, quietNow, true));
+    document.addEventListener('volumechange', (e) => { if (loud.has(e.target) && !aloud(e.target)) quietNow(e); }, true);
     document.addEventListener('visibilitychange', () => choose());
     const anew = () => { hand = null; stop(); choose(); };
     if (root.addEventListener) root.addEventListener('ov:display', anew);

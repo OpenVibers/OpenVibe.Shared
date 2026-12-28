@@ -49,6 +49,11 @@ Addresses must be `https://` or start with one `/`; anything else is ignored. A 
   else the video's middle frame. A card that plays by itself does not play at all then, nor while a sound on the page
   plays, nor in a hidden tab. A new Motion or Data choice (`ov:display`) ends the one playing.
 - **Nothing is loaded before** a card is hovered, focused, held, or (auto) on screen.
+- **A preview that does not come** (a 404, a 5xx, a strip or still that does not load, no way to play HLS) ends: the
+  card keeps its picture and hears `{ on: false }`, and a card that plays by itself is not tried again on that page.
+  A hold that has nothing to show (a `data-ov-preview` that is no address, as Live's paste cards' tip JSON) is the
+  browser's. Attributes set, changed or taken away later count: a card marked auto later plays by itself, and a playing
+  card whose preview is taken away (the item hidden) stops.
 
 The card hears `ov:card-preview` (it bubbles) when a preview starts, `{ on: true, video }`, and when it stops,
 `{ on: false }`. Live counts preview views with it. While one plays the card has the class `ovcp-playing`.
