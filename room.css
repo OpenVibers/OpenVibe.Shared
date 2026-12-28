@@ -97,6 +97,9 @@
 .ovk-card-media > img { transition: transform .5s cubic-bezier(.2, .7, .2, 1); }
 .ovk-card-video { opacity: 0; transition: opacity .25s; }
 .ovk-card.is-playing .ovk-card-video { opacity: 1; }
+/* A finger holding a card's picture (kit-web.js): the hold is the preview's, not the link's menu or a text selection. */
+.ovk-card.is-pressing { -webkit-user-select: none; user-select: none; }
+.ovk-card.is-pressing .ovk-card-link { -webkit-touch-callout: none; }
 .ovk-card-noimg { position: absolute; inset: 0; display: grid; place-items: center; color: var(--room-accent, var(--ovk-accent)); background: radial-gradient(120% 90% at 28% 18%, color-mix(in srgb, var(--room-accent, var(--ovk-accent)) 24%, transparent), transparent 72%), var(--ovk-panel-2); }
 .ovk-card-noimg .ovk-i { width: 30%; max-width: 60px; height: auto; aspect-ratio: 1; stroke-width: 1.5; }
 /* No picture but a person (2026-11-01): their face, large, over a soft blur of it, not a lone icon in an empty box. */
