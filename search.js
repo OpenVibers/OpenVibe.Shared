@@ -912,7 +912,6 @@
      * is its markup when it was built, without its place in the list. A kept row is only given its new number.
      */
     const saysOf = (n) => n.outerHTML.replace(/ (?:id="ovs-o\d+"|data-i="\d+")/g, '');
-    const who = () => { const u = ctx.user; return u && !u.is_anon ? String(u.subject || u.id || u.username || 'someone') : 'anon'; };
     function settle(parts) {
         const had = new Map();
         for (const n of listEl.children) if (n.__ovsSays) { const l = had.get(n.__ovsSays); if (l) l.push(n); else had.set(n.__ovsSays, [n]); }
@@ -920,8 +919,8 @@
             // The Apps, the home screen, the feed: each its own keeper. A part that fills itself for one person (the notices)
             // is never taken for an older one: it says the same before its answer comes, whoever is signed in.
             if (n.__ovsView || n.parentNode === listEl) return n;
-            // Only for the same person: a card may hold what somebody typed into it.
-            const says = `${who()}\n${saysOf(n)}`, same = (had.get(says) || []).shift();
+            // Only within one opening: a card may hold what somebody typed into it, and somebody else may open the menu next.
+            const says = `${openSeq}\n${saysOf(n)}`, same = (had.get(says) || []).shift();
             if (!same) { n.__ovsSays = says; return n; }
             const was = same.querySelectorAll('.ovs-opt');
             n.querySelectorAll('.ovs-opt').forEach((o, i) => { if (was[i]) { was[i].id = o.id; was[i].setAttribute('data-i', o.getAttribute('data-i')); } });
@@ -3344,9 +3343,14 @@
      * size it came with back. Kept in this browser. The side at the button stays where it is.
      */
     const SIZE_KEY = 'ov-menu-size', SIZE_MIN = { w: 380, h: 340 };
-    const sizeRoom = () => { const t = parseFloat(el.style.getPropertyValue('--ovs-top')) || 0; return { w: innerWidth - 16, h: innerHeight - t - 24 }; };
-    function setSize(size, keep) {
-        const room = sizeRoom();
+    // The edge at the button stands still for the whole opening (is-right: its right edge, --ovs-fix from the window's), so the
+    // other one has the room up to 8 px from its side of the window. Before a side is known (it is opening): the whole window.
+    const sizeRoom = (opening) => {
+        const n = (k) => parseFloat(el.style.getPropertyValue(k)) || 0, right = el.classList.contains('is-right');
+        return { w: innerWidth - 8 - (opening ? 8 : Math.max(8, right ? n('--ovs-fix') : n('--ovs-left'))), h: innerHeight - n('--ovs-top') - 24 };
+    };
+    function setSize(size, keep, opening) {
+        const room = sizeRoom(opening);
         const fit = (v, lo, hi) => Math.round(Math.max(Math.min(lo, hi), Math.min(hi, v)));
         el.classList.toggle('has-size', !!size);
         if (!size) { el.style.removeProperty('--ovs-w'); el.style.removeProperty('--ovs-h'); if (keep) try { localStorage.removeItem(SIZE_KEY); } catch { /* */ } return; }
@@ -3354,19 +3358,22 @@
         el.style.setProperty('--ovs-w', `${w}px`); el.style.setProperty('--ovs-h', `${h}px`);
         if (keep) try { localStorage.setItem(SIZE_KEY, JSON.stringify({ w, h })); } catch { /* a private window */ }
     }
-    /** Which side can move: the panel starts at its button until the window's right edge stops it; then that edge stands still. */
+    /** Which side can move, once an opening: the panel starts at its button unless the window's right edge stops it; then its right edge is the fixed one. */
     function freeSide() {
         const panel = el.querySelector('.ovs-panel'), left = parseFloat(el.style.getPropertyValue('--ovs-left'));
-        el.classList.toggle('is-right', (Number.isFinite(left) ? left : 12) + panel.offsetWidth + 8 >= innerWidth - 1);
+        const right = (Number.isFinite(left) ? left : 12) + panel.offsetWidth + 8 >= innerWidth - 1;
+        el.style.setProperty('--ovs-fix', `${Math.max(8, innerWidth - (panel.offsetLeft + panel.offsetWidth))}px`);   // offsets: the opening move's transform is not in them
+        el.classList.toggle('is-right', right);
     }
     function sizeMenu() {
         const panel = el.querySelector('.ovs-panel');
         if (!panel) return;
+        el.classList.remove('is-right');   // asked again for this opening's button
         let saved = null;
         try { saved = JSON.parse(localStorage.getItem(SIZE_KEY)); } catch { /* */ }
-        setSize(saved && Number.isFinite(saved.w) && Number.isFinite(saved.h) ? saved : null);
+        setSize(saved && Number.isFinite(saved.w) && Number.isFinite(saved.h) ? saved : null, false, true);
         // Its free side is the one away from the button: known once it stands where it opens.
-        requestAnimationFrame(() => { if (!el.classList.contains('is-open')) return; freeSide(); });
+        requestAnimationFrame(() => { if (el.classList.contains('is-open')) freeSide(); });
         if (panel.querySelector('.ovs-size')) return;
         for (const way of ['x', 'y', 'xy']) {
             const grip = document.createElement(way === 'xy' ? 'button' : 'div');
@@ -3387,18 +3394,18 @@
                 const done = () => {
                     grip.removeEventListener('pointermove', move); grip.removeEventListener('pointerup', done); grip.removeEventListener('pointercancel', done);
                     el.classList.remove('is-sizing');
-                    if (next) { setSize(next, true); freeSide(); }
+                    if (next) setSize(next, true);
                 };
                 grip.addEventListener('pointermove', move); grip.addEventListener('pointerup', done); grip.addEventListener('pointercancel', done);
             });
-            grip.addEventListener('dblclick', () => { setSize(null, true); freeSide(); });
+            grip.addEventListener('dblclick', () => setSize(null, true));
             if (way === 'xy') grip.addEventListener('keydown', (e) => {
                 const out = el.classList.contains('is-right') ? -24 : 24;   // the free edge goes where the arrow points
                 const step = { ArrowLeft: [-out, 0], ArrowRight: [out, 0], ArrowUp: [0, -24], ArrowDown: [0, 24] }[e.key];
                 if (!step) return;
                 e.preventDefault(); e.stopPropagation();
                 const r = panel.getBoundingClientRect();
-                setSize({ w: r.width + step[0], h: r.height + step[1] }, true); freeSide();
+                setSize({ w: r.width + step[0], h: r.height + step[1] }, true);
             });
             panel.appendChild(grip);
         }

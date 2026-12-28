@@ -783,6 +783,7 @@ html[data-ov-motion=off] .ovs-starttabs .ovs-tab::after, html[data-ov-motion=off
   .ovs.ovs-anchored .ovs-panel { --ovs-pl: clamp(8px, var(--ovs-left, 12px), calc(100vw - min(var(--ovs-w, 720px), calc(100vw - 16px)) - 8px)); width: min(var(--ovs-w, 720px), calc(100vw - 16px)); }
   /* Its border counts in its size, or every drag of the corner would add it once more. */
   .ovs.ovs-anchored .ovs-panel { box-sizing: border-box; }
+  .ovs.ovs-anchored.is-right .ovs-panel { --ovs-pl: max(8px, calc(100vw - var(--ovs-fix, 8px) - min(var(--ovs-w, 720px), calc(100vw - 16px)))); }   /* its right edge stands still */
   .ovs.ovs-anchored.has-size .ovs-panel { height: min(var(--ovs-h, 80vh), calc(100dvh - var(--ovs-top, 0px) - 24px)); max-height: none; }
   .ovs.is-sizing, .ovs.is-sizing * { user-select: none; -webkit-user-select: none; }
   .ovs.is-sizing iframe { pointer-events: none; }

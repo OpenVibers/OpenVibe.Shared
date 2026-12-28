@@ -98,6 +98,12 @@ const BOX = `(() => { const r = document.querySelector('.ovs-panel').getBounding
         await p.evaluate(`${BURGER}.click(), true`);
         await h.eventually(async () => assert.strictEqual((await box()).right_side, a.right_side, 'the same free side at full width'), { timeout: 4000 });
         await wait(400);
+        // The edge at the button never moves, whichever way and however far the other one goes; the grip keeps its side.
+        for (const step of [-500, 200, -90, 340]) {
+            await drag(out * step, 0);
+            const x = await box();
+            assert.ok(x.right_side === a.right_side && Math.abs(a.right_side ? x.right - a.right : x.left - a.left) <= 1, `the fixed edge: ${JSON.stringify([a, x])}`);
+        }
         await drag(out * -2000, -2000);
         const small = await box();
         assert.ok(small.w >= 380 && small.h >= 340, `never too small to use: ${JSON.stringify(small)}`);
