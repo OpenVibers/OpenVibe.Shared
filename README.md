@@ -273,8 +273,9 @@ require('openvibe-shared/endless-animations').check(path.join(__dirname, '..', '
 ```
 
 `check()` fails on a new endless animation that repaints, on a name on the list that is gone (the
-list may shrink, never grow), and on a stylesheet that uses `ov-ring` or `ov-ripple` with a
-different text. This library's own list is in `test/endless-animations-light.test.js`.
+list may shrink, never grow), and on a stylesheet that uses or defines `ov-ring` or `ov-ripple`
+with a different text (keyframes belong to the page, so one other text changes every ring). It
+reads `-webkit-animation` as `animation`, as Chrome does. This library's own list is in `test/endless-animations-light.test.js`.
 
 ### Metrics and readiness (server)
 

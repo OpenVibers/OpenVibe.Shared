@@ -22,9 +22,11 @@
  *   require('openvibe-shared/endless-animations').check(path.join(__dirname, '..', 'public'), [ ... what is still allowed ... ]);
  *
  * check() fails on an endless animation that repaints and is not on the list, on a name on the list that is gone (the
- * list may shrink, never grow), and on a stylesheet that uses ov-ring or ov-ripple without their one text.
- * Within one rule it reads animation, animation-name and animation-iteration-count in order, as the browser does; a
- * name and a count set in two different rules for the same element are not joined.
+ * list may shrink, never grow), and on a stylesheet that uses or defines ov-ring or ov-ripple without their one text
+ * (keyframes are the page's, not the sheet's: another text in any sheet changes every ring on the page).
+ * Within one rule it reads animation, animation-name and animation-iteration-count (and their -webkit- names, which
+ * Chrome plays as the same) in order, as the browser does; a name and a count set in two different rules for the same
+ * element are not joined.
  */
 const assert = require('assert');
 const fs = require('fs');
@@ -48,6 +50,9 @@ function splitTop(v) {
     return out;
 }
 const squash = (s) => s.replace(/\s+/g, '').replace(/;\}/g, '}');
+// An iteration count is endless when one of its words is the keyword (in any case, also as a var() fallback); a name
+// that only contains the word, such as glow-infinite, is not.
+const endless = (v) => v.split(/[\s(),]+/).some((w) => w.toLowerCase() === 'infinite');
 
 function cssFiles(root) {
     const out = [];
@@ -100,28 +105,29 @@ function scan(root) {
             for (const d of m[1].split(';')) {
                 const i = d.indexOf(':');
                 if (i <= 0) continue;
-                const prop = d.slice(0, i).trim().toLowerCase();
+                const prop = d.slice(0, i).trim().toLowerCase().replace(/^-webkit-(?=animation)/, '');
                 let value = d.slice(i + 1).trim();
                 const important = /!\s*important\s*$/i.test(value);
                 value = value.replace(/!\s*important\s*$/i, '').trim();
                 if (prop === 'animation') {
                     const items = splitTop(value);
                     put('names', items.map(known), important);
-                    put('counts', items.map((a) => /\binfinite\b/.test(a)), important);
+                    put('counts', items.map(endless), important);
                 } else if (prop === 'animation-name') put('names', splitTop(value).map(known), important);
-                else if (prop === 'animation-iteration-count') put('counts', splitTop(value).map((c) => /\binfinite\b/.test(c)), important);
+                else if (prop === 'animation-iteration-count') put('counts', splitTop(value).map(endless), important);
                 else continue;
                 for (const n of splitTop(value).map(known)) if (n && KEYFRAMES[n]) used.add(n);
             }
             const counts = set.counts.list;
             const list = set.names.list.map((name, i) => [name, counts.length ? counts[i % counts.length] : false]);
-            for (const [name, endless] of list) {
+            for (const [name, forever] of list) {
                 if (!name) continue;
-                if (!endless || !props.has(name)) continue;
+                if (!forever || !props.has(name)) continue;
                 const h = [...props.get(name)].filter((p) => !LIGHT.has(p));
                 if (h.length) heavy.add(`${s.file} ${name}: ${h.sort().join(', ')}`);
             }
         }
+        for (const k of s.frames) if (KEYFRAMES[k.name]) used.add(k.name);
         for (const name of used) {
             const own = s.frames.filter((k) => k.name === name);
             if (!own.length || own.some((k) => squash(k.text) !== squash(KEYFRAMES[name]))) faults.push(`${s.file} ${name}: carry it as ${KEYFRAMES[name]}`);
