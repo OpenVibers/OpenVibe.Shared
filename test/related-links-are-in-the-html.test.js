@@ -25,6 +25,8 @@ assert.match(html, /<span class="ovrl-quote">The best minute<\/span>/);
 assert.equal((html.match(/<li>/g) || []).length, 2, 'this site and a repeat are left out');
 assert.ok(!html.includes('openvibe.wiki/other'), 'never this site');
 assert.equal(related.render({ items: [], site: 'openvibe.wiki' }), '', 'nothing to show prints nothing');
+const styled = related.render({ items: rows, site: 'openvibe.wiki', css: '/shared/ov-related.css?v=abc' });
+assert.match(styled, /^<link id="ov-related-css" rel="stylesheet" href="\/shared\/ov-related\.css\?v=abc"><section class="ovrl"/, 'the caller may bring the stylesheet for readers without scripts');
 
 // Safety: no script, no other network, no secret in a link, no user name in a link.
 assert.equal(related.cards([{ url: 'javascript:alert(1)', title: 'x' }]).length, 0);

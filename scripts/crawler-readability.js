@@ -120,9 +120,12 @@ function page(html, { url = '', type = null } = {}) {
     if (noAlt.length) add('img-no-alt', noAlt.length + (noAlt.length === 1 ? ' image without an alt attribute' : ' images without an alt attribute'));
     if (main) {
         // A date the site writes is a short line of its own ("Published 3 March 2026"): it belongs in a <time>. A date inside
-        // a person's own words or code is theirs, not the site's, and is left alone. Only the innermost such line is counted.
+        // a person's own words or code is theirs, not the site's, and is left alone; so is a date inside a headline or a
+        // link, which is a title and not a date line (an outlet's own "PM Letter to NHS workers: 23 December 2026").
+        // Only the innermost such line is counted.
         const dated = [...main.querySelectorAll('*')].filter((el) => {
             if (el.tagName === 'TIME' || el.closest('time') || el.querySelector('time') || el.closest('pre, code, samp')) return false;
+            if (el.closest('a, h1, h2, h3, h4, h5, h6')) return false;
             const words = visibleText(el);
             return words.length <= 80 && DATE_TEXT.test(words);
         });

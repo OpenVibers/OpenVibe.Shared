@@ -8,7 +8,7 @@
  *
  *   const related = require('openvibe-shared/related');
  *   const items = await related.search(page.title, { site: 'openvibe.wiki', here: page.url });   // or your own public API's rows
- *   html += related.render({ items, q: page.title, site: 'openvibe.wiki' });
+ *   html += related.render({ items, q: page.title, site: 'openvibe.wiki', css: serve.url('ov-related.css') });
  *
  * The rules are the browser file's: https only, an OpenVibe host only, never this site or this page, once each, at
  * most `limit` (12) cards. Nothing is invented: a card is a row a public API answered. A link carrying a token, key,
@@ -68,7 +68,7 @@ function cards(rows, { site = '', here = '', limit = 6 } = {}) {
  * The cards as the markup ov-related.css styles (`items` are cards from cards(), or rows with the same fields).
  * Returns '' when there is nothing to show, so a page never prints an empty section.
  */
-function render({ title = 'Elsewhere on OpenVibe', items = [], q = '', site = '', limit = 6 } = {}) {
+function render({ title = 'Elsewhere on OpenVibe', items = [], q = '', site = '', limit = 6, css = '' } = {}) {
     const list = cards(items, { site, limit });
     if (!list.length) return '';
     const heading = clean(title, 80) || 'Elsewhere on OpenVibe';
@@ -79,8 +79,10 @@ function render({ title = 'Elsewhere on OpenVibe', items = [], q = '', site = ''
         const meta = [it.kind && !it.image ? it.kind : '', it.site].filter(Boolean).join(' · ');
         return `<li><a class="ovrl-card" href="${esc(it.url)}" rel="noopener">${pic}<span class="ovrl-t">${esc(it.title)}</span><span class="ovrl-s">${esc(meta)}</span></a></li>`;
     }).join('');
-    // data-ov-ssr tells ov-related.js the place is already drawn: it leaves the server's links alone.
-    return `<section class="ovrl" data-ov-related data-ov-ssr data-q="${esc(clean(q, 200))}" data-site="${esc(site)}" data-limit="${Math.max(1, Math.min(12, Number(limit) || 6))}">`
+    // data-ov-ssr tells ov-related.js the place is already drawn: it leaves the server's links alone. `css` is the address
+    // of ov-related.css on this site: a reader without scripts gets the look too (the browser file reuses this link).
+    return (css ? `<link id="ov-related-css" rel="stylesheet" href="${esc(css)}">` : '')
+        + `<section class="ovrl" data-ov-related data-ov-ssr data-q="${esc(clean(q, 200))}" data-site="${esc(site)}" data-limit="${Math.max(1, Math.min(12, Number(limit) || 6))}">`
         + `<h2 class="ovrl-h">${esc(heading)}</h2><ul class="ovrl-row">${row}</ul></section>`;
 }
 

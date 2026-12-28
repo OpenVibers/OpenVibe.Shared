@@ -68,6 +68,11 @@ const theirs = audit.page('<html><head><title>x</title></head><body><main><h1>A 
 assert.ok(!theirs.problems.some((p) => p.code === 'date-not-time'), 'no date-not-time for a writer\'s own dates');
 const ours = audit.page('<html><head><title>x</title></head><body><main><h1>A paste</h1><p>' + words + '</p><p>Published 3 March 2026</p></main></body></html>', { url: 'https://openvibe.community/p/x' });
 assert.strictEqual(ours.problems.filter((p) => p.code === 'date-not-time').length, 1, 'one short line the site wrote is named once');
+const titles = audit.page('<html><head><title>x</title></head><body><main><h1>The wire</h1><p>' + words + '</p>'
+    + '<ul><li><a href="https://example.gov/x" rel="nofollow">PM Letter to NHS workers: 23 December 2026</a></li></ul>'
+    + '<h2><a href="/p/1">My recap of 3 March 2026</a></h2><p class="meta">Published <a href="/u/ana">Ana</a> on 3 March 2026</p>'
+    + '</main></body></html>', { url: 'https://openvibe.news/wire' });
+assert.strictEqual(titles.problems.filter((p) => p.code === 'date-not-time').length, 1, 'a date inside a headline or a link is part of the title; the line around a name is the site\'s');
 
 const md = '# A recording of the stream\n\n' + words + '\n\n[The post about it](https://openvibe.community/p/abc)\n';
 assert.deepStrictEqual(audit.twin({ html: good, markdown: md, url: 'https://openvibe.video/watch?v=1', type: 'video' }).problems, []);
