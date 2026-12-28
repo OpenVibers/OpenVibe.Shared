@@ -1215,7 +1215,9 @@ function mount(app, { descriptor = {}, render, auto = true, search = null, class
             }
             // Rendering is for reads only. A Markdown selector is not authority to replace a native write.
             if (!read) return next();
-            let page = docs || (render ? await render(path, { query: url.searchParams }) : null);
+            // `host` is the name the reader asked for: a service that answers for more than one site (openvibe.chat and
+            // openvibe.party) renders the twin of the site that was asked for.
+            let page = docs || (render ? await render(path, { query: url.searchParams, host: String(req.headers.host || req.hostname || '').toLowerCase() }) : null);
             // A page that names its authors (render() → { authors: ['usr_…'] }) says no when any of them turned AI training off.
             // Named is named also when it comes from the page's class (a getter) or prototype, not only from its own fields.
             if (page && typeof page === 'object' && 'authors' in page) {
