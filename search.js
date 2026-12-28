@@ -912,6 +912,7 @@
      * is its markup when it was built, without its place in the list. A kept row is only given its new number.
      */
     const saysOf = (n) => n.outerHTML.replace(/ (?:id="ovs-o\d+"|data-i="\d+")/g, '');
+    const who = () => { const u = ctx.user; return u && !u.is_anon ? String(u.subject || u.id || u.username || 'someone') : 'anon'; };
     function settle(parts) {
         const had = new Map();
         for (const n of listEl.children) if (n.__ovsSays) { const l = had.get(n.__ovsSays); if (l) l.push(n); else had.set(n.__ovsSays, [n]); }
@@ -919,7 +920,8 @@
             // The Apps, the home screen, the feed: each its own keeper. A part that fills itself for one person (the notices)
             // is never taken for an older one: it says the same before its answer comes, whoever is signed in.
             if (n.__ovsView || n.parentNode === listEl) return n;
-            const says = saysOf(n), same = (had.get(says) || []).shift();
+            // Only for the same person: a card may hold what somebody typed into it.
+            const says = `${who()}\n${saysOf(n)}`, same = (had.get(says) || []).shift();
             if (!same) { n.__ovsSays = says; return n; }
             const was = same.querySelectorAll('.ovs-opt');
             n.querySelectorAll('.ovs-opt').forEach((o, i) => { if (was[i]) { was[i].id = o.id; was[i].setAttribute('data-i', o.getAttribute('data-i')); } });
@@ -3352,6 +3354,11 @@
         el.style.setProperty('--ovs-w', `${w}px`); el.style.setProperty('--ovs-h', `${h}px`);
         if (keep) try { localStorage.setItem(SIZE_KEY, JSON.stringify({ w, h })); } catch { /* a private window */ }
     }
+    /** Which side can move: the panel starts at its button until the window's right edge stops it; then that edge stands still. */
+    function freeSide() {
+        const panel = el.querySelector('.ovs-panel'), left = parseFloat(el.style.getPropertyValue('--ovs-left'));
+        el.classList.toggle('is-right', (Number.isFinite(left) ? left : 12) + panel.offsetWidth + 8 >= innerWidth - 1);
+    }
     function sizeMenu() {
         const panel = el.querySelector('.ovs-panel');
         if (!panel) return;
@@ -3359,7 +3366,7 @@
         try { saved = JSON.parse(localStorage.getItem(SIZE_KEY)); } catch { /* */ }
         setSize(saved && Number.isFinite(saved.w) && Number.isFinite(saved.h) ? saved : null);
         // Its free side is the one away from the button: known once it stands where it opens.
-        requestAnimationFrame(() => { if (!el.classList.contains('is-open')) return; const cx = parseFloat(el.style.getPropertyValue('--ovs-cx')); el.classList.toggle('is-right', (Number.isFinite(cx) ? cx : 0) > innerWidth / 2); });
+        requestAnimationFrame(() => { if (!el.classList.contains('is-open')) return; freeSide(); });
         if (panel.querySelector('.ovs-size')) return;
         for (const way of ['x', 'y', 'xy']) {
             const grip = document.createElement(way === 'xy' ? 'button' : 'div');
@@ -3380,18 +3387,18 @@
                 const done = () => {
                     grip.removeEventListener('pointermove', move); grip.removeEventListener('pointerup', done); grip.removeEventListener('pointercancel', done);
                     el.classList.remove('is-sizing');
-                    if (next) setSize(next, true);
+                    if (next) { setSize(next, true); freeSide(); }
                 };
                 grip.addEventListener('pointermove', move); grip.addEventListener('pointerup', done); grip.addEventListener('pointercancel', done);
             });
-            grip.addEventListener('dblclick', () => setSize(null, true));
+            grip.addEventListener('dblclick', () => { setSize(null, true); freeSide(); });
             if (way === 'xy') grip.addEventListener('keydown', (e) => {
                 const out = el.classList.contains('is-right') ? -24 : 24;   // the free edge goes where the arrow points
                 const step = { ArrowLeft: [-out, 0], ArrowRight: [out, 0], ArrowUp: [0, -24], ArrowDown: [0, 24] }[e.key];
                 if (!step) return;
                 e.preventDefault(); e.stopPropagation();
                 const r = panel.getBoundingClientRect();
-                setSize({ w: r.width + step[0], h: r.height + step[1] }, true);
+                setSize({ w: r.width + step[0], h: r.height + step[1] }, true); freeSide();
             });
             panel.appendChild(grip);
         }
