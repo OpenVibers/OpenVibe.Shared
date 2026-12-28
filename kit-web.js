@@ -511,20 +511,28 @@
                 };
                 raf = requestAnimationFrame(step);
             };
-            const stop = () => { touched = true; clearTimeout(due); due = 0; document.removeEventListener('visibilitychange', arm); halt(); resnap(); };
+            // The document hears about this strip only while its peek waits for a hidden tab to be shown (seen, due, and
+            // the tab hidden): a listener made for every strip outlived a Boost swap, which keeps the document, and held
+            // each detached strip and its cards, more with every page (review of e2a470e8). It goes when it is heard,
+            // when the strip leaves the view, is touched or has peeked.
+            let waiting = false;
+            const unwait = () => { if (!waiting) return; waiting = false; document.removeEventListener('visibilitychange', shown); };
+            const shown = () => { if (document.hidden) return; unwait(); arm(); };
+            const stop = () => { touched = true; clearTimeout(due); due = 0; unwait(); halt(); resnap(); };
             ['pointerdown', 'wheel', 'focusin', 'touchstart'].forEach((ev) => track.addEventListener(ev, stop, { passive: true, once: true }));
             // Whether the peek may run now: read again when it is due, since the strip can leave the view, the tab can be
             // hidden, the strip can be removed or motion turned off in the 350 ms between. A peek nobody saw is not spent.
+            const kind = () => drift || (!fine && typeof matchMedia === 'function' && matchMedia('(any-pointer: coarse)').matches);
             const may = () => {
                 if (!inView || peeked || touched || still() || document.hidden || !track.isConnected) return false;
                 const max = track.scrollWidth - track.clientWidth;
                 if (max <= 4 || track.scrollLeft >= 4) return false;
-                return drift || (!fine && typeof matchMedia === 'function' && matchMedia('(any-pointer: coarse)').matches);
+                return kind();
             };
             const peek = () => {
                 due = 0;
-                if (!may()) return;
-                peeked = true; document.removeEventListener('visibilitychange', arm);
+                if (!may()) { arm(); return; }
+                peeked = true; unwait();
                 // The peek: out along the strip and back, 48 px on a phone, 96 where a strip drifts by itself
                 // (half as far under Calm), then never again. A hidden tab draws no frames, so it waits there too.
                 const far = (drift ? 96 : 48) * gentle();
@@ -534,12 +542,15 @@
                     track.scrollLeft = 0; resnap();
                 });
             };
-            const arm = () => { if (!due && may()) due = setTimeout(peek, 350); };
-            document.addEventListener('visibilitychange', arm);
+            const arm = () => {
+                if (due) return;
+                if (may()) { due = setTimeout(peek, 350); return; }
+                if (document.hidden && inView && !peeked && !touched && track.isConnected && !waiting && kind()) { waiting = true; document.addEventListener('visibilitychange', shown); }
+            };
             new IntersectionObserver((entries) => {
                 for (const e of entries) {
                     inView = e.isIntersecting && e.intersectionRatio >= 0.6;
-                    if (inView) arm(); else { clearTimeout(due); due = 0; if (!e.isIntersecting) halt(); }
+                    if (inView) arm(); else { clearTimeout(due); due = 0; unwait(); if (!e.isIntersecting) halt(); }
                 }
             }, { threshold: [0, 0.6] }).observe(track);
         });

@@ -25,16 +25,25 @@ if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) {
 const ROOT = path.join(__dirname, '..');
 const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Overlap</title><link rel="icon" href="data:,">
 <style>body{margin:0;font:16px/1.4 sans-serif;padding:16px}#wrap{position:relative}input{box-sizing:border-box;font:inherit;height:48px;border:1px solid #888;border-radius:14px;padding:0 14px;width:340px;text-align:center}input::placeholder{font-size:13px;font-weight:300;color:rgb(90, 100, 110)}</style>
-<script>window.OV_TRENDING_API = location.origin + '/api/frame';</script></head>
+<script>window.OV_TRENDING_API = location.origin + '/api/frame';
+// The test runs a page's repeating timer by its period, as the clock would (no sleeping for it): every interval is kept.
+(() => { const set = window.setInterval, clear = window.clearInterval, live = new Map();
+    window.setInterval = (fn, ms, ...a) => { const id = set(fn, ms, ...a); live.set(id, { fn, ms }); return id; };
+    window.clearInterval = (id) => { live.delete(id); return clear(id); };
+    window.__intervals = (ms) => [...live.values()].filter((t) => t.ms === ms).length;
+    window.__runEvery = (ms) => { for (const t of [...live.values()]) if (t.ms === ms) t.fn(); return window.__intervals(ms); }; })();</script></head>
 <body><form id="f" action="/search" method="get" onsubmit="event.preventDefault()"><div id="wrap"><input id="q" name="q" type="search" placeholder="Search the feed" aria-label="Search"></div></form>
 <script src="/ov-trending.js"></script>
 </body></html>`;
+let late = null, lateAsked;
+const asked = new Promise((ok) => { lateAsked = ok; });
 const server = http.createServer((req, res) => {
     if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://x');
     if (u.pathname === '/') { res.writeHead(200, { 'content-type': 'text/html' }); return res.end(PAGE); }
     if (u.pathname === '/ov-trending.js') { res.writeHead(200, { 'content-type': 'text/javascript' }); return res.end(fs.readFileSync(path.join(ROOT, 'ov-trending.js'))); }
     if (u.pathname === '/api/frame/trending') { res.writeHead(200, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ trending: [{ query: 'BRDNBA_2026' }, { query: 'synthesizers' }, { query: 'cooking streams' }] })); }
+    if (u.pathname === '/late.svg') { late = res; lateAsked(); return; }   // held until the test lets the picture arrive
     if (u.pathname === '/api/frame/searched') { res.writeHead(204); return res.end(); }
     res.writeHead(404); return res.end();
 });
@@ -73,7 +82,25 @@ const STATE = `(() => { const i = document.getElementById('q'); const gs = [...d
         await p.evaluate("document.getElementById('pusher').style.width = '30px', 1");
         await until(p, `Math.abs(${lineAt} - ${startOf}) <= 1`, 1500);
         assert.ok(Math.abs((await p.evaluate(lineAt)) - (await p.evaluate(startOf))) <= 1, 'the line follows its box when the box moves');
-        await p.evaluate("(() => { document.getElementById('pusher').remove(); const i = document.getElementById('q'); i.style.width = ''; i.style.flex = ''; document.getElementById('wrap').style.display = ''; return 1; })()");
+        await p.evaluate("document.getElementById('pusher').remove(), 1");
+
+        // late-picture: with motion Off (no rotation re-places the line), a picture beside the box that arrives after the
+        // line's short watch has ended still takes the line along. The watch ended for good: its clock moved on and its
+        // timer run once. The watch used to stop for good there, and the line kept its old place.
+        await p.evaluate("document.documentElement.setAttribute('data-ov-motion', 'off'), 1");
+        await p.evaluate("(() => { const img = document.createElement('img'); img.id = 'pic'; img.alt = ''; img.style.cssText = 'display:block;flex:none'; img.src = '/late.svg'; document.getElementById('q').before(img); return 1; })()");
+        await asked;
+        await until(p, `Math.abs(${lineAt} - ${startOf}) <= 1`, 1500);
+        await p.evaluate("(() => { const real = Date.now; window.__realNow = real; Date.now = () => real.call(Date) + 60000; return window.__runEvery(250); })()");
+        assert.strictEqual(await p.evaluate('window.__intervals(250)'), 0, 'the line\'s watch has ended');
+        const before = await p.evaluate(startOf);
+        late.writeHead(200, { 'content-type': 'image/svg+xml' });
+        late.end('<svg xmlns="http://www.w3.org/2000/svg" width="40" height="2"></svg>');
+        await until(p, `document.getElementById('pic').complete && document.getElementById('pic').naturalWidth === 40`, 3000);
+        assert.ok((await p.evaluate(startOf)) - before >= 39, 'the picture pushed the box along');
+        await until(p, `Math.abs(${lineAt} - ${startOf}) <= 1`, 1500);
+        assert.ok(Math.abs((await p.evaluate(lineAt)) - (await p.evaluate(startOf))) <= 1, 'a picture arriving after the watch ended: the line follows its box');
+        await p.evaluate("(() => { Date.now = window.__realNow; document.getElementById('pic').remove(); document.documentElement.removeAttribute('data-ov-motion'); const i = document.getElementById('q'); i.style.width = ''; i.style.flex = ''; document.getElementById('wrap').style.display = ''; return 1; })()");
 
         // The box's block opens with a transform (the menu's open animation, mid-way on CI's slower Chrome and on the
         // owner's phone): a line placed then starts where typing starts the moment the block settles. 4.286.0: it was

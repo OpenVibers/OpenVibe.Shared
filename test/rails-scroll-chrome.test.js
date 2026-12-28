@@ -32,6 +32,14 @@ const BELOW = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta 
 <div id="drift" data-ovk-scroll="drift" style="display:flex;gap:8px">${chips(12)}</div>
 <div style="height:3000px"></div>
 <script src="/kit-web.js"></script></body></html>`;
+// A desktop page Boost swaps (boost.js replaces <main>'s children, the document stays): ordinary strips and a kit rail,
+// none of which will ever peek on a computer.
+const SWAP = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Swap</title><link rel="icon" href="data:,">
+<link rel="stylesheet" href="/kit.css"><link rel="stylesheet" href="/room.css"></head><body style="margin:0;padding:16px"><main id="m">
+<div data-ovk-scroll style="display:flex;gap:8px">${chips(12)}</div>
+<div data-ovk-scroll style="display:flex;gap:8px;margin-top:24px">${chips(12)}</div>
+<div class="ovk-rail"><button class="ovk-rail-prev" type="button">‹</button><div class="ovk-rail-track" style="display:flex;gap:8px">${chips(12)}</div><button class="ovk-rail-next" type="button">›</button></div>
+</main><script src="/kit-web.js"></script></body></html>`;
 // In the page: bring #drift into view and, the moment it is seen (the kit's observer was made first, so it has been told
 // too), run then(); afterwards watch every frame for ms and report the farthest it scrolled while out of view and in all.
 const SEEN_THEN = (then, ms) => `new Promise((done) => {
@@ -56,6 +64,7 @@ const SEEN_THEN = (then, ms) => `new Promise((done) => {
 const server = http.createServer((req, res) => {
     const u = new URL(req.url, 'http://x');
     if (u.pathname === '/') { res.writeHead(200, { 'content-type': 'text/html' }); return res.end(PAGE); }
+    if (u.pathname === '/swap') { res.writeHead(200, { 'content-type': 'text/html' }); return res.end(SWAP); }
     if (u.pathname === '/below') { res.writeHead(200, { 'content-type': 'text/html' }); return res.end(BELOW); }
     if (u.pathname === '/kit.css' || u.pathname === '/room.css' || u.pathname === '/kit-web.js') { res.writeHead(200, { 'content-type': u.pathname.endsWith('.css') ? 'text/css' : 'application/javascript' }); return res.end(fs.readFileSync(path.join(ROOT, u.pathname.slice(1)))); }
     res.writeHead(404); return res.end();
@@ -184,7 +193,33 @@ const server = http.createServer((req, res) => {
         await r.goto(`${base}/below`);
         const off = await r.evaluate(SEEN_THEN("() => document.documentElement.setAttribute('data-ov-motion', 'off')", 1200), 10000);
         assert.strictEqual(off.far, 0, `Off before the peek is due: no peek (${JSON.stringify(off)})`);
+        // hidden-then-shown: a strip seen while the tab is hidden waits for it, and peeks once it is shown (the tab's
+        // listener is made only then, and goes once heard). The tab's state is the page's document.hidden, set here.
+        await r.goto(`${base}/below`);
+        await r.evaluate("window.__hidden = true; Object.defineProperty(document, 'hidden', { configurable: true, get: () => window.__hidden }); 1");
+        const hid = await r.evaluate(SEEN_THEN('() => {}', 900), 10000);
+        assert.strictEqual(hid.far, 0, `a hidden tab: no peek (${JSON.stringify(hid)})`);
+        await r.evaluate("window.__hidden = false; document.dispatchEvent(new Event('visibilitychange')); 1");
+        await eventually(async () => assert.ok(await r.evaluate("document.getElementById('drift').scrollLeft") > 0, 'shown again: the strip peeks'));
+        await eventually(async () => assert.strictEqual(await r.evaluate("document.getElementById('drift').scrollLeft"), 0, 'and glides back'));
         await r.close();
+        // swap-frees-strips: a computer's ordinary strips never peek, so nothing outside them may hold on to them: after a
+        // Boost swap (and a garbage collection) every strip and card is gone. The peek's tab listener on the document,
+        // made for every strip, kept each detached strip and its cards alive, and every navigation added more.
+        const d = await h.openPage(browser, context, { width: 1280, height: 800 });
+        await d.goto(`${base}/swap`);
+        // A computer: no touch screen (headless Chrome reports no pointer at all; a mouse never peeks either).
+        assert.strictEqual(await d.evaluate("matchMedia('(any-pointer: coarse)').matches"), false, 'a computer: no touch screen');
+        await d.evaluate(`new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => {
+            window.__gone = [...document.querySelectorAll('[data-ovk-scroll], .ovk-rail-track, [data-ovk-scroll] > span, .ovk-rail-track > span')].map((e) => new WeakRef(e));
+            document.getElementById('m').replaceChildren();
+            done(window.__gone.length);
+        })))`, 10000);
+        await d.evaluate('new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(1))))', 10000);
+        await d.send('HeapProfiler.collectGarbage');
+        const kept = await d.evaluate('window.__gone.filter((r) => r.deref()).length');
+        assert.strictEqual(kept, 0, `after the swap no strip or card is kept (${kept} of ${await d.evaluate('window.__gone.length')} still alive)`);
+        await d.close();
         console.log('rails-scroll-chrome: edge fades, the position bar, one drift peek then still, a touch or leaving the view stops it mid-glide, no peek unseen, nothing on a short strip');
     } finally { await browser.close(); server.close(); fs.rmSync(tmpDir, { recursive: true, force: true }); }
 })().catch((e) => { console.error(e); process.exit(1); });

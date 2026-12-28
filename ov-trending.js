@@ -806,6 +806,15 @@
         // the lines that show, once a frame.
         document.addEventListener('animationend', replace, { passive: true, capture: true });
         document.addEventListener('transitionend', replace, { passive: true, capture: true });
+        // The watch above ends a moment after the last trigger, so whatever moves a box later must start it again
+        // (review of e2a470e8: with motion Off nothing else re-places a line, and a picture that loaded beside a box
+        // after the watch left its line at the old place). A picture or frame arriving or failing (its words take room;
+        // neither event bubbles: heard on the way down), a font arriving, and, where the browser reports it, any layout
+        // shift on the page each start the watch again; with no line showing it stops at its first look.
+        document.addEventListener('load', followSoon, { passive: true, capture: true });
+        document.addEventListener('error', followSoon, { passive: true, capture: true });
+        if (document.fonts && document.fonts.addEventListener) document.fonts.addEventListener('loadingdone', followSoon);
+        try { if (typeof PerformanceObserver === 'function' && (PerformanceObserver.supportedEntryTypes || []).includes('layout-shift')) new PerformanceObserver(followSoon).observe({ type: 'layout-shift' }); } catch { /* */ }
         new MutationObserver(rotate).observe(document.documentElement, { attributes: true, attributeFilter: ['data-ov-motion'] });
     }
 
