@@ -689,13 +689,18 @@ const NO_FLOATING = "!document.querySelector('#ovdk-pill, .ovdk-pill') && [...do
             await until(p, "document.querySelector('.ovs.is-open [data-dock=\"vibe\"]') && document.querySelector('.ovs [data-dock=\"vibe\"]').getAttribute('aria-selected') === 'true'", 'the menu on Vibe');
             await until(p, "!!document.querySelector('.ovs-door-host .ovse-hello-face.is-actor .ovse-face')", 'your Actor greets a new session');
             await p.evaluate("document.querySelector('.ovs-door-host .ovse-menu').click()");
-            // 4.317.0: your agents fold into one row; the chevron opens the full cards (state, spend, Pause).
+            // The chooser keeps Actor's settings, state, spend and Pause reachable through AI settings.
             await until(p, "!!document.querySelector('.ovs-door-host .ovse-agents-fold')", 'your agents, folded');
             await p.evaluate("(() => { const f = document.querySelector('.ovs-door-host .ovse-agents-fold'); if (f.getAttribute('aria-expanded') !== 'true') f.click(); return 1; })()");
-            const me = await until(p, "(() => { const a = document.querySelector('.ovs-door-host .ovse-actor:not([hidden])'); return a && /today/.test(a.innerText) ? { text: a.innerText.replace(/\\s+/g, ' '), name: (a.querySelector('.ovse-actor-top b') || {}).textContent, go: (a.querySelector('.ovse-actor-go') || { getAttribute() { return null; } }).getAttribute('aria-label') } : null; })()", 'its card');
+            await until(p, "!!document.querySelector('.ovs-door-host .ovse-ai-settings')", 'AI settings');
+            await p.evaluate("document.querySelector('.ovs-door-host .ovse-ai-settings').click()");
+            await until(p, "!![...document.querySelectorAll('.ovse-yai-r')].find(r => r.querySelector('b').textContent === 'Juniper')", 'Actor settings');
+            await p.evaluate("[...document.querySelectorAll('.ovse-yai-r')].find(r => r.querySelector('b').textContent === 'Juniper').click()");
+            const me = await until(p, "(() => { const a = document.querySelector('.ovse-sheet .ovse-ag-top'); return a ? { text: a.textContent, name: a.querySelector('.ovse-ag-name').value, go: document.querySelector('.ovse-ag-acts button').getAttribute('aria-label') } : null; })()", 'its settings');
             assert.strictEqual(me.name, 'Juniper', 'its name');
             assert.match(me.text, /Ready · \$0\.12 of \$1\.00 today/, 'its state and today\'s spend');
-            assert.strictEqual(me.go, 'Pause Juniper', 'and Pause on its card');
+            assert.strictEqual(me.go, 'Pause Juniper', 'and Pause in its settings');
+            await p.evaluate("document.querySelector('.ovse-sheet.is-in .ovse-sheet-h button').click()");
             await p.evaluate("document.querySelector('.ovs-door-host .ovse-dclose').click()");
             await until(p, "!!document.querySelector('.ovs-door-host .ovse-compose textarea[data-ov-trending=\"off\"]')", 'the writing box, without ghost suggestions');
             const readsBeforeSend = runsReads;

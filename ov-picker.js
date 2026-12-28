@@ -285,7 +285,7 @@
             const r = anchor.getBoundingClientRect(), w = box.offsetWidth, h = box.offsetHeight, vw = root.innerWidth, vh = root.innerHeight;
             const left = Math.max(12, Math.min(r.left, vw - w - 12));
             const below = r.bottom + 8 + h <= vh - 12 || r.top < vh / 2;
-            const top = below ? Math.min(r.bottom + 8, vh - h - 12) : Math.max(12, r.top - 8 - h);
+            const top = Math.max(12, below ? Math.min(r.bottom + 8, vh - h - 12) : r.top - 8 - h);
             box.style.left = `${Math.round(left)}px`; box.style.top = `${Math.round(top)}px`;
             box.style.transformOrigin = `${Math.round(r.left + r.width / 2 - left)}px ${below ? '0' : '100%'}`;
         };
@@ -293,6 +293,10 @@
         topLayer(veil, true); topLayer(box, true);
         if (anchor && anchor.setAttribute) anchor.setAttribute('aria-expanded', 'true');
         place();
+        // Its stylesheet can arrive after the first measurement. Keep the menu by its
+        // button when styles or loaded rows change its size, including that first open.
+        const placement = !asSheet && typeof root.ResizeObserver === 'function' ? new root.ResizeObserver(place) : null;
+        if (placement) placement.observe(box);
         requestAnimationFrame(() => { veil.classList.add('is-in'); box.classList.add('is-in'); });
         const firstOn = matches.findIndex((e) => chosen.has(String(e.row.id)));
         if (firstOn >= 0) upTo(firstOn);
@@ -358,6 +362,7 @@
             // leave a clickable stale row behind -- picks are rejected once closed.
             box.setAttribute('inert', ''); veil.setAttribute('inert', ''); box.style.pointerEvents = 'none'; veil.style.pointerEvents = 'none';
             if (seen) seen.disconnect();
+            if (placement) placement.disconnect();
             current = current && current.box === box ? null : current;
             root.removeEventListener('resize', onResize);
             if (geometryFrame) cancelAnimationFrame(geometryFrame);

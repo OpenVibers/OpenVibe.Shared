@@ -9,8 +9,9 @@ const serveCss = require('./helpers/serve-css');
 //   • the person sends, and the Frame's POST /runs names Codes;
 //   • picking your Actor works the same way, so the kept choice is the person's, not a fixed one;
 //   • with nothing picked, the default (Auto) stays: no agent is named;
-//   • an earlier session open in the menu (your Actor's, ?past=1) does not take the question: it waits in a new
-//     session's box and goes to Codes, the agent picked, never as the next message of that other session;
+//   • an earlier session open in the menu (?past=1, one of Codes' own: with Codes picked the list shows Codes' sessions)
+//     does not take the question: it waits in a new session's box and goes to Codes, the agent picked, never as the next
+//     message of that other session;
 //   • an Ask the person walks away from (the menu closed before Vibe loaded) is not filled in when Vibe opens later.
 const assert = require('assert');
 const fs = require('fs');
@@ -33,12 +34,12 @@ const page = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta n
     if (s.startsWith('https://openvibe.network/api/frame?')) return J(${JSON.stringify(FRAME)});
     if (s === 'https://openvibe.network/api/frame/actor/faces') return J({ agents: [] });
     if (s.startsWith('https://openvibe.network/api/frame/actor')) return J({ id: 'act_1', name: 'Juniper', enabled: true, status: 'idle', now: {}, asks: [] });
-    // ?past=1: an earlier session with your Actor, in the list.
+    // ?past=1: an earlier session with Codes, in the list.
     const PAST = /past=1/.test(location.search); const GET = !o || !o.method || o.method === 'GET';
-    if (PAST && s.startsWith('https://openvibe.network/api/frame/runs/actor%3Atsk_9/steps')) return J({ steps: [{ seq: 1, kind: 'message', from: 'person', text: 'Plan my week' }, { seq: 2, kind: 'message', from: 'agent', text: 'Your week is planned.' }], next: null });
-    if (PAST && s === 'https://openvibe.network/api/frame/runs/actor%3Atsk_9' && GET) return J({ id: 'run_9', ref: 'actor:tsk_9', status: 'done', title: 'Plan my week', agent: { id: 'actor', name: 'Juniper', product: 'actor' } });
-    if (PAST && s.startsWith('https://openvibe.network/api/frame/runs/actor%3Atsk_9/') && !GET) return J({ ok: true }, true, 201);
-    if (s.startsWith('https://openvibe.network/api/frame/runs') && GET) return J({ runs: PAST ? [{ id: 'run_9', ref: 'actor:tsk_9', status: 'done', title: 'Plan my week', product: 'actor', agent: { id: 'actor', name: 'Juniper', product: 'actor' }, updated_at: new Date().toISOString() }] : [], next: null });
+    if (PAST && s.startsWith('https://openvibe.network/api/frame/runs/codes%3Atsk_9/steps')) return J({ steps: [{ seq: 1, kind: 'message', from: 'person', text: 'Plan my week' }, { seq: 2, kind: 'message', from: 'agent', text: 'Your week is planned.' }], next: null });
+    if (PAST && s === 'https://openvibe.network/api/frame/runs/codes%3Atsk_9' && GET) return J({ id: 'run_9', ref: 'codes:tsk_9', status: 'done', title: 'Plan my week', product: 'codes', agent: { id: 'codes', name: 'Codes', product: 'codes' } });
+    if (PAST && s.startsWith('https://openvibe.network/api/frame/runs/codes%3Atsk_9/') && !GET) return J({ ok: true }, true, 201);
+    if (s.startsWith('https://openvibe.network/api/frame/runs') && GET) return J({ runs: PAST ? [{ id: 'run_9', ref: 'codes:tsk_9', status: 'done', title: 'Plan my week', product: 'codes', agent: { id: 'codes', name: 'Codes', product: 'codes' }, updated_at: new Date().toISOString() }] : [], next: null });
     if (s === 'https://openvibe.network/api/frame/runs') return J({ id: 'run_1', ref: 'actor:tsk_1', status: 'running', title: 'Article' }, true, 201);
     if (s.startsWith('https://')) return J({}, false, 404);
     return realFetch(u, o);
@@ -125,7 +126,7 @@ const server = http.createServer((req, res) => {
             await askFromPage(d);
             assert.strictEqual((await sent(d)).agent, undefined, `${width}: with no pick, Auto chooses`);
 
-            // An earlier session with your Actor open in the menu, Codes picked: the page's Ask (its button reached
+            // An earlier session with Codes open in the menu, Codes picked: the page's Ask (its button reached
             // with Tab, or OpenVibeNavbar.askAgent) waits in a new session's box and goes to Codes.
             const o = await h.openPage(browser, await browser.newContext(), { width, height: 844 });
             await load(o, '?past=1');
@@ -143,7 +144,7 @@ const server = http.createServer((req, res) => {
             assert.ok(await o.evaluate(`!!document.querySelector('.ovs-door-host .ovse-hello-face.is-code')`), `${width}: the new session's hello is Codes'`);
             const other = await sent(o);
             assert.strictEqual(other.agent, 'codes', `${width}: Codes answers the page's question`);
-            assert.deepStrictEqual(await o.evaluate(`window.__calls.filter((c) => /actor%3Atsk_9\\/messages/.test(c.u)).length`), 0, `${width}: nothing is said in the earlier session`);
+            assert.deepStrictEqual(await o.evaluate(`window.__calls.filter((c) => /codes%3Atsk_9\\/messages/.test(c.u)).length`), 0, `${width}: nothing is said in the earlier session`);
         }
 
         // Walked away: the page's Ask, then the menu closed while Vibe still loads. Opening Vibe later, the box is empty.

@@ -89,7 +89,7 @@ const server = http.createServer((req, res) => {
         await p.evaluate("(() => { const a = document.getElementById('openvibe-burger'); const b = document.getElementById('openvibe-search-btn'); ((a && a.getBoundingClientRect().width) ? a : b).click(); return 1; })()");
         assert.ok(await until(p, "!!document.querySelector('.ovs.is-open [data-tab=\"vibe\"]')"), 'the menu opened');
 
-        // Vibe: your agents in one row; the full cards a tap away; the sessions tight.
+        // Vibe: your agents in one row; the full chooser a tap away; the sessions tight.
         await p.evaluate("document.querySelector('.ovs [data-tab=\"vibe\"]').click(), 1");
         assert.ok(await until(p, "!!document.querySelector('.ovs .ovse-menu')"), 'Vibe opened');
         await p.evaluate("(() => { const m = document.querySelector('.ovs .ovse-menu'); if (m.getAttribute('aria-expanded') !== 'true') m.click(); return 1; })()");
@@ -100,9 +100,10 @@ const server = http.createServer((req, res) => {
                 fullNames: shown.every(x=>{const n=x.querySelector('.ovse-actor-top b');return n&&n.scrollWidth<=n.clientWidth+1&&n.scrollHeight<=n.clientHeight+1}), last: shown.at(-1)?.querySelector('.ovse-actor-top b')?.textContent, set: shown.some((x) => { const s = x.querySelector('.ovse-actor-set'); return !!(s && s.getBoundingClientRect().width); }) }; })()`;
         const folded = await h.eventually(async () => { const x = await p.evaluate(AGENTS); assert.ok(x && x.folded && x.cards >= 2 && x.rows === 1 && x.fullNames && x.last === 'All' && !x.set && x.expanded === 'false', `your agents fold into one row (${JSON.stringify(x)})`); return x; });
         await p.evaluate("document.querySelector('.ovs .ovse-agents-fold').click(), 1");
-        await h.eventually(async () => { const x = await p.evaluate(AGENTS); assert.ok(x && !x.folded && x.rows === x.cards && x.set && x.expanded === 'true', `one tap opens the full cards, their settings with them (${JSON.stringify(x)})`); });
+        await h.eventually(async () => { const x = await p.evaluate(AGENTS); assert.ok(x && x.folded && x.rows === 1 && x.expanded === 'true', `one tap opens the chooser under the pills (${JSON.stringify(x)})`); });
+        assert.ok(await until(p, "!!document.querySelector('.ovs .ovse-agent-list:not([hidden]) .ovse-ai-settings')"), 'the chooser includes AI settings');
         await p.evaluate("document.querySelector('.ovs .ovse-agents-fold').click(), 1");
-        await h.eventually(async () => { const x = await p.evaluate(AGENTS); assert.ok(x && x.folded, 'and folds them again'); });
+        await h.eventually(async () => { const x = await p.evaluate(AGENTS); assert.ok(x && x.folded && x.expanded === 'false', 'and closes the chooser again'); });
         const rows = await h.eventually(async () => {
             const x = await p.evaluate("[...document.querySelectorAll('.ovs .ovse-runs .ovse-row:not(.is-ghost)')].slice(0, 4).map((r) => Math.round(r.getBoundingClientRect().height))");
             assert.ok(x.length >= 3 && x.every((v) => v >= 44 && v <= 56), `the sessions are tight rows, 44 to 56 px (${x})`); return x;

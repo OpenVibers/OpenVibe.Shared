@@ -52,7 +52,7 @@
 /* 4.317.0 (the owner's phone, 11-18: "reduce spacing, padding"): a session row is one tight line of words under its title. */
 .ovse-runs .ovse-row { min-height: 50px; padding: 6px 10px; gap: 10px; }
 .ovse-runs .ovse-row .ovse-face.is-m { width: 36px; height: 36px; }
-/* Your agents (4.317.0): folded, one row of three, face and name; open, the full cards; the chevron turns between them. */
+/* The agent pills filter sessions; the chevron opens the full chooser below them. */
 .ovse-agents { display: grid; gap: 6px; margin: 2px 10px 8px; }
 .ovse-agents > .ovse-actor { margin: 0; }
 .ovse-agents > .ovse-agents-fold { justify-self: end; width: 36px; height: 28px; min-height: 28px; border-radius: 10px; color: var(--ovse-mute); }
@@ -67,8 +67,17 @@
 .ovse-agents.is-folded .ovse-codes-face svg, .ovse-agents.is-folded .ovse-ai-face svg { width: 17px; height: 17px; }
 .ovse-agents.is-folded .ovse-actor-who.is-working .ovse-actor-top b { color: var(--ovse-acc2); }
 .ovse-agents.is-folded .ovse-actor-who.is-asks .ovse-actor-top b { color: var(--warning-text, var(--warning, #f5a524)); }
-.ovse-agents.is-folded > .ovse-agents-fold { flex: none; align-self: center; width: 32px; height: 40px; min-height: 40px; }
+.ovse-agents.is-folded > .ovse-agents-fold { flex: none; align-self: center; width: 44px; height: 44px; min-height: 44px; }
+.ovse-agents.is-folded .ovse-actor-who { min-height: 44px; }
+.ovse-agents button { touch-action: manipulation; }
+.ovse-agent-list { margin: 0 10px 10px; padding: 10px; border: 1px solid var(--ovse-line); border-radius: 14px; background: var(--ovse-card); }
+.ovse-agent-list > b { display: block; margin: 0 4px 6px; }
+.ovse-agent-choice { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; padding: 8px; border: 0; border-radius: 10px; background: transparent; color: var(--ovse-fg); font: inherit; text-align: left; text-decoration: none; cursor: pointer; }
+.ovse-agent-choice small { margin-left: auto; color: var(--ovse-dim); }
+.ovse-agent-choice:hover, .ovse-agent-choice[aria-pressed=true] { background: color-mix(in srgb, var(--ovse-acc) 18%, transparent); }
+.ovse-agent-choice[aria-pressed=true] { box-shadow: inset 3px 0 var(--ovse-acc); }
 .ovse-agents.is-folded .ovse-agents-fold svg { transform: none; }
+.ovse-agents.is-folded .ovse-agents-fold[aria-expanded=true] svg { transform: rotate(180deg); }
 .ovse-agents.is-turning > .ovse-actor { animation: ovse-agents-in .3s cubic-bezier(.2, .8, .2, 1) both; }
 .ovse-agents.is-turning > .ovse-actor:nth-child(2) { animation-delay: 30ms; } .ovse-agents.is-turning > .ovse-actor:nth-child(3) { animation-delay: 60ms; }
 @keyframes ovse-agents-in { from { opacity: .4; transform: translateY(calc(-4px * var(--ov-move, 1))) scale(.98); } }
