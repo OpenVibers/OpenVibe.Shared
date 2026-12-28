@@ -770,6 +770,7 @@ html[data-ov-motion=off] .ovs-youpanel { animation: none; }
   .ovs-starttabs .ovs-tab { height: 60px; padding: 0 6px; gap: 10px; font-size: 17px; }
   .ovs-starttabs .ovs-tab .ovs-tab-ic, .ovs-starttabs .ovs-tab .ovs-tab-ic .ov-icon { width: 28px; height: 28px; }
   .ovs-starttabs .ovs-tab .ovs-tab-av { width: 28px; height: 28px; }
+  .ovs-starttabs .ovs-tab > span:not(.ovs-tab-ic) { padding-bottom: 1px; }   /* the word's middle on the tile's, measured (icon-alignment.js) */
 }
 @container ovs-places (min-width: 900px) { .ovs-starttabs .ovs-tab { font-size: 18.5px; } }
 @container ovs-places (max-width: 560px) { .ovs-starttabs .ovs-tab { gap: 7px; font-size: 15px; } }
