@@ -345,8 +345,12 @@ html[data-ov-motion=off] .ovse-gm, html[data-ov-motion=off] .ovse-gsheet { anima
 html[data-ov-motion="off"] .ovse-how-c, html[data-ov-motion="off"] .ovse-setup, html[data-ov-motion="off"] .ovse-setup-r { animation: none; }
 .ovse-top:empty { display: none; }
 .ovse-face.is-xl { width: 60px; height: 60px; border-radius: 22px; }
-.ovse-me-face.is-working { box-shadow: 0 0 0 2px var(--ovse-bg), 0 0 0 4px var(--ovse-acc2); animation: ovse-ring 1.8s ease-in-out infinite; }
-@keyframes ovse-ring { 50% { box-shadow: 0 0 0 2px var(--ovse-bg), 0 0 0 4px color-mix(in srgb, var(--ovse-acc2) 35%, transparent); } }
+/* Working: the ring dims and comes back. The dim ring is drawn once over it (::before; ::after is the face's state dot) and
+   only fades in and out (openvibe-shared/endless-animations). */
+.ovse-me-face.is-working { position: relative; overflow: visible; box-shadow: 0 0 0 2px var(--ovse-bg), 0 0 0 4px var(--ovse-acc2); }
+.ovse-me-face.is-working::before { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0;
+    box-shadow: 0 0 0 2px var(--ovse-bg), 0 0 0 4px color-mix(in srgb, var(--ovse-acc2) 35%, var(--ovse-bg)); animation: ov-ring 1.8s ease-in-out infinite; }
+@keyframes ov-ring { 50% { opacity: var(--ov-ring-o, 1); transform: scale(var(--ov-ring-s, 1)); } }
 .ovse-hello-face.is-actor { background: none; box-shadow: none; width: auto; height: auto; }
 
 /* faces */
@@ -492,15 +496,23 @@ html[data-ov-motion="off"] .ovse-live .ovse-live-t::after { animation: none; }
 .ovse-dots i { position: relative; width: 6px; height: 6px; border-radius: 50%; background: color-mix(in srgb, var(--ovse-dim) 70%, transparent); animation: ovse-dot-in .3s cubic-bezier(.2, 1.2, .4, 1) calc(var(--i, 0) * 40ms) both; }
 .ovse-dots i + i { margin-left: 10px; }
 .ovse-dots i + i::before { content: ""; position: absolute; right: 100%; top: 50%; width: 10px; height: 1.5px; margin-top: -.75px; background: color-mix(in srgb, var(--ovse-dim) 45%, transparent); }
-.ovse-dots i.is-now { background: var(--ovse-accent, var(--accent, #60a5fa)); animation: ovse-dot-pulse 1.1s ease-in-out infinite; }
+/* Now: the dot grows in a soft halo. Both are one disc drawn once over the dot that grows and fades, and the dot itself stays
+   still: an animation inside an animated element is played by the page, not beside it (openvibe-shared/endless-animations). */
+.ovse-dots i.is-now { background: var(--ovse-accent, var(--accent, #60a5fa)); animation: none; }
+.ovse-dots i.is-now::after { content: ""; position: absolute; inset: -4px; border-radius: 50%; pointer-events: none; opacity: 0; --ov-ring-s: 1.5;
+    background: radial-gradient(circle closest-side, var(--ovse-accent, var(--accent, #60a5fa)) 42.86%, color-mix(in srgb, var(--ovse-accent, var(--accent, #60a5fa)) 22%, transparent) 42.86%);
+    animation: ov-ring 1.1s ease-in-out infinite; }
 @keyframes ovse-dot-in { from { transform: scale(0); opacity: 0; } }
-@keyframes ovse-dot-pulse { 50% { transform: scale(1.5); box-shadow: 0 0 0 4px color-mix(in srgb, var(--ovse-accent, var(--accent, #60a5fa)) 22%, transparent); } }
+@keyframes ovse-dot-pulse { 50% { transform: scale(1.5); } }
 .ovse-thinks-list { list-style: none; margin: 4px 10px 8px 22px; padding: 0; position: relative; }
 .ovse-thinks-list::before { content: ""; position: absolute; left: 5px; top: 10px; bottom: 10px; width: 1.5px; background: var(--ovse-line); }
 .ovse-thinks-list li { position: relative; padding: 4px 0 8px 22px; color: var(--ovse-dim); font-size: 14px; animation: ovse-in .28s cubic-bezier(.2, .8, .2, 1) both; }
 .ovse-thinks-list li::before { content: ""; position: absolute; left: 1px; top: 10px; width: 9px; height: 9px; border-radius: 50%; background: var(--ovse-bg, var(--bg, #0b0f1a)); border: 2px solid color-mix(in srgb, var(--ovse-dim) 70%, transparent); box-sizing: border-box; }
+.ovse-thinks-list li.is-now { isolation: isolate; }
 .ovse-thinks-list li.is-now::before { border-color: var(--ovse-accent, var(--accent, #60a5fa)); animation: ovse-dot-pulse 1.1s ease-in-out infinite; }
-html[data-ov-motion="off"] .ovse-dots i, html[data-ov-motion="off"] .ovse-thinks-list li, html[data-ov-motion="off"] .ovse-thinks-list li::before { animation: none; }
+.ovse-thinks-list li.is-now::after { content: ""; position: absolute; z-index: -1; left: -3px; top: 6px; width: 17px; height: 17px; border-radius: 50%; pointer-events: none; opacity: 0;
+    background: color-mix(in srgb, var(--ovse-accent, var(--accent, #60a5fa)) 22%, transparent); --ov-ring-s: 1.5; animation: ov-ring 1.1s ease-in-out infinite; }
+html[data-ov-motion="off"] .ovse-dots i, html[data-ov-motion="off"] .ovse-dots i::after, html[data-ov-motion="off"] .ovse-thinks-list li, html[data-ov-motion="off"] .ovse-thinks-list li::before, html[data-ov-motion="off"] .ovse-thinks-list li::after { animation: none; }
 .ovse-fold { width: 16px; height: 16px; margin-left: auto; color: var(--ovse-mute); transition: transform .2s; }
 details[open] > summary > .ovse-fold { transform: rotate(180deg); }
 .ovse-acts { border: 1px solid var(--ovse-line); background: var(--ovse-card); }

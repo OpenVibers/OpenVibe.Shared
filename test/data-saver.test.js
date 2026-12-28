@@ -73,15 +73,17 @@ P = player('');
 assert.strictEqual(P.playbackPolicy({ saveData: true, effectiveType: '4g' }).preload, 'none', 'Auto follows the browser');
 assert.strictEqual(P.playbackPolicy({ effectiveType: '4g' }).preload, 'auto', 'Auto on a fast link is unchanged');
 
-// 5. Home previews: Saver keeps the still art; Full plays them under Save-Data; Auto follows the browser.
-const homeSrc = read('ov-home.js').replace('root.OpenVibeHome = {', 'root.OpenVibeHome = { _still: still,');
+// 5. Card previews (ov-card-preview.js: the Feed's, the kit's, every site's): Saver keeps the still art; Full plays them
+// under Save-Data; Auto follows the browser.
+const previewSrc = read('ov-card-preview.js').replace('root.OVCardPreview = api;', 'root.OVCardPreview = Object.assign(api, { _still: quiet });');
+assert.notStrictEqual(previewSrc, read('ov-card-preview.js'), 'the test reaches the preview\'s own rule');
 function still(mark, saveData) {
     const { document } = parseHTML('<html><body></body></html>');
     if (mark) document.documentElement.setAttribute('data-ov-motion', 'full');
     if (mark && mark !== 'full-motion') document.documentElement.setAttribute('data-ov-data', mark);
     const g = {};
-    new Function('globalThis', 'document', 'navigator', 'matchMedia', homeSrc)(g, document, { connection: { saveData } }, () => ({ matches: false }));
-    return g.OpenVibeHome._still();
+    new Function('globalThis', 'document', 'navigator', 'matchMedia', previewSrc)(g, document, { connection: { saveData } }, () => ({ matches: false }));
+    return g.OVCardPreview._still();
 }
 assert.strictEqual(still('saver', false), true, 'Saver: no preview plays by itself');
 assert.strictEqual(still('full', true), false, 'Full: previews play under Save-Data');
@@ -94,119 +96,70 @@ assert.ok(/row\('data', 'Data', \[\['auto', 'Auto'\], \['full', 'Full'\], \['sav
 assert.ok(/Still pictures, no previews\. A video plays when you tap it\./.test(look));
 assert.ok(/@media \(pointer:coarse\)\{\.ovlk \.ovlk-seg button\{min-height:44px\}\}/.test(read('ov-look.css')));
 
-// 7. Every site's kit cards (kit-web.js) make the same choice as Menu Home: a hover under Saver loads no preview, Full
-//    plays it under the browser's Save-Data, Auto follows the browser. The choice is asked at the hover, so a pick made
-//    after the page loaded counts.
+// 7. Every site's kit cards make the same choice as the Feed: since #1350 their preview is the shared one
+//    (ov-card-preview.js, from kit.card's data-ov-preview). A hover under Saver plays nothing (a still), Full plays under
+//    the browser's Save-Data, Auto follows the browser. The choice is asked at the hover, so a pick made after the page
+//    loaded counts, and a card already playing when Saver is picked (ov:display) stops at once and loads no more.
 function kitCard(mark, connection) {
     const kit = require('../kit.js');
-    const { window, document } = parseHTML('<html><body>' + kit.card({ title: 'A clip', href: '/c/1', image: 'https://openvibe.live/t.jpg', video: 'https://openvibe.live/p.mp4' }) + '</body></html>');
-    if (mark) document.documentElement.setAttribute('data-ov-data', mark);
-    const c = { window, document, navigator: { connection }, matchMedia: () => ({ matches: true, addEventListener() {} }), setTimeout, clearTimeout, requestAnimationFrame: () => 0, cancelAnimationFrame() {}, ResizeObserver: class { observe() {} }, IntersectionObserver: class { observe() {} }, console, URL, module: { exports: {} } };
+    const { window, document } = parseHTML('<html><head></head><body>' + kit.card({ title: 'A clip', href: '/c/1', image: 'https://openvibe.live/t.jpg', video: 'https://openvibe.live/p.mp4' }) + '</body></html>');
+    const html = document.documentElement;
+    html.setAttribute('data-ov-motion', 'full');
+    if (mark) html.setAttribute('data-ov-data', mark);
+    // The 250 ms rest and the play's microtask are run by hand: no waiting in the test. A video plays, pauses and drops its file as a browser's does.
+    const timers = new Map(), tasks = []; let next = 1;
+    const log = { plays: 0, pauses: 0, loads: 0 }, make = document.createElement.bind(document);
+    document.createElement = (tag) => {
+        const el = make(tag);
+        if (String(tag).toLowerCase() === 'video') Object.assign(el, { play() { el.playing = true; log.plays++; return Promise.resolve(); }, pause() { el.playing = false; log.pauses++; }, load() { log.loads++; }, canPlayType: () => '' });
+        return el;
+    };
+    const c = { window, document, navigator: { connection }, matchMedia: () => ({ matches: false }), setTimeout: (fn) => { timers.set(next, fn); return next++; }, clearTimeout: (id) => timers.delete(id), setInterval: () => 0, clearInterval() {}, queueMicrotask: (fn) => tasks.push(fn), getComputedStyle: () => ({ position: 'relative' }), CustomEvent: window.CustomEvent, console };
     c.globalThis = c;
+    c.addEventListener = window.addEventListener.bind(window);
     vm.createContext(c);
-    vm.runInContext(read('kit-web.js'), c);
-    c.module.exports.enhance(document);
-    const card = document.querySelector('.ovk-card'), v = card.querySelector('video');
-    // As in a browser, src is the attribute (linkedom keeps a loose property), and load() after dropping it stops the file.
-    Object.defineProperty(v, 'src', { configurable: true, get: () => v.getAttribute('src') || '', set: (x) => v.setAttribute('src', x) });
-    v.pauses = 0; v.loads = 0; v.load = () => { v.loads++; };
-    v.play = () => { v.playing = true; return Promise.resolve(); }; v.pause = () => { v.playing = false; v.pauses++; };
-    const hover = () => { v.playing = false; card.dispatchEvent(new window.Event('mouseenter')); return { src: v.src || '', playing: !!v.playing }; };
-    const state = () => ({ src: v.src, loads: v.loads, playing: !!v.playing, shown: card.classList.contains('is-playing'), pauses: v.pauses });
-    const pick = (mark) => { if (mark) document.documentElement.setAttribute('data-ov-data', mark); else document.documentElement.removeAttribute('data-ov-data'); window.dispatchEvent(new window.Event('ov:display')); };
-    return { hover, state, pick, html: document.documentElement };
+    vm.runInContext(read('ov-card-preview.js'), c);
+    Object.defineProperty(document.getElementById('ov-card-preview-css'), 'sheet', { value: {} });   // its look has come
+    const card = document.querySelector('.ovk-card[data-ov-preview]');
+    const hover = () => {
+        const e = new window.Event('pointerenter', { bubbles: true }); e.pointerType = 'mouse'; card.dispatchEvent(e);
+        const due = Array.from(timers.values()); timers.clear(); due.forEach((fn) => fn());
+        tasks.splice(0).forEach((fn) => fn());
+        return state();
+    };
+    const state = () => { const v = card.querySelector('video.ovcp-media'); return { shown: !!v, src: (v && v.src) || '', playing: !!(v && v.playing), preload: (v && v.preload) || '' }; };
+    const pick = (m) => { if (m) html.setAttribute('data-ov-data', m); else html.removeAttribute('data-ov-data'); window.dispatchEvent(new window.Event('ov:display')); };
+    return { hover, state, pick, html, log };
 }
-const NONE = { src: '', playing: false }, PLAYS = { src: 'https://openvibe.live/p.mp4', playing: true };
-assert.deepStrictEqual(kitCard('saver', { saveData: false }).hover(), NONE, 'Saver: a hovered card loads no preview');
-assert.deepStrictEqual(kitCard('', { saveData: true }).hover(), NONE, 'Auto under Save-Data: no preview');
-assert.deepStrictEqual(kitCard('', { effectiveType: '2g' }).hover(), NONE, 'Auto on 2G: no preview');
+const MP4 = 'https://openvibe.live/p.mp4';
+const STILL = { shown: true, src: MP4, playing: false, preload: 'metadata' }, PLAYS = { shown: true, src: MP4, playing: true, preload: 'auto' };
+const GONE = { shown: false, src: '', playing: false, preload: '' };
+assert.deepStrictEqual(kitCard('saver', { saveData: false }).hover(), STILL, 'Saver: a hovered card plays no preview');
+assert.deepStrictEqual(kitCard('', { saveData: true }).hover(), STILL, 'Auto under Save-Data: no preview plays');
+assert.deepStrictEqual(kitCard('', { effectiveType: '2g' }).hover(), STILL, 'Auto on 2G: no preview plays');
 assert.deepStrictEqual(kitCard('full', { saveData: true }).hover(), PLAYS, 'Full: the preview plays under Save-Data');
 assert.deepStrictEqual(kitCard('', { saveData: false, effectiveType: '4g' }).hover(), PLAYS, 'Auto on a fast link: unchanged');
 assert.deepStrictEqual(kitCard('', undefined).hover(), PLAYS, 'no connection info: unchanged');
 {
     const k = kitCard('', { saveData: false });
     k.html.setAttribute('data-ov-data', 'saver');
-    assert.deepStrictEqual(k.hover(), NONE, 'Saver picked after the page loaded: the next hover loads nothing');
+    assert.deepStrictEqual(k.hover(), STILL, 'Saver picked after the page loaded: the next hover plays nothing');
 }
-// active-kit-card-saver-pick: a card already playing its preview when Saver is picked (the Look panel, another tab:
-// ov:display) goes back to its still art at once and stops loading; Full and Auto picks leave it playing.
 {
     const k = kitCard('full', { saveData: true });
     assert.deepStrictEqual(k.hover(), PLAYS, 'Full: the hovered card plays');
-    k.pick('full');
-    assert.deepStrictEqual(k.state(), { src: 'https://openvibe.live/p.mp4', loads: 0, playing: true, shown: true, pauses: 0 }, 'a Full pick changes nothing');
+    const loads = k.log.loads;
     k.pick('saver');
-    assert.deepStrictEqual(k.state(), { src: '', loads: 1, playing: false, shown: false, pauses: 1 }, 'Saver picked while it plays: still art, paused, no file loading');
-    k.pick('saver');
-    assert.strictEqual(k.state().pauses, 1, 'the same pick again pauses nothing twice');
+    assert.deepStrictEqual(k.state(), GONE, 'Saver picked while it plays: the card\'s own picture again, the video gone');
+    assert.strictEqual(k.log.loads, loads + 1, 'and its file was dropped (load() after removing the src), so it loads no more');
     k.pick('full');
     assert.deepStrictEqual(k.hover(), PLAYS, 'back to Full: the next hover plays again');
 }
 {
     const k = kitCard('', { saveData: false, effectiveType: '4g' });
     assert.deepStrictEqual(k.hover(), PLAYS, 'Auto on a fast link: the hovered card plays');
-    k.pick('');
-    assert.deepStrictEqual(k.state(), { src: 'https://openvibe.live/p.mp4', loads: 0, playing: true, shown: true, pauses: 0 }, 'an Auto pick on a fast link changes nothing');
     k.pick('saver');
-    assert.deepStrictEqual(k.state(), { src: '', loads: 1, playing: false, shown: false, pauses: 1 }, 'Saver from Auto: still art, paused');
-}
-// kit-card-hold-saver: on a touch screen with a fine pointer as well (a touch laptop), main's hold preview (#1346) and the
-// Saver watcher meet. Under Saver a hold shows a still from the middle (main's rule); a later ov:display (any Look pick
-// while Saver stays on) leaves that still alone. A hold that plays under Full stops when Saver is picked.
-function kitHold(mark) {
-    const kit = require('../kit.js');
-    const { window, document } = parseHTML('<html><body>' + kit.card({ title: 'A clip', href: '/c/1', image: 'https://openvibe.live/t.jpg', video: 'https://openvibe.live/p.mp4' }) + '</body></html>');
-    if (mark) document.documentElement.setAttribute('data-ov-data', mark);
-    // The 350 ms hold timer is run by hand: no waiting in the test.
-    const timers = new Map(); let next = 1;
-    const c = { window, document, navigator: {}, matchMedia: (q) => ({ matches: /pointer: fine/.test(q), addEventListener() {} }), setTimeout: (fn) => { timers.set(next, fn); return next++; }, clearTimeout: (id) => timers.delete(id), requestAnimationFrame: () => 0, cancelAnimationFrame() {}, ResizeObserver: class { observe() {} }, IntersectionObserver: class { observe() {} }, console, URL, module: { exports: {} } };
-    c.globalThis = c;
-    vm.createContext(c);
-    vm.runInContext(read('kit-web.js'), c);
-    c.module.exports.enhance(document);
-    const card = document.querySelector('.ovk-card'), v = card.querySelector('video'), pic = card.querySelector('.ovk-card-media');
-    Object.defineProperty(v, 'src', { configurable: true, get: () => v.getAttribute('src') || '', set: (x) => v.setAttribute('src', x) });
-    v.pauses = 0; v.loads = 0; v.load = () => { v.loads++; }; v.readyState = 0;
-    v.play = () => { v.playing = true; return Promise.resolve(); }; v.pause = () => { v.playing = false; v.pauses++; };
-    pic.getBoundingClientRect = () => ({ left: 0, top: 0, right: 100, bottom: 60, width: 100, height: 60 });
-    const touch = (type, pts) => { const e = new window.Event(type, { bubbles: true, cancelable: true }); e.touches = pts; pic.dispatchEvent(e); };
-    const hold = () => { touch('touchstart', [{ clientX: 50, clientY: 30 }]); const due = Array.from(timers.values()); timers.clear(); due.forEach((fn) => fn()); };
-    const lift = () => touch('touchend', []);
-    const state = () => ({ src: v.src, playing: !!v.playing, shown: card.classList.contains('is-playing'), preload: v.preload || '' });
-    const pick = (m) => { if (m) document.documentElement.setAttribute('data-ov-data', m); else document.documentElement.removeAttribute('data-ov-data'); window.dispatchEvent(new window.Event('ov:display')); };
-    const hover = () => card.dispatchEvent(new window.Event('mouseenter'));
-    return { hold, lift, state, pick, hover };
-}
-{
-    const k = kitHold('saver');
-    k.hold();
-    assert.deepStrictEqual(k.state(), { src: 'https://openvibe.live/p.mp4', playing: false, shown: true, preload: 'metadata' }, 'Saver: a hold shows a still from the middle (main #1346)');
-    k.pick('saver');
-    assert.deepStrictEqual(k.state(), { src: 'https://openvibe.live/p.mp4', playing: false, shown: true, preload: 'metadata' }, 'a later Look pick under Saver leaves the held still in place');
-    k.lift();
-    assert.strictEqual(k.state().shown, false, 'letting go ends the still');
-}
-{
-    // The held still made to play by a mouse hover (Data turned to Full during the hold) is a playing preview again: a
-    // Saver pick stops it there, before the finger lets go.
-    const k = kitHold('saver');
-    k.hold();
-    k.pick('full');
-    k.hover();
-    assert.deepStrictEqual(k.state(), { src: 'https://openvibe.live/p.mp4', playing: true, shown: true, preload: 'metadata' }, 'Full, then a hover on the held card: it plays');
-    k.pick('saver');
-    assert.deepStrictEqual(k.state(), { src: '', playing: false, shown: false, preload: 'metadata' }, 'Saver picked while that plays: still art, no file loading');
-    k.lift();
-    assert.deepStrictEqual(k.state(), { src: '', playing: false, shown: false, preload: 'metadata' }, 'letting go after that changes nothing');
-}
-{
-    const k = kitHold('full');
-    k.hold();
-    assert.deepStrictEqual(k.state(), { src: 'https://openvibe.live/p.mp4', playing: true, shown: true, preload: '' }, 'Full: a hold plays the preview');
-    k.pick('saver');
-    assert.deepStrictEqual(k.state(), { src: '', playing: false, shown: false, preload: '' }, 'Saver picked during a playing hold: still art, no file loading');
-    k.lift();
-    assert.deepStrictEqual(k.state(), { src: '', playing: false, shown: false, preload: '' }, 'letting go after that changes nothing');
+    assert.deepStrictEqual(k.state(), GONE, 'Saver from Auto: the video gone');
 }
 
 (async () => {

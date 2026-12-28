@@ -37,7 +37,7 @@ assert.ok(draw(21).querySelector('.ovfd-rich-facts').textContent.includes('news.
 assert.ok(!draw(22).querySelector('.ovfd-media') && draw(22).querySelector('.ovfd-text'));
 assert.ok(draw(23).textContent.includes('plain fallback'));
 assert.ok(!draw(24).querySelector('.ovfd-rich-facts,.ovfd-rich-reply') && !draw(24).textContent.includes('NEW PRIVATE REPLY'));
-assert.ok(!draw(25).querySelector('[data-preview]'));
+assert.ok(!draw(25).querySelector('[data-ov-preview]'));
 assert.ok(!draw(26).querySelector('.ovfd-media') && draw(26).textContent.includes('No picture means no hole.'));
 for (const n of [8,9,10]) {
  const card=draw(n), links=card.querySelectorAll('.ovfd-reel a.ovfd-reel-i');
@@ -50,7 +50,7 @@ console.log('feed-rich-cards: safe supplied article/reply/facts, own-shape galle
 // Network's own run (groupItem: no visibility on a child; the fold ignores visibility). A follower sees what a run showed
 // before this change: three rows of profile pictures or banners, never a fourth tile, and a still for every grouped
 // recording or clip. The same run whose children say they are public gets the grid and the previews. With an
-// IntersectionObserver here, a box that would play says so with data-preview (watchPreview).
+// IntersectionObserver here, a box that would play says so with data-ov-preview (watchPreview).
 {
     const io = []; const IO = class { constructor() { io.push(this); } observe() {} unobserve() {} };
     const withIO = {};
@@ -68,9 +68,9 @@ console.log('feed-rich-cards: safe supplied article/reply/facts, own-shape galle
     for (const kind of ['video', 'clip']) {
         const run = networkRun(kind, 2, { preview:true }), c = card(run);
         assert.equal(c.querySelectorAll('.ovfd-reel-i').length, 2, `${kind}: the run's stills stay`);
-        assert.equal(c.querySelectorAll('.ovfd-reel [data-preview]').length, 0, `${kind}: no grouped preview without a public child`);
+        assert.equal(c.querySelectorAll('.ovfd-reel [data-ov-preview]').length, 0, `${kind}: no grouped preview without a public child`);
         assert.doesNotMatch(c.outerHTML, /followers-only-1\.mp4/, `${kind}: the followers-only preview is not set`);
-        assert.equal(card(flagged(run)).querySelectorAll('.ovfd-reel [data-preview]').length, 2, `${kind}: public children keep their previews`);
+        assert.equal(card(flagged(run)).querySelectorAll('.ovfd-reel [data-ov-preview]').length, 2, `${kind}: public children keep their previews`);
     }
     // A run cut to one by a flagged child (visibleMediaGroup): the child left leads, and it is not the lead, so its
     // visibility is unknown: a still. The same child saying it is public keeps its preview.
@@ -78,12 +78,12 @@ console.log('feed-rich-cards: safe supplied article/reply/facts, own-shape galle
     cut.group.items[0].visibility = 'followers';
     const lone = withIO.OpenVibeHome._project(cut);
     assert.equal(lone.id, cut.group.items[1].id); assert.equal(lone.group, undefined);
-    assert.equal(card(lone).querySelectorAll('[data-preview]').length, 0, 'a child of unknown visibility leads as a still');
+    assert.equal(card(lone).querySelectorAll('[data-ov-preview]').length, 0, 'a child of unknown visibility leads as a still');
     cut.group.items[1].visibility = 'public';
-    assert.equal(card(withIO.OpenVibeHome._project(cut)).querySelectorAll('[data-preview]').length, 1, 'a public child leads with its preview');
+    assert.equal(card(withIO.OpenVibeHome._project(cut)).querySelectorAll('[data-ov-preview]').length, 1, 'a public child leads with its preview');
     // A lone followers-only recording (not folded) carries its own flag: still, as before.
-    assert.equal(card({ ...items[4], visibility:'followers' }).querySelectorAll('[data-preview]').length, 0);
-    assert.equal(card(items[4]).querySelectorAll('[data-preview]').length, 1);
+    assert.equal(card({ ...items[4], visibility:'followers' }).querySelectorAll('[data-ov-preview]').length, 0);
+    assert.equal(card(items[4]).querySelectorAll('[data-ov-preview]').length, 1);
     console.log('feed-rich-cards: Network-shaped runs (no child visibility) show no fourth profile picture and no grouped preview');
 }
 

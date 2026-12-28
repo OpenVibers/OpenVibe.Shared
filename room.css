@@ -93,13 +93,8 @@
 /* ── Cards (kit.card): one card for every kind of thing ── */
 .ovk-card { position: relative; display: flex; flex-direction: column; gap: 10px; min-width: 0; color: var(--ovk-text); }
 .ovk-card-media { position: relative; display: block; aspect-ratio: var(--ovk-ar, 16/9); border-radius: var(--ovk-radius); overflow: hidden; background: var(--ovk-panel-2); isolation: isolate; box-shadow: 0 0 0 1px color-mix(in srgb, var(--ovk-line) 70%, transparent) inset; }
-.ovk-card-media > img, .ovk-card-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.ovk-card-media > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .ovk-card-media > img { transition: transform .5s cubic-bezier(.2, .7, .2, 1); }
-.ovk-card-video { opacity: 0; transition: opacity .25s; }
-.ovk-card.is-playing .ovk-card-video { opacity: 1; }
-/* A finger holding a card's picture (kit-web.js): the hold is the preview's, not the link's menu or a text selection. */
-.ovk-card.is-pressing { -webkit-user-select: none; user-select: none; }
-.ovk-card.is-pressing .ovk-card-link { -webkit-touch-callout: none; }
 .ovk-card-noimg { position: absolute; inset: 0; display: grid; place-items: center; color: var(--room-accent, var(--ovk-accent)); background: radial-gradient(120% 90% at 28% 18%, color-mix(in srgb, var(--room-accent, var(--ovk-accent)) 24%, transparent), transparent 72%), var(--ovk-panel-2); }
 .ovk-card-noimg .ovk-i { width: 30%; max-width: 60px; height: auto; aspect-ratio: 1; stroke-width: 1.5; }
 /* No picture but a person (2026-11-01): their face, large, over a soft blur of it, not a lone icon in an empty box. */

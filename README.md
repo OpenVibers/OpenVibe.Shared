@@ -256,6 +256,27 @@ const server = require('../../server/app').listen(0, '127.0.0.1', async () => {
 });
 ```
 
+### Endless animations (`endless-animations.js`)
+
+An animation that never ends runs as long as the page is open. It may only move or fade something
+(`transform`, `opacity`), because the browser can play those beside the page. One pulsing
+`box-shadow` kept a page 10 to 37 % busy with nobody touching it. For a live dot, ring or glow,
+draw it once in a `::before` or `::after` and animate it with `ov-ring` (it breathes) or
+`ov-ripple` (it goes out). The text of both is in `KEYFRAMES`. Set `--ov-ring-o` and `--ov-ring-s`
+for the opacity and scale at the peak. Do not put the ring inside an element that is animated
+itself: the browser then plays both on the page. A site's own test is three lines:
+
+```js
+'use strict';
+const path = require('path');
+require('openvibe-shared/endless-animations').check(path.join(__dirname, '..', 'public'), [/* what may still repaint */]);
+```
+
+`check()` fails on a new endless animation that repaints, on a name on the list that is gone (the
+list may shrink, never grow), and on a stylesheet that uses or defines `ov-ring` or `ov-ripple`
+with a different text (keyframes belong to the page, so one other text changes every ring). It
+reads `-webkit-animation` as `animation`, as Chrome does. This library's own list is in `test/endless-animations-light.test.js`.
+
 ### Metrics and readiness (server)
 
 ```js
@@ -1122,6 +1143,14 @@ working. Colours follow the site's `--accent`. `OpenVibePlayer.enhance(video)` f
 player-prefs and, when asked, the float. It loads only what the preset needs; `destroy()` takes it all away. The table
 of presets, parts and options, and a demo: [docs/player.md](docs/player.md).
 
+### Card previews (`ov-card-preview.js`)
+
+One moving preview for every video card, on a computer and on a phone. A card takes part by its attributes alone
+(`data-ov-preview`, `-webm`, `-hls`, `-strip`, `-poster`, `-auto`), whatever its classes; navbar.js loads the file once a
+page has one. A resting mouse, keyboard focus or a 350 ms hold plays it, one at a time and muted; Calm, Off and
+Data: Saver get a still. `kit.card({ video })` and the Feed use it. `window.OVCardPreview.stop()` ends the one playing.
+The table of attributes, the behaviour and a demo: [docs/card-preview.md](docs/card-preview.md).
+
 ### What people wear (`items.js`, `items.css`)
 
 The items a person has equipped in OpenVibe.Inventory, drawn the same on every site (plan T21). Mark each name with
@@ -1143,6 +1172,16 @@ someone points at or focuses the name. Hats and particles read Live's definition
 community badge's image (`img.ov-badge`) before the name, from the equipped read's `media_id`. A server that already knows the token writes the class itself. The
 Calm setting and `prefers-reduced-motion` stop the animation. `window.OpenVibeItemsConfig = { api }` points it at
 another Inventory (development).
+
+A name effect (and the warp hat, and `user-card.css`'s rainbow) stands still on a frame chosen for it. `name-motion.js`
+plays it while the name is on the screen and someone is there (a pointer, touch, wheel, scroll or key in the last 5 s):
+at most the newest twelve on the screen, and always the name under the pointer or with the focus. Left alone, each
+plays on to its still frame and stops; Calm plays slower, Off and a print stand still. In an OBS browser source (a chat
+over a stream) the audience is there, so its newest names on the screen move with nobody touching it. The navbar, or
+`items.js` on a page without one, loads it the first time a page draws such a name (once a page); with neither, add
+`<script src="/shared/name-motion.js" defer></script>`. It uses
+one IntersectionObserver and one listener for the page; a new name is found when its paused run starts, not by
+watching the page's changes.
 
 ### A person's stuff on any site (`profile-panel.js`, `profile-panel.css`)
 

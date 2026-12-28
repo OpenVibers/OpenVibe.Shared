@@ -297,4 +297,23 @@
     }
 
     root.OpenVibeItems = { decorate, equipped, definitions, apply, burst, _cache: cache };
+
+    // 12-28: a name effect stands still until name-motion.js plays it (items.css). navbar.js loads it; a page with no
+    // navbar that draws its names with this file (Live's OBS chat, Chat's room embed) gets it from here, beside this file,
+    // the first time a name effect's run starts or for one drawn before. Once a page, whichever of the two asks first.
+    const doc = root.document;
+    const self = (doc && doc.currentScript && doc.currentScript.src) || '';
+    const FX_RUN = /^(nameFx|ovHatWarp$|openvibe-rainbow$)/;
+    function nameMotion(e) {
+        if (e && !FX_RUN.test(e.animationName || '')) return;
+        doc.removeEventListener('animationstart', nameMotion, true);
+        if (root.__ovNameMotionAsked) return;
+        root.__ovNameMotionAsked = true;
+        try { const sc = doc.createElement('script'); sc.src = new URL('name-motion.js', self).href; sc.async = true; doc.head.appendChild(sc); } catch { /* they stand still */ }
+    }
+    if (self && doc && doc.addEventListener) {
+        doc.addEventListener('animationstart', nameMotion, true);
+        const drawn = () => { try { if (doc.querySelector('.ov-fx, .ov-hat-warp, .openvibe-name-fx-rainbow')) nameMotion(); } catch { /* they stand still */ } };
+        if (doc.readyState === 'loading') doc.addEventListener('DOMContentLoaded', drawn, { once: true }); else drawn();
+    }
 })(typeof window !== 'undefined' ? window : globalThis);

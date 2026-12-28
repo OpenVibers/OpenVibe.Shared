@@ -127,5 +127,15 @@ for (const e of pinData.entries) {
     const wrong = await ssr.refresh('wiki', { base, fetch: async () => ({ ok: true, json: async () => ({ entries: 'no' }) }) });
     assert.equal(wrong.entries.length, 3, 'an answer that is not a changelog changes nothing');
     assert.equal(ssr.snapshot('wiki', { base, off: true, fetch: good }).entries.length, 3, 'a test process reads what is cached and asks nothing');
+    // A restore drill starts a site with production's data and no way out: OpenVibe.Media's drill test caught this module asking (12-28).
+    assert.deepEqual([{}, { MEDIA_DRILL: '1' }, { OV_DRILL: 'on' }, { DRILL: 'true' }, { MEDIA_DRILL: '0' }, { MEDIA_DRILL: '' }, { DRILL_NOTES: '1' }, { NODE_ENV: 'test' },
+        { NODE_ENV: 'test', OV_SHIPPED_SSR: '1' }, { NODE_ENV: 'test', OV_SHIPPED_SSR: '1', LIVE_DRILL: '1' }].map((env) => ssr.quiet(env)),
+    [false, true, true, true, false, false, false, true, false, true], 'quiet in a drill and in a test');
+    const before = asked;
+    process.env.MEDIA_DRILL = '1'; process.env.OV_SHIPPED_SSR = '1';
+    ssr.snapshot('nobody-asked-yet', { base, fetch: good });
+    await new Promise((r) => setImmediate(r));
+    delete process.env.MEDIA_DRILL; delete process.env.OV_SHIPPED_SSR;
+    assert.equal(asked, before, 'a drill asks nothing');
     console.log('shipped-rows-are-in-the-html: the shipped rows are in the HTML the server sends');
 })().catch((err) => { console.error(err); process.exit(1); });

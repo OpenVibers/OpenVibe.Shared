@@ -522,6 +522,8 @@
         // 4.419.0 (12-12, plan 10b): a plain upload form marked data-ov-upload gets the meter, retries and kept file
         // (OVUpload.enhance, 4.417.0) with no script tag of the site's own; a site that loads ov-upload.js itself keeps it.
         { id: 'ov-upload-loader', file: 'ov-upload.js', sel: 'form[data-ov-upload]', has: () => root.OVUpload || document.querySelector('script[src*="ov-upload.js"]') },
+        // Ask 57: one moving preview for every video card (ov-card-preview.js), wherever a card carries its attributes.
+        { id: 'ov-card-preview-loader', file: 'ov-card-preview.js', sel: '[data-ov-preview],[data-ov-preview-hls],[data-ov-preview-strip]', has: () => root.OVCardPreview && root.OVCardPreview.stop },
     ];
     function loadOnMarkup(m) {
         if (m.done || m.has() || document.getElementById(m.id)) return (m.done = true);
@@ -538,7 +540,7 @@
             if (soon) return;
             soon = setTimeout(() => { soon = 0; if (loadAllOnMarkup()) markupWatch.disconnect(); }, 250);
         });
-        markupWatch.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-ov-labels', 'data-ov-gate', 'data-ov-emotes', 'data-ov-view', 'data-ov-view-count', 'data-ov-view-open'] });
+        markupWatch.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-ov-labels', 'data-ov-gate', 'data-ov-emotes', 'data-ov-view', 'data-ov-view-count', 'data-ov-view-open', 'data-ov-preview', 'data-ov-preview-hls', 'data-ov-preview-strip'] });
     }
     // ov-forms.js and ov-forms.css (4.109.0, the owner 2026-11-03: "a custom system for those select inputs … shared
     // across the network and all websites rather than using default stuff"): OpenVibe's own select and form controls,
@@ -659,6 +661,19 @@
             return 0;
         } catch { return 0; }
     }
+    // Animated names stand still on a good frame (items.css, user-card.css); name-motion.js plays them while they are on the
+    // screen and someone is there (12-28). It loads the first time a page draws one: a still name's paused run starts
+    // all the same (animationstart), so nothing looks at the page's changes; a name drawn before the navbar is found once.
+    const FX_RUN = /^(nameFx|ovHatWarp$|openvibe-rainbow$)/;
+    let fxMotion = false;
+    function nameMotion(e) {
+        if (fxMotion || (e && !FX_RUN.test(e.animationName || ''))) return;
+        fxMotion = true;
+        document.removeEventListener('animationstart', nameMotion, true);
+        if (window.__ovNameMotionAsked) return;   // items.js asked first (a page that loads it before the navbar)
+        window.__ovNameMotionAsked = true;
+        try { const sc = document.createElement('script'); sc.src = siblingV('name-motion.js'); sc.async = true; document.head.appendChild(sc); } catch { /* they stand still */ }
+    }
     // §Z.3: the names the page itself drew (a server-rendered comment, a footer's signed-in row) wear their effect too.
     // 4.457.0 (the owner, 12-16: "users are still missing their hats/equips/name effects … applies to user's names everywhere
     // across all sites using a shared versatile reusable system"): every name a page draws later (a chat line, a feed page,
@@ -691,7 +706,8 @@
         } catch { /* names drawn later stay plain */ }
     };
     if (typeof document !== 'undefined' && document.addEventListener) {
-        const sweep = () => { try { names(document); watchNames(); } catch { /* names stay plain */ } };
+        const sweep = () => { try { names(document); watchNames(); if (document.querySelector('.ov-fx, .ov-hat-warp, .openvibe-name-fx-rainbow')) nameMotion(); } catch { /* names stay plain */ } };
+        document.addEventListener('animationstart', nameMotion, true);
         if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', sweep, { once: true });
         else sweep();
     }
