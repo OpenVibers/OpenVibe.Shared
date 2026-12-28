@@ -632,6 +632,7 @@
         try { if (typeof window !== 'undefined' && typeof window.ovMarkMount === 'function') window.ovMarkMount(_mounted); } catch { /* */ }
         if (_cfg.shipped !== false) shippedWhenNear(_mounted);
         watchPulse();
+        watchDots();
     }
 
     // ── The pulse: the network right now ───────────────────────
@@ -941,11 +942,73 @@
         _pulseObserver.observe(_mounted);
     }
 
+    /**
+     * The live dots rest (heroes-hold-still; 12-28, openvibe.tips: two unseen footer dots ran every frame). They move only
+     * while the footer is on the screen and someone is there: it comes into view, or a pointer, touch, scroll, wheel or key
+     * within the last few seconds. Then each ring finishes the round it is in and stops on its last frame (faded out, as
+     * the footer's CSS draws it at rest); off the screen they stop at once, unseen. Any of those wakes them again at once.
+     * Without an IntersectionObserver they move as before. Motion Off and Calm are the CSS's, as before.
+     */
+    const AWAKE_MS = 5000;
+    const DOT_LOOPS = ['ovf-on', 'ovfLive'];
+    let _dotsEl = null, _dotsIO = null, _dotsSeen = false, _dotsHere = 0, _dotsTimer = 0, _dotsResting = 0, _dotsAgain = false, _dotsRound = 0;
+    function dotsAwake(on) { if (_dotsEl) _dotsEl.toggleAttribute('data-ovf-awake', on); }
+    function dotsWake() {
+        if (!_dotsSeen || !_dotsEl) return;
+        _dotsHere = Date.now();
+        if (!_dotsTimer) _dotsTimer = setTimeout(dotsIdle, AWAKE_MS);
+        // A ring finishing its last round plays that round out, then starts again.
+        if (_dotsResting) { _dotsAgain = true; return; }
+        if (!_dotsEl.hasAttribute('data-ovf-awake')) dotsAwake(true);
+    }
+    function dotsIdle() {
+        _dotsTimer = 0;
+        const left = _dotsHere + AWAKE_MS - Date.now();
+        if (left > 50) { _dotsTimer = setTimeout(dotsIdle, left); return; }
+        dotsRest();
+    }
+    function dotsRest() {
+        const el = _dotsEl;
+        if (!el || !el.hasAttribute('data-ovf-awake') || _dotsResting) return;
+        const loops = typeof el.getAnimations === 'function' ? el.getAnimations({ subtree: true }).filter((a) => DOT_LOOPS.includes(a.animationName) && a.playState === 'running') : [];
+        if (!loops.length) { dotsAwake(false); return; }
+        const round = _dotsResting = ++_dotsRound;
+        Promise.all(loops.map((a) => {
+            try { a.effect.updateTiming({ iterations: Math.floor(a.effect.getComputedTiming().currentIteration || 0) + 1 }); } catch { a.cancel(); }
+            return a.finished.catch(() => {});
+        })).then(() => {
+            if (_dotsResting !== round || el !== _dotsEl) return;
+            _dotsResting = 0;
+            if (!_dotsAgain) { dotsRest(); return; }   // rings drawn anew meanwhile (the minute's repaint) finish theirs too
+            // Woken while the round finished: start them afresh, from the frame they rest on (the styles are read once
+            // between, so the finished rings go and new ones begin).
+            _dotsAgain = false;
+            dotsAwake(false);
+            const one = el.querySelector('.ovf-dot, .ovf-who-dot');
+            if (one) getComputedStyle(one, '::after').animationName;
+            dotsAwake(true);
+        });
+    }
+    function watchDots() {
+        if (!_mounted || typeof window === 'undefined' || _dotsEl === _mounted) return;
+        if (typeof IntersectionObserver !== 'function') { _mounted.setAttribute('data-ovf-awake', ''); return; }
+        if (_dotsIO) { _dotsIO.disconnect(); if (_dotsEl) _dotsEl.removeAttribute('data-ovf-awake'); }
+        _dotsEl = _mounted; _dotsSeen = false; _dotsResting = 0; _dotsAgain = false;
+        if (!_dotsIO) for (const ev of ['pointermove', 'pointerdown', 'touchstart', 'wheel', 'scroll', 'keydown']) window.addEventListener(ev, dotsWake, { capture: true, passive: true });
+        _dotsIO = new IntersectionObserver((es) => {
+            _dotsSeen = es[es.length - 1].isIntersecting;
+            if (_dotsSeen) { dotsWake(); return; }
+            clearTimeout(_dotsTimer); _dotsTimer = 0; _dotsResting = 0; _dotsAgain = false;
+            dotsAwake(false);
+        });
+        _dotsIO.observe(_dotsEl);
+    }
+
     // shipped.js mounts every [data-ov-shipped] element when it loads; loaded once, lazily, after the footer.
     let _shippedLoading = false;
     // shipped.js's content hash (scripts/sibling-revs.js writes it), and the footer's "shipped" line is fetched only when the
     // footer comes near the screen (4.138.0): most visits never scroll there, and it is 12 KB.
-    const FOOTER_REV = { 'shipped.js': '4d4de7bd52aa', 'footer.css': 'd3144a8b182b' };
+    const FOOTER_REV = { 'shipped.js': '4d4de7bd52aa', 'footer.css': 'a9d8449428fa' };
     let _shippedSeen = null;
     function shippedWhenNear(el) {
         if (typeof IntersectionObserver !== 'function' || !el || !el.getBoundingClientRect) { loadShipped(); return; }
