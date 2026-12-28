@@ -8,7 +8,7 @@
  *
  *   const related = require('openvibe-shared/related');
  *   const items = await related.search(page.title, { site: 'openvibe.wiki', here: page.url });   // or your own public API's rows
- *   html += related.render({ items, q: page.title, site: 'openvibe.wiki', css: serve.url('ov-related.css') });
+ *   html += related.render({ items, q: page.title, site: 'openvibe.wiki', here: page.url, css: serve.url('ov-related.css') });
  *
  * The rules are the browser file's: https only, an OpenVibe host only, never this site or this page, once each, at
  * most `limit` (12) cards. Nothing is invented: a card is a row a public API answered. A link carrying a token, key,
@@ -17,7 +17,22 @@
 const KIND = { paste: 'Paste', thread: 'Thread', post: 'Post', vod: 'Video', video: 'Video', clip: 'Clip', tld: 'Domain', place: 'Place', product: 'Product', deal: 'Deal', page: 'Page', channel: 'Channel', game: 'Game', job: 'Job', recipe: 'Recipe', pic: 'Picture', meme: 'Meme', track: 'Song', episode: 'Episode', site: 'Site', feature: 'Feature', tool: 'Tool', concept: 'Concept', wiki: 'Wiki' };
 const QUERY = 'https://openvibe.network/api/frame/query';
 const MEDIA = /^https:\/\/openvibe\.media\/[^\s"'<>]+$/;
-const SECRET = /^(?:token|access_token|key|api_key|apikey|signature|sig|password|secret|auth)$/i;
+// A parameter that carries a secret, however its name is spelled (token, accessToken, access-token, api_key, X-Amz-Signature,
+// jsessionid), in the query, the path (;sid=) or the fragment (#access_token=). ov-related.js keeps the same rule.
+const SECRET_WORD = /^(?:tokens?|keys?|sig|sign|signed|signature|password|passwd|pwd|pass|secret|auth|authorization|credentials?|session|sessid|sid|jwt|bearer|otp|ticket|hmac)$/;
+const SECRET_RUN = /token|secret|passw|pwd|signature|apikey|accesskey|authkey|privatekey|secretkey|credential|session|bearer|jwt|hmac/;
+function secretName(name) {
+    const words = String(name || '').replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+    return words.some((w) => SECRET_WORD.test(w)) || SECRET_RUN.test(words.join(''));
+}
+function carriesSecret(u) {
+    for (const m of (u.pathname + u.search + u.hash).matchAll(/(?:^|[?&#;/])([^?&#;/=]+)=/g)) {
+        let name = m[1];
+        try { name = decodeURIComponent(name.replace(/\+/g, ' ')); } catch { /* the name as written */ }
+        if (secretName(name)) return true;
+    }
+    return false;
+}
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const clean = (v, n) => String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, n);
 const SITE_NAME = (host) => {
@@ -35,15 +50,22 @@ function safeUrl(value) {
     let u;
     try { u = new URL(String(value)); } catch { return null; }
     if (u.protocol !== 'https:' || u.username || u.password || !ourHost(u.hostname.toLowerCase().replace(/^www\./, ''))) return null;
-    for (const name of u.searchParams.keys()) if (SECRET.test(name)) return null;
+    if (carriesSecret(u)) return null;
     return u;
 }
-const normUrl = (value) => { try { const u = new URL(String(value)); return (u.origin + u.pathname).replace(/\/+$/, '').toLowerCase(); } catch { return String(value || '').replace(/\/+$/, '').toLowerCase(); } };
+/** One page however it is written: no www, no trailing slash, no fragment, any case (relative to `site` when it has no host). */
+const normUrl = (value, site = '') => {
+    try {
+        const u = new URL(String(value), site ? `https://${String(site).replace(/^https?:\/\//i, '')}/` : undefined);
+        return (u.protocol + '//' + u.host.replace(/^www\./i, '') + u.pathname.replace(/\/+$/, '') + u.search).toLowerCase();
+    } catch { return String(value || '').replace(/#.*$/, '').replace(/\/+$/, '').toLowerCase(); }
+};
 
 /** The rows worth showing, as cards: [{ url, title, site, kind, snippet, image, at }]. */
 function cards(rows, { site = '', here = '', limit = 6 } = {}) {
     const own = String(site || '').toLowerCase().replace(/^www\./, '');
     const max = Math.max(1, Math.min(12, Number(limit) || 6));
+    const self = here ? normUrl(here, own) : '';
     const seen = new Set();
     const out = [];
     for (const r of Array.isArray(rows) ? rows : []) {
@@ -51,8 +73,9 @@ function cards(rows, { site = '', here = '', limit = 6 } = {}) {
         const title = clean(r && (r.title || r.name), 140);
         if (!u || !title) continue;
         const host = u.hostname.toLowerCase().replace(/^www\./, '');
-        if ((own && host === own) || u.href === here || seen.has(u.href)) continue;
-        seen.add(u.href);
+        const key = normUrl(u.href);
+        if ((own && host === own) || (self && key === self) || seen.has(key)) continue;
+        seen.add(key);
         const snippet = clean(r.snippet || r.description || r.summary, 180);
         out.push({
             url: u.href, title, site: SITE_NAME(host), image: typeof r.image === 'string' && MEDIA.test(r.image) ? r.image : '',
@@ -68,8 +91,8 @@ function cards(rows, { site = '', here = '', limit = 6 } = {}) {
  * The cards as the markup ov-related.css styles (`items` are cards from cards(), or rows with the same fields).
  * Returns '' when there is nothing to show, so a page never prints an empty section.
  */
-function render({ title = 'Elsewhere on OpenVibe', items = [], q = '', site = '', limit = 6, css = '' } = {}) {
-    const list = cards(items, { site, limit });
+function render({ title = 'Elsewhere on OpenVibe', items = [], q = '', site = '', here = '', limit = 6, css = '' } = {}) {
+    const list = cards(items, { site, here, limit });
     if (!list.length) return '';
     const heading = clean(title, 80) || 'Elsewhere on OpenVibe';
     const row = list.map((it) => {
@@ -90,31 +113,36 @@ const cache = new Map();
 const CACHE_MS = 60_000;
 const CACHE_MAX = 500;
 /**
- * Cards for `q` from Network's public Search Fabric (the same call ov-related.js makes in the browser), kept for a
- * minute so a popular page costs one request. Never throws and never waits longer than `timeoutMs` (800): a slow or
- * failed Search means no section, never a slow page.
+ * Cards for `q` from Network's public Search Fabric (the same call ov-related.js makes in the browser). Search's answer
+ * is kept for a minute so a popular page costs one request; the cards are chosen from it for each caller, so one
+ * page's `here` never decides another's. Never throws and never waits longer than `timeoutMs` (800): a slow or failed
+ * Search means no section, never a slow page, and is not kept (the next page asks again).
  */
 async function search(q, { site = '', here = '', limit = 6, fetch: fetchImpl, timeoutMs = 800, now = Date.now } = {}) {
     const query = clean(q, 200);
     if (!query) return [];
-    const key = `${site}|${query}|${limit}`;
+    const key = `${query}|${limit}`;
     const hit = cache.get(key);
     const at = now();
-    if (hit && at - hit.at < CACHE_MS) return hit.cards;
+    if (hit && at - hit.at < CACHE_MS) return cards(hit.rows, { site, here, limit });
     const transport = typeof fetchImpl === 'function' ? fetchImpl : (typeof globalThis.fetch === 'function' ? globalThis.fetch.bind(globalThis) : null);
     if (!transport) return [];
     const ctl = typeof AbortController === 'function' ? new AbortController() : null;
-    const timer = ctl ? setTimeout(() => ctl.abort(), timeoutMs) : null;
-    let rows = [];
-    try {
+    let timer = null;
+    // The clock ends the wait even for a transport that ignores the abort: an answer after it is dropped, not kept.
+    const late = new Promise((done) => { timer = setTimeout(() => { if (ctl) ctl.abort(); done(null); }, timeoutMs); });
+    const ask = (async () => {
         const res = await transport(`${QUERY}?q=${encodeURIComponent(query)}&scopes=network&limit=${Math.min(24, limit * 3)}`, { headers: { Accept: 'application/json' }, ...(ctl ? { signal: ctl.signal } : {}) });
         const json = res && res.ok ? await res.json() : null;
-        rows = json && Array.isArray(json.results) ? json.results : [];
-    } catch { rows = []; } finally { if (timer) clearTimeout(timer); }
-    const list = cards(rows, { site, here, limit });
+        return json && Array.isArray(json.results) ? json.results : null;
+    })().catch(() => null);
+    let rows = null;
+    try { rows = await Promise.race([ask, late]); } finally { clearTimeout(timer); }
+    if (!rows) return [];
+    cache.delete(key);
     if (cache.size >= CACHE_MAX) cache.delete(cache.keys().next().value);
-    cache.set(key, { at, cards: list });
-    return list;
+    cache.set(key, { at, rows });
+    return cards(rows, { site, here, limit });
 }
 
-module.exports = { cards, render, search, safeUrl, QUERY };
+module.exports = { cards, render, search, safeUrl, secretName, QUERY };

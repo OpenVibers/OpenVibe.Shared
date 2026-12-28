@@ -97,6 +97,12 @@ const twoLinks = good.replace('<a href="https://openvibe.community/p/abc">The po
 assert.ok(!audit.twin({ html: twoLinks, markdown: md, url: 'https://openvibe.video/watch?v=1', type: 'video' }).problems.some((p) => p.code === 'markdown-twin-links'), 'one link gone out of two');
 assert.ok(audit.twin({ html: twoLinks, markdown: '# A recording of the stream', url: 'https://openvibe.video/watch?v=1', type: 'video' }).problems.some((p) => p.code === 'markdown-twin-links'), 'none of them');
 
+// PR #1317 review (5): a malformed href is a link that goes nowhere, listed like any other page, never a TypeError.
+const badHref = good.replace('</main>', '<a href="https://[bad">a broken link</a><a href="http://a b/">another</a></main>');
+assert.deepStrictEqual(audit.page(badHref, { url: 'https://openvibe.video/watch?v=1', type: 'video' }).problems, [], 'the page check reads past a malformed href');
+assert.deepStrictEqual(audit.twin({ html: badHref, markdown: md, url: 'https://openvibe.video/watch?v=1', type: 'video' }).problems, [], 'the twin check reads past a malformed href');
+const onlyBad = good.replace('<a href="https://openvibe.community/p/abc">The post about it</a>', '<a href="https://[bad">a broken link</a>');
+assert.ok(audit.page(onlyBad, { url: 'https://openvibe.video/watch?v=1', type: 'video' }).problems.some((p) => p.code === 'no-related-links'), 'a malformed link is not a link to another site');
 (async () => {
     const asked = [];
     const files = {

@@ -7,6 +7,8 @@
 const assert = require('node:assert/strict');
 const frame = require('../frame');
 const ssr = require('../shipped-ssr');
+// PR #1317 review (2): the subpath the module's own comment documents resolves for a consumer (the exports map names it).
+assert.strictEqual(require('openvibe-shared/shipped-ssr'), ssr, "require('openvibe-shared/shipped-ssr') is this module");
 
 const entry = (over) => ({
     service: 'wiki', repo: 'OpenVibers/OpenVibe.Wiki', sha: '4e6c68f9a3100858b38ef7531f2b3e1c3792f798', short: '4e6c68f',

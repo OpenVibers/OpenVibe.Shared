@@ -103,20 +103,41 @@
     const count = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1).replace(/\.0$/, '')}M` : n >= 1e3 ? `${(n / 1e3).toFixed(1).replace(/\.0$/, '')}K` : String(n));
     function css() { cssLink('ov-related-css', 'ov-related.css', CSS_REV['ov-related.css']); }
     const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
-    // https only, and never a link carrying a user name or password (as ov-terms.js's safeUrl refuses them).
-    const httpsUrl = (v) => { try { const u = new URL(String(v)); return u.protocol === 'https:' && !u.username && !u.password ? u : null; } catch { return null; } };
+    // https only, and never a link carrying a user name or password (as ov-terms.js's safeUrl refuses them), nor a
+    // token, key, signature or session however its name is spelled, in the query, the path or the fragment
+    // (openvibe-shared/related keeps the same rule for the cards the server prints).
+    const SECRET_WORD = /^(?:tokens?|keys?|sig|sign|signed|signature|password|passwd|pwd|pass|secret|auth|authorization|credentials?|session|sessid|sid|jwt|bearer|otp|ticket|hmac)$/;
+    const SECRET_RUN = /token|secret|passw|pwd|signature|apikey|accesskey|authkey|privatekey|secretkey|credential|session|bearer|jwt|hmac/;
+    const secretName = (name) => {
+        const words = String(name || '').replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+        return words.some((w) => SECRET_WORD.test(w)) || SECRET_RUN.test(words.join(''));
+    };
+    const carriesSecret = (u) => {
+        for (const m of (u.pathname + u.search + u.hash).matchAll(/(?:^|[?&#;/])([^?&#;/=]+)=/g)) {
+            let name = m[1];
+            try { name = decodeURIComponent(name.replace(/\+/g, ' ')); } catch { /* the name as written */ }
+            if (secretName(name)) return true;
+        }
+        return false;
+    };
+    const httpsUrl = (v) => { try { const u = new URL(String(v)); return u.protocol === 'https:' && !u.username && !u.password && !carriesSecret(u) ? u : null; } catch { return null; } };
+    // One page however it is written (no www, no trailing slash, no fragment, any case): this page and a repeat are one.
+    const pageKey = (u) => (u.protocol + '//' + u.host.replace(/^www\./i, '') + u.pathname.replace(/\/+$/, '') + u.search).toLowerCase();
 
     /** The results worth showing: https, another site, not this page, once each, at most `limit`. */
     function pick(results, { site = '', limit = 6, here = '' } = {}) {
         const own = String(site || '').toLowerCase().replace(/^www\./, '');
+        let self = '';
+        try { self = here ? pageKey(new URL(String(here))) : ''; } catch { self = ''; }
         const seen = new Set();
         const out = [];
         for (const r of Array.isArray(results) ? results : []) {
             const u = r && httpsUrl(r.url);
             if (!u || typeof r.title !== 'string' || !r.title.trim()) continue;
             const host = u.hostname.toLowerCase().replace(/^www\./, '');
-            if (!/(^|\.)openvibe\.[a-z]+$/.test(host) || (own && host === own) || u.href === here || seen.has(u.href)) continue;
-            seen.add(u.href);
+            const key = pageKey(u);
+            if (!/(^|\.)openvibe\.[a-z]+$/.test(host) || (own && host === own) || (self && key === self) || seen.has(key)) continue;
+            seen.add(key);
             const title = r.title.replace(/\s+/g, ' ').trim().slice(0, 140);
             const snippet = typeof r.snippet === 'string' ? r.snippet.replace(/\s+/g, ' ').trim().slice(0, 180) : '';
             // 4.440.0: what it is, when, and (once the index carries them) who posted it and how many saw it.

@@ -58,6 +58,8 @@ const norm = (s) => String(s == null ? '' : s).toLowerCase().replace(/[^\p{L}\p{
 const get = (o, dotted) => dotted.split('.').reduce((x, k) => (x == null ? x : x[k]), o);
 const has = (o, dotted) => { const v = get(o, dotted); return v != null && v !== '' && !(Array.isArray(v) && !v.length); };
 const hostOf = (u) => { try { return new URL(u).hostname.toLowerCase().replace(/^www\./, ''); } catch { return ''; } };
+// A link's address read against the page's; '' for one no browser could follow (a malformed href is a link that goes nowhere, not a crash).
+const absUrl = (href, base) => { try { return new URL(href, base || 'https://x/').href; } catch { return ''; } };
 let catalogHosts = null;
 function ourHost(host) {
     if (!catalogHosts) catalogHosts = new Set((require('../crawl-sites.json').sites || []).map((s) => hostOf(s.url)));
@@ -187,7 +189,7 @@ function page(html, { url = '', type = null } = {}) {
     }
     if (kind !== 'home' && main) {
         const here = hostOf(url);
-        const cross = new Set([...main.querySelectorAll('a[href]')].map((a) => hostOf(new URL(a.getAttribute('href'), url || 'https://x/').href)).filter((h) => h && h !== here && ourHost(h)));
+        const cross = new Set([...main.querySelectorAll('a[href]')].map((a) => hostOf(absUrl(a.getAttribute('href'), url))).filter((h) => h && h !== here && ourHost(h)));
         if (!cross.size) add('no-related-links', 'the main content links to no other OpenVibe site');
     }
     return { url, type: kind, found, problems };
@@ -211,7 +213,7 @@ function twin({ html, markdown, url = '', type = null }) {
     const md = String(markdown || '');
     // The links of the page's own content: a table of contents or a footer is navigation, which a twin need not repeat.
     // (A no-JS fallback inside <noscript> is not asked for twice: the twin is the form that needs no script.)
-    const links = [...(main ? main.querySelectorAll('a[href]') : [])].filter((a) => !a.closest('nav,footer,aside,noscript')).map((a) => new URL(a.getAttribute('href'), url || 'https://x/').href).filter((href) => ourHost(hostOf(href)));
+    const links = [...(main ? main.querySelectorAll('a[href]') : [])].filter((a) => !a.closest('nav,footer,aside,noscript')).map((a) => absUrl(a.getAttribute('href'), url)).filter((href) => href && ourHost(hostOf(href)));
     // The twin's own links, read as a browser reads them: a relative link there is the page's address plus its path.
     const mdLinks = new Set([...md.matchAll(/\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g), ...md.matchAll(/<(https?:\/\/[^>\s]+)>/g)]
         .map((m) => { try { return new URL(m[1], url || 'https://x/').href; } catch { return ''; } }).filter(Boolean));
