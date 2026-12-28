@@ -34,7 +34,7 @@
  * Content-Security-Policy lets the navbar reach openvibe.network. History is GET /api/history (the person's own token,
  * read once a panel opening, kept two minutes). Text is always set with textContent; links are https or same-site paths
  * only. Recent searches (4.252.0) are kept on the account when signed in (Network's history, kind `search`: the same on
- * every site) and in localStorage (ov_search_recent, eight at most) for this browser; the first tab shows them under the
+ * every site), and signed out in localStorage (ov_search_recent, eight at most) for this browser; the first tab shows them under the
  * site's pages, and Clear empties both.
  */
 (function (root) {
@@ -355,7 +355,8 @@
     /**
      * Recent searches (4.252.0, plan §AB.34: "search history … across all sites"): signed in, they are kept on the account
      * (Network's history, kind `search`) and the same on every site; this browser's own list (localStorage, per site) is
-     * kept beside them for anonymous use. Clear empties both.
+     * kept beside them for anonymous use only: a signed-in search is never written to it (the owner, audit 12-24), and
+     * signing out or switching accounts removes it (navbar.js, account-switcher.js). Clear empties both.
      */
     const signedIn = () => !!(ctx && ctx.token && ctx.user && !ctx.user.is_anon);
     const historyApi = (path) => `${(ctx && ctx.apiBase) || 'https://openvibe.network'}/api/history${path || ''}`;
@@ -368,8 +369,10 @@
             return out.slice(0, 8);
         },
         add(q) {
-            try { const list = [q, ...recent.local().filter((x) => !sameText(x, q))].slice(0, 8); localStorage.setItem(RECENT_KEY, JSON.stringify(list)); } catch { /* private mode */ }
-            if (!signedIn()) return;
+            if (!signedIn()) {
+                try { const list = [q, ...recent.local().filter((x) => !sameText(x, q))].slice(0, 8); localStorage.setItem(RECENT_KEY, JSON.stringify(list)); } catch { /* private mode */ }
+                return;
+            }
             if (mine && Array.isArray(mine.searches)) mine.searches = [q, ...mine.searches.filter((x) => !sameText(x, q))].slice(0, 8);
             try { if (historyKey()) sessionStorage.removeItem(historyKey()); } catch { /* */ }
             try {

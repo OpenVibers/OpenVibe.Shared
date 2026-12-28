@@ -2208,12 +2208,15 @@
         } catch { /* storage unavailable */ }
     }
 
+    // This browser's recent searches (search.js) do not show to whoever uses it next.
+    function forgetSearches() { try { localStorage.removeItem('ov_search_recent'); } catch { /* */ } }
     function finishSignOut() {
         clearAuthState();
         _config.user = null;
         _config.token = null;
         try { root.OpenVibeSSO && root.OpenVibeSSO.preventSilent(); } catch { /* */ }
         try { localStorage.setItem('ov_sso_hint', 'guest'); } catch { /* */ }
+        forgetSearches();
         // A video that came along (mini.js, here or from another site) does not outlast the session.
         try { if (root.OpenVibeMini) root.OpenVibeMini.close(); else sessionStorage.removeItem('ov-mini'); } catch { /* */ }
     }
@@ -3073,6 +3076,7 @@
 
             dropdown.querySelector('#openvibe-logout-btn')?.addEventListener('click', () => {
                 dropdown.classList.remove('open');
+                forgetSearches();   // a site's own sign-out (onLogout) too
                 if (_config.onLogout) _config.onLogout();
                 else if (!_config.logoutUrl && /^(www\.)?openvibe\.network$/i.test(currentHost())) {
                     void signOutOnNetwork();

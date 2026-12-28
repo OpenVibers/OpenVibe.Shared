@@ -3,9 +3,10 @@ const serveCss = require('./helpers/serve-css');
 // Recent searches follow the account (4.252.0; plan §AB.34, the owner: "search history … across all sites"), in a real
 // headless Chrome with the menu's search (search.js) opened signed in against a stand-in Network:
 //   - Recent searches shows the account's searches (Network's history, kind `search`) first, then this browser's own;
-//   - a search run from the box is recorded on the account (POST /api/history, type search) and in this browser;
+//   - a search run from the box signed in is recorded on the account (POST /api/history, type search) and never in
+//     this browser's own list (the owner, audit 12-24: the next person on a shared computer would see it);
 //   - Clear empties both (DELETE /api/history/type/search, and the browser's list);
-//   - signed out, nothing is sent to the account and the browser's list still works;
+//   - signed out, nothing is sent to the account and the browser's list still works: a search is kept in it;
 //   - a search in the account's history is never a place under "Jump back in".
 const assert = require('assert');
 const fs = require('fs');
@@ -65,13 +66,13 @@ const server = http.createServer((req, res) => {
         assert.ok(await page.evaluate(`![...document.querySelectorAll('.ovs-group')].filter((g) => /Jump back in/.test(g.textContent)).some((g) => /lofi streams/.test(g.textContent))`),
             'a search is not a place to jump back to');
 
-        // A search from the box is kept on the account and here.
+        // A search from the box is kept on the account, not in this browser.
         await page.evaluate(`(() => { const i = document.querySelector('.ovs input, input[type="search"]'); i.focus(); i.value = 'cats in hats'; i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
         await page.evaluate(`(() => { const i = document.querySelector('.ovs input, input[type="search"]'); i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); })()`);
         assert.ok(await wait(`window.__calls.some((c) => c.m === 'POST' && c.u === 'https://openvibe.network/api/history')`), 'the search is sent to the account');
         const post = JSON.parse(await page.evaluate(`window.__calls.find((c) => c.m === 'POST').body`));
         assert.deepStrictEqual([post.type, post.service, post.title, post.url], ['search', 'search', 'cats in hats', 'https://search.openvibe.network/?q=cats%20in%20hats']);
-        assert.strictEqual(await page.evaluate(`JSON.parse(localStorage.getItem('ov_search_recent'))[0]`), 'cats in hats', 'and kept in this browser');
+        assert.deepStrictEqual(await page.evaluate(`JSON.parse(localStorage.getItem('ov_search_recent'))`), ['local one', 'Lofi Streams'], 'and not written to this browser\'s list');
 
         // Clear empties both.
         await page.evaluate(`(() => { const i = document.querySelector('.ovs input, input[type="search"]'); i.value = ''; i.dispatchEvent(new Event('input', { bubbles: true })); i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); })()`);
@@ -88,8 +89,11 @@ const server = http.createServer((req, res) => {
         await anon.goto(`http://127.0.0.1:${server.address().port}/anon`, { maxMs: 6000 });
         for (let n = 0; n < 60 && !(await anon.evaluate(`${chips}.includes('local one')`)); n++) await new Promise((ok) => setTimeout(ok, 50));
         assert.deepStrictEqual((await anon.evaluate(chips)).slice(0, 2), ['local one', 'Lofi Streams'], 'signed out, this browser\'s own list');
+        await anon.evaluate(`(() => { const i = document.querySelector('.ovs input, input[type="search"]'); i.focus(); i.value = 'dogs in clogs'; i.dispatchEvent(new Event('input', { bubbles: true })); i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); })()`);
+        for (let n = 0; n < 60 && !(await anon.evaluate(`(JSON.parse(localStorage.getItem('ov_search_recent') || '[]'))[0] === 'dogs in clogs'`)); n++) await new Promise((ok) => setTimeout(ok, 50));
+        assert.strictEqual(await anon.evaluate(`JSON.parse(localStorage.getItem('ov_search_recent'))[0]`), 'dogs in clogs', 'signed out, a search is kept in this browser');
         assert.strictEqual(await anon.evaluate(`window.__calls.filter((c) => c.u.includes('/api/history')).length`), 0, 'and nothing asks the account');
         await anon.close();
-        console.log('search-recent-account-chrome: account searches first, recorded on search, cleared on both, none signed out ok');
+        console.log('search-recent-account-chrome: account searches first, recorded on the account only, cleared on both, kept here only signed out ok');
     } finally { await page.close(); await browser.close(); server.close(); }
 })().catch((e) => { console.error(e); server.close(); process.exitCode = 1; });

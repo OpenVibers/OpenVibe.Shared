@@ -393,6 +393,20 @@
         return stop;
     }
 
+    // One Idempotency-Key for one composed message (the owner, audit 12-24). When the answer to a start is lost (a
+    // dropped connection, a 502 on the way back) and the same person sends the same words, files and choice again, the
+    // same key goes with the files already stored, so the service answers with the run it started instead of starting
+    // (and billing) a second one. A run that comes back, a plain refusal (4xx), or any change to what is sent makes a
+    // new key. The person is the token's account (sub) when it reads as one, so a refreshed token keeps the key and
+    // another account never gets it.
+    const whoOf = (t) => { try { const p = JSON.parse(atob(String(t).split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))); if (p && (p.sub || p.id)) return `u:${p.sub || p.id}`; } catch { /* not a JWT */ } return String(t || ''); };
+    const filesSig = (files) => [...(files || [])].map((f) => (f ? [f.name, f.size, f.type, f.lastModified] : null));
+    const refused = (err) => !!(err && err.status >= 400 && err.status < 500 && ![408, 409, 425, 429].includes(err.status));
+    function sendOnce(slot, sig, prefix) {
+        if (!slot.once || slot.once.sig !== sig) slot.once = { sig, key: `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`, attachments: null };
+        return slot.once;
+    }
+
     const FILTERS = [['all', 'All', 'spark'], ['chat', 'Chats', 'chat'], ['task', 'Tasks', 'robot'], ['code', 'Code', 'code']];
     const FILTER_IDS = FILTERS.map(([id]) => id);
 
@@ -587,8 +601,10 @@
             const words = String(text || '').slice(0, 16000);
             const gen0 = pending(words, files);
             let run;
-            try { const attachments = files && files.length ? await uploadFiles(files) : []; run = await api('', { method: 'POST', headers: { 'Idempotency-Key': `ovr-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}` }, body: JSON.stringify({ ...(o.start || {}), ...how, ...(attachments.length ? { attachments } : {}), text: words }) }); }
+            const once = sendOnce(state, JSON.stringify([whoOf(tokenOf()), o.start || {}, how, words, filesSig(Array.isArray(files) ? files : [])]), 'ovr');
+            try { const attachments = once.attachments || (once.attachments = files && files.length ? await uploadFiles(files) : []); run = await api('', { method: 'POST', headers: { 'Idempotency-Key': once.key }, body: JSON.stringify({ ...(o.start || {}), ...how, ...(attachments.length ? { attachments } : {}), text: words }) }); }
             catch (err) {
+                if (refused(err) && state.once === once) state.once = null;
                 // It did not start: back to the list, the words back in the box, and why, in plain words.
                 if (gen0 !== state.gen) return null;
                 await list();
@@ -596,6 +612,7 @@
                 const ta = box.querySelector('.ovr-compose textarea'); if (ta && !ta.value) { ta.value = words; ta.dispatchEvent(new Event('input', { bubbles: true })); ta.focus(); }
                 return null;
             }
+            if (state.once === once) state.once = null;
             if (gen0 !== state.gen) return run;   // the person went elsewhere while it started
             open(run.ref || run.id, run, { said: words, files });
             return run;
