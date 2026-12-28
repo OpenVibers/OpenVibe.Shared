@@ -229,6 +229,7 @@
     "./ov-stream-player": "./ov-stream-player.js",
     "./ov-player-core": "./ov-player-core.js",
     "./ov-seek-preview": "./ov-seek-preview.js",
+    "./ov-card-preview": "./ov-card-preview.js",
     "./ov-picker": "./ov-picker.js",
     "./ov-session": "./ov-session.js",
     "./ov-guest-ask": "./ov-guest-ask.js",

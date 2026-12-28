@@ -73,15 +73,17 @@ P = player('');
 assert.strictEqual(P.playbackPolicy({ saveData: true, effectiveType: '4g' }).preload, 'none', 'Auto follows the browser');
 assert.strictEqual(P.playbackPolicy({ effectiveType: '4g' }).preload, 'auto', 'Auto on a fast link is unchanged');
 
-// 5. Home previews: Saver keeps the still art; Full plays them under Save-Data; Auto follows the browser.
-const homeSrc = read('ov-home.js').replace('root.OpenVibeHome = {', 'root.OpenVibeHome = { _still: still,');
+// 5. Card previews (ov-card-preview.js: the Feed's, the kit's, every site's): Saver keeps the still art; Full plays them
+// under Save-Data; Auto follows the browser.
+const previewSrc = read('ov-card-preview.js').replace('root.OVCardPreview = api;', 'root.OVCardPreview = Object.assign(api, { _still: quiet });');
+assert.notStrictEqual(previewSrc, read('ov-card-preview.js'), 'the test reaches the preview\'s own rule');
 function still(mark, saveData) {
     const { document } = parseHTML('<html><body></body></html>');
     if (mark) document.documentElement.setAttribute('data-ov-motion', 'full');
     if (mark && mark !== 'full-motion') document.documentElement.setAttribute('data-ov-data', mark);
     const g = {};
-    new Function('globalThis', 'document', 'navigator', 'matchMedia', homeSrc)(g, document, { connection: { saveData } }, () => ({ matches: false }));
-    return g.OpenVibeHome._still();
+    new Function('globalThis', 'document', 'navigator', 'matchMedia', previewSrc)(g, document, { connection: { saveData } }, () => ({ matches: false }));
+    return g.OVCardPreview._still();
 }
 assert.strictEqual(still('saver', false), true, 'Saver: no preview plays by itself');
 assert.strictEqual(still('full', true), false, 'Full: previews play under Save-Data');

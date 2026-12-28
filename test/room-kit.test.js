@@ -59,7 +59,7 @@ const sc = require('../showcase');
     assert.ok(kit.card({ title: 'x', href: 'javascript:alert(1)' }).includes('href="#"'), 'a script URL never lands');
     assert.ok(kit.card({ title: 'x', image: 'javascript:x' }).includes('ovk-card-noimg'), 'a bad picture URL is not used');
     assert.ok(kit.card({ title: 'x', live: true }).includes('ovk-card-badge is-live">LIVE'), 'live says LIVE');
-    assert.ok(kit.card({ title: 'x', video: '/v.mp4' }).includes('data-src="/v.mp4"') && !kit.card({ title: 'x', video: '/v.mp4' }).includes(' src="/v.mp4"'), 'the preview loads only when hovered');
+    assert.ok(kit.card({ title: 'x', video: '/v.mp4' }).includes('data-ov-preview="/v.mp4"') && kit.card({ title: 'x', video: '/v.mp4' }).includes('class="ovk-card-media" data-ov-preview-box') && !kit.card({ title: 'x', video: '/v.mp4' }).includes('<video'), 'the preview is the shared one, and nothing loads before it plays');
     assert.ok(kit.card({ title: 'x', level: 2 }).includes('<h2 class="ovk-card-title">'));
     // 4.39.0: a plain sub-line, a text preview in place of the icon, a decorated name.
     const s = kit.card({ title: 'Loft', sub: 'Lisbon · <2 rooms>', who: 'ann' });

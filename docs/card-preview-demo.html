@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Card previews</title>
+<!-- The card preview demo (docs/card-preview.md). Serve the package root and open /docs/card-preview-demo.html; add ?src=
+     (a short video of your own). test/ov-card-preview-chrome.test.js runs this page. Each card is a plain link with the
+     attributes and nothing else: the page's own grid below gives them their size. -->
+<style>
+:root { color-scheme: light dark; }
+body { margin: 0; background: var(--bg-primary, Canvas); color: var(--text-primary, CanvasText); font: 16px/1.5 system-ui, sans-serif; }
+main { max-width: 960px; margin: 0 auto; padding: 16px; }
+h1 { font-size: 1.5rem; margin: 0 0 8px; }
+p { margin: 0 0 16px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: 16px; }
+.grid > a { display: flex; align-items: flex-end; min-height: 44px; aspect-ratio: 16 / 9; padding: 12px; box-sizing: border-box; border-radius: 12px; background: var(--bg-tertiary, GrayText); color: inherit; font-weight: 600; text-decoration: none; overflow: hidden; }
+.grid > a:focus-visible { outline: 3px solid var(--accent, Highlight); outline-offset: 2px; }
+.later { margin-top: 140vh; }
+</style>
+</head>
+<body>
+<main>
+<h1>Card previews</h1>
+<p id="how">Rest the mouse on a card, move to it with Tab, or hold it on a phone.</p>
+<div class="grid">
+<a id="video" href="/watch/video" data-ov-preview="/test/fixtures/ov-sync-clock.webm">A recording</a>
+<a id="still" href="/watch/still" data-ov-preview="/test/fixtures/ov-sync-clock.webm" data-ov-preview-poster="/docs/card-preview-poster.svg">With a still for Calm</a>
+<a id="strip" href="/watch/strip" data-ov-preview-strip="/docs/card-preview-strip.svg" data-ov-preview-frames="4">Pictures only</a>
+</div>
+<div class="grid later">
+<a id="auto" href="/watch/auto" data-ov-preview="/test/fixtures/ov-sync-clock.webm" data-ov-preview-auto>Plays by itself, like a live card</a>
+</div>
+</main>
+<script>
+// ?src= a video of your own in place of the test clock.
+const src = new URLSearchParams(location.search).get('src');
+if (src && /^(https:\/\/|\/(?!\/))/.test(src)) document.querySelectorAll('[data-ov-preview]').forEach((a) => a.setAttribute('data-ov-preview', src));
+</script>
+<script src="../ov-card-preview.js"></script>
+</body>
+</html>

@@ -231,7 +231,7 @@ One card for every kind of thing (plan 2026-10-28 §3.4):
 | Badge | Top left, one word: NEW, −24 %, WR. `live: true` draws LIVE with a pulse |
 | Corner | Bottom right: a length or a price |
 | Peek | One line over the media on hover or focus |
-| Preview | `video`: a muted loop while the card is hovered. Computers only, never under reduced motion, and the file loads only then. On a phone, holding the picture 350 ms plays it; sliding moves through it; letting go ends it and opens nothing. Calm, Off and Data: Saver show a still from the middle |
+| Preview | `video`: the shared card preview ([card-preview.md](card-preview.md)), marked with `data-ov-preview` on the card and `data-ov-preview-box` on its picture. A muted loop while a mouse rests on the card or it has keyboard focus; the file loads only then. On a phone, holding the picture 350 ms plays it; sliding moves through it; letting go ends it and opens nothing. Calm, Off and Data: Saver show a still from the middle |
 | Text preview | `preview` (4.39.0): for a thing whose text is the point (a code paste, a note), its first nine lines drawn in the media instead of the icon. A picture wins |
 | Title | Two lines at most. The card is one link: the title's, stretched over it |
 | Sub | `sub` (4.39.0): one plain muted line under the title: a city and a kind, a language. Not a badge, and not only on hover |
