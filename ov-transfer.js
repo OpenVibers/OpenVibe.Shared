@@ -11,7 +11,8 @@
 
    Adapters speak a server's protocol; every adapter gets the same layers:
      - parallel requests (4 by default), each retried on its own: network errors, timeouts, 408/425/429/5xx, 1-2-4-8-15 s
-       with jitter, Retry-After honoured; anything else fails the job with the server's words.
+       with jitter, Retry-After honoured; anything else fails the job with the server's words. The form adapter's POSTs
+       are retried only when they cannot have been saved (busy 408/425/429/503, or a drop before the last byte left).
      - byte-level progress (XHR upload events, so a 32 MiB part moves the bar as it goes, not at its end), a retried
        request takes its bytes back.
      - pause (no new request starts; the ones in flight finish), resume, cancel (requests aborted, the adapter told).
@@ -54,11 +55,15 @@
             x.withCredentials = o.credentials === 'include';
             x.timeout = o.timeoutMs || 0;
             Object.keys(o.headers || {}).forEach(function (k) { if (o.headers[k] != null) x.setRequestHeader(k, String(o.headers[k])); });
-            if (o.onUp && x.upload) x.upload.onprogress = function (e) { o.onUp(e.loaded); };
+            var sentAll = false;   // every byte of the body went (its last progress event, or the upload's load)
+            if (o.onUp && x.upload) {
+                x.upload.onprogress = function (e) { if (e.lengthComputable && e.loaded >= e.total) sentAll = true; o.onUp(e.loaded); };
+                x.upload.onload = function () { sentAll = true; };
+            }
             var done = function (status) {
                 var text = x.responseText || '', body = text;
                 try { body = text ? JSON.parse(text) : null; } catch (e) { body = text; }
-                resolve({ status: status, body: body, header: function (n) { return x.getResponseHeader(n); } });
+                resolve({ status: status, body: body, sentAll: sentAll, header: function (n) { return x.getResponseHeader(n); } });
             };
             x.onload = function () { done(x.status); };
             x.onerror = function () { done(0); };
@@ -69,7 +74,12 @@
         });
     }
 
-    /** One request, retried while retrying can help; its bytes are counted with `count`, given back on a retry. */
+    /**
+     * One request, retried while retrying can help; its bytes are counted with `count`, given back on a retry. A request
+     * marked `once` (a POST that saves something: the form adapter's) goes again by itself only when it cannot have been
+     * saved (the owner, audit 12-24): a busy answer (408/425/429/503) or a drop before its last byte left. Another 5xx, or
+     * a drop after the whole body went, fails with `unconfirmed` set: it may have been saved, so the page asks first.
+     */
     async function send(job, o) {
         for (var attempt = 0; ; attempt++) {
             await job.gate();
@@ -81,10 +91,13 @@
             }));
             if (r.status >= 200 && r.status < 300) { if (o.bytes && sent < o.bytes) job.count(o.bytes - sent); return r; }
             if (o.bytes) job.count(-sent);
-            if (!retryable(r.status) || attempt >= RETRY_MS.length || job.signal.aborted) {
+            var unsure = !!o.once && retryable(r.status) && (r.status ? [408, 425, 429, 503].indexOf(r.status) < 0 : r.sentAll);
+            if (unsure || !retryable(r.status) || attempt >= RETRY_MS.length || job.signal.aborted) {
                 var b = r.body && typeof r.body === 'object' ? r.body : {};
-                var e = new Error(b.detail || b.error || b.message || (r.status ? 'the server said ' + r.status : 'the connection dropped'));
+                var said = b.detail || b.error || b.message || (r.status ? 'the server said ' + r.status : unsure ? 'the connection dropped after it was sent' : 'the connection dropped');
+                var e = new Error(unsure ? said + ': it may have been saved' : said);
                 e.status = r.status; e.code = b.code || (r.status ? 'http.' + r.status : 'transfer.network'); e.problem = b;
+                if (unsure) e.unconfirmed = true;
                 throw e;
             }
             var after = Number(r.header && r.header('Retry-After'));
@@ -352,7 +365,7 @@
                         var fd = new FormData();
                         Object.keys(o.fields || {}).forEach(function (k) { fd.append(k, o.fields[k]); });
                         fd.append(o.field || 'file', f.blob, f.name || f.path);
-                        var r = await send(job, { method: o.method || 'POST', url: typeof o.url === 'function' ? o.url(f) : o.url, credentials: o.credentials, headers: o.headers || {}, body: fd, bytes: f.size });
+                        var r = await send(job, { method: o.method || 'POST', url: typeof o.url === 'function' ? o.url(f) : o.url, credentials: o.credentials, headers: o.headers || {}, body: fd, bytes: f.size, once: !/^put$/i.test(o.method || 'POST') });
                         out[i] = r.body; job.fileDone();
                     };
                 }), Math.min(env.concurrency, o.concurrency || 3), job.signal);

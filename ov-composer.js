@@ -453,38 +453,75 @@
     }
 
     // ── Your settings: this browser's copy, and your account's when the Network keeps them (the same on every site).
-    let prefs = Object.assign({}, DEFAULTS, store.get(PREFS_KEY) || {});
+    // The account's version (rev) is kept beside them, so a tab that got another tab's settings saves on top of them.
+    // This browser's copy says whose it is (OF_KEY: the person's subject or @name, '' for nobody signed in) and is only
+    // shown to that person (12-27): one person's /commands never paint in the next one's box, after a reload too. A copy
+    // of the release before says nobody's name and is nobody's: a signed-in person reads theirs from their account.
+    const REV_KEY = 'ov:composer:rev', OF_KEY = 'ov:composer:of';
+    const tidy = (p) => { p = Object.assign({}, DEFAULTS, p); p.snippets = (p.snippets || []).filter((s) => s && /^[\w-]{1,30}$/.test(s.trigger || '') && s.text).slice(0, 50); return p; };
+    let prefsOf = draftWho();
+    const ownCopy = () => store.get(OF_KEY) === prefsOf;
+    const localPrefs = () => Object.assign({}, DEFAULTS, (ownCopy() && store.get(PREFS_KEY)) || {});
+    function keepPrefs() { store.set(OF_KEY, prefsOf); store.set(PREFS_KEY, prefs); }   // the owner first: a tab told of the settings already knows whose
+    let prefs = localPrefs();
     let synced = false, rev = null;
     const token = () => { try { const n = root.OpenVibeNavbar; return n && typeof n.token === 'function' ? n.token() : null; } catch { return null; } };
     const NET = 'https://openvibe.network/api/v1/me/composer';
+    async function serverCopy(t) {
+        const r = await ovFetch(NET, { headers: { authorization: `Bearer ${t}`, accept: 'application/json' }, credentials: 'omit' });
+        if (!r.ok) return null;
+        const j = await r.json();
+        return { prefs: j.prefs || j, rev: j.rev != null ? j.rev : null };
+    }
+    function adopt(next, r) {
+        prefs = next; rev = r;
+        keepPrefs(); store.set(REV_KEY, rev);
+        live.forEach((c) => c.refresh());
+    }
+    // Whose settings these are (12-27): `era` moves on whenever the person changes, and a read or a save begun for one
+    // person (its token and its era, bound when it was asked for) does nothing once another person, or nobody, is here.
+    let era = 0;
+    const still = (t, e) => e === era && token() === t;
     async function pull() {
-        const t = token(); if (!t) return;
+        const t = token(), e = era; if (!t) return;
         try {
-            const r = await ovFetch(NET, { headers: { authorization: `Bearer ${t}`, accept: 'application/json' }, credentials: 'omit' });
-            if (!r.ok) return;
-            const j = await r.json();
-            synced = true; rev = j.rev != null ? j.rev : null;
-            prefs = Object.assign({}, DEFAULTS, j.prefs || j);
-            store.set(PREFS_KEY, prefs);
-            live.forEach((c) => c.refresh());
+            const s = await serverCopy(t);
+            if (!s || !still(t, e)) return;
+            synced = true; adopt(Object.assign({}, DEFAULTS, s.prefs), s.rev);
         } catch { /* local only */ }
     }
-    async function push() {
-        const t = token(); if (!t || !synced) return;
+    // One save at a time, each with the newest version. A save refused as out of date (409: another tab or device saved
+    // first) reads the account's copy, puts this change on top of it and goes again with that version.
+    let saving = Promise.resolve();
+    function push(change) { const t = token(), e = era; saving = saving.then(() => save(change || {}, t, e)); return saving; }
+    async function save(change, t, e) {
+        if (!t || !synced || !still(t, e)) return;   // queued for someone who is no longer here: not this person's change
         try {
-            const r = await ovFetch(NET, { method: 'PUT', headers: { authorization: `Bearer ${t}`, 'content-type': 'application/json', accept: 'application/json' }, credentials: 'omit', body: JSON.stringify({ prefs, rev }) });
-            if (r.status === 409) { await pull(); return; }
-            if (r.ok) { const j = await r.json().catch(() => ({})); if (j.rev != null) rev = j.rev; }
+            for (let tries = 0; tries < 3; tries++) {
+                if (!still(t, e)) return;   // another account now: this change was not its
+                const r = await ovFetch(NET, { method: 'PUT', headers: { authorization: `Bearer ${t}`, 'content-type': 'application/json', accept: 'application/json' }, credentials: 'omit', body: JSON.stringify({ prefs, rev }) });
+                if (!still(t, e)) return;
+                if (r.status === 409) {
+                    const s = await serverCopy(t);
+                    if (!s || !still(t, e)) return;
+                    adopt(tidy(Object.assign({}, s.prefs, change)), s.rev);
+                    continue;
+                }
+                if (r.ok) { const j = await r.json().catch(() => ({})); if (j.rev != null) { rev = j.rev; store.set(REV_KEY, rev); } }
+                return;
+            }
         } catch { /* kept locally */ }
     }
     function setPrefs(next) {
-        prefs = Object.assign({}, DEFAULTS, prefs, next);
-        prefs.snippets = (prefs.snippets || []).filter((s) => s && /^[\w-]{1,30}$/.test(s.trigger || '') && s.text).slice(0, 50);
-        store.set(PREFS_KEY, prefs);
+        prefs = tidy(Object.assign({}, prefs, next));
+        keepPrefs();
         live.forEach((c) => c.refresh());
-        push();
+        push(next);
     }
-    root.addEventListener('storage', (e) => { if (e.key === PREFS_KEY) { prefs = Object.assign({}, DEFAULTS, store.get(PREFS_KEY) || {}); live.forEach((c) => c.refresh()); } });
+    root.addEventListener('storage', (e) => {
+        if (e.key === PREFS_KEY || e.key === OF_KEY) { prefs = localPrefs(); live.forEach((c) => c.refresh()); }
+        else if (e.key === REV_KEY && ownCopy()) rev = store.get(REV_KEY);
+    });
 
     // 4.239.0 (the owner, 11-13: the stream's side chat cut "Send a message…" beside its tools): a box narrower than its
     // words says their short form ("Message…", or the site's data-ovc-short), and the long one again when there is
@@ -517,6 +554,42 @@
         new ResizeObserver(fit).observe(text);
         fit();
     }
+
+    // Whose drafts (12-27): the signed-in person's subject (else their name), or nobody, and then no draft is kept. A
+    // sign-out or another account drops every draft in this browser; drafts of the release before (no account in the
+    // key: ov:draft:/path#form) are dropped at once.
+    const DRAFT = 'ov:draft:';
+    function draftWho() {
+        try {
+            const n = root.OpenVibeNavbar, v = n && typeof n.viewer === 'function' ? n.viewer() : null;
+            return v && v.signedIn ? String(v.id || (v.username ? `@${v.username}` : '')) : '';
+        } catch { return ''; }
+    }
+    function dropDrafts(old) {
+        try {
+            const ls = root.localStorage;
+            for (let i = ls.length - 1; i >= 0; i--) { const k = ls.key(i); if (k && k.startsWith(DRAFT) && (!old || k.charAt(DRAFT.length) === '/')) ls.removeItem(k); }
+        } catch { /* private mode */ }
+    }
+    dropDrafts(true);
+    let draftsOf = draftWho();
+    if (root.addEventListener) {
+        root.addEventListener('openvibe-viewer', () => {
+            const who = draftWho();
+            if (who === draftsOf) return;
+            const had = draftsOf;
+            if (had) dropDrafts(false);
+            draftsOf = who;
+            // The settings follow the person too: saves still queued for the one before are dropped, the one before's
+            // settings and /commands leave the page (this browser's copy is shown to its owner only), and the new
+            // person's are read from their account.
+            era++; synced = false; rev = null; prefsOf = who;
+            prefs = localPrefs();
+            live.forEach((c) => { c.refresh(); if (c.redraft) c.redraft(); });
+            pull();
+        });
+    }
+    if (document.addEventListener) document.addEventListener('openvibe-switch-account', () => dropDrafts(false));
 
     // ── One box.
     function enhance(form) {
@@ -914,7 +987,21 @@
         }, true);
 
         // The send: the mods may hold it; files still uploading hold it; the draft goes.
-        const draftKey = form.hasAttribute('data-ovc-no-draft') ? null : `ov:draft:${location.pathname}#${form.id || form.getAttribute('action') || ''}`;
+        // A draft is the signed-in person's (12-27): kept under their account, none when nobody is signed in, and words
+        // that were one person's leave the box when another (or nobody) signs in.
+        const noDraft = form.hasAttribute('data-ovc-no-draft');
+        let boxWho = draftWho(), dt = 0;
+        const draftKey = () => { const who = draftWho(); return noDraft || !who || who !== boxWho ? null : `${DRAFT}${who}:${location.pathname}#${form.id || form.getAttribute('action') || ''}`; };
+        const keepDraft = () => { const k = draftKey(); if (k) store.set(k, text.value.trim() ? { t: text.value, at: Date.now() } : null); };
+        const loadDraft = () => { const k = draftKey(), d = k && store.get(k); if (d && d.t && !text.value && Date.now() - (d.at || 0) < 7 * 864e5) { text.value = d.t; fire(); } };
+        const redraft = () => {
+            const who = draftWho();
+            if (noDraft || who === boxWho) return;
+            clearTimeout(dt);
+            const had = boxWho; boxWho = who;
+            if (had && text.value) { text.value = ''; fire(); }
+            loadDraft();
+        };
         form.addEventListener('submit', (e) => {
             if (busy()) { e.preventDefault(); e.stopImmediatePropagation(); say('A file is still uploading.', 'busy'); return; }
             for (const m of mine()) {
@@ -922,14 +1009,12 @@
                 let ok; try { ok = m.beforeSend(ctx); } catch (err) { console.error(err); }
                 if (ok === false) { e.preventDefault(); e.stopImmediatePropagation(); return; }
             }
-            if (draftKey) store.set(draftKey, null);
+            { const k = draftKey(); if (k) store.set(k, null); }
             close();
         }, true);
-        if (draftKey) {
-            const d = store.get(draftKey);
-            if (d && d.t && !text.value && Date.now() - (d.at || 0) < 7 * 864e5) { text.value = d.t; fire(); }
-            let dt = 0;
-            text.addEventListener('input', () => { clearTimeout(dt); dt = setTimeout(() => store.set(draftKey, text.value.trim() ? { t: text.value, at: Date.now() } : null), 400); });
+        if (!noDraft) {
+            loadDraft();
+            text.addEventListener('input', () => { clearTimeout(dt); dt = setTimeout(keepDraft, 400); });
         }
 
         // The count, near the box's limit.
@@ -1170,9 +1255,10 @@
                 // sent too: it goes, or a second Post sends it again.
                 (sent ? files.filter((f) => sent.files.includes(f.file) || (f.was && sent.files.includes(f.was))) : files.slice()).forEach(remove);
                 if (!sent || (sent.text !== null && text.value === sent.text)) text.value = '';
-                if (draftKey) store.set(draftKey, text.value.trim() ? { t: text.value, at: Date.now() } : null);
+                keepDraft();
                 fire();
             },
+            redraft,
             destroy() { live.delete(api); pop.remove(); strip.remove(); if (mic) mic.remove(); if (more) more.remove(); closeSheet(); modTools.forEach((b) => b.remove()); form.__ovc = null; },
         };
         form.__ovc = api;

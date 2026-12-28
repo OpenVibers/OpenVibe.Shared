@@ -1410,11 +1410,9 @@
         const ids = pickedIds(v);
         if (!ids.length) return;
         button.disabled = true;
-        if (what === 'read') {
-            try { await apiJson('/api/notifications/read-batch', { method: 'POST', body: { ids } }); } catch { /* */ }
-            v.picked.forEach((id) => { const row = v.root.querySelector(`.openvibe-notif-item[data-id="${CSS.escape(String(id))}"]`); if (row) row.classList.remove('unread'); });
-            v.picked = new Set(); paintEdit(v); return;
-        }
+        // Mark read is the row's own read (12-27): the badge, the tabs' counts and the other tabs follow the answer, and a
+        // read the account did not take puts the rows back as unread.
+        if (what === 'read') { v.picked = new Set(); paintEdit(v); return markRead(ids); }
         // Delete: each picked notice dismissed on the account (six at a time); the rows fold away as they go.
         rows.filter((r) => v.picked.has(r.dataset.id)).forEach((r) => r.classList.add('is-going'));
         await dismissIds(ids);
@@ -1544,18 +1542,46 @@
     function listShowing() { return [..._views.values()].some((v) => v.mode !== 'panel' || (_panelEl && _panelEl.classList.contains('open'))); }
 
     // ── Mutations ───────────────────────────────────────────
+    // Whose answer this is (12-27): the token's value as the request goes (the navbar passes a function that reads it per
+    // request, so the function itself never changes), asked again when the answer comes. Another account by then (or a
+    // renewed token): nothing of the answer is said, drawn or sent to the other tabs, and the count is asked afresh.
+    async function sameAccountLater() {
+        const now = () => tokenValue().then((t) => t || null, () => null);
+        const tok = await now();
+        return async () => { if ((await now()) === tok) return true; pollUnread(); return false; };
+    }
     async function markRead(ids) {
         ids = (ids || []).map(String).filter(Boolean);
         if (!ids.length) return;
-        for (const v of _views.values()) applyReadLocally(v, ids, false);
-        broadcast({ type: 'read', ids });
+        const set = new Set(ids), was = new Map();
+        for (const v of _views.values()) { was.set(v, new Set(v.items.filter((n) => !isRead(n) && set.has(String(n.id))).map((n) => String(n.id)))); applyReadLocally(v, ids, false); }
+        const here = await sameAccountLater();
         try {
             const data = ids.length === 1
                 ? await apiJson(`/api/notifications/${encodeURIComponent(ids[0])}/read`, { method: 'POST' })
                 : await apiJson('/api/notifications/read-batch', { method: 'POST', body: { ids } });
+            if (!(await here())) return;   // another account now: its own lists and count
+            broadcast({ type: 'read', ids });   // other tabs once the account has it, never before
+            // A list refresh asked for before the read may land after it: the rows are read again now, and a refresh still
+            // on its way is followed by one more once it settles.
+            for (const v of _views.values()) { applyReadLocally(v, ids, false); if (v.loading) v.refreshDeferred = true; }
             if (data && typeof data.unread === 'number') setBadge(data.unread, { quiet: true }), broadcast({ type: 'unread', count: data.unread });
             else pollUnread();
-        } catch { pollUnread(); }
+        } catch {
+            if (!(await here())) return;
+            // Not read on the account (a 500, offline): the rows it greyed are unread again, then the count is asked.
+            for (const [v, back] of was) {
+                if (!back.size || ![..._views.values()].includes(v)) continue;
+                let any = false;
+                for (const n of v.items) if (back.has(String(n.id)) && isRead(n)) { n.is_read = 0; any = true; }
+                if (!any) continue;
+                renderItems(v);
+                const list = v.root.querySelector('[data-role="list"]');
+                if (list && v.unread && v.earlierIds && v.earlierIds.size) drawSeam(list);
+                if (v.editing) paintEdit(v);
+            }
+            pollUnread();
+        }
         loadTabCounts(true);
     }
     async function markAllRead() {
@@ -1577,8 +1603,10 @@
         }
         if (v.total != null) v.total = Math.max(0, v.total - 1);
         if (!v.items.length) renderItems(v);
+        const here = await sameAccountLater();
         try {
             await apiJson(`/api/notifications/${encodeURIComponent(id)}/dismiss`, { method: 'POST' });
+            if (!(await here())) return;   // another account now: one off its count would be wrong
             if (n && !isRead(n)) { setBadge(Math.max(0, _unreadCount - 1), { quiet: true }); loadTabCounts(true); }
         } catch { /* */ }
     }
@@ -1661,20 +1689,7 @@
             v.earlierIds = new Set(earlierItems.map((n) => String(n.id)));   // the read ones of the Earlier window, for Delete all
             v.hasMore = fetched.length < want ? false : lastHasMore;
             renderItems(v);
-            // renderItems draws rows and day heads; the Earlier seam is loadMore's DOM work,
-            // redone here at the same place: the line when unread rows stand above, the
-            // caught-up line when none do.
-            if (earlierItems.length && listEl) {
-                const firstRead = [...listEl.children].find((x) => x.classList && x.classList.contains('openvibe-notif-item') && !x.classList.contains('unread'));
-                if (firstRead) {
-                    let at = firstRead;
-                    const prev = at.previousElementSibling;
-                    if (prev && prev.classList.contains('openvibe-nv-day')) at = prev;
-                    const unreadAbove = [...listEl.children].some((x) => x.classList && x.classList.contains('openvibe-notif-item') && x.classList.contains('unread'));
-                    if (unreadAbove) at.insertAdjacentHTML('beforebegin', '<div class="openvibe-nv-earlier" role="separator">Earlier</div>');
-                    else if (!listEl.querySelector('.ovn-caught')) at.insertAdjacentHTML('beforebegin', `<p class="ovn-caught">${svg(ICON.read)}<span>You're all caught up</span></p>`);
-                }
-            }
+            if (earlierItems.length && listEl) drawSeam(listEl);
             v.loadedAt = Date.now();
             if (scroller) scroller.scrollTop = prevScroll;
             if (focusId && ae) {
@@ -1693,6 +1708,18 @@
                 if (v.refreshDeferred) { v.refreshDeferred = false; refreshView(v); }
             }
         }
+    }
+    // renderItems draws rows and day heads; the Earlier seam is loadMore's DOM work, redone after a whole redraw at the
+    // same place: the line when unread rows stand above, the caught-up line when none do.
+    function drawSeam(listEl) {
+        const firstRead = [...listEl.children].find((x) => x.classList && x.classList.contains('openvibe-notif-item') && !x.classList.contains('unread'));
+        if (!firstRead) return;
+        let at = firstRead;
+        const prev = at.previousElementSibling;
+        if (prev && prev.classList.contains('openvibe-nv-day')) at = prev;
+        const unreadAbove = [...listEl.children].some((x) => x.classList && x.classList.contains('openvibe-notif-item') && x.classList.contains('unread'));
+        if (unreadAbove) at.insertAdjacentHTML('beforebegin', '<div class="openvibe-nv-earlier" role="separator">Earlier</div>');
+        else if (!listEl.querySelector('.ovn-caught')) at.insertAdjacentHTML('beforebegin', `<p class="ovn-caught">${svg(ICON.read)}<span>You're all caught up</span></p>`);
     }
     function reloadOpenViews() {
         for (const [el, v] of _views) {

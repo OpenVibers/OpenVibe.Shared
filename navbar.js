@@ -318,7 +318,7 @@
      * serves its own pinned copy at /shared/ gets its own), else the network's copy.
      */
     // The files loaded from beside this one, by content (scripts/sibling-revs.js): a release changes their URLs.
-    const SIBLING_REV = { 'ov-upload.js': 'a339233dbd15', 'link-names.js': 'f727eb46453c', 'ov-related.js': '90dead657d76', 'ov-termcard.js': 'e261d2e977f9', 'ov-mark.js': '6fb5e5e3f294', 'ov-glyphs.js': '35c49d9d0f3a', 'ov-brand.woff2': '3b4e6a8a5878', 'ov-look.js': 'a028179b24b5', 'ov-fx.js': '9a3d701e6a5c', 'ov-labels.js': 'c1916bf4a95b', 'ov-emotes.js': '34067c23acef', 'ov-views.js': '35348d8c2187', 'kit-web.js': '01b24d63925c', 'ov-forms.js': '1e869f80b66d', 'ov-color-picker.js': '81adb0e358f1', 'ov-color-picker.css': 'bc07f08a95e8', 'ov-forms.css': 'b823772da942', 'ov-share.js': 'f71c2a3067a9', 'ov-share.css': 'd9ecd14b50d6', 'search.js': 'a4dd77e78add', 'dock.js': '66baacbf7750', 'presence.js': 'a074ed6cb1d2', 'panels.js': '7ef633ac20b2', 'surfaces.js': 'd5d813ba99e9', 'notification-ui.js': '6f6a34405e87', 'history.js': 'b4cc5412b1f0', 'bottom.js': 'ba7c820f6b45', 'appbar.js': '4520312249f2', 'release-watch.js': '3dbb42e838b2', 'ov-icons.js': '0bde9ef01175', 'sso-client.js': 'c28ec8813888', 'overlay.js': '7f35ad03ce4d', 'ov-home.js': 'acd643aae8e2', 'nav-slots.js': '007df880306d', 'ov-scroll.js': '2a69b251fdf9', 'ov-wallet.js': '37db72ceabbc', 'ov-wallet.css': '93fe84546c05', 'purse.js': 'e6651190c6b1', 'ov-harness.js': 'cea60082c14a', 'ov-trending.js': 'c33f59c0309d', 'ov-compat.js': 'cf1d654db278', 'ov-agent.js': '7b9a33ea6108', 'ov-drop.js': '9cc6ada69b13', 'ov-tip.js': '18dcaa86bcb0', 'ov-arrange.js': 'de35e5046371', 'soft.js': 'e3e3ded3b7d9', 'ov-run.js': 'eabc70c7beb0', 'ov-composer.js': '45dd973d38e1', 'ov-timeline.js': '03dd6961db75', 'items.js': '44746824bc9e', 'items.css': '9924f167fa20', 'ov-gate.js': 'e0622e255e76', 'ov-session.js': 'bdf9aa9e00f7', 'ov-guest-ask.js': 'ecf6df89c839', 'ov-face.js': '8d590c3ff076', 'ov-embeds.js': '862becad2653', 'navbar.css': '2b5a8793d48a', 'guide.js': 'b562f77f64c6', 'ov-picker.js': '38d9abc082e4', 'ov-speak.js': 'fcfbe7b50909', 'ov-tv.js': '638b43d999ed', 'ov-upload.css': '681d3c0ed7c8', 'ov-related.css': '73fb5bcf2d12', 'ov-termcard.css': '323c4e04d0b8', 'ov-mark.css': '15b6b1d313c4', 'ov-glyphs.css': 'a9de4fdc9431', 'ov-look.css': '559dfd945071', 'ov-fx.css': 'e4073303a83a', 'ov-labels.css': '441426ce081d', 'ov-emotes.css': '94d25f95d57a', 'ov-views.css': 'eee03b1af697', 'search.css': 'e9a6c9acae67', 'dock.css': 'c0fd5673e639', 'presence.css': 'a15d6e66718a', 'surfaces.css': '11583057e3f0', 'notification-ui.css': '430846bc23e4', 'bottom.css': '3f34bff93cec', 'appbar.css': '33c84a15bcd4', 'ov-icons.css': 'b3add59d92f8', 'overlay.css': '7da98e497bdb', 'ov-home.css': 'f2e08a820a27', 'nav-slots.css': '66e1ecccffc3', 'ov-scroll.css': '762b47cb4956', 'purse.css': 'f419759e7cfc', 'ov-harness.css': 'f6990b8930ba', 'ov-trending.css': '44deb24e3b41', 'ov-agent.css': 'c9df6c4b5b45', 'ov-drop.css': '1f206021eb9e', 'ov-tip.css': 'aa55cc4c4a07', 'ov-arrange.css': 'e63a4e59e3af', 'soft.css': '26cacd0ba39e', 'ov-run.css': '4027c0d26fd0', 'ov-composer.css': 'c34a5e57941d', 'ov-timeline.css': 'edf82756355a', 'ov-gate.css': 'bf45ff864e85', 'ov-session.css': 'e11ea8d1a9b6', 'ov-face.css': 'd80731ee4e1a', 'ov-embeds.css': 'bac5d34e276b', 'ov-picker.css': '49a556619e84', 'ov-tv.css': 'eafdf5956e74' };
+    const SIBLING_REV = { 'ov-upload.js': '3446a42c1fe1', 'link-names.js': 'f727eb46453c', 'ov-related.js': '90dead657d76', 'ov-termcard.js': 'e261d2e977f9', 'ov-mark.js': '6fb5e5e3f294', 'ov-glyphs.js': '35c49d9d0f3a', 'ov-brand.woff2': '3b4e6a8a5878', 'ov-look.js': 'a028179b24b5', 'ov-fx.js': '9a3d701e6a5c', 'ov-labels.js': 'c1916bf4a95b', 'ov-emotes.js': '34067c23acef', 'ov-views.js': '35348d8c2187', 'kit-web.js': '383b75cc8d15', 'ov-forms.js': '1e869f80b66d', 'ov-color-picker.js': '81adb0e358f1', 'ov-color-picker.css': 'bc07f08a95e8', 'ov-forms.css': 'b823772da942', 'ov-share.js': 'f71c2a3067a9', 'ov-share.css': 'd9ecd14b50d6', 'search.js': '54abf6d868ab', 'dock.js': 'fba2e01a436e', 'presence.js': 'a074ed6cb1d2', 'panels.js': '7ef633ac20b2', 'surfaces.js': 'd5d813ba99e9', 'notification-ui.js': '04cad7bb84be', 'history.js': 'b4cc5412b1f0', 'bottom.js': 'ba7c820f6b45', 'appbar.js': '4520312249f2', 'release-watch.js': '3dbb42e838b2', 'ov-icons.js': '0bde9ef01175', 'sso-client.js': 'c28ec8813888', 'overlay.js': '7f35ad03ce4d', 'ov-home.js': 'acd643aae8e2', 'nav-slots.js': '007df880306d', 'ov-scroll.js': '2a69b251fdf9', 'ov-wallet.js': '37db72ceabbc', 'ov-wallet.css': '93fe84546c05', 'purse.js': 'e6651190c6b1', 'ov-harness.js': 'cea60082c14a', 'ov-trending.js': 'bec623b26f91', 'ov-compat.js': 'cf1d654db278', 'ov-agent.js': '7b9a33ea6108', 'ov-drop.js': '9cc6ada69b13', 'ov-tip.js': '18dcaa86bcb0', 'ov-arrange.js': 'de35e5046371', 'soft.js': 'e3e3ded3b7d9', 'ov-run.js': '31309d81aaf8', 'ov-composer.js': '4af5aece17cd', 'ov-timeline.js': '03dd6961db75', 'items.js': '44746824bc9e', 'items.css': '9924f167fa20', 'ov-gate.js': 'e0622e255e76', 'ov-session.js': '7c1c08480693', 'ov-guest-ask.js': 'ecf6df89c839', 'ov-face.js': '8d590c3ff076', 'ov-embeds.js': '862becad2653', 'navbar.css': '2b5a8793d48a', 'guide.js': 'b562f77f64c6', 'ov-picker.js': '38d9abc082e4', 'ov-speak.js': 'fcfbe7b50909', 'ov-tv.js': '638b43d999ed', 'ov-upload.css': '681d3c0ed7c8', 'ov-related.css': '73fb5bcf2d12', 'ov-termcard.css': '323c4e04d0b8', 'ov-mark.css': '15b6b1d313c4', 'ov-glyphs.css': 'a9de4fdc9431', 'ov-look.css': '559dfd945071', 'ov-fx.css': 'e4073303a83a', 'ov-labels.css': '441426ce081d', 'ov-emotes.css': '94d25f95d57a', 'ov-views.css': 'eee03b1af697', 'search.css': 'c49d96c90d2a', 'dock.css': 'c0fd5673e639', 'presence.css': 'a15d6e66718a', 'surfaces.css': '11583057e3f0', 'notification-ui.css': '430846bc23e4', 'bottom.css': '3f34bff93cec', 'appbar.css': '33c84a15bcd4', 'ov-icons.css': 'b3add59d92f8', 'overlay.css': '7da98e497bdb', 'ov-home.css': 'f2e08a820a27', 'nav-slots.css': '66e1ecccffc3', 'ov-scroll.css': '762b47cb4956', 'purse.css': 'f419759e7cfc', 'ov-harness.css': 'f6990b8930ba', 'ov-trending.css': '44deb24e3b41', 'ov-agent.css': 'c9df6c4b5b45', 'ov-drop.css': '1f206021eb9e', 'ov-tip.css': 'aa55cc4c4a07', 'ov-arrange.css': 'e63a4e59e3af', 'soft.css': '26cacd0ba39e', 'ov-run.css': '4027c0d26fd0', 'ov-composer.css': 'c34a5e57941d', 'ov-timeline.css': 'edf82756355a', 'ov-gate.css': 'bf45ff864e85', 'ov-session.css': 'e11ea8d1a9b6', 'ov-face.css': 'd80731ee4e1a', 'ov-embeds.css': 'bac5d34e276b', 'ov-picker.css': '49a556619e84', 'ov-tv.css': 'eafdf5956e74' };
     // A crawler that renders the page reads it whole without the bar's extras: of Googlebot's 29,772 visits in ten days 25 % read a page and
     // 52 % went to these scripts and their live data (2026-12-06, real Googlebot by its published addresses). The page's own content never
     // comes from here. CUBOT is a phone, not a bot.
@@ -1550,7 +1550,7 @@
         try { document.documentElement.classList.toggle('ovnav-has-burger', !!burger); } catch { /* */ }
         const closeDrawer = () => { if (drawer) drawer.classList.remove('open'); if (burger) burger.setAttribute('aria-expanded', 'false'); };
         // A finger or pointer on its way to the menu fetches it now (warmMenu above).
-        ['pointerenter', 'pointerdown', 'focusin'].forEach((t) => nav.addEventListener(t, (e) => { if (e.target && e.target.closest && e.target.closest('#openvibe-burger, #openvibe-search-btn')) warmMenu(); }, { passive: true, capture: t === 'pointerenter' }));
+        ['pointerenter', 'pointerdown', 'focusin'].forEach((t) => nav.addEventListener(t, (e) => { if (e.target && e.target.closest && e.target.closest('#openvibe-burger, #openvibe-search-btn')) { warmMenu(); runMenu(); } }, { passive: true, capture: t === 'pointerenter' }));
         nav.addEventListener('click', (e) => {
             const a = e.target.closest && e.target.closest('a.ovnav-link, .ovnav-net'); if (!a || !nav.contains(a)) return;
             if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
@@ -2194,7 +2194,12 @@
         }
     }
 
+    // The composer's unsent drafts (ov-composer.js keeps them per account): a sign-out or another account drops them all.
+    function dropDrafts() {
+        try { for (let i = localStorage.length - 1; i >= 0; i--) { const k = localStorage.key(i); if (k && k.startsWith('ov:draft:')) localStorage.removeItem(k); } } catch { /* storage unavailable */ }
+    }
     function clearAuthState() {
+        dropDrafts();
         if (typeof document !== 'undefined') {
             document.cookie = 'ov_token=;path=/;max-age=0;SameSite=Lax';
             if (onToolsDomain()) {
@@ -2208,12 +2213,15 @@
         } catch { /* storage unavailable */ }
     }
 
+    // This browser's recent searches (search.js) do not show to whoever uses it next.
+    function forgetSearches() { try { localStorage.removeItem('ov_search_recent'); } catch { /* */ } }
     function finishSignOut() {
         clearAuthState();
         _config.user = null;
         _config.token = null;
         try { root.OpenVibeSSO && root.OpenVibeSSO.preventSilent(); } catch { /* */ }
         try { localStorage.setItem('ov_sso_hint', 'guest'); } catch { /* */ }
+        forgetSearches();
         // A video that came along (mini.js, here or from another site) does not outlast the session.
         try { if (root.OpenVibeMini) root.OpenVibeMini.close(); else sessionStorage.removeItem('ov-mini'); } catch { /* */ }
     }
@@ -2846,7 +2854,9 @@
         if (!html) return;
         if (html.getAttribute('data-ov-viewer') !== tag) html.setAttribute('data-ov-viewer', tag);
         if (html.getAttribute('data-ov-rank') !== v.rank) html.setAttribute('data-ov-rank', v.rank);
-        const key = `${tag}|${v.rank}|${v.id || ''}`;
+        // The name too (12-27): a person without a usr_ subject is told apart by it, so one such account after another is
+        // a change (the composer's drafts and settings follow this event).
+        const key = `${tag}|${v.rank}|${v.id || ''}|${v.username || ''}`;
         if (key === _viewerKey) return;
         _viewerKey = key;
         try { root.dispatchEvent(new CustomEvent('openvibe-viewer', { detail: v })); } catch { /* */ }
@@ -3066,6 +3076,7 @@
             dropdown.querySelectorAll('[data-account-id]').forEach(el => {
                 el.addEventListener('click', () => {
                     const id = el.dataset.accountId;
+                    dropDrafts();
                     document.dispatchEvent(new CustomEvent('openvibe-switch-account', { detail: { accountId: id } }));
                     dropdown.classList.remove('open');
                 });
@@ -3073,7 +3084,8 @@
 
             dropdown.querySelector('#openvibe-logout-btn')?.addEventListener('click', () => {
                 dropdown.classList.remove('open');
-                if (_config.onLogout) _config.onLogout();
+                forgetSearches();   // a site's own sign-out (onLogout) too
+                if (_config.onLogout) { dropDrafts(); _config.onLogout(); }
                 else if (!_config.logoutUrl && /^(www\.)?openvibe\.network$/i.test(currentHost())) {
                     void signOutOnNetwork();
                 } else {
@@ -3153,6 +3165,23 @@
     // release. At idle after the page settles (not on Save-Data or 2G), and at once when a finger or pointer reaches the
     // burger or the orb; the first open then has nothing to wait for.
     let _menuWarm = false;
+    // Run, not only fetched, once somebody is about to press (12-27): a pointer or the focus on the button, or a finger down.
+    // search.js and the Apps (ov-home.js) then start before the press, and the first drawing already has them.
+    let _menuScript = null;
+    const menuScript = () => _menuScript || (_menuScript = new Promise((ok, no) => {
+        if (root.OpenVibeSearch) { ok(); return; }
+        const sc = document.createElement('script'); sc.src = siblingV('search.js'); sc.async = true;
+        sc.onload = () => ok(); sc.onerror = () => { _menuScript = null; sc.remove(); no(new Error('search.js did not load')); };
+        document.head.appendChild(sc);
+    }));
+    function runMenu() {
+        if (typeof document === 'undefined') return;
+        menuScript().catch(() => { /* the press tries again and says so */ });
+        if (root.OpenVibeHome || document.getElementById('ov-home-loader')) return;
+        const sc = document.createElement('script'); sc.id = 'ov-home-loader'; sc.src = siblingV('ov-home.js'); sc.async = true;
+        sc.onerror = () => sc.remove();
+        document.head.appendChild(sc);
+    }
     function warmMenu() {
         if (_menuWarm || root.OpenVibeSearch || typeof document === 'undefined') return;
         _menuWarm = true;
@@ -3214,7 +3243,7 @@
         if (_searchLoading) return;
         _searchLoading = true;
         if (orb) orb.classList.add('is-busy');
-        try { const sc = document.createElement('script'); sc.src = siblingV('search.js'); sc.async = true; sc.onload = go; sc.onerror = () => { _searchLoading = false; if (orb) orb.classList.remove('is-busy'); searchSettled(false); }; document.head.appendChild(sc); } catch { _searchLoading = false; if (orb) orb.classList.remove('is-busy'); searchSettled(false); }
+        menuScript().then(go, () => { _searchLoading = false; if (orb) orb.classList.remove('is-busy'); searchSettled(false); });
     }
     const menuOpen = () => !!(typeof document !== 'undefined' && document.querySelector && document.querySelector('.ovs.is-open'));
 
@@ -3312,7 +3341,7 @@
         _searchKeys = true;
         document.addEventListener('keydown', (e) => {
             const t = e.target, typing = t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
-            if ((e.key === '/' && !typing && !e.ctrlKey && !e.metaKey && !e.altKey) || ((e.ctrlKey || e.metaKey) && (e.key === 'k' || e.key === 'K'))) { e.preventDefault(); openSearch(); }
+            if ((e.key === '/' && !typing && !e.ctrlKey && !e.metaKey && !e.altKey) || ((e.ctrlKey || e.metaKey) && (e.key === 'k' || e.key === 'K'))) { e.preventDefault(); openSearch('', undefined, null, null, null, { keys: true }); }
         });
     }
     function renderAppBar() {

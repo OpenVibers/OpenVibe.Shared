@@ -218,7 +218,10 @@
 .sc-room-live::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor;animation:sc-breathe 2s ease-in-out infinite}
 .sc-room-pic{display:flex;justify-content:center;min-width:0}
 .sc-room-motif{position:relative;width:min(100%,340px);aspect-ratio:1;color:var(--room-accent,#3b82f6)}
-.sc-rm-glow{position:absolute;inset:20%;border-radius:50%;background:radial-gradient(closest-side,color-mix(in srgb,var(--room-accent,#3b82f6) 48%,transparent),transparent);filter:blur(10px);animation:sc-breathe 6s ease-in-out infinite}
+.sc-rm-glow{position:absolute;inset:20%;border-radius:50%;background:radial-gradient(closest-side,color-mix(in srgb,var(--room-accent,#3b82f6) 48%,transparent),transparent);filter:blur(10px);transition:transform .35s var(--ov-ease-out,ease),opacity .35s var(--ov-ease-out,ease)}
+/* The motif holds still at rest (heroes-hold-still): the glow breathes only while someone is with the hero. */
+.sc-room-hero:hover .sc-rm-glow,.sc-room-hero:focus-within .sc-rm-glow,.sc-room-hero:active .sc-rm-glow{animation:sc-breathe 6s ease-in-out infinite}
+html[data-ov-motion=off] .sc-room-hero:hover .sc-rm-glow,html[data-ov-motion=off] .sc-room-hero:focus-within .sc-rm-glow,html[data-ov-motion=off] .sc-room-hero:active .sc-rm-glow{animation:none}
 .sc-rm-orbit{position:absolute;border-radius:50%;border:1.5px solid color-mix(in srgb,var(--room-accent,#3b82f6) 32%,transparent)}
 .sc-rm-orbit.o1{inset:15%}
 .sc-rm-orbit.o2{inset:1%;border-style:dashed;animation-duration:52s;animation-direction:reverse;opacity:.7}
