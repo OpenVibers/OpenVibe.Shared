@@ -174,7 +174,8 @@ function kitHold(mark) {
     const lift = () => touch('touchend', []);
     const state = () => ({ src: v.src, playing: !!v.playing, shown: card.classList.contains('is-playing'), preload: v.preload || '' });
     const pick = (m) => { if (m) document.documentElement.setAttribute('data-ov-data', m); else document.documentElement.removeAttribute('data-ov-data'); window.dispatchEvent(new window.Event('ov:display')); };
-    return { hold, lift, state, pick };
+    const hover = () => card.dispatchEvent(new window.Event('mouseenter'));
+    return { hold, lift, state, pick, hover };
 }
 {
     const k = kitHold('saver');
@@ -184,6 +185,19 @@ function kitHold(mark) {
     assert.deepStrictEqual(k.state(), { src: 'https://openvibe.live/p.mp4', playing: false, shown: true, preload: 'metadata' }, 'a later Look pick under Saver leaves the held still in place');
     k.lift();
     assert.strictEqual(k.state().shown, false, 'letting go ends the still');
+}
+{
+    // The held still made to play by a mouse hover (Data turned to Full during the hold) is a playing preview again: a
+    // Saver pick stops it there, before the finger lets go.
+    const k = kitHold('saver');
+    k.hold();
+    k.pick('full');
+    k.hover();
+    assert.deepStrictEqual(k.state(), { src: 'https://openvibe.live/p.mp4', playing: true, shown: true, preload: 'metadata' }, 'Full, then a hover on the held card: it plays');
+    k.pick('saver');
+    assert.deepStrictEqual(k.state(), { src: '', playing: false, shown: false, preload: 'metadata' }, 'Saver picked while that plays: still art, no file loading');
+    k.lift();
+    assert.deepStrictEqual(k.state(), { src: '', playing: false, shown: false, preload: 'metadata' }, 'letting go after that changes nothing');
 }
 {
     const k = kitHold('full');

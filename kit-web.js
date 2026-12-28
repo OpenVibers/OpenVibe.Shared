@@ -624,7 +624,9 @@
         if (fine) all('.ovk-card').forEach((c) => {
             const v = c.querySelector('video.ovk-card-video[data-src]');
             if (!v || !once(c, 'ovkPeek')) return;
-            const on = () => { if (still() || dataSaver()) return; if (!v.src) v.src = v.getAttribute('data-src'); c.classList.add('is-playing'); const p = v.play(); if (p && p.catch) p.catch(() => {}); };
+            // A hover that plays a card a touch hold showed as a still (a touch laptop, Data changed meanwhile) makes it
+            // moving pictures again: the Saver watcher stops it like any other playing card.
+            const on = () => { if (still() || dataSaver()) return; if (touchPeek.still === c) touchPeek.still = null; if (!v.src) v.src = v.getAttribute('data-src'); c.classList.add('is-playing'); const p = v.play(); if (p && p.catch) p.catch(() => {}); };
             const off = () => { c.classList.remove('is-playing'); try { v.pause(); } catch (e) { /* not started */ } };
             c.addEventListener('mouseenter', on); c.addEventListener('mouseleave', off);
             c.addEventListener('focusin', on); c.addEventListener('focusout', off);
