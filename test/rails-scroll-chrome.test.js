@@ -97,8 +97,18 @@ const server = http.createServer((req, res) => {
         for (let i = 0; i < 50 && !seen; i++) { await wait(100); seen = await q.evaluate("document.getElementById('drift').scrollLeft"); }
         assert.ok(seen > 0, `a drifting strip peeks by itself (reached ${seen})`);
         await eventually(async () => assert.strictEqual(await q.evaluate("document.getElementById('drift').scrollLeft"), 0, 'the peek glides back'));
-        await wait(2000);
-        assert.strictEqual(await q.evaluate("document.getElementById('drift').scrollLeft"), 0, 'and then holds still without a touch');
+        // Watched in the page every frame for 2 s (not read once after a sleep): not one pixel of movement.
+        const rest = await q.evaluate(`new Promise((done) => {
+            const d = document.getElementById('drift');
+            const t0 = performance.now();
+            let last = d.scrollLeft, changes = 0;
+            const look = () => {
+                if (d.scrollLeft !== last) { changes++; last = d.scrollLeft; }
+                if (performance.now() - t0 < 2000) requestAnimationFrame(look); else done({ changes, end: d.scrollLeft });
+            };
+            requestAnimationFrame(look);
+        })`, 10000);
+        assert.ok(rest.changes === 0 && rest.end === 0, `and then holds still without a touch (${JSON.stringify(rest)})`);
         await q.goto(`${base}/`);
         await wait(450);
         await q.evaluate("document.getElementById('drift').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))");

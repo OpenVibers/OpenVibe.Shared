@@ -67,12 +67,18 @@ const BLURRED = `(() => { let n = 0; const w = document.createTreeWalker(documen
                 await p.goto(base + '/');
                 const early = await p.evaluate(HERO_BOX);
                 await p.settle({ quietMs: 800, maxMs: 20000 });
-                await wait(3000);
-                assert.equal(await p.evaluate(HERO_BOX), early, `${label}: the hero stands where it was first drawn`);
+                // Watched in the page every frame for 3 s (not read once after a sleep): the hero's box never moves.
+                const boxes = await p.evaluate(`new Promise((done) => {
+                    const seen = new Set([${HERO_BOX}]);
+                    const t0 = performance.now();
+                    const look = () => { seen.add(${HERO_BOX}); if (performance.now() - t0 < 3000) requestAnimationFrame(look); else done([...seen]); };
+                    requestAnimationFrame(look);
+                })`, 10000);
+                assert.deepEqual(boxes, [early], `${label}: the hero stands where it was first drawn`);
                 await p.evaluate(FINISH_FINITE);
-                await wait(300);
-                // Only the scroll-driven reveals may still run: every endless decor loop rests at rest.
-                assert.deepEqual((await p.evaluate(RUNNING)).split(',').filter(Boolean).filter((n) => n !== 'scRise'), [], `${label}: no endless decor animation runs at rest (${await p.evaluate(RUNNING)})`);
+                // Only the scroll-driven reveals may still run: every endless decor loop rests at rest (an endless loop never
+                // ends by itself, so retrying only waits out the finished ones).
+                await eventually(async () => assert.deepEqual((await p.evaluate(RUNNING)).split(',').filter(Boolean).filter((n) => n !== 'scRise'), [], `${label}: no endless decor animation runs at rest (${await p.evaluate(RUNNING)})`));
                 assert.ok(Number(await p.evaluate(BLURRED)) <= 3, `${label}: at most three blurred layers`);
                 // The drift strip peeked once, then holds still (brought into view: the peek fires on viewing).
                 await p.evaluate(`document.querySelector('.ovk-rail-track').scrollIntoView({ block: 'center' }); 1`);
