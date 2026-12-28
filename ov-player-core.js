@@ -19,7 +19,7 @@
 (function (root) {
     'use strict';
     if (typeof document === 'undefined' || root.OVPlayer) return;
-    const PARTS_REV = { 'player.js': 'c5efec87294d', 'player.css': '96c3f33c9ee3', 'player-prefs.js': '19300ce12109', 'ov-captions.js': '90d02c62d103', 'ov-timeline.js': 'ec6a1ee3fad7', 'ov-seek-preview.js': '79f58e783366', 'ov-float.js': 'd485c749e443' };
+    const PARTS_REV = { 'player.js': 'c5efec87294d', 'player.css': '0231bfa67b8a', 'player-prefs.js': '19300ce12109', 'ov-captions.js': 'a90bd29ea25d', 'ov-timeline.js': '84b26b1bf24a', 'ov-seek-preview.js': '79f58e783366', 'ov-float.js': 'd485c749e443' };
     const at = /^(https?:\/\/[^?#]*\/)/.exec((document.currentScript && document.currentScript.src) || '');
     const BASE = at ? at[1] : '/shared/';
     const warn = (m) => { try { root.console.warn(`OVPlayer: ${m}`); } catch { /* no console */ } };
