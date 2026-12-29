@@ -628,7 +628,7 @@
     const subjectAttr = (data) => { const s = subjectOf(data); return s ? ` data-ov-subject="${s}"` : ''; };
     let itemsReady = null;
     // Any items.js tag: the navbar's, the feed's (ov-home.js) or one the page wrote itself.
-    const ITEMS_TAG = 'script#ov-items-loader, script[data-ov-items], script[src*="/items.js"]';
+    const ITEMS_TAG = 'script#ov-items-loader, script[data-ov-items], script[src$="/items.js"], script[src*="/items.js?"]';
     /** items.css and items.js, once a page, the first time a name needs them. */
     function items(then) {
         try {

@@ -5,8 +5,11 @@
 .ovdb-art-svg{display:block;width:100%;height:auto;overflow:visible}
 .ovdb-ic{width:14px;height:14px;flex:none}
 .ovdb-date{display:inline-flex;align-items:center;gap:6px;padding:4px 9px;background:rgb(0 0 0 / .55);color:#dfe4ec;font:800 12px/1.2 var(--ovdb-face);letter-spacing:.08em;text-transform:uppercase;border-radius:3px}
-.ovdb-tag{--ovdb-th:var(--ovdb-h);display:inline-flex;align-items:center;padding:4px 9px;background:hsl(var(--ovdb-th) 78% 46%);color:#fff;font:900 12px/1.2 var(--ovdb-face);letter-spacing:.1em;text-transform:uppercase;border-radius:3px;text-decoration:none}
-a.ovdb-tag:hover{background:hsl(var(--ovdb-th) 85% 55%)}
+.ovdb-tag{--ovdb-th:var(--ovdb-h);display:inline-flex;align-items:center;padding:4px 9px;background:hsl(var(--ovdb-th) 78% 26%);color:#fff;font:900 12px/1.2 var(--ovdb-face);letter-spacing:.1em;text-transform:uppercase;border-radius:3px;text-decoration:none}
+a.ovdb-tag:hover{background:hsl(var(--ovdb-th) 85% 22%)}
+/* A tag's white words stay readable on every hue (12-29, axe on openvibe.blog's home: a yellow tag was 1.6:1): the hue's own
+   colour no lighter than OKLCH .5 (.52 on hover), as Read more; without relative colour, a dark shade of the hue. */
+@supports (color:oklch(from red l c h)){.ovdb-tag{background:oklch(from hsl(var(--ovdb-th) 78% 46%) min(l,.5) c h)}a.ovdb-tag:hover{background:oklch(from hsl(var(--ovdb-th) 85% 55%) min(l,.52) c h)}}
 .ovdb-author{display:inline-flex;align-items:center;gap:8px;color:var(--ovdb-ink);font:800 14px/1.2 var(--ovdb-face);text-decoration:none}
 .ovdb-author img,.ovdb-author .ovdb-face{width:28px;height:28px;border-radius:50%;object-fit:cover;flex:none}
 .ovdb-author .ovdb-face{display:grid;place-items:center;background:hsl(var(--ovdb-h) 70% 42%);color:#fff;font-size:13px}

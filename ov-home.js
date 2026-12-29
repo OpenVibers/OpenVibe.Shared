@@ -2546,7 +2546,7 @@
             // An items.js the page already has, the navbar's (#ov-items-loader) or one the page wrote itself, is waited
             // for, never loaded a second time (12-29: openvibe.community/pulse fetched it twice).
             if (root.OpenVibeItems) { done(); return; }
-            const prev = document.querySelector('script[data-ov-items], script#ov-items-loader, script[src*="/items.js"]');
+            const prev = document.querySelector('script[data-ov-items], script#ov-items-loader, script[src$="/items.js"], script[src*="/items.js?"]');
             if (prev) { prev.addEventListener('load', () => done(), { once: true }); prev.addEventListener('error', () => done(), { once: true }); setTimeout(done, 5000); return; }
             const sc = document.createElement('script'); sc.src = js; sc.async = true; sc.setAttribute('data-ov-items', '');
             sc.onload = () => done(); sc.onerror = () => done();
