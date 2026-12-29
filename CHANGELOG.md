@@ -1,5 +1,9 @@
 # Changelog
 
+## 4.569.0 — 2026-12-28
+
+- Feed: one stream shows its whole picture (#1373)
+
 ## 4.568.0 — 2026-12-28
 
 - One player keeps volume and mute, shows its seek bar early, and loads less before the first press (#1358)
