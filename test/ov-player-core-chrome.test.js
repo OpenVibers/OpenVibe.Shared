@@ -10,6 +10,9 @@
 //   - no sideways scroll;
 //   - destroy() gives the <video> back with none of the player's listeners left, and a second create works the same.
 // Plus: an unknown control is warned about and left out, and controls turn parts on and off.
+// And a live host that keeps its own picture (OpenVibe.Live #2106: ?preset=live&host=1), at 390 and 1280: the bar sits in
+// the host's overlay on the video, each press on it goes to the host (which plays an earlier part or the recording from
+// its own zero) and the bar takes its place from the host; the kept speed plays on a rewind and 1x at the live edge.
 const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
@@ -209,6 +212,76 @@ async function check(browser, base, preset, width, mode, captions) {
     }
 }
 
+async function checkHost(browser, base, width, mode) {
+    const label = `live host at ${width}, ${mode}`;
+    const touch = width < 700;
+    const p = await h.openPage(browser, await browser.newContext(), { width, height: touch ? 844 : 800 });
+    const ev = (js) => p.evaluate(js);
+    const press = async (x, y) => {
+        if (touch) {
+            await p.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+            await p.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+        } else {
+            await p.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+            await p.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 });
+            await p.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 });
+        }
+    };
+    const where = (sel) => ev(`(() => { const e = document.querySelector(${JSON.stringify(sel)}), v = document.querySelector('video'); if (!e) return null;
+        const r = e.getBoundingClientRect(), b = v.getBoundingClientRect(), at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        return { left: r.left, width: r.width, h: r.height, y: r.top + r.height / 2, x: r.left + r.width / 2, top: !!at && (at === e || e.contains(at)), on: at ? String(at.className || at.tagName) : '',
+            onVideo: r.top >= b.top - 0.5 && r.bottom <= b.bottom + 0.5 && r.left >= b.left - 0.5 && r.right <= b.right + 0.5 }; })()`);
+    const state = () => ev(`(() => { const v = document.querySelector('video'), t = window.demoPlayer.part('timeline').timeline, s = t.segments();
+        return { rate: v.playbackRate, kept: OVPlayerPrefs.get('rate'), t: v.currentTime, part: window.demoHost.part, seeks: window.demoHost.seeks.length,
+            along: (t.position() - s.start) / (s.liveEdge - s.start), at: t.position() }; })()`);
+    try {
+        await p.goto(`${base}/docs/player-demo.html?preset=live&host=1`, { maxMs: 8000 });
+        await ev(`document.documentElement.style.colorScheme = '${mode}'`);
+        assert.deepStrictEqual(await ev('window.demoPlayer.ready.then((x) => x.parts.slice())'), ['prefs', 'timeline'], `${label}: prefs and the bar, the host's own picture`);
+        assert.ok(await ev(`document.querySelector('video').parentNode === document.querySelector('.box') && !document.querySelector('.ov-player')`), `${label}: the <video> stays where the host put it`);
+        const bar = await h.eventually(async () => {
+            const r = await where('.overlay > .ovp-timeline .ovtl-track');
+            assert.ok(r && r.width > 0 && r.h > 0, `${label}: the bar is in the host's overlay`);
+            assert.ok(r.onVideo, `${label}: on the video, not below it`);
+            assert.ok(r.top, `${label}: nothing covers the bar (${r.on} is on top)`);
+            return r;
+        }, { timeout: 8000 });
+        assert.deepStrictEqual(await ev(`(() => { const t = document.querySelector('.overlay .ovtl-track'); return [t.getAttribute('role'), t.getAttribute('aria-label')]; })()`), ['slider', 'Seek'], `${label}: a screen reader hears the bar as the slider "Seek"`);
+        await ev(`OVPlayerPrefs.set('rate', 1.5)`);   // kept from a recording, or another tab
+        assert.deepStrictEqual(await ev('[document.querySelector("video").playbackRate, OVPlayerPrefs.get("rate")]'), [1, 1.5], `${label}: at the live edge the picture plays 1x`);
+
+        // A quarter along: the earlier part, from its own zero; three quarters: the recording, from its own.
+        for (const [frac, part] of [[0.25, 'earlier'], [0.75, 'recording']]) {
+            await press(bar.left + bar.width * frac, bar.y);
+            const s = await h.eventually(async () => {
+                const got = await state();
+                assert.ok(Math.abs(got.along - frac) < 0.04 && got.part === part, `${label}: the press went to the host, ${part} (${JSON.stringify(got)})`);
+                return got;
+            });
+            assert.ok(Math.abs(s.t - 900) < 3600 * 0.04, `${label}: the host plays the ${part} from its own zero (${s.t} s)`);
+            assert.deepStrictEqual([s.rate, s.kept], [1.5, 1.5], `${label}: a rewind plays the kept speed`);
+        }
+        const before = await state();
+        await ev(`document.querySelector('video').currentTime += 60`);
+        assert.ok(Math.abs((await state()).at - before.at - 60000) < 1, `${label}: the bar takes its place from the host`);
+
+        const live = await where('.ovtl-btn.is-golive');
+        assert.ok(live && live.top && live.onVideo, `${label}: Live is on the video and not covered (${live && live.on})`);
+        if (touch) assert.ok(live.h >= 44 - 0.5, `${label}: Live is a 44 px target on touch (${live.h})`);
+        await press(live.x, live.y);
+        await h.eventually(async () => {
+            const s = await state();
+            assert.deepStrictEqual([s.part, s.rate, s.kept], ['live', 1, 1.5], `${label}: Live goes to the host, back to 1x, the speed still kept`);
+        });
+        assert.ok(await ev('document.documentElement.scrollWidth <= innerWidth'), `${label}: no sideways scroll`);
+        const after = await ev(`(() => { window.demoPlayer.destroy(); return { left: document.querySelector('.overlay').children.length, listeners: window.__listeners().video }; })()`);
+        assert.deepStrictEqual(after, { left: 0, listeners: 0 }, `${label}: destroy empties the overlay and leaves no listener on the video`);
+        assert.deepStrictEqual(p.state.errors.filter((e) => e.source === 'exception'), [], `${label}: no page errors`);
+    } finally {
+        await p.close();
+    }
+}
+
 (async () => {
     await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
     const browser = await h.launch({ tmpDir: fs.mkdtempSync(path.join(os.tmpdir(), 'ovplayer-')) });
@@ -222,7 +295,9 @@ async function check(browser, base, preset, width, mode, captions) {
             i++;
         }
         await check(browser, base, 'recording', 390, 'light', false);
-        console.log('ov-player-core-chrome: recording, clip, live and audio at 390 and 1280, dark and light: every control there and doing what it says, the hover picture shown and uncovered, destroy leaves nothing behind');
+        await checkHost(browser, base, 390, 'dark');
+        await checkHost(browser, base, 1280, 'light');
+        console.log('ov-player-core-chrome: recording, clip, live and audio at 390 and 1280, dark and light: every control there and doing what it says, the hover picture shown and uncovered, destroy leaves nothing behind; a live host keeps its picture, gets every seek and plays 1x at the edge');
     } finally {
         await browser.close().catch(() => {});
         server.close();

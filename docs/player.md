@@ -23,7 +23,7 @@ p.destroy();                // every part gone, their listeners too; the <video>
 | --- | --- | --- |
 | `recording` | prefs, player, captions, timeline (vod) | `data.framesUrl` (hover pictures), `data.chapters` `[{ at, title }]` in ms, `data.tracks` (captions), `data.durationMs` (the length until the video says its own) |
 | `clip` | prefs, player, captions, timeline (vod, no chapters) | `data.framesUrl`, `data.tracks`, `data.durationMs` |
-| `live` | prefs, player, timeline (live) | `data.timeline` (the host's `{ start, ranges, liveEdge, … }`; without it the player's own bar stays), `data.startMs` (the wall clock at the video's zero) |
+| `live` | prefs (`liveEdge`), player, timeline (live) | `data.timeline` (the host's `{ start, ranges, liveEdge, … }`; without it the player's own bar stays), `data.startMs` (the wall clock at the video's zero) |
 | `audio` | prefs, player (labelled "Sound player"), captions | `data.tracks` |
 
 The parts, each a file that works on its own too:
@@ -34,6 +34,8 @@ The parts, each a file that works on its own too:
   beats a newer one. A speed the person picks while the later parts still load is kept and stays on the media. A choice
   made on another tab or device is put on the media too. A page's own mute (the `muted`
   attribute, autoplay) stays, and is not kept as the person's. A site needs no sync of its own.
+  - `liveEdge: true` (on in `live` only): the kept speed plays on a rewind, the live edge plays 1x, and a speed picked
+    there is kept for the next rewind. `controls: { prefs: { liveEdge: false } }` puts the kept speed on live too.
 - **player** (`player.js`, `player.css`): play, the bar, volume, time, captions and AD buttons, speed, PiP, fullscreen,
   keys and touch, exactly as `video[data-ov-player]` gets them. Options are `OpenVibePlayer.enhance`'s.
 - **captions** (`ov-captions.js`): `OVCaptions.attach` on the player; its options are attach's. It loads only when there
@@ -45,6 +47,12 @@ The parts, each a file that works on its own too:
   the player's own bar and loads neither. With `data.durationMs` the bar stands before the video knows its length
   (`preload="none"`, a long fragmented MP4). The bar's kept place (under `broadcastId`, or the `position` option) is
   played from when it binds. A seek made before the video knows its length is kept and done once it does.
+  - `seek(atMs, how)`: each seek goes to the host, and the bar never sets the video's time itself (a rewind that
+    changes the source or the part). `controls: { timeline: { seek: (at) => dvr.go(at) } }`
+  - `playhead()`: where the host is, in ms on the bar's clock, read on each `timeupdate`; `p.part('timeline').setPosition(ms)`
+    gives it at any other time. `controls: { timeline: { seek, playhead: () => part.zero + video.currentTime * 1000 } }`
+  - `mount`: the element the bar goes in (the host's overlay on the picture) instead of the player's scrubber.
+    `controls: { timeline: { mount: document.querySelector('.overlay') } }`
 - **float** (`ov-float.js`): off in every preset; `controls: { float: true }` or its `OVFloat.attach` options.
 
 A name no part has is warned about in the console and left out; so is a part whose file did not load. An unknown preset
@@ -53,6 +61,19 @@ returns its teardown (or `{ api, destroy }`); `files` may be a function of `(ctx
 leaves the part out without loading it, and `ctx.after(fn)` runs fn once every part is on. `OVPlayer.plan(preset,
 controls)` says what a create would mount, and `OVPlayer.files(preset, { controls, data })` the files it would load.
 
+## A live player that keeps its own picture
+
+OpenVibe.Live's picture is WebRTC, HLS, FLV or JSMpeg, and a rewind plays the recording or an earlier part, each from
+its own zero. Its host keeps the `<video>` and its own buttons, and takes the speed and the bar:
+
+```js
+OVPlayer.create(box, { preset: 'live', data: { timeline }, controls: { player: false,
+    timeline: { mount: overlay, seek: (at, how) => dvr.go(at), playhead: () => dvr.at() } } });
+```
+
+`docs/player-demo.html?preset=live&host=1` is such a host. player.js can't sit on a picture it does not wrap yet, so
+`player: false` keeps the host's own buttons and keys.
+
 ## Bytes before the first press
 
 Minified and brotli, as `/shared` sends them, `ov-player-core.js` and every file its parts load, for a video with no
@@ -60,9 +81,9 @@ tracks and no hover pictures (`test/ov-player-core.test.js` holds them to `PLAYE
 
 | Preset | 4.565.0 | Now |
 | --- | --- | --- |
-| `recording`, `clip` | 36,598 | 31,731 |
-| `live` | 33,083 | 20,118 |
-| `audio` | 23,112 | 20,118 |
+| `recording`, `clip` | 36,598 | 32,149 |
+| `live` | 33,083 | 20,536 |
+| `audio` | 23,112 | 20,536 |
 
 Hover pictures add `ov-seek-preview.js` (1,970), captions `ov-captions.js` and its sheet (3,515).
 
