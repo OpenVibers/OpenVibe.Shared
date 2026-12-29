@@ -370,7 +370,7 @@ async function checkInPlace(browser, base, width, mode, canvas) {
         // Fullscreen fills the host's stage, its chat beside the picture.
         await control('.ov-player-full', 'Fullscreen');
         await h.eventually(async () => assert.ok(await ev(`document.fullscreenElement === document.querySelector('.stage')`), `${label}: Fullscreen fills the stage with its chat`));
-        assert.strictEqual(await ev(`document.querySelector('.ov-player-full').getAttribute('aria-label')`), 'Exit fullscreen (f)', `${label}: and says how to leave it`);
+        await h.eventually(async () => assert.strictEqual(await ev(`document.querySelector('.ov-player-full').getAttribute('aria-label')`), 'Exit fullscreen (f)', `${label}: and says how to leave it`));
         await ev('document.exitFullscreen()');
         await h.eventually(async () => assert.ok(await ev('!document.fullscreenElement'), `${label}: and leaves it`));
 

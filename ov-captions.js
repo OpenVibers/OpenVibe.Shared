@@ -304,15 +304,13 @@
                 paint();
             },
             cues: cuesNow,
-            /** The host's new element (a reconnect): the same captions follow it, and a live line on screen stays. */
+            /** The host's new element (a reconnect): the same captions follow it. A live line on screen stays: live cues
+             *  run on the page's clock, not the video's. */
             setVideo(next) {
                 if (destroyed || !next || next === video) return;
-                const was = nowMs();
                 if (video) { video.removeEventListener('loadedmetadata', adoptPlayerCc); if (onLoad) video.removeEventListener('loadedmetadata', onLoad); }
                 video = next;
                 if (onLoad) { video.addEventListener('loadedmetadata', onLoad); adoptNativeTracks(); }
-                const by = nowMs() - was;
-                liveCues = liveCues.map((c) => ({ ...c, from: c.from + by, to: c.to + by }));
                 lastKey = '';
                 paint();
             },

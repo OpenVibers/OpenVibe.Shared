@@ -34,7 +34,7 @@ const BUDGETS = Object.freeze({
 // a live player that keeps its own picture (the bar hands seeks to the host and sits in its overlay; 1x at the live edge,
 // OpenVibe.Live #2106): +415 bytes in ov-player-core.js, which every preset loads. Each grew by 900 more for the shared
 // player on a host's own picture (OpenVibe.Live ask 57): in place, the host's buttons and stage, the live keys, and
-// setMedia moving every part to a new element: +828 bytes over core, player.js and player.css (the canvas stand-in is
+// setMedia moving every part to a new element: +881 bytes over core, player.js and player.css (the canvas stand-in is
 // its own file, ov-player-canvas.js, loaded only for a host's canvas).
 const PLAYER_PRESETS = Object.freeze({ recording: 33300, clip: 33300, live: 21800, audio: 21800 });
 

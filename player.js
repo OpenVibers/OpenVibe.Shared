@@ -612,8 +612,8 @@
         const root = el('div', `ov-player is-paused is-start${inPlace ? ' is-in-place' : ''}`, { tabindex: '0', role: 'region', 'aria-label': options.label || video.getAttribute('aria-label') || 'Video player' });
         if (inPlace) (options.mount || video.parentNode).appendChild(root);
         else { video.parentNode.insertBefore(root, video); root.appendChild(video); }
-        // live (off by default): no J/L, 0–9 or ←/→ seeks and no stall guard; on a live picture they step a time that
-        // means nothing or jumps inside the HLS window. ←/→ are left to the host's own keys.
+        // live (off by default): no J/L, 0-9 or left/right arrow seeks and no stall guard; on a live picture they step a time that
+        // means nothing or jumps inside the HLS window. The arrows are left to the host's own keys.
         const seeks = !options.live;
         // Every listener on the media is kept, so setMedia() can move them all to the host's new element.
         const bound = [];
@@ -796,10 +796,11 @@
             onMedia('play', () => posterObserver.disconnect(), { once: true });
         }
 
-        // A picture drawn on a <canvas> (JSMpeg, through OVPlayer.create's canvas) has no picture in picture of its own.
+        // A picture drawn on a <canvas> (JSMpeg, through OVPlayer.create's canvas) has no picture in picture or speed of its own.
         const pipOk = () => typeof document !== 'undefined' && document.pictureInPictureEnabled && !video.disablePictureInPicture && video.tagName !== 'CANVAS';
         const comes = video.hasAttribute('data-ov-mini');
-        if (!pipOk() && !comes) pipBtn.hidden = true;
+        const paintKind = () => { speedBtn.hidden = video.tagName === 'CANVAS'; if (!comes) pipBtn.hidden = !pipOk(); };
+        paintKind();
         if (comes) { pipBtn.setAttribute('aria-label', 'Keep watching while you browse'); pipBtn.title = 'Keep watching while you browse'; }
         // What Fullscreen fills: options.fullscreen (the host's stage, its chat beside the picture), else the player.
         const fsEl = options.fullscreen || root;
@@ -980,13 +981,15 @@
         if (CaptionMO) {
             const captionOwnerObserver = new CaptionMO(() => {
                 if (!video.isConnected) { captionOwnerObserver.disconnect(); return; }
-                if (ccBtn.hasAttribute('data-ov-caption-options')) hideNativeCaptionTracks();
+                if (ccBtn.hasAttribute('data-ov-caption-options')) { if (inPlace) paintCaptions(); else hideNativeCaptionTracks(); }
             });
             captionOwnerObserver.observe(ccBtn, { attributes: true, attributeFilter: ['data-ov-caption-options'] });
         }
         function paintCaptions() {
             const t = captionTrack(video);
-            ccBtn.hidden = !captionTracks(video).length;
+            // In place, captions the host pushes (OVCaptions live) have no track: the row's CC opens their choices, so the
+            // overlay's own CC never stands over the row.
+            ccBtn.hidden = !captionTracks(video).length && !(inPlace && ccBtn.hasAttribute('data-ov-caption-options'));
             if (ccBtn.hasAttribute('data-ov-caption-options')) {
                 // The overlay owns captions: native cues must not render alongside
                 // its own box (cues stay readable through the DOM for the overlay).
@@ -1116,7 +1119,7 @@
                 stall = stallGuard(video);
                 if (!video.paused) { root.classList.remove('is-start'); stallStart(); }
                 captionsUp = null;
-                paintTime(); paintBuffered(); paintPlay(); paintVolume(); applyCaptionPreference(); paintCaptions(); applyDescriptionsPreference(); paintSpeed(); paintAudioOnly();
+                paintTime(); paintBuffered(); paintPlay(); paintVolume(); applyCaptionPreference(); paintCaptions(); applyDescriptionsPreference(); paintSpeed(); paintKind(); paintAudioOnly();
                 liftCaptions(!root.classList.contains('is-idle'));
                 return api;
             },

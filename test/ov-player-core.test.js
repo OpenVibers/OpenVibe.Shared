@@ -450,7 +450,7 @@ const saved = (v, at) => ({ ov_player_prefs: JSON.stringify({ v, at }) });
         assert.deepStrictEqual(calls.slice(0, 3), [['mute', true], ['pause'], ['play']], `canvas: mute, pause and play go to the host (${JSON.stringify(calls)})`);
         assert.ok(calls.some(([f, v]) => f === 'volume' && Math.abs(v - 0.3) < 1e-9), 'canvas: and the volume');
         assert.strictEqual(w.P.get('volume'), 0.3, 'canvas: the volume picked is kept like any other');
-        assert.ok(p.root.querySelector('.ov-player-pip').hidden, 'canvas: no picture in picture of its own');
+        assert.ok(p.root.querySelector('.ov-player-pip').hidden && p.root.querySelector('.ov-player-speed').hidden, 'canvas: no picture in picture and no speed of its own');
         h.destroy();
         assert.ok(!('__ovStand' in c) && !('volume' in c) && !('play' in c), 'canvas: destroy gives the canvas back as it was');
     }
@@ -539,8 +539,8 @@ const saved = (v, at) => ({ ov_player_prefs: JSON.stringify({ v, at }) });
             pl.root.requestFullscreen = () => { full = pl.root; return Promise.resolve(); };
             click(x, pl.root.querySelector('.ov-player-full'));
             x.v.dispatchEvent(new x.window.Event('play'));
-            assert.deepStrictEqual([x.v.parentNode === pl.root, pl.root.classList.contains('is-in-place'), pl.slot.children.length, full === pl.root, key(x, pl.root, 'j'), key(x, pl.root, '5'), intervals],
-                [true, false, 0, true, true, true, [500]], `${preset}: the player wraps the video, fills itself, seeks on J and 5 and guards stalls, as before`);
+            assert.deepStrictEqual([x.v.parentNode === pl.root, pl.root.classList.contains('is-in-place'), pl.slot.children.length, full === pl.root, key(x, pl.root, 'j'), key(x, pl.root, '5'), intervals, pl.root.querySelector('.ov-player-speed').hidden],
+                [true, false, 0, true, true, true, [500], false], `${preset}: the player wraps the video, fills itself, seeks on J and 5, guards stalls and shows its speed, as before`);
             assert.ok(!x.asked().some((u) => /ov-player-canvas/.test(u)), `${preset}: and loads no canvas file`);
         }
     }

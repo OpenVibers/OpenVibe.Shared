@@ -62,7 +62,7 @@ A name no part has is warned about in the console and left out; so is a part who
 is warned about and is `recording`. `OVPlayer.use(name, { files, prepare?, mount(ctx, options) })` adds a part: `mount`
 returns its teardown (or `{ api, destroy }`); `files` may be a function of `(ctx, options)`, `when(ctx, options)` false
 leaves the part out without loading it, and `ctx.after(fn)` runs fn once every part is on. `OVPlayer.plan(preset,
-controls)` says what a create would mount, and `OVPlayer.files(preset, { controls, data })` the files it would load.
+controls)` says what a create would mount, and `OVPlayer.files(preset, { controls, data, canvas })` the files it would load.
 
 ## A live player that keeps its own picture
 
@@ -74,8 +74,41 @@ OVPlayer.create(box, { preset: 'live', data: { timeline }, controls: { player: f
     timeline: { mount: overlay, seek: (at, how) => dvr.go(at), playhead: () => dvr.at() } } });
 ```
 
-`docs/player-demo.html?preset=live&host=1` is such a host. player.js can't sit on a picture it does not wrap yet, so
-`player: false` keeps the host's own buttons and keys.
+`docs/player-demo.html?preset=live&host=1` is such a host. With `player: false` it keeps its own buttons and keys.
+
+### The shared bar on the host's picture
+
+The same host can take the shared row instead, and the picture still never moves. Each option is off by default, so
+Media and Video get the player exactly as before:
+
+```js
+const p = OVPlayer.create(box, { preset: 'live', data: { timeline }, controls: {
+    player: { inPlace: true, live: true, fullscreen: stage, buttons: [statsBtn, clipBtn, robotBtn, chatBtn, popOutBtn] },
+    captions: { live: true },
+    timeline: { seek: (at) => dvr.go(at), playhead: () => dvr.at() } } });
+// a new method or a reconnect puts a new <video> in: the same bar follows it
+p.setMedia(nextVideo);
+```
+
+- `inPlace`: the `<video>` stays where the host put it, not wrapped, so the mini player and picture in picture can
+  move it. The controls are a layer over it in `mount` (else the video's parent). The host keeps the source, its
+  loading, its poster and its glow.
+- `buttons`: the host's own buttons, in the host's order, in the shared row after the time. `p.part('player').slot` is
+  the element that holds them, so more can go in later. A row that holds them wraps on a phone.
+- `fullscreen`: the element Fullscreen fills (the stage with its chat), instead of the player alone.
+- `live`: J, L, 0-9 and the left and right arrows don't seek (the host may use the arrows for its own keys), and the
+  stall guard is off.
+- With `inPlace`, captions the host pushes (`captions: { live: true }`) use the row's CC button.
+- `canvas: { play, pause, volume, mute, paused }` (a `create` option, next to `controls`): the picture is a `<canvas>`
+  (JSMpeg). `ov-player-canvas.js` loads, and only then. Play, pause, volume (0 to 1) and mute (true or false) go to the
+  host's functions, each only when it changes. `paused` (a function or a boolean) says how it starts. There is no
+  speed and no picture in picture.
+- `p.setMedia(next)`: the host replaced its element. The volume, the mute and the speed go over to the new one, and
+  every part follows it: the same bar (it never blinks, and focus stays), the same captions with the line on screen, the
+  timeline. The old element is left with no listener. `OpenVibePlayer`'s own `api.setMedia(next)` moves only the
+  controls.
+
+`docs/player-demo.html?preset=live&host=1&bar=1` is such a host (add `&canvas=1` for a canvas).
 
 ## Bytes before the first press
 
@@ -84,11 +117,13 @@ tracks and no hover pictures (`test/ov-player-core.test.js` holds them to `PLAYE
 
 | Preset | 4.565.0 | Now |
 | --- | --- | --- |
-| `recording`, `clip` | 36,598 | 32,175 |
-| `live` | 33,083 | 20,562 |
-| `audio` | 23,112 | 20,562 |
+| `recording`, `clip` | 36,598 | 33,070 |
+| `live` | 33,083 | 21,457 |
+| `audio` | 23,112 | 21,457 |
 
-Hover pictures add `ov-seek-preview.js` (1,970), captions `ov-captions.js` and its sheet (3,515).
+Hover pictures add `ov-seek-preview.js` (1,970), captions `ov-captions.js` and its sheet (3,515), a canvas
+`ov-player-canvas.js` (about 700). The shared bar on a host's picture added 881 to every preset, in the core,
+`player.js` and `player.css`.
 
 Nothing a site uses today changes: `video[data-ov-player]`, `OpenVibePlayer.enhance`, `OpenVibeTimeline.create`, the
 class names, the keys and the saved settings are the same, and `OVPlayer` calls them.
