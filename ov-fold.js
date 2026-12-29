@@ -103,7 +103,7 @@
             if (Math.abs(v) < 1.5 || queued) return;
             queued = true;
             const read = () => { queued = false; return ahead(v); };
-            if (window.OpenVibeFrame && OpenVibeFrame.measure) OpenVibeFrame.measure('ov-fold', read);
+            if (window.OpenVibeFrame && window.OpenVibeFrame.measure) window.OpenVibeFrame.measure('ov-fold', read);
             else requestAnimationFrame(() => read()());
         }, { passive: true });
 
