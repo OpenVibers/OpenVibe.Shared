@@ -1151,6 +1151,14 @@ page has one. A resting mouse, keyboard focus or a 350 ms hold plays it, one at 
 Data: Saver get a still. `kit.card({ video })` and the Feed use it. `window.OVCardPreview.stop()` ends the one playing.
 The table of attributes, the behaviour and a demo: [docs/card-preview.md](docs/card-preview.md).
 
+### Drawn when near (`ov-fold-first.js`, `ov-fold.js`)
+
+A long page's blocks far below the first screen are folded until the reader gets near them: their insides are never
+styled, and their place is kept. One line in `<head>` (`<script src="/shared/ov-fold-first.js"></script>`), a root marked
+`data-ov-fold-root` and blocks marked `data-ov-fold="name"`. Only a fresh visit folds; the first screen is open before the
+first paint. Scripts that fill a block use `window.OVFold` (`later(el, key, fn)`, `opened(el)`, `isOpen(el)`, the
+`ov-fold-open` event). When to use it, how to measure first, and what must not be folded: [docs/fold.md](docs/fold.md).
+
 ### What people wear (`items.js`, `items.css`)
 
 The items a person has equipped in OpenVibe.Inventory, drawn the same on every site (plan T21). Mark each name with

@@ -141,6 +141,8 @@
     "./ov-related": "./ov-related.js",
     "./ov-termcard": "./ov-termcard.js",
     "./ov-look": "./ov-look.js",
+    "./ov-fold": "./ov-fold.js",
+    "./ov-fold-first": "./ov-fold-first.js",
     "./ov-fx": "./ov-fx.js",
     "./look-boot": "./look-boot.js",
     "./ov-mark": "./ov-mark.js",

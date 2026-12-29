@@ -107,6 +107,8 @@ const OWN = { 'player.js': { name: 'CREDENTIALS_REV', files: ['credentials.js'] 
     'ov-face.js': { name: 'CSS_REV', files: ['ov-face.css'] },
     'ov-float.js': { name: 'CSS_REV', files: ['ov-float.css'] },
     'ov-fx.js': { name: 'CSS_REV', files: ['ov-fx.css'] },
+    // 12-29: the part that opens folded blocks, loaded from beside the head piece only when a page folds.
+    'ov-fold-first.js': { name: 'FOLD_REV', files: ['ov-fold.js'] },
     'ov-gate.js': { name: 'CSS_REV', files: ['ov-gate.css'] },
     'ov-harness.js': { name: 'CSS_REV', files: ['ov-harness.css'] },
     'ov-home.js': { name: 'CSS_REV', files: ['ov-home.css'] },

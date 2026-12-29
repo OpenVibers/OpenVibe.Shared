@@ -18,6 +18,8 @@ const BROWSER = Object.freeze([
     'nav-icons.js',         // navbar glyphs beyond its own, fetched by navbar.js after first paint
     'theme-loader.js',      // applies the theme before first paint
     'theme-first.js',       // a person's own look before first paint, from what theme-loader.js kept (docs/first-paint.md)
+    'ov-fold-first.js',     // in <head>: a page's blocks far below the first screen are folded until near (docs/fold.md); OVFold
+    'ov-fold.js',           // opens the folded blocks as they come near; ov-fold-first.js loads it only when it folds a page
     'theme-try.js',        // the "Trying <theme>" bar (4.461.0), loaded by theme-loader.js only while a theme is being tried
     'footer.js',            // shared footer (also required on the server by frame.js)
     'shipped.js',           // "Recently shipped" from the network changelog (openvibe.blog)
