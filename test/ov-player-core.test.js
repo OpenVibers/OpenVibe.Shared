@@ -469,6 +469,8 @@ const saved = (v, at) => ({ ov_player_prefs: JSON.stringify({ v, at }) });
         const canvas = { play: () => calls.push(['play']), pause: () => calls.push(['pause']), volume: (v) => calls.push(['volume', v]), mute: (m) => calls.push(['mute', m]) };
         const w = world({ video: '<canvas width="640" height="360"></canvas>', store: saved({ volume: 0.5 }, { volume: 100 }) });
         assert.deepStrictEqual([...w.window.OVPlayer.files('live', { canvas })], ['ov-player-canvas.js', 'player-prefs.js', 'player.css', 'player.js'], 'canvas: its file comes with the canvas, and only then');
+        assert.deepStrictEqual([...w.window.OVPlayer.files('live', { controls: { player: { inPlace: true } } })], ['player-prefs.js', 'player.css', 'player.js', 'ov-player-row.css', 'ov-player-row.js'],
+            'in place: the row that fits the live timeline comes with inPlace, and only then');
         const h = await w.create({ preset: 'live', canvas, controls: { player: { inPlace: true, live: true } } }).ready;
         await tick();
         const c = w.v, p = h.part('player');

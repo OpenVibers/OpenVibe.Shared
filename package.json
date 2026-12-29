@@ -229,6 +229,7 @@
     "./ov-stream-player": "./ov-stream-player.js",
     "./ov-player-canvas": "./ov-player-canvas.js",
     "./ov-player-core": "./ov-player-core.js",
+    "./ov-player-row": "./ov-player-row.js",
     "./ov-seek-preview": "./ov-seek-preview.js",
     "./ov-card-preview": "./ov-card-preview.js",
     "./ov-picker": "./ov-picker.js",

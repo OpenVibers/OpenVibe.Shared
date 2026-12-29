@@ -124,7 +124,8 @@
         return () => { gone = true; offs.splice(0).forEach((off) => off()); };
     } });
 
-    use('player', { files: ['player.css', 'player.js'],
+    // In place (a host's own picture), the row that fits the live timeline beside it (ov-player-row.js and its sheet).
+    use('player', { files: (c, o) => ['player.css', 'player.js', ...(o.inPlace ? ['ov-player-row.css', 'ov-player-row.js'] : [])],
         // player.js enhances every video[data-ov-player] when it loads: the mark waits until this part has enhanced it.
         prepare(ctx) { if (!root.OpenVibePlayer && ctx.media.hasAttribute('data-ov-player')) { ctx.mark = true; ctx.media.removeAttribute('data-ov-player'); } },
         mount(ctx, o) {
@@ -135,6 +136,7 @@
             if (ctx.mark) m.setAttribute('data-ov-player', '');
             const wrap = api.root;
             ctx.player = wrap;
+            if (o.inPlace && root.OVPlayerRow) offs.push(root.OVPlayerRow.fit(wrap));
             return { api, move(next) { controls = next.hasAttribute('controls'); run(() => api.setMedia(next)); }, destroy() {
                 offs.splice(0).forEach((off) => off());
                 const v = api.video;
