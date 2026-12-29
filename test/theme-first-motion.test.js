@@ -5,6 +5,11 @@
 //     Now it sets it itself, as the loader derives it; a kept or carried choice (Full, Off, Calm) still wins.
 //   - legal.js and open-stats.js drew their own <head> with only the deferred loader, so their pages painted the
 //     default colours first. Both now start with shell.firstPaint().
+// What the system decided is never kept as a choice (12-29, the review of #1402): theme-loader.js kept the look it
+// applied in ov_paint, attributes included, so with motion on Auto it kept the Calm it had only derived from the system,
+// and the next visit's first frame was Calm (and loaded the display styles) after the system had changed back. The same
+// for Light and Dark on Auto: the half the system asked for last time. Now the record keeps no derived motion and both
+// halves under Auto, and theme-first.js reads the display settings (ov_display), so an older record is told apart too.
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -15,8 +20,8 @@ const SRC = fs.readFileSync(path.join(__dirname, '..', 'theme-first.js'), 'utf8'
 const NOW = new Date(2026, 11, 29, 12).getTime();
 const K = Array.from({ length: 12 }, (_, i) => `#${String(i).repeat(6)}`);
 
-/** theme-first.js as a browser runs it, with the system's motion setting `reduce` (undefined: no matchMedia at all). */
-function first({ store = {}, reduce, season = true, display = false } = {}) {
+/** theme-first.js as a browser runs it, the system asking for less motion (`reduce`) and dark (`dark`); neither: no matchMedia. */
+function first({ store = {}, reduce, dark, season = true, display = false } = {}) {
     const attrs = {}, props = {}, links = [];
     const html = { style: { setProperty: (k, v) => { props[k] = v; } }, setAttribute: (k, v) => { attrs[k] = String(v); } };
     const win = { addEventListener() {} };
@@ -29,8 +34,8 @@ function first({ store = {}, reduce, season = true, display = false } = {}) {
         localStorage: { getItem: (k) => (k in store ? store[k] : null) },
         URL, JSON, Date: { now: () => NOW }, String, addEventListener() {},
     };
-    if (reduce !== undefined) {
-        win.matchMedia = (q) => ({ matches: q === '(prefers-reduced-motion: reduce)' && reduce });
+    if (reduce !== undefined || dark !== undefined) {
+        win.matchMedia = (q) => ({ matches: q === '(prefers-reduced-motion: reduce)' ? !!reduce : q === '(prefers-color-scheme: dark)' && dark !== false });
         sandbox.matchMedia = win.matchMedia;
     }
     sandbox.window = win;
@@ -68,6 +73,85 @@ r = first({ store: paint({ 'data-theme': 'nord' }, { f: 1 }), reduce: true });
 assert.deepStrictEqual([r.attrs['data-theme'], r.attrs['data-ov-motion'], r.props['--bg-primary']], ['nord', 'reduced', K[0]], 'a chosen theme with motion as it comes: the theme and Calm');
 r = first({ store: paint({ 'data-theme': 'nord' }, { f: 1 }) });
 assert.deepStrictEqual([r.attrs['data-theme'], r.attrs['data-ov-motion']], ['nord', undefined], 'a browser without matchMedia still gets its theme');
+
+// ── What the system decided is not kept: theme-loader.js at the last visit, theme-first.js at this one ──
+const LOADER = fs.readFileSync(path.join(__dirname, '..', 'theme-loader.js'), 'utf8');
+/** theme-loader.js on a page with `store`, the system asking for less motion (`reduce`) and dark (`dark`). → the store. */
+function visit(store, { reduce = false, dark = true } = {}) {
+    const attrs = new Map(), props = new Map();
+    const html = { style: { setProperty: (k, v) => props.set(k, String(v)), removeProperty: (k) => props.delete(k), getPropertyValue: (k) => props.get(k) || '' },
+        setAttribute: (k, v) => attrs.set(k, String(v)), getAttribute: (k) => (attrs.has(k) ? attrs.get(k) : null), removeAttribute: (k) => attrs.delete(k), classList: { add() {}, remove() {} } };
+    const sandbox = {
+        document: { documentElement: html, head: null, readyState: 'complete', cookie: '', querySelector: () => null, querySelectorAll: () => [], getElementById: () => null,
+            createElement: () => ({ setAttribute() {}, appendChild() {}, style: {} }), addEventListener() {}, getAnimations: () => [] },
+        localStorage: { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: (k) => { delete store[k]; } },
+        location: { hostname: 'openvibe.live', protocol: 'https:', search: '', href: 'https://openvibe.live/' }, getComputedStyle: () => ({ getPropertyValue: () => '' }),
+        matchMedia: (q) => ({ matches: /reduced-motion/.test(q) ? reduce : dark, addEventListener() {} }),
+        fetch: () => Promise.resolve({ ok: false }), CustomEvent: class {}, addEventListener() {}, dispatchEvent() {}, setTimeout: (fn) => { fn(); return 1; }, clearTimeout() {},
+        URL, JSON, Object, String, Number, Math, Array, Promise, Error, Date: class extends Date { constructor(...a) { if (a.length) super(...a); else super(NOW); } static now() { return NOW; } }, WeakSet,
+    };
+    sandbox.window = sandbox;
+    vm.runInNewContext(LOADER, sandbox);
+    return store;
+}
+const kept = (store) => JSON.parse(store.ov_paint);
+const nord = { ov_theme: JSON.stringify({ id: 'nord', slug: 'nord', at: NOW - 5000 }) };
+
+// A chosen theme with motion on Auto: the system asked for Reduce at the last visit and asks for nothing now.
+let s = visit({ ...nord }, { reduce: true });
+assert.strictEqual(kept(s).a['data-theme'], 'nord', 'the chosen theme is kept');
+assert.strictEqual(kept(s).a['data-ov-motion'], undefined, 'the Calm the system asked for is not kept as a choice');
+r = first({ store: s, reduce: false });
+assert.deepStrictEqual([r.attrs['data-theme'], r.attrs['data-ov-motion'], r.links.length], ['nord', undefined, 0], 'full motion in the first frame, no display styles');
+r = first({ store: s, reduce: true });
+assert.strictEqual(r.attrs['data-ov-motion'], 'reduced', 'and Calm again while the system still asks for it');
+
+// An explicit Calm, Full or Off is a choice: kept, and in force whatever the system says now.
+for (const m of ['reduced', 'full', 'off']) {
+    s = visit({ ...nord, ov_display: JSON.stringify({ motion: m, at: NOW - 5000 }) }, { reduce: m === 'reduced' });
+    assert.strictEqual(kept(s).a['data-ov-motion'], m === 'reduced' ? 'reduced' : m, `an explicit ${m} is kept`);
+    r = first({ store: s, reduce: m !== 'reduced' });
+    assert.strictEqual(r.attrs['data-ov-motion'], m, `and an explicit ${m} stays in the first frame`);
+}
+
+// An old record (before this change) still has the derived Calm: the display settings tell it apart.
+const old = paint({ 'data-theme': 'nord', 'data-theme-mode': 'dark', 'data-ov-motion': 'reduced' }, { f: 1 });
+r = first({ store: old, reduce: false });
+assert.deepStrictEqual([r.attrs['data-theme'], r.attrs['data-ov-motion'], r.links.length], ['nord', undefined, 0], 'an old record\'s derived Calm is dropped (no ov_display: motion is Auto)');
+r = first({ store: { ...old, ov_display: JSON.stringify({ motion: 'auto' }) }, reduce: false });
+assert.strictEqual(r.attrs['data-ov-motion'], undefined, 'Auto said in so many words: the same');
+r = first({ store: { ...old, ov_display: JSON.stringify({ motion: 'reduced' }) }, reduce: false });
+assert.strictEqual(r.attrs['data-ov-motion'], 'reduced', 'an old record with Calm chosen keeps it');
+r = first({ store: { ...old, ov_display: '{broken' }, reduce: false });
+assert.deepStrictEqual(r.attrs, {}, 'a broken display record throws nothing (the loader paints as before)');
+
+// Light and Dark on Auto: the system was light at the last visit and is dark now.
+const auto = { ...nord, ov_display: JSON.stringify({ scheme: 'auto', at: NOW - 5000 }) };
+s = visit({ ...auto }, { dark: false });
+assert.deepStrictEqual([kept(s).a['data-theme'], kept(s).a['data-theme-mode']], ['nord-light', 'light'], 'the light half was painted and kept');
+assert.deepStrictEqual([kept(s).o.a['data-theme'], kept(s).o.a['data-theme-mode'], kept(s).o.k[0]], ['nord', 'dark', '#2e3440'], 'with the other half beside it');
+r = first({ store: s, dark: true });
+assert.deepStrictEqual([r.attrs['data-theme'], r.attrs['data-theme-mode'], r.props['--bg-primary'], r.props['color-scheme']], ['nord', 'dark', '#2e3440', 'dark'], 'the dark half in the first frame');
+r = first({ store: s, dark: false });
+assert.deepStrictEqual([r.attrs['data-theme'], r.props['--bg-primary']], ['nord-light', '#eceff4'], 'and the light one while the system stays light');
+s = visit({ ...auto }, { dark: true });
+r = first({ store: s, dark: false });
+assert.deepStrictEqual([r.attrs['data-theme'], r.attrs['data-theme-mode'], r.props['--bg-primary']], ['nord-light', 'light', '#eceff4'], 'dark then, light now: the light half');
+s = visit({ ...nord }, { dark: false });
+assert.strictEqual(kept(s).o, undefined, 'a scheme set by hand keeps one half');
+r = first({ store: s, dark: false });
+assert.strictEqual(r.attrs['data-theme'], 'nord', 'and paints it whatever the system says');
+// An old record under Auto has no other half: the stale one is not put in force, the loader paints the right one.
+const oldAuto = { ...paint({ 'data-theme': 'nord-light', 'data-theme-mode': 'light', 'data-ov-text': '125' }, { f: 1, ts: '1.25' }), ov_display: JSON.stringify({ scheme: 'auto', text: '125' }) };
+r = first({ store: oldAuto, dark: true });
+assert.deepStrictEqual([r.attrs['data-theme'], r.attrs['data-theme-mode'], r.props['--bg-primary'], r.props['color-scheme']], [undefined, undefined, undefined, undefined], 'no stale light half on a dark system');
+assert.deepStrictEqual([r.attrs['data-ov-text'], r.props['--ov-text-scale']], ['125', '1.25'], 'the chosen text size still comes in');
+
+// Contrast, data saver and the rest are only ever set by a choice (the loader derives none from the system): kept as is.
+s = visit({ ...nord, ov_display: JSON.stringify({ contrast: 'more', data: 'saver', at: NOW - 5000 }) });
+assert.deepStrictEqual([kept(s).a['data-ov-contrast'], kept(s).a['data-ov-data']], ['more', 'saver']);
+s = visit({ ...nord });
+assert.deepStrictEqual([kept(s).a['data-ov-contrast'], kept(s).a['data-ov-data']], [undefined, undefined], 'and nothing on Auto');
 
 // ── The joined copy (look-boot.js, Chat and Live's legal pages) does the same ──
 const { BOOT } = require('../look-boot');
