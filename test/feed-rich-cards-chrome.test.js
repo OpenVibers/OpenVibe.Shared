@@ -80,14 +80,17 @@ async function intercept(p,key,{hold=false}={}){
     await p.evaluate(`window.__original=document.querySelector('[data-feed-id="f:live:live:4"] [data-ov-preview]');window.__original.scrollIntoView({block:'center'});`);
     const playing=`(() => {const v=window.__original.querySelector('.ovcp-media');return document.querySelectorAll('.ovcp-media').length===1&&!!v&&!v.paused&&v.muted&&v.readyState>=2})()`;
     await h.eventually(async()=>assert.ok(await p.evaluate(playing),'live plays before search'));
-    await p.evaluate("window.__feed.search('no matching cards')");
-    await h.eventually(async()=>assert.ok(await p.evaluate("!window.__original.isConnected && !window.__original.querySelector('.ovcp-media') && document.querySelector('.ovfd-results').textContent.includes('0 results')"),'search detaches the playing card and stops it'));
-    await p.evaluate(`document.querySelector('[aria-label="Clear feed search"]').click()`);
-    await h.eventually(async()=>assert.ok(await p.evaluate(`window.__original.isConnected && document.querySelector('[data-feed-id="f:live:live:4"] [data-ov-preview]')===window.__original`),'clear restores the same card'));
-    await p.evaluate("window.scrollTo(0,document.documentElement.scrollHeight)");
-    await h.eventually(async()=>assert.ok(await p.evaluate("window.__original.getBoundingClientRect().bottom<0 && !window.__original.querySelector('.ovcp-media')"),'scroll away stops the preview'));
-    await p.evaluate("window.__original.scrollIntoView({block:'center'})");
-    await h.eventually(async()=>assert.ok(await p.evaluate(playing),'restored card plays again after scrolling back'));
+    // Five rounds: the browser's observer lost a card that came back only half the time (12-29).
+    for (let round=1;round<=5;round++) {
+      await p.evaluate("window.__feed.search('no matching cards')");
+      await h.eventually(async()=>assert.ok(await p.evaluate("!window.__original.isConnected && !window.__original.querySelector('.ovcp-media') && document.querySelector('.ovfd-results').textContent.includes('0 results')"),'search detaches the playing card and stops it'));
+      await p.evaluate(`document.querySelector('[aria-label="Clear feed search"]').click()`);
+      await h.eventually(async()=>assert.ok(await p.evaluate(`window.__original.isConnected && document.querySelector('[data-feed-id="f:live:live:4"] [data-ov-preview]')===window.__original`),'clear restores the same card'));
+      await p.evaluate("window.scrollTo(0,document.documentElement.scrollHeight)");
+      await h.eventually(async()=>assert.ok(await p.evaluate("window.__original.getBoundingClientRect().bottom<0 && !window.__original.querySelector('.ovcp-media')"),'scroll away stops the preview'));
+      await p.evaluate("window.__original.scrollIntoView({block:'center'})");
+      await h.eventually(async()=>assert.ok(await p.evaluate(playing),`restored card plays again after scrolling back (round ${round})`));
+    }
    } finally {await p.close();await ctx.dispose();}
   }
   // restored-recording-requires-fresh-intent: a recording hovered (or held by touch) before a search detached it

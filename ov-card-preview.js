@@ -269,7 +269,9 @@
         choose();
     }, { threshold: [0, 0.6, 0.8, 1] }) : null;
     const watched = new WeakSet();
-    const find = (n) => { if (!io) return; const one = (c) => { if (!watched.has(c)) { watched.add(c); io.observe(c); } }; if (n.matches(AUTO)) one(n); if (n.firstElementChild) n.querySelectorAll(AUTO).forEach(one); };
+    // A card put back on the page (a cleared search, a list in a new order) is watched anew: Chrome's observer often never
+    // reports one that was away for a moment again, and it stayed a still for good (half the time, 12-29).
+    const find = (n, back) => { if (!io) return; const one = (c) => { if (watched.has(c)) { if (!back) return; io.unobserve(c); } watched.add(c); io.observe(c); }; if (n.matches(AUTO)) one(n); if (n.firstElementChild) n.querySelectorAll(AUTO).forEach(one); };
     find(html);
     if (typeof MutationObserver === 'function') new MutationObserver((recs) => {
         let changed = false;
@@ -280,9 +282,10 @@
                 if (asking && n.contains(asking)) unask();
                 if (hand && n.contains(hand)) { hand = null; changed = true; }
                 if (cur && n.contains(cur.card)) { stop(); changed = true; }
+                for (const c of seen.keys()) if (n.contains(c)) seen.delete(c);
                 for (const m of loud) if (n.contains(m)) changed = true;
             }
-            for (const n of r.addedNodes) if (n.nodeType === 1) find(n);
+            for (const n of r.addedNodes) if (n.nodeType === 1) find(n, true);
             // A card already on the page that becomes auto (it went live) is watched now; one that stops being auto
             // (its stream ended) no longer plays by itself.
             if (r.type === 'attributes') {
