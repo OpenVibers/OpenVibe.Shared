@@ -1,5 +1,10 @@
 # Changelog
 
+## 4.577.0 — 2026-12-29
+
+- Stream closed without end: followRun re-reads the run once (#910)
+- Shared theme: the first frame follows the system's motion and light or dark setting of today (#1405)
+
 ## 4.576.0 — 2026-12-29
 
 - Moving previews: a card that comes back to the page plays again (#1403)
