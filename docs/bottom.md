@@ -43,9 +43,15 @@ second). A `ResizeObserver` watches the bars, each scrollport, each main landmar
 of a scrollport that scrolls by itself (a fixed-height `<main>` or app shell keeps its size while an early line in it
 grows); a text or an element changing deeper inside costs nothing unless it changes one of their sizes. A size change is first only read:
 when the room below the content is still what the last measurement left, nothing is written. The padding is let go
-and measured again only when the window, the bar, a class on `<html>` or `<body>`, the hash or the page in `<main>`
-changes. `test/bottom-rests-chrome.test.js` counts it: a ticking clock for 5 s, no writes and at most two restyles a
-second.
+and measured again only when the window, the bar's height, the hash or the page in `<main>` changes; a class on `<html>`
+or `<body>`, the load event and the bar's entrance are only read (12-29: each let the padding go and wrote the same 58 px
+back, four to five times a visit). `test/bottom-rests-chrome.test.js` counts it: a ticking clock for 5 s, no writes and
+at most two restyles a second.
+
+It reads in the Frame's read phase: `OpenVibeFrame.measure(key, read)` (navbar.js) runs every part's reads (the navbar's
+top state and keyboard, the app bar's pill, this file, the footer's floor) and then every part's writes, once a frame;
+`read` only reads and returns a function that writes. `test/frame-start-restyles-chrome.test.js` counts what a page of
+1,500 elements costs while the whole Frame starts.
 
 `navbar.js` loads `bottom.js` on every page before the bar and the small player draw. Every rule that uses
 these variables keeps its old value as the fallback, so a page that did not get `bottom.js` keeps the bar it had.

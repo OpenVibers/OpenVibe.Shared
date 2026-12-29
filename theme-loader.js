@@ -204,10 +204,10 @@
         _season = seasonal;
         try {
             const el = document.documentElement;
-            if (seasonal) el.setAttribute('data-ov-season', seasonal.id); else el.removeAttribute('data-ov-season');
+            setAttr(el, 'data-ov-season', seasonal ? seasonal.id : null);
             const marked = readDisplay().seasonal !== 'off' ? seasonNow() : null;
-            if (marked) el.setAttribute('data-ov-season-mark', marked.id); else el.removeAttribute('data-ov-season-mark');
-            el.setAttribute('data-theme', painted);
+            setAttr(el, 'data-ov-season-mark', marked ? marked.id : null);
+            setAttr(el, 'data-theme', painted);
         } catch { /* no DOM */ }
         if (changed) { try { window.dispatchEvent(new CustomEvent('ov:season', { detail: seasonal })); } catch { /* */ } }
         return painted;
@@ -266,6 +266,11 @@
         const L = 0.2126 * lin(0) + 0.7152 * lin(2) + 0.0722 * lin(4);
         return (L + 0.05) / 0.05 >= 1.05 / (L + 0.05) ? '#0b0d10' : '#ffffff';
     }
+    // 12-29: a value in force is not written again.
+    const inl = (st, p) => st.getPropertyValue?.(p) ?? null;
+    const rgb = (c) => /^#[0-9a-f]{6}$/i.test(c) && `rgb(${[1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)).join(', ')})`;
+    function setAttr(el, n, v) { if (el.getAttribute(n) !== (v ?? null)) v == null ? el.removeAttribute(n) : el.setAttribute(n, v); }
+    let _ui;
     function applyVars(vars) {
         if (!vars || typeof vars !== 'object') return;
         // A theme without its own text-on-accent colours (custom and older server themes) gets readable ones derived.
@@ -273,17 +278,19 @@
             const on = onColor(vars['--accent']);
             if (on) vars = Object.assign({}, vars, { '--on-accent': on, '--on-accent-strong': vars['--on-accent-strong'] || onColor(vars['--accent-strong'] || vars['--accent']) || on });
         }
-        const el = document.documentElement;
-        for (let i = 0; i < KNOWN_PROPS.length; i++) if (!(KNOWN_PROPS[i] in vars)) el.style.removeProperty(KNOWN_PROPS[i]);
-        for (const [prop, val] of Object.entries(vars)) {
-            if (prop.startsWith('--')) el.style.setProperty(prop, val);
-        }
+        const el = document.documentElement, st = el.style, w = [];
+        const cs = (vars === THEMES[DEFAULT_ID] || vars === THEMES[PAIRS[DEFAULT_ID]]) && THEME_KEYS.every((k) => inl(st, k) === '') && getComputedStyle(el);
+        const want = (p, v, s = v) => { const h = inl(st, p); if (h ? h.trim() !== v : h !== '' || !cs || !s || cs.getPropertyValue(p === 'background' ? 'background-color' : p).trim() !== s) w.push([p, v]); };
+        for (const p of KNOWN_PROPS) if (!(p in vars) && inl(st, p) !== '') w.push([p]);
+        for (const p in vars) if (p.startsWith('--')) want(p, String(vars[p]).trim());
         // Native controls, scrollbars and form fields follow the theme's light/dark mode.
         const scheme = vars['--color-scheme'];
-        if (scheme === 'light' || scheme === 'dark') { el.style.colorScheme = scheme; el.setAttribute('data-theme-mode', scheme); }
+        if (scheme === 'light' || scheme === 'dark') want('color-scheme', scheme);
         // The canvas follows the variables (value as fallback), so a page that sets --bg-primary later repaints it too.
-        if (vars['--bg-primary']) el.style.background = `var(--bg-primary, ${vars['--bg-primary']})`;
-        if (vars['--text-primary']) el.style.color = `var(--text-primary, ${vars['--text-primary']})`;
+        for (const [p, n] of [['background', '--bg-primary'], ['color', '--text-primary']]) if (vars[n]) want(p, `var(${n}, ${vars[n]})`, rgb(vars[n]));
+        for (const [p, v] of w) if (v == null) st.removeProperty(p); else st.setProperty(p, v);
+        if (scheme === 'light' || scheme === 'dark') setAttr(el, 'data-theme-mode', scheme);
+        _ui = vars;
         syncBrowserUi();
     }
 
@@ -321,17 +328,18 @@
             + FAV_BODY + light + '</g></svg>');
     }
     let _browserUiKey = '';
-    // 4.322.0: next frame, once a frame (read at once, it forced the page's style after every apply)
+    // Next frame, once a frame, read after it (4.322.0 and 4.354.0: read at once or in the frame, each read forced the page's
+    // style); 12-29: only colours the theme did not say are read.
     let _browserUiFrame = 0;
     function syncBrowserUi() {
         if (_browserUiFrame) return;
         if (typeof requestAnimationFrame !== 'function') { syncBrowserUiNow(); return; }
-        // 4.354.0: read after the frame (inside it the reads forced the page's style twice a frame).
         _browserUiFrame = requestAnimationFrame(function () { setTimeout(function () { _browserUiFrame = 0; syncBrowserUiNow(); }, 0); });
     }
     function syncBrowserUiNow() {
         if (typeof document === 'undefined' || !document.head) return;
-        const accent = readColor('--accent', '#3b82f6'), light = readColor('--accent-light', accent), bg = readColor('--bg-secondary', readColor('--bg-primary', '#0a0f1c'));
+        const k = (n) => (COLOR_RE.test((_ui || {})[n]) ? _ui[n] : readColor(n, null));
+        const accent = k('--accent') || '#3b82f6', light = k('--accent-light') || accent, bg = k('--bg-secondary') || k('--bg-primary') || '#0a0f1c';
         const mode = document.documentElement.getAttribute('data-theme-mode') || 'dark';
         const key = [accent, light, bg, mode].join('|'); if (key === _browserUiKey) return; _browserUiKey = key;
         try {
@@ -524,9 +532,11 @@
         if (typeof document === 'undefined') return;
         const el = document.documentElement;
         const m = motionOf(d), attr = m === 'off' ? 'off' : m === 'calm' ? 'reduced' : d.motion === 'full' ? 'full' : '';
-        if (attr) el.setAttribute('data-ov-motion', attr); else el.removeAttribute('data-ov-motion');
-        if (d.text === '100') { el.style.removeProperty('--ov-text-scale'); el.removeAttribute('data-ov-text'); } else { el.style.setProperty('--ov-text-scale', String(parseInt(d.text, 10) / 100)); el.setAttribute('data-ov-text', d.text); }
-        for (const k in COMFORT_ATTRS) { const [attr, off] = COMFORT_ATTRS[k]; if (d[k] && d[k] !== off) el.setAttribute(attr, d[k]); else el.removeAttribute(attr); }
+        setAttr(el, 'data-ov-motion', attr || null);
+        const scale = d.text === '100' ? '' : String(parseInt(d.text, 10) / 100);
+        if (inl(el.style, '--ov-text-scale') !== scale) { if (scale) el.style.setProperty('--ov-text-scale', scale); else el.style.removeProperty('--ov-text-scale'); }
+        setAttr(el, 'data-ov-text', scale ? d.text : null);
+        for (const k in COMFORT_ATTRS) { const [attr, off] = COMFORT_ATTRS[k]; setAttr(el, attr, d[k] && d[k] !== off ? d[k] : null); }
         if (document.head) displayCss();
         paceLoops();
         try { window.dispatchEvent(new CustomEvent('ov:display', { detail: d })); } catch (e) { /* */ }

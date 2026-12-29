@@ -1086,12 +1086,14 @@
         // function first among our own): it cleared its margin, read the layout and wrote the margin back, so every
         // resize anywhere on a 5,000-element page cost an extra full layout. It reads only now (what it added is known),
         // and writes only when the answer changes. The stylesheet's own margin is read once, and again after a resize.
+        // 12-29: it reads in the Frame's read phase (OpenVibeFrame.measure, navbar.js) and answers its one write; the first
+        // look is in the next frame too (before its paint), not while the page is still being built.
         const fit = () => {
             _floorRaf = 0;
             const cur = _floorEl;
-            if (!cur || !cur.isConnected) return;
+            if (!cur || !cur.isConnected) return null;
             if (_floorBase === null) {
-                cur.style.marginTop = '';
+                if (cur.style.marginTop) cur.style.marginTop = '';   // only after a resize: the stylesheet's own margin
                 _floorBase = parseFloat(getComputedStyle(cur).marginTop) || 0;
             }
             const set = parseFloat(cur.style.marginTop);
@@ -1102,10 +1104,16 @@
             const under = bs ? (parseFloat(bs.paddingBottom) || 0) + (parseFloat(bs.marginBottom) || 0) : 0;
             const gap = Math.floor(window.innerHeight - (cur.getBoundingClientRect().bottom - added + window.scrollY + under));
             const want = gap > 0 ? `${_floorBase + gap}px` : '';
-            if (cur.style.marginTop !== want) cur.style.marginTop = want;
+            return cur.style.marginTop === want ? null : () => { cur.style.marginTop = want; };
         };
-        const soon = () => { if (!_floorRaf) _floorRaf = requestAnimationFrame(fit); };
-        fit();
+        const soon = () => {
+            if (_floorRaf) return;
+            _floorRaf = 1;
+            const frame = root.OpenVibeFrame;
+            if (frame && typeof frame.measure === 'function') frame.measure('footer-floor', fit);
+            else requestAnimationFrame(() => { const w = fit(); if (w) w(); });
+        };
+        soon();
         if (_floorRo && prevEl && prevEl !== el) {
             try { _floorRo.unobserve(prevEl); } catch { /* */ }
             try { _floorRo.observe(el); } catch { /* */ }
