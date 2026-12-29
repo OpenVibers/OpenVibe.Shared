@@ -3811,7 +3811,7 @@
         else if (top.len) hero.append(h('span', 'ovfd-len', lenOf(top.len)));
         watchPreview(hero, shot || top.lead);
         const rest = sessions.slice(1);
-        if (!rest.length) return [hero];
+        if (!rest.length) { hero.classList.add('is-only'); return [hero]; }   // one stream said twice: its whole picture
         const row = h('div', 'ovfd-lives-row ovfd-lives-chips');
         rest.slice(0, 4).forEach((x) => {
             const a = h('a', 'ovfd-pill ovfd-lives-chip'); a.href = safe(x.lead.url);

@@ -972,6 +972,8 @@ html[data-ov-motion=off] :is(.ovfd-chip),html[data-ov-motion=off] :is(.ovfd-act-
 .ovfd-lives-pics{margin:2px 0}.ovfd-lives-pics.is-n1{grid-template-columns:minmax(0,1fr)}
 /* One person's streams: one low picture the card's width, the others a row of small chips under it (12-27). */
 .ovfd-lives-hero{aspect-ratio:4/1;color:inherit}.ovfd-lives-hero img{object-position:50% 40%}
+/* One stream alone (its "went live" and its "N watched"): the whole picture, as its own card has (12-28: a strip cut the face). */
+.ovfd-lives-hero.is-only{aspect-ratio:16/9}
 .ovfd-lives-hero:focus-visible,.ovfd-lives-chip:focus-visible{outline:2px solid var(--accent,#3b82f6);outline-offset:2px}
 .ovfd-lives-chips{flex-wrap:nowrap;gap:4px;min-width:0}
 .ovfd-lives-chip,.ovfd-lives-more{min-height:32px;padding:1px 8px;border-radius:10px;font-size:12px;line-height:1.2}
