@@ -16,7 +16,7 @@ function memoryStorage() {
     return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => { m.set(k, String(v)); }, removeItem: (k) => { m.delete(k); } };
 }
 
-function setup({ reduce = false, session = memoryStorage(), start = 1000000, rootAttrs = '', html = '<a href="/" class="brand"><span class="ov-mark" data-size="28"></span></a><span class="ov-mark" id="foot" data-static="1"></span>' } = {}) {
+function setup({ reduce = false, frame = null, session = memoryStorage(), start = 1000000, rootAttrs = '', html = '<a href="/" class="brand"><span class="ov-mark" data-size="28"></span></a><span class="ov-mark" id="foot" data-static="1"></span>' } = {}) {
     const { window, document, MutationObserver, Event } = parseHTML(`<!doctype html><html${rootAttrs}><head></head><body>${html}</body></html>`);
     let now = start, timers = [];
     const clock = {
@@ -60,7 +60,10 @@ function setup({ reduce = false, session = memoryStorage(), start = 1000000, roo
         for (const m of document.querySelectorAll('.ov-mark')) m.getBoundingClientRect = rect([20, 12, 28, 28]);
         for (const b of document.querySelectorAll('.openvibe-navbar')) b.getBoundingClientRect = rect([0, 0, 390, 53]);
     }
-    window.getComputedStyle = () => ({ getPropertyValue: (name) => name === '--ovm-styles-ready' ? '1' : '' });
+    let styleReads = 0;
+    window.getComputedStyle = () => { styleReads++; return { getPropertyValue: (name) => name === '--ovm-styles-ready' ? '1' : '' }; };
+    // The Frame's one beat of reads, then writes (navbar.js OpenVibeFrame.measure): `frame` collects what is asked for.
+    window.OpenVibeFrame = frame ? { measure: (key, read) => frame.set(key, read) } : undefined;
     const run = new Function('window', 'document', 'IntersectionObserver', 'MutationObserver', 'setTimeout', 'clearTimeout', 'Date', 'sessionStorage', SRC);
     run(window, document, IO, MutationObserver, setT, clearT, FakeDate, session);
     const io = observers[0];
@@ -68,6 +71,7 @@ function setup({ reduce = false, session = memoryStorage(), start = 1000000, roo
     return {
         window, document, Event, clock, io, mq, mark,
         running: (el = mark) => el.hasAttribute('data-ovm-run'),
+        styleReads: () => styleReads,
         smilPaused: (el = mark) => (smil.get(el.querySelector('svg')) || {}).paused,
         smilTime: (el = mark) => (smil.get(el.querySelector('svg')) || {}).t,
         setHidden(v) { hidden = v; document.dispatchEvent(new Event('visibilitychange')); },
@@ -139,6 +143,23 @@ function setup({ reduce = false, session = memoryStorage(), start = 1000000, roo
         // Scrolling away and back does not replay the intro.
         t.io.fire(t.mark, false); t.io.fire(t.mark, true);
         assert.strictEqual(t.running(), false, 'no second intro');
+    }
+
+    // ── 12-29: beside the Frame, the stylesheet is read in its read phase, never while the navbar draws the mark (that read
+    // restyled the whole page once per signed-out start); the intro waits for the answer ─────────────
+    {
+        const jobs = new Map();
+        const t = setup({ frame: jobs });
+        assert.strictEqual(t.styleReads(), 0, 'nothing is read while the mark is drawn');
+        t.io.fire(t.mark, true);
+        assert.strictEqual(t.running(), false, 'on screen before the read phase: it waits');
+        const write = jobs.get('ov-mark')();
+        assert.strictEqual(t.styleReads(), 1, 'read once, in the read phase');
+        assert.strictEqual(t.running(), false, 'and nothing written there');
+        write();
+        assert.ok(t.running() && t.mark.hasAttribute('data-ovm-intro'), 'then the intro runs');
+        t.clock.advance(8100);
+        assert.strictEqual(t.running(), false, 'and ends by itself');
     }
 
     // ── OVMark.intro(el) replays the intro on one mark, later in the visit, and it ends by itself ─────────────

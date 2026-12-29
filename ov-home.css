@@ -662,7 +662,7 @@ html[data-ov-motion=off] .ovfd-glimpse-more svg { transition: none; }
 @media (min-width:700px){.ovfd-sheet-wrap{align-items:center}.ovfd-sheet{border-radius:20px;max-height:min(80dvh,760px)}}
 .ovfd-sheet-h{display:flex;align-items:center;gap:6px;padding:12px 10px 10px 18px;border-bottom:1px solid var(--border,rgba(255,255,255,.08))}
 .ovfd-sheet-t{flex:1 1 auto;min-width:0;font-size:15px;font-weight:750;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.ovfd-sheet-ib{all:unset;box-sizing:border-box;display:grid;place-items:center;width:44px;height:44px;border-radius:12px;cursor:pointer;color:var(--text-secondary,#a8b3c4)}
+.ovfd-sheet-ib{all:unset;box-sizing:border-box;flex:none;display:grid;place-items:center;width:44px;height:44px;border-radius:12px;cursor:pointer;color:var(--text-secondary,#a8b3c4)}
 .ovfd-sheet-ib:hover,.ovfd-sheet-ib:focus-visible{color:var(--text-primary,#e8ecf3);background:color-mix(in srgb,var(--text-primary,#e8ecf3) 7%,transparent)}
 .ovfd-sheet-ib svg{width:20px;height:20px}
 .ovfd-sheet-list{flex:1 1 auto;min-height:120px;overflow-y:auto;overscroll-behavior:contain;padding:10px 14px;display:flex;flex-direction:column;gap:12px}
@@ -749,6 +749,9 @@ html[data-ov-motion=off] .ovfd-glimpse-more svg { transition: none; }
 .ovfd-counts{display:flex;flex-wrap:wrap;gap:14px;font-size:12.5px;font-weight:650;color:var(--text-muted,#93a0b4);font-variant-numeric:tabular-nums}
 .ovfd-counts span{display:inline-flex;align-items:center;gap:5px}
 .ovfd svg.ovfd-gl{flex:none;width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+/* The comment sheet and the other boxes a card opens hang on <body>, outside .ovfd: their icons are the same lines, not black shapes. */
+:where(svg.ovfd-gl){width:14px;height:14px}
+svg.ovfd-gl:where(:not(.ovfd *)){fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .ovfd-act{display:flex;gap:12px;align-items:flex-start;padding:10px;border-radius:16px;color:inherit;text-decoration:none;min-width:0}
 @media (hover:hover){.ovfd-act:hover{background:color-mix(in srgb,var(--text-primary,#e8ecf3) 5%,transparent)}}
 .ovfd-act .ovfd-face,.ovfd-tile,.ovfd-tile-wrap{flex:none;width:40px;height:40px}
@@ -972,6 +975,8 @@ html[data-ov-motion=off] :is(.ovfd-chip),html[data-ov-motion=off] :is(.ovfd-act-
 .ovfd-lives-pics{margin:2px 0}.ovfd-lives-pics.is-n1{grid-template-columns:minmax(0,1fr)}
 /* One person's streams: one low picture the card's width, the others a row of small chips under it (12-27). */
 .ovfd-lives-hero{aspect-ratio:4/1;color:inherit}.ovfd-lives-hero img{object-position:50% 40%}
+/* One stream alone (its "went live" and its "N watched"): the whole picture, as its own card has (12-28: a strip cut the face). */
+.ovfd-lives-hero.is-only{aspect-ratio:16/9}
 .ovfd-lives-hero:focus-visible,.ovfd-lives-chip:focus-visible{outline:2px solid var(--accent,#3b82f6);outline-offset:2px}
 .ovfd-lives-chips{flex-wrap:nowrap;gap:4px;min-width:0}
 .ovfd-lives-chip,.ovfd-lives-more{min-height:32px;padding:1px 8px;border-radius:10px;font-size:12px;line-height:1.2}

@@ -1,5 +1,62 @@
 # Changelog
 
+## 4.574.0 — 2026-12-29
+
+- Frame: the last restyles its own scripts forced at start, and a class on <html> no longer restyles the page (#1392)
+- Shared player: a recording or clip on a phone has one slim row of controls (#1393)
+- Theme loader's size check counts what a visitor gets, not the source with its notes (#1395)
+- Frame: a short page with the bottom bar has no empty scroll, and its footer ends at the bar (#1396)
+
+## 4.573.0 — 2026-12-29
+
+- One WebSite a page by its own name, items.js once, devblog tags readable (#1382)
+- Shared player: a host's own rewind feeds the bar, and an in-place live player leaves the picture to its host (#1383)
+- Captions: the named captions box is a group (#1380)
+- The comment sheet's icons are drawn, not black shapes (#1387)
+- Shared player: the bar over a phone-wide picture fits, and taps above the track reach the picture (#1386)
+- Player row: rules Chrome finds by class, not by trying every element (#1389)
+- Frame: reads together, then writes together, so a starting page is not restyled whole again and again (#1388)
+
+## 4.572.0 — 2026-12-29
+
+- Wallet: a purchase sent again after payments closed says it went through (#1308)
+
+## 4.571.0 — 2026-12-29
+
+- The shared player can dress a live player without moving its picture (#1375)
+
+## 4.570.0 — 2026-12-28
+
+- One player: a live host can keep its own picture and take the bar and the speed (#1372)
+- Navbar: a link that does not fit leaves the bar, never lies under the buttons (#1377)
+- The dock's test looks when the sheet is in (#1376)
+
+## 4.569.0 — 2026-12-28
+
+- Feed: one stream shows its whole picture (#1373)
+
+## 4.568.0 — 2026-12-28
+
+- One player keeps volume and mute, shows its seek bar early, and loads less before the first press (#1358)
+
+## 4.567.0 — 2026-12-28
+
+- Navbar: a press on a link goes to its page, not to the logo's menu (#1367)
+
+## 4.566.0 — 2026-12-28
+
+- Kit cards: holding a card on a phone plays its preview, as hovering does with a mouse (#1346)
+- Bottom bar measures only when something moved; the not-found page rests (#1345)
+- Live dots, rings and glows look the same and leave the browser alone (#1348)
+- Animated names move while somebody looks at them, and stand still on a good frame otherwise (#1349)
+- Shipped rows on the server: a restore drill asks the network nothing (#1353)
+- One moving preview for every video card, on a computer and on a phone (#1350)
+- items.js asks for name-motion.js by its content hash (#1355)
+- Test: names-decorated expects name-motion.js by its content hash (#1357)
+- Test: a Windows shell ends its line with CR LF (#1361)
+- Link cards: a video shows its numbers, plays in the card, and opens its description and comments (#1362)
+- Seek bar: a quick tap seeks (#1365)
+
 ## 4.565.0 — 2026-12-28
 
 - One player for every site: OVPlayer.create with presets, built from the parts we have (#1343)

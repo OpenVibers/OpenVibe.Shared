@@ -1,6 +1,6 @@
 {
   "name": "openvibe-shared",
-  "version": "4.565.0",
+  "version": "4.574.0",
   "description": "Shared navbar, footer, themes, icons, legal pages, SEO, auth and analytics for every OpenVibe site",
   "main": "index.js",
   "bin": {
@@ -183,7 +183,9 @@
     "./test-cache": "./test-cache.js",
     "./test-trace": "./test-trace.js",
     "./text-policy": "./text-policy.js",
+    "./theme-first": "./theme-first.js",
     "./theme-loader": "./theme-loader.js",
+    "./theme-season": "./theme-season.js",
     "./theme-try": "./theme-try.js",
     "./theme-sync": "./theme-sync.js",
     "./tooltip": "./tooltip.js",
@@ -227,7 +229,9 @@
     "./ov-color-picker": "./ov-color-picker.js",
     "./ov-timeline": "./ov-timeline.js",
     "./ov-stream-player": "./ov-stream-player.js",
+    "./ov-player-canvas": "./ov-player-canvas.js",
     "./ov-player-core": "./ov-player-core.js",
+    "./ov-player-row": "./ov-player-row.js",
     "./ov-seek-preview": "./ov-seek-preview.js",
     "./ov-card-preview": "./ov-card-preview.js",
     "./ov-picker": "./ov-picker.js",
@@ -314,8 +318,8 @@
   "devDependencies": {
     "@electric-sql/pglite": "^0.5.8",
     "express": "^4.22.3",
-    "openvibe-contracts": "https://git.openvibe.codes/api/v1/repos/openvibers/openvibe.contracts/archive/v0.518.0.tar.gz",
-    "openvibe-sdk": "https://git.openvibe.codes/api/v1/repos/openvibers/openvibe.sdk/archive/v0.261.0.tar.gz"
+    "openvibe-contracts": "https://git.openvibe.codes/api/v1/repos/openvibers/openvibe.contracts/archive/v0.520.0.tar.gz",
+    "openvibe-sdk": "https://git.openvibe.codes/api/v1/repos/openvibers/openvibe.sdk/archive/v0.263.0.tar.gz"
   },
   "pinBump": {
     "openvibe-sdk": [

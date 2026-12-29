@@ -95,7 +95,7 @@
         return true;
     };
 
-    const CSS_REV = { 'ov-home.css': '80a5fe377177' };
+    const CSS_REV = { 'ov-home.css': 'beb12ff7bbc5' };
     // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function cssLink(id, file, rev, d) {
@@ -2543,8 +2543,11 @@
                 itemsCss = true;
                 const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = besideMe(o, 'items.css'); l.setAttribute('data-ov-items-css', ''); document.head.append(l);
             }
-            const prev = document.querySelector('script[data-ov-items]');
-            if (prev) { prev.addEventListener('load', () => done(), { once: true }); setTimeout(done, 5000); return; }
+            // An items.js the page already has, the navbar's (#ov-items-loader) or one the page wrote itself, is waited
+            // for, never loaded a second time (12-29: openvibe.community/pulse fetched it twice).
+            if (root.OpenVibeItems) { done(); return; }
+            const prev = document.querySelector('script[data-ov-items], script#ov-items-loader, script[src$="/items.js"], script[src*="/items.js?"]');
+            if (prev) { prev.addEventListener('load', () => done(), { once: true }); prev.addEventListener('error', () => done(), { once: true }); setTimeout(done, 5000); return; }
             const sc = document.createElement('script'); sc.src = js; sc.async = true; sc.setAttribute('data-ov-items', '');
             sc.onload = () => done(); sc.onerror = () => done();
             document.head.append(sc);
@@ -3811,7 +3814,7 @@
         else if (top.len) hero.append(h('span', 'ovfd-len', lenOf(top.len)));
         watchPreview(hero, shot || top.lead);
         const rest = sessions.slice(1);
-        if (!rest.length) return [hero];
+        if (!rest.length) { hero.classList.add('is-only'); return [hero]; }   // one stream said twice: its whole picture
         const row = h('div', 'ovfd-lives-row ovfd-lives-chips');
         rest.slice(0, 4).forEach((x) => {
             const a = h('a', 'ovfd-pill ovfd-lives-chip'); a.href = safe(x.lead.url);

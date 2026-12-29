@@ -103,9 +103,16 @@ html[data-ov-contrast=more] {
     -webkit-backdrop-filter: var(--ov-glass-backdrop);
     backdrop-filter: var(--ov-glass-backdrop);
 }
-:where(html:not([data-ov-forms=off]) :is(input, textarea):not([class], [data-ov-native], [data-ov-native] *))::placeholder {
-    color: var(--ov-glass-soft-text);
-    opacity: 1;
+/* 12-29: the field says whether its placeholder wears the theme (--ov-ph), not the ::placeholder rule: a [class] in a
+   ::placeholder (or ::file-selector-button) rule made Chrome restyle the whole page for any class written on <html> or
+   <body> (openvibe.live on a phone: 2,354 elements, against 4 without it). A field with a class keeps the browser's own. */
+:where(html:not([data-ov-forms=off]) :is(input, textarea):not([class], [data-ov-native], [data-ov-native] *)) {
+    --ov-ph: var(--ov-glass-soft-text);
+    --ov-ph-o: 1;
+}
+:where(html:not([data-ov-forms=off]) :is(input, textarea))::placeholder {
+    color: var(--ov-ph, revert);
+    opacity: var(--ov-ph-o, revert);
 }
 
 /* Existing Network home markup predates the kit; its own dimensions and focus stay. */

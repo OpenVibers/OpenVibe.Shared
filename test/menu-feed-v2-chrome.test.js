@@ -150,6 +150,12 @@ const server = http.createServer((req, res) => {
         assert.strictEqual(sheet.reply, true, 'signed out: the box says sign in');
         assert.ok(sheet.wide <= 390, 'nothing off the screen');
         assert.ok(await until(p, "getComputedStyle(document.querySelector('.ovfd-sheet')).transform === 'none'"), 'the comments sheet settles in place');
+        // 12-29: the sheet hangs on <body>, outside the feed, and its icons were black shapes on every site (close, open, send).
+        const icons = await p.evaluate(`[...document.querySelectorAll('.ovfd-sheet-wrap svg.ovfd-gl')].filter((s) => s.getBoundingClientRect().width).map((s) => { const cs = getComputedStyle(s), b = s.closest('button, a').getBoundingClientRect(), r = s.getBoundingClientRect();
+            return { of: s.closest('button, a').getAttribute('aria-label') || s.closest('button, a').className, fill: cs.fill, lines: cs.stroke !== 'none' && cs.stroke === cs.color && parseFloat(cs.strokeWidth) >= 2, w: Math.round(r.width), box: Math.round(b.width) }; })`);
+        assert.ok(icons.length >= 3, `the sheet has its icons: ${JSON.stringify(icons)}`);
+        icons.forEach((x) => assert.ok(x.fill === 'none' && x.lines && x.w >= 12 && x.w <= 24, `drawn in lines of the button's own colour: ${JSON.stringify(x)}`));
+        assert.ok(icons.filter((x) => /close/i.test(x.of)).every((x) => x.box >= 44), `Close keeps its 44 px beside a long title: ${JSON.stringify(icons)}`);
         const docked = await p.evaluate(`(() => { const r = document.querySelector('.ovfd-sheet').getBoundingClientRect(); const w = document.querySelector('.ovfd-sheet-wrap'); const wr = w.getBoundingClientRect(); const cs = getComputedStyle(w);
             return { bottom: Math.round(r.bottom), vh: innerHeight, left: Math.round(r.left), right: Math.round(r.right), vw: innerWidth, topLayer: w.matches(':popover-open'),
                 wrap: { top: Math.round(wr.top), bottom: Math.round(wr.bottom), h: Math.round(wr.height), pos: cs.position, display: cs.display, align: cs.alignItems, inset: cs.inset, margin: cs.margin, width: cs.width, height: cs.height, overflow: cs.overflow },

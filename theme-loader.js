@@ -204,10 +204,10 @@
         _season = seasonal;
         try {
             const el = document.documentElement;
-            if (seasonal) el.setAttribute('data-ov-season', seasonal.id); else el.removeAttribute('data-ov-season');
+            setAttr(el, 'data-ov-season', seasonal ? seasonal.id : null);
             const marked = readDisplay().seasonal !== 'off' ? seasonNow() : null;
-            if (marked) el.setAttribute('data-ov-season-mark', marked.id); else el.removeAttribute('data-ov-season-mark');
-            el.setAttribute('data-theme', painted);
+            setAttr(el, 'data-ov-season-mark', marked ? marked.id : null);
+            setAttr(el, 'data-theme', painted);
         } catch { /* no DOM */ }
         if (changed) { try { window.dispatchEvent(new CustomEvent('ov:season', { detail: seasonal })); } catch { /* */ } }
         return painted;
@@ -266,6 +266,11 @@
         const L = 0.2126 * lin(0) + 0.7152 * lin(2) + 0.0722 * lin(4);
         return (L + 0.05) / 0.05 >= 1.05 / (L + 0.05) ? '#0b0d10' : '#ffffff';
     }
+    // 12-29: a value in force is not written again.
+    const inl = (st, p) => st.getPropertyValue?.(p) ?? null;
+    const rgb = (c) => /^#[0-9a-f]{6}$/i.test(c) && `rgb(${[1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)).join(', ')})`;
+    function setAttr(el, n, v) { if (el.getAttribute(n) !== (v ?? null)) v == null ? el.removeAttribute(n) : el.setAttribute(n, v); }
+    let _ui;
     function applyVars(vars) {
         if (!vars || typeof vars !== 'object') return;
         // A theme without its own text-on-accent colours (custom and older server themes) gets readable ones derived.
@@ -273,17 +278,21 @@
             const on = onColor(vars['--accent']);
             if (on) vars = Object.assign({}, vars, { '--on-accent': on, '--on-accent-strong': vars['--on-accent-strong'] || onColor(vars['--accent-strong'] || vars['--accent']) || on });
         }
-        const el = document.documentElement;
-        for (let i = 0; i < KNOWN_PROPS.length; i++) if (!(KNOWN_PROPS[i] in vars)) el.style.removeProperty(KNOWN_PROPS[i]);
-        for (const [prop, val] of Object.entries(vars)) {
-            if (prop.startsWith('--')) el.style.setProperty(prop, val);
-        }
+        const el = document.documentElement, st = el.style, w = [];
+        // The default's and the seasons' colours may be in force from a stylesheet (a site's :root, theme-season.css): read once.
+        const sheet = vars === THEMES[DEFAULT_ID] || vars === THEMES[PAIRS[DEFAULT_ID]] || SEASONS.some((s) => vars === THEMES[s.theme] || vars === THEMES[s.light]);
+        const cs = sheet && THEME_KEYS.every((k) => inl(st, k) === '') && getComputedStyle(el);
+        const want = (p, v, s = v) => { const h = inl(st, p); if (h ? h.trim() !== v : h !== '' || !cs || !s || cs.getPropertyValue(p === 'background' ? 'background-color' : p).trim() !== s) w.push([p, v]); };
+        for (const p of KNOWN_PROPS) if (!(p in vars) && inl(st, p) !== '') w.push([p]);
+        for (const p in vars) if (p.startsWith('--')) want(p, String(vars[p]).trim());
         // Native controls, scrollbars and form fields follow the theme's light/dark mode.
         const scheme = vars['--color-scheme'];
-        if (scheme === 'light' || scheme === 'dark') { el.style.colorScheme = scheme; el.setAttribute('data-theme-mode', scheme); }
+        if (scheme === 'light' || scheme === 'dark') want('color-scheme', scheme);
         // The canvas follows the variables (value as fallback), so a page that sets --bg-primary later repaints it too.
-        if (vars['--bg-primary']) el.style.background = `var(--bg-primary, ${vars['--bg-primary']})`;
-        if (vars['--text-primary']) el.style.color = `var(--text-primary, ${vars['--text-primary']})`;
+        for (const [p, n] of [['background', '--bg-primary'], ['color', '--text-primary']]) if (vars[n]) want(p, `var(${n}, ${vars[n]})`, rgb(vars[n]));
+        for (const [p, v] of w) if (v == null) st.removeProperty(p); else st.setProperty(p, v);
+        if (scheme === 'light' || scheme === 'dark') setAttr(el, 'data-theme-mode', scheme);
+        _ui = vars;
         syncBrowserUi();
     }
 
@@ -321,17 +330,18 @@
             + FAV_BODY + light + '</g></svg>');
     }
     let _browserUiKey = '';
-    // 4.322.0: next frame, once a frame (read at once, it forced the page's style after every apply)
+    // Next frame, once a frame, read after it (4.322.0 and 4.354.0: read at once or in the frame, each read forced the page's
+    // style); 12-29: only colours the theme did not say are read.
     let _browserUiFrame = 0;
     function syncBrowserUi() {
         if (_browserUiFrame) return;
         if (typeof requestAnimationFrame !== 'function') { syncBrowserUiNow(); return; }
-        // 4.354.0: read after the frame (inside it the reads forced the page's style twice a frame).
         _browserUiFrame = requestAnimationFrame(function () { setTimeout(function () { _browserUiFrame = 0; syncBrowserUiNow(); }, 0); });
     }
     function syncBrowserUiNow() {
         if (typeof document === 'undefined' || !document.head) return;
-        const accent = readColor('--accent', '#3b82f6'), light = readColor('--accent-light', accent), bg = readColor('--bg-secondary', readColor('--bg-primary', '#0a0f1c'));
+        const k = (n) => (COLOR_RE.test((_ui || {})[n]) ? _ui[n] : readColor(n, null));
+        const accent = k('--accent') || '#3b82f6', light = k('--accent-light') || accent, bg = k('--bg-secondary') || k('--bg-primary') || '#0a0f1c';
         const mode = document.documentElement.getAttribute('data-theme-mode') || 'dark';
         const key = [accent, light, bg, mode].join('|'); if (key === _browserUiKey) return; _browserUiKey = key;
         try {
@@ -485,38 +495,51 @@
             }
         } catch (e) { /* no Web Animations here: loops keep their own speed */ }
     }
-    if (typeof document !== 'undefined' && document.addEventListener) {
-        document.addEventListener('animationstart', function (e) { if (document.documentElement.getAttribute('data-ov-motion') === 'reduced') paceLoops(e.target); }, true);
-    }
     // 4.441.0 (the owner, 12-15: "improve resource usage overall on any pages"): an endless CSS animation off screen
-    // pauses until it is 200 px from view. Chrome runs only what it paints on the GPU, so each loop off screen (a rail's
-    // loading tail, a name effect lower down, a glow below the fold) made the page restyle every frame: Live's phone
-    // home, 452 restyled frames in 8 s, 87 with them paused. Nobody sees a paused one. Listed now and then, not per
-    // frame (listing costs a style pass); a gone element is let go.
-    (function offscreenLoops() {
-        if (typeof document === 'undefined' || typeof IntersectionObserver !== 'function' || typeof document.getAnimations !== 'function') return;
-        const A = 'data-ov-offscreen', watched = new Set();
-        const io = new IntersectionObserver(function (es) {
+    // pauses until it is 200 px from view. Chrome runs only what it paints on the GPU, so each loop off screen made the
+    // page restyle every frame (Live's phone home: 452 restyled frames in 8 s, 87 with them paused). 12-29: each is found
+    // as it starts and only its element's animations are read, in the Frame's read phase; listing the page's at 1.5 and
+    // 5 s restyled all of Live's phone home twice (180 to 410 ms each at 4x). A gone element is let go as it goes: while
+    // one is watched, a removal from the page lets every watched element that left it go (isConnected reads no style).
+    (function loops() {
+        if (typeof document === 'undefined' || !document.addEventListener) return;
+        const A = 'data-ov-offscreen', watched = new Set(), started = new Set();
+        const io = typeof IntersectionObserver === 'function' && new IntersectionObserver(function (es) {
             es.forEach(function (e) { if (e.isIntersecting) e.target.removeAttribute(A); else e.target.setAttribute(A, ''); });
         }, { rootMargin: '200px 0px' });
-        let n = 0;
-        function scan() {
-            if (!document.hidden) {
-                try {
-                    watched.forEach(function (t) { if (!t.isConnected) { io.unobserve(t); watched.delete(t); } });
-                    document.getAnimations().forEach(function (a) {
-                        const fx = a.effect, t = fx && fx.target;
-                        if (!t || watched.has(t) || !a.animationName || a.playState !== 'running' || fx.getTiming().iterations !== Infinity) return;
-                        watched.add(t); io.observe(t);
-                    });
-                } catch (e) { /* no Web Animations here */ }
-            }
-            setTimeout(scan, ++n < 2 ? 3500 : 10000);
+        const endless = function (t) { return function (a) { const fx = a.effect; return fx && fx.target === t && a.animationName && a.playState === 'running' && fx.getTiming().iterations === Infinity; }; };
+        let mo = null;   // made with the first watched loop; observes only while one is watched
+        function letGo() {
+            watched.forEach(function (t) { if (!t.isConnected) { io.unobserve(t); watched.delete(t); } });
+            if (!watched.size && mo) mo.disconnect();
         }
-        setTimeout(scan, 1500);
+        function watchRemovals() {
+            if (!mo && typeof MutationObserver === 'function') mo = new MutationObserver(function (rs) {
+                for (let i = 0; i < rs.length; i++) if (rs[i].removedNodes.length) return letGo();
+            });
+            if (mo) mo.observe(document, { childList: true, subtree: true });
+        }
+        function look() {
+            letGo();
+            started.forEach(function (t) {
+                try {
+                    if (!t.isConnected || !t.getAnimations({ subtree: true }).some(endless(t))) return;
+                    if (!watched.size) watchRemovals();
+                    watched.add(t); io.observe(t);
+                } catch (e) { /* */ }
+            });
+            started.clear();
+        }
+        document.addEventListener('animationstart', function (e) {
+            const t = e.target, F = window.OpenVibeFrame;
+            if (document.documentElement.getAttribute('data-ov-motion') === 'reduced') paceLoops(t);
+            if (!io || !t.getAnimations || watched.has(t) || started.has(t)) return;
+            if (started.add(t).size === 1) { if (F && F.measure) F.measure('ov-loops', look); else requestAnimationFrame(look); }
+        }, true);
     })();
+    const DISPLAY_DEFAULT = { motion: 'auto', text: '100', seasonal: 'on', scheme: 'manual', contrast: 'normal', font: 'default', colors: 'default', oled: 'off', icons: 'auto', window: 'glass', clock: 'auto', tz: 'auto', data: 'auto' };
     function readDisplay() {
-        const out = { motion: 'auto', text: '100', seasonal: 'on', scheme: 'manual', contrast: 'normal', font: 'default', colors: 'default', oled: 'off', icons: 'auto', window: 'glass', clock: 'auto', tz: 'auto', data: 'auto' };
+        const out = Object.assign({}, DISPLAY_DEFAULT);
         try { const d = JSON.parse(localStorage.getItem(DISPLAY_KEY) || 'null') || {}; for (const k in DISPLAY_OPTS) if (okDisplay(k, d[k])) out[k] = String(d[k]); } catch (e) { /* */ }
         return out;
     }
@@ -524,9 +547,11 @@
         if (typeof document === 'undefined') return;
         const el = document.documentElement;
         const m = motionOf(d), attr = m === 'off' ? 'off' : m === 'calm' ? 'reduced' : d.motion === 'full' ? 'full' : '';
-        if (attr) el.setAttribute('data-ov-motion', attr); else el.removeAttribute('data-ov-motion');
-        if (d.text === '100') { el.style.removeProperty('--ov-text-scale'); el.removeAttribute('data-ov-text'); } else { el.style.setProperty('--ov-text-scale', String(parseInt(d.text, 10) / 100)); el.setAttribute('data-ov-text', d.text); }
-        for (const k in COMFORT_ATTRS) { const [attr, off] = COMFORT_ATTRS[k]; if (d[k] && d[k] !== off) el.setAttribute(attr, d[k]); else el.removeAttribute(attr); }
+        setAttr(el, 'data-ov-motion', attr || null);
+        const scale = d.text === '100' ? '' : String(parseInt(d.text, 10) / 100);
+        if (inl(el.style, '--ov-text-scale') !== scale) { if (scale) el.style.setProperty('--ov-text-scale', scale); else el.style.removeProperty('--ov-text-scale'); }
+        setAttr(el, 'data-ov-text', scale ? d.text : null);
+        for (const k in COMFORT_ATTRS) { const [attr, off] = COMFORT_ATTRS[k]; setAttr(el, attr, d[k] && d[k] !== off ? d[k] : null); }
         if (document.head) displayCss();
         paceLoops();
         try { window.dispatchEvent(new CustomEvent('ov:display', { detail: d })); } catch (e) { /* */ }
@@ -556,7 +581,7 @@
     const TRY_KEY = 'ov_try';
     const TRY_ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
     // The try bar's file beside this loader, by content hash (scripts/sibling-revs.js): loaded only while trying.
-    const TRY_REV = { 'theme-try.js': '42a444357de0', 'theme-loader.css': 'e0baaa036ce2', 'ov-small-actions.css': '593631c726d8' };
+    const TRY_REV = { 'theme-try.js': '1e932acce295', 'theme-loader.css': 'dc404f29ae59', 'ov-small-actions.css': '593631c726d8' };
     const tryName = function (id) { return String(id).split('-').map(function (w) { return w ? w[0].toUpperCase() + w.slice(1) : w; }).join(' '); };
     function paintTry() {
         applyVars(_trying.vars);
@@ -604,9 +629,7 @@
         try { sessionStorage.removeItem(TRY_KEY); } catch { /* */ }
         try {
             document.documentElement.removeAttribute('data-ov-trying');
-            if (typeof root.__ovTryBarClose === 'function') root.__ovTryBarClose();
-            const bar = document.getElementById('ov-try-bar');
-            if (bar) bar.remove();
+            if (root.__ovTryBarClose) root.__ovTryBarClose();   // the bar's file closes and removes it (theme-try.js)
             const u = new URL(location.href);
             if (u.searchParams.has('ov-try')) { u.searchParams.delete('ov-try'); history.replaceState(history.state, '', u.pathname + (u.search || '') + u.hash); }
         } catch { /* no DOM */ }
@@ -654,7 +677,12 @@
     function paintRecord() {
         const el = document.documentElement, a = {};
         for (let i = 0; i < PAINT_ATTRS.length; i++) { const v = el.getAttribute(PAINT_ATTRS[i]); if (v) a[PAINT_ATTRS[i]] = v; }
-        return { k: THEME_KEYS.map(function (k) { return el.style.getPropertyValue(k).trim(); }), a: a, ts: el.style.getPropertyValue('--ov-text-scale').trim(), u: seasonUntil(_season), at: Date.now() };
+        // k: every token of the look on screen (a token a stylesheet already had in force was not written, so not read off
+        // <html>); f: 0 when it was made from no choice at all (the default theme, every display setting as it comes), the
+        // look theme-season.css gives, which theme-first.js then leaves to it.
+        const ui = _ui || {}, d = readDisplay();
+        const plain = !_trying && !_shown.custom && _shown.id === DEFAULT_ID && Object.keys(DISPLAY_DEFAULT).every(function (k) { return k === 'clock' || k === 'tz' || d[k] === DISPLAY_DEFAULT[k]; });
+        return { k: THEME_KEYS.map(function (k) { return String(ui[k] || el.style.getPropertyValue(k)).trim(); }), a: a, ts: el.style.getPropertyValue('--ov-text-scale').trim(), u: seasonUntil(_season), f: plain ? 0 : 1, at: Date.now() };
     }
     let _paintTimer = 0;
     function rememberPaint() {

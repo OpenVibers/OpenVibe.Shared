@@ -6,6 +6,8 @@
 const assert = require('node:assert/strict');
 const seo = require('../seo');
 
+const ldOf = (html) => [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)]
+    .flatMap((m) => { const j = JSON.parse(m[1]); return Array.isArray(j['@graph']) ? j['@graph'] : [j]; });
 const types = (html) => [...html.matchAll(/"@type":"([A-Za-z]+)"/g)].map((m) => m[1]);
 const wiki = seo.headTags({ title: 'Mars', description: 'A page about Mars.', canonical: 'https://openvibe.wiki/wiki/Mars', jsonLd: [{ '@context': 'https://schema.org', '@type': 'TechArticle', headline: 'Mars' }] });
 assert.ok(types(wiki).includes('Organization'), 'the organization');
@@ -48,9 +50,20 @@ assert.strictEqual((inGraph.match(/"@type":"WebSite"/g) || []).length, 1, 'a sit
 assert.strictEqual((inGraph.match(/application\/ld\+json/g) || []).length, 1, 'one script');
 assert.match(inGraph, /"@type":"Organization"/, 'the organization joins the graph');
 
+// 12-29 (the browser check on open.shoes and openre.stream): the site is called what the page calls it, and a WebSite
+// the page names for the same address, even inside another node, is never joined by a second one.
+const shoes = ldOf(seo.headTags({ title: 'Shoes', siteName: 'Open.Shoes', canonical: 'https://open.shoes/shoes' }));
+const shoeSites = shoes.filter((n) => n['@type'] === 'WebSite');
+assert.strictEqual(shoeSites.length, 1, 'one site');
+assert.strictEqual(shoeSites[0].name, 'Open.Shoes', "named by the page's siteName, not the directory's OpenVibe.Shoes");
+assert.strictEqual(ldOf(seo.headTags({ title: 'X', siteName: '  ', canonical: 'https://open.shoes/x' })).find((n) => n['@type'] === 'WebSite').name, 'OpenVibe.Shoes', 'a blank siteName keeps the directory name');
+const nested = ldOf(seo.headTags({ title: 'Updates', siteName: 'OpenRe.Stream', canonical: 'https://openre.stream/updates', jsonLd: [{ '@context': 'https://schema.org', '@type': 'WebPage', '@id': 'https://openre.stream/updates#page', name: 'Updates', isPartOf: { '@type': 'WebSite', '@id': 'https://openre.stream/#site', name: 'OpenRe.Stream', url: 'https://openre.stream/' } }] }));
+assert.ok(!nested.some((n) => n['@type'] === 'WebSite'), 'a WebSite inside a WebPage is not named again at the top');
+assert.ok(nested.some((n) => n['@id'] === 'https://openvibe.network/#org'), 'and the page still gets its publisher');
+const elsewhere = ldOf(seo.headTags({ title: 'X', siteName: 'OpenRe.Stream', canonical: 'https://openre.stream/x', jsonLd: [{ '@context': 'https://schema.org', '@type': 'WebPage', isPartOf: { '@type': 'WebSite', url: 'https://example.test/' } }] }));
+assert.strictEqual(elsewhere.filter((n) => n['@type'] === 'WebSite' && n['@id'] === 'https://openre.stream/#site').length, 1, 'a nested WebSite for another address does not stand in for this one');
+
 // PR #1317 review (3): an Organization that is not OpenVibe (the maker a page is about) does not stand in for OpenVibe.
-const ldOf = (html) => [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)]
-    .flatMap((m) => { const j = JSON.parse(m[1]); return Array.isArray(j['@graph']) ? j['@graph'] : [j]; });
 const maker = { '@context': 'https://schema.org', '@type': 'Organization', name: 'Valve', url: 'https://www.valvesoftware.com/' };
 const aboutMaker = ldOf(seo.headTags({ title: 'Valve', canonical: 'https://openvibe.wiki/wiki/Valve', jsonLd: [maker] }));
 assert.ok(aboutMaker.some((n) => n['@id'] === 'https://openvibe.network/#org'), 'a page naming another organization still gets OpenVibe');

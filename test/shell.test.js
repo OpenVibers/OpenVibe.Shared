@@ -37,14 +37,19 @@ assert.ok(html.includes(":where(body){font-family:var(--ov-font,'Inter',"), 'the
 assert.ok(html.indexOf(':where(#navbar-mount){min-height:52px}') < html.indexOf('</head>'), 'in the head, before the first paint');
 assert.ok(html.indexOf('<link rel="preload" as="style" href="/shared/navbar.css?v=') > 0, 'frame styles are preloaded');
 
-// ── Script order: theme-loader first (eager); the runtime after it (deferred) ─────────────────────
+// ── Script order: the look before first paint (12-29: no 14 KB script waited on), then the runtime, deferred ─────────
 const scripts = shell.scripts({ name: 'example' });
 assert.ok(!scripts.includes('<!doctype'), 'scripts() is the head block only');
-const order = ['theme-loader.js', 'web-runtime.js', 'navbar.js', 'footer.js'].map((f) => html.indexOf(f));
+const order = ['theme-season.css', 'theme-loader.css', 'theme-first.js', 'theme-loader.js', 'web-runtime.js', 'navbar.js', 'footer.js'].map((f) => html.indexOf(f));
 assert.ok(order.every((i) => i > 0), 'every runtime script is present');
-assert.deepEqual([...order].sort((a, b) => a - b), order, 'theme-loader, web-runtime, navbar, footer');
+assert.deepEqual([...order].sort((a, b) => a - b), order, 'the season sheet, the display styles, theme-first, theme-loader, web-runtime, navbar, footer');
+assert.ok(order.every((i) => i < html.indexOf('</head>')), 'all in <head>');
+assert.match(html, /<link rel="stylesheet" href="\/shared\/theme-season\.css\?v=[0-9a-f]{12}">/, "today's season, by the hash of today's answer");
+assert.match(html, /<link rel="stylesheet" id="ov-display-css" href="\/shared\/theme-loader\.css\?v=[0-9a-f]{12}">/, 'the display styles, under the id theme-loader.js and theme-first.js look for');
+assert.match(html, /<script src="\/shared\/theme-first\.js\?v=[0-9a-f]{12}"><\/script>/, 'theme-first is eager (before first paint), from a file');
+assert.ok(scripts.startsWith(shell.firstPaint()), 'scripts() starts with the same block');
 const themeTag = html.match(/<script src="[^"]*theme-loader[^"]*"[^>]*><\/script>/)[0];
-assert.ok(!/ defer/.test(themeTag), 'theme-loader is eager (before first paint)');
+assert.ok(/ defer/.test(themeTag), 'theme-loader waits for the page, the first paint does not wait for it');
 for (const f of ['web-runtime.js', 'navbar.js', 'footer.js']) {
     assert.match(html, new RegExp(`<script src="[^"]*${f.replace('.', '\\.')}[^"]*" defer><\\/script>`), `${f} is deferred`);
 }

@@ -5,7 +5,17 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>One player: the presets</title>
 <!-- The OVPlayer demo (docs/player.md). Serve the package root and open /docs/player-demo.html; add ?src= (a video),
-     &frames= (a Media timeline address) and &float=1 to try your own. test/ov-player-core-chrome.test.js runs this page. -->
+     &frames= (a Media timeline address), &captions=1 and &float=1 to try your own. ?preset=live&host=1 is a host that
+     keeps its own picture (OpenVibe.Live): the bar sits in its overlay, and each seek goes to the host, which plays an
+     earlier part or the recording, each from its own zero. Add &bar=1 for the shared bar in place: the picture stays where
+     it is, the host's own buttons stand in the row, Fullscreen fills the stage with its chat; &canvas=1 draws the picture
+     on a canvas (JSMpeg), whose play, volume and mute go to the host. &feed=1 feeds the bar the way Live's rewind does:
+     the ranges come a moment later from the host (ranges()), its highlights are their markers, and each recording
+     part has its own hover pictures (framesAt). &timeline=0 leaves a recording the player's own scrubber, and &edge=1
+     runs the picture edge to edge, as on a phone. &box=1 is a recording whose host keeps the timeline in a box of its
+     own, as OpenVibe.Video does: the track with a line of text in the bar, the timeline's buttons in its own ⋯ menu in
+     the row. test/ov-player-core-chrome.test.js, test/ov-player-host-feed-chrome.test.js and
+     test/ov-player-row-hosts-chrome.test.js run this page. -->
 <style>
 :root { color-scheme: light dark; }
 body { margin: 0; background: var(--bg-page, Canvas); color: var(--text-primary, CanvasText); font: 16px/1.5 system-ui, sans-serif; }
@@ -14,7 +24,22 @@ h1 { font-size: 1.5rem; margin: 0 0 8px; }
 .pick { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
 .pick a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border: 1px solid var(--border, GrayText); border-radius: 22px; color: inherit; text-decoration: none; }
 .pick a[aria-current] { background: var(--accent, Highlight); border-color: var(--accent, Highlight); color: var(--text-on-accent, HighlightText); }
+.box { position: relative; }
 .box video { display: block; width: 100%; aspect-ratio: 16 / 9; }
+.box .overlay { position: absolute; left: 0; right: 0; bottom: 0; padding: 8px; }
+.box canvas { display: block; width: 100%; aspect-ratio: 16 / 9; background: #234; }
+.stage { display: grid; gap: 8px; background: var(--bg-page, Canvas); }
+.demo-tlbox .ovtl-trackwrap { padding: 0 2px; }
+.demo-tlbox .ovtl-times { display: none; }
+.demo-tlline { min-height: 1.25rem; padding: 0 2px; color: var(--ovp-fg, #fff); font-size: 0.75rem; text-align: end; }
+.ov-player-row:has(.demo-tlmenu) { position: relative; }
+.demo-tlmenu summary { display: grid; place-items: center; width: 32px; height: 32px; color: var(--ovp-fg, #fff); cursor: pointer; list-style: none; }
+.demo-tlmenu summary::-webkit-details-marker { display: none; }
+@media (pointer: coarse) { .demo-tlmenu summary { width: 44px; height: 44px; } }
+.demo-tlmenu .ovtl-controls { position: absolute; z-index: 5; left: 0; bottom: calc(100% + 6px); display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3px; width: min(100%, 16rem); margin: 0; padding: 5px; border-radius: 8px; background: var(--bg-card, Canvas); color: var(--text-primary, CanvasText); }
+.demo-tlmenu:not([open]) .ovtl-controls { display: none; }
+.stage .chat { min-height: 120px; padding: 12px; border: 1px solid var(--border, GrayText); border-radius: 12px; }
+@media (min-width: 900px) { .stage { grid-template-columns: 1fr 240px; } }
 </style>
 </head>
 <body>
@@ -40,12 +65,119 @@ h1 { font-size: 1.5rem; margin: 0 0 8px; }
     const video = document.querySelector('video');
     if (q.get('src')) video.src = q.get('src');
     const data = q.get('frames') ? { framesUrl: q.get('frames') } : {};
+    // Captions load only for a video that has some: &captions=1 gives this one an English track.
+    if (q.get('captions')) data.tracks = [{ lang: 'en', label: 'English', cues: [{ from: 0, to: 3600000, text: 'Hello from the one player' }] }];
     if (preset === 'live') {
         // A live bar draws the host's ranges: here the last hour, its first moment at the video's zero.
         const now = Date.now(), start = now - 3600000;
         Object.assign(data, { startMs: start, timeline: { start, ranges: [{ from: start, to: now }], liveEdge: now } });
     }
-    window.demoPlayer = OVPlayer.create(document.querySelector('.box'), { preset, data, controls: q.get('float') ? { float: true } : {} });
+    const controls = q.get('float') ? { float: true } : {};
+    // &timeline=0: a recording with the player's own scrubber; &edge=1: the picture runs edge to edge, as on a phone.
+    if (q.get('timeline') === '0' || q.get('box')) controls.timeline = false;
+    if (q.get('edge')) document.querySelector('main').style.padding = '0';
+    if (preset === 'live' && q.get('host')) {
+        // The host plays the earlier part (its first half) or the recording, each from its own zero, or live.
+        const t = data.timeline, mid = t.start + (t.liveEdge - t.start) / 2, overlay = document.createElement('div');
+        overlay.className = 'overlay';
+        document.querySelector('.box').append(overlay);
+        const host = window.demoHost = { zero: t.liveEdge, part: 'live', seeks: [], pressed: [], calls: [] };
+        // The picture the player drives now: after a reconnect, setMedia's new element.
+        const media = () => (window.demoPlayer ? window.demoPlayer.media : video);
+        controls.player = false;
+        controls.timeline = { mount: overlay, playhead: () => host.zero + media().currentTime * 1000, seek(at, how) {
+            host.seeks.push([at, how]);
+            host.part = t.liveEdge - at <= 1000 ? 'live' : at < mid ? 'earlier' : 'recording';
+            host.zero = host.part === 'live' ? at : host.part === 'earlier' ? t.start : mid;
+            media().currentTime = (at - host.zero) / 1000;
+        } };
+        if (q.get('bar')) {
+            // The shared bar in place: the bar takes the player's scrubber place, the host's buttons stand in the row in
+            // its order, and Fullscreen fills the stage with its chat beside the picture.
+            const box = document.querySelector('.box'), stage = document.createElement('div'), chat = document.createElement('aside');
+            stage.className = 'stage';
+            chat.className = 'chat';
+            chat.textContent = 'Chat';
+            box.before(stage);
+            stage.append(box, chat);
+            overlay.remove();
+            delete controls.timeline.mount;
+            const icon = (d) => `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="${d}"/></svg>`;
+            const buttons = [['stats', 'Stream stats', 'M5 19V11M12 19V5M19 19v-6'], ['clip', 'Clip', 'M6 4l12 16M18 4L6 20'], ['chat', 'Chat', 'M4 5h16v11H9l-5 4z']].map(([name, label, d]) => {
+                const b = document.createElement('button');
+                b.type = 'button';
+                b.className = `ov-player-btn demo-${name}`;
+                b.setAttribute('aria-label', label);
+                b.title = label;
+                b.innerHTML = icon(d);
+                b.addEventListener('click', () => host.pressed.push(name));
+                return b;
+            });
+            controls.player = { inPlace: true, buttons, fullscreen: stage, live: true };
+            controls.captions = { live: true };
+        }
+        if (q.get('feed')) {
+            // The host's rewind feeds the bar: its ranges once its recording answers (&wait=1: when demoHost.answer() is
+            // called), its highlights as markers, the hover pictures of the part under the pointer, the link it copies.
+            delete data.timeline;
+            host.timeline = null;
+            host.shared = [];
+            const sheet = (name) => ({ status: 'ready', max_distance_ms: 60000, recent: [], sheets: [{ url: `/frames/${name}.svg`, from_ms: 0, to_ms: mid - t.start,
+                cols: 10, rows: 10, tile_w: 160, tile_h: 90, tiles: Array.from({ length: 100 }, (_, i) => ({ index: i, at_ms: i * (mid - t.start) / 100 })) }] });
+            const earlier = sheet('earlier'), recording = sheet('recording');
+            host.highlights = [{ at: t.start + (t.liveEdge - t.start) * 0.4, label: 'Big play', kind: 'highlight' }];
+            host.answer = () => {
+                if (host.timeline) return;
+                host.timeline = { start: t.start, ranges: [{ from: t.start, to: mid - 60000, source: 'earlier' }, { from: mid, to: t.liveEdge }], liveEdge: t.liveEdge, markers: host.highlights };
+            };
+            Object.assign(controls.timeline, { ranges: () => host.timeline,
+                framesAt: (at) => (at < mid ? { frames: earlier, offset: t.start } : { frames: recording, offset: mid }),
+                onAction: (a, at, url) => { if (a === 'share') host.shared.push([at, url]); } });
+            if (!q.get('wait')) setTimeout(host.answer, 1000);
+        }
+        if (q.get('bar') && q.get('canvas')) {
+            // JSMpeg draws on a canvas: play, pause, volume and mute go to the host's functions.
+            const c = document.createElement('canvas');
+            c.width = 640; c.height = 360;
+            video.replaceWith(c);
+            delete data.timeline;
+            window.demoCanvas = { play: () => host.calls.push(['play']), pause: () => host.calls.push(['pause']),
+                volume: (v) => host.calls.push(['volume', v]), mute: (on) => host.calls.push(['mute', on]) };
+        }
+    }
+    window.demoOptions = { preset, data, controls, ...(window.demoCanvas ? { canvas: window.demoCanvas } : {}) };
+    window.demoPlayer = OVPlayer.create(document.querySelector('.box'), window.demoOptions);
+    if (q.get('box')) {
+        // The host's own box, as OpenVibe.Video's placeTimeline: the timeline in a box that takes the scrubber's place,
+        // a line of its own over the track, and the timeline's buttons in its own ⋯ menu before the row's spacer. Escape
+        // closes that menu and every key stops there, as on Video.
+        const s = document.createElement('script');
+        s.src = '../ov-timeline.js';
+        s.onload = () => window.demoPlayer.ready.then(() => {
+            const scrub = document.querySelector('.ov-player-bar > .ov-player-scrub'), row = document.querySelector('.ov-player-row');
+            const box = document.createElement('div'), line = document.createElement('div'), menu = document.createElement('details'), summary = document.createElement('summary');
+            box.className = 'demo-tlbox';
+            line.className = 'demo-tlline';
+            menu.className = 'demo-tlmenu';
+            summary.setAttribute('aria-label', 'Timeline options');
+            summary.textContent = '\u22ef';
+            const ms = (Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 3600) * 1000;
+            const host = window.demoHost = { actions: [] };
+            const tl = window.demoTimeline = OpenVibeTimeline.create(box, { mode: 'vod', timeline: { start: 0, ranges: [{ from: 0, to: ms }], liveEdge: ms, windowEnd: ms },
+                onAction: (a) => host.actions.push(a) });
+            tl.bindVideo(video, { startMs: 0 });
+            line.append(box.querySelector('.ovtl-behind'));
+            box.prepend(line);
+            menu.append(summary, box.querySelector('.ovtl-controls'));
+            menu.addEventListener('keydown', (e) => {
+                if (e.key === 'Escape' && menu.open) { e.preventDefault(); menu.open = false; summary.focus(); }
+                e.stopPropagation();
+            });
+            row.insertBefore(menu, row.querySelector('.ov-player-spacer'));
+            scrub.replaceWith(box);
+        });
+        document.head.append(s);
+    }
 })();
 </script>
 </body>

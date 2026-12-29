@@ -35,7 +35,7 @@
  */
 (function (root) {
     'use strict';
-    const CSS_REV = { 'ov-connectors.css': '70ea3130cbf3' };
+    const CSS_REV = { 'ov-connectors.css': 'f97529fe775e' };
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function cssLink(id, file, rev, d) {
         d = d || (typeof document !== 'undefined' ? document : null);
