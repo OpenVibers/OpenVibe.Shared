@@ -104,8 +104,8 @@ p.setMedia(nextVideo);
   host's functions, each only when it changes. `paused` (a function or a boolean) says how it starts. There is no
   speed and no picture in picture.
 - `p.setMedia(next)`: the host replaced its element. The volume, the mute and the speed go over to the new one, and
-  every part follows it: the same bar (it never blinks, and focus stays), the same captions with the line on screen, the
-  timeline. The old element is left with no listener. `OpenVibePlayer`'s own `api.setMedia(next)` moves only the
+  every part follows it: the same bar (it never blinks, and focus stays), the same captions with the line on screen
+  (it keeps its own end even when the new element's clock starts again at 0), the timeline. The old element is left with no listener. `OpenVibePlayer`'s own `api.setMedia(next)` moves only the
   controls.
 
 `docs/player-demo.html?preset=live&host=1&bar=1` is such a host (add `&canvas=1` for a canvas).

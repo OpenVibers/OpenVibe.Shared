@@ -500,6 +500,45 @@ const saved = (v, at) => ({ ov_player_prefs: JSON.stringify({ v, at }) });
         assert.ok(!next.__ovPlayer && !w.document.querySelector('.ov-player'), 'swap: destroy takes the player off the new video');
     }
 
+    // ── live-cue-survives-reconnect-clock-reset: a live line pushed at 18 s for 4 s keeps its end when the host's new
+    //    element starts its clock again (0 s); one at the same clock (18 s) or ahead (19 s) keeps it too, one past its
+    //    end (23 s) clears it. The real ov-captions.js. ──
+    for (const [clock, kept] of [[0, true], [18, true], [19, true], [23, false]]) {
+        const w = world();
+        const p = w.create({ preset: 'live', controls: { captions: { live: true }, player: { inPlace: true, live: true } } });
+        const h = await p.ready;
+        await tick();
+        w.metadata(Infinity);
+        w.v.currentTime = 18;
+        w.flush();
+        const cap = h.part('captions');
+        const line = () => { w.frame(); const c = cap.element.querySelector('.ovc-card.is-cur'); return c ? c.textContent : ''; };
+        cap.push({ text: 'hello', durMs: 4000 });
+        assert.strictEqual(line(), 'hello', `clock reset ${clock}s: the line is on screen before the reconnect`);
+        const next = w.document.createElement('video');
+        const m2 = w.fake(next);
+        m2.readyState = 1;
+        m2.currentTime = clock;
+        w.v.parentNode.replaceChild(next, w.v);
+        p.setMedia(next);
+        w.flush();
+        assert.strictEqual(line(), kept ? 'hello' : '', `clock reset ${clock}s: the line ${kept ? 'stays until its own end' : 'past its end is gone'}`);
+        if (clock === 0) {
+            next.currentTime = 3.9;
+            w.flush();
+            assert.strictEqual(line(), 'hello', 'clock reset 0s: still on screen just before its end');
+            next.currentTime = 4.1;
+            w.flush();
+            assert.strictEqual(line(), '', 'clock reset 0s: gone at its original end, not 4 s after the reconnect');
+            cap.push({ text: 'again', durMs: 4000 });
+            next.currentTime = 7;
+            assert.strictEqual(line(), 'again', 'clock reset 0s: a line pushed after the reconnect runs on the same clock');
+            next.currentTime = 8.2;
+            assert.strictEqual(line(), '', 'clock reset 0s: and ends 4 s after it was pushed');
+        }
+        p.destroy();
+    }
+
     // ── defaults: every preset does what it did before these options ──
     {
         const w = world();

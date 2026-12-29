@@ -80,8 +80,11 @@
         let video = opts.video || (box.querySelector ? box.querySelector('video') : null), onLoad = null;
         const live = !!opts.live;
         const t0 = (root.performance && root.performance.now) ? root.performance.now() : Date.now();
+        // Live cues are stamped on the caption clock: the video's time plus a shift that a replacement element (a
+        // reconnect whose clock starts again at 0) takes up, so that clock never runs back and a line keeps its end.
+        let shiftMs = 0;
         const nowMs = () => {
-            if (video && Number.isFinite(video.currentTime)) return video.currentTime * 1000;
+            if (video && Number.isFinite(video.currentTime)) return video.currentTime * 1000 + shiftMs;
             return ((root.performance && root.performance.now) ? root.performance.now() : Date.now()) - t0;
         };
 
@@ -304,12 +307,15 @@
                 paint();
             },
             cues: cuesNow,
-            /** The host's new element (a reconnect): the same captions follow it. A live line on screen stays: live cues
-             *  run on the page's clock, not the video's. */
+            /** The host's new element (a reconnect): the same captions follow it. A live line on screen stays until its own
+             *  end: when the new element's clock is behind the caption clock (it started again), the caption clock carries
+             *  on from where it was; one at or ahead of it is taken as it is. Track cues keep the media's own time. */
             setVideo(next) {
                 if (destroyed || !next || next === video) return;
                 if (video) { video.removeEventListener('loadedmetadata', adoptPlayerCc); if (onLoad) video.removeEventListener('loadedmetadata', onLoad); }
+                const was = nowMs();
                 video = next;
+                if (live) shiftMs = Number.isFinite(next.currentTime) ? Math.max(0, was - next.currentTime * 1000) : 0;
                 if (onLoad) { video.addEventListener('loadedmetadata', onLoad); adoptNativeTracks(); }
                 lastKey = '';
                 paint();
