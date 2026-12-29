@@ -12,8 +12,10 @@
      on a canvas (JSMpeg), whose play, volume and mute go to the host. &feed=1 feeds the bar the way Live's rewind does:
      the ranges come a moment later from the host (ranges()), its highlights are their markers, and each recording
      part has its own hover pictures (framesAt). &timeline=0 leaves a recording the player's own scrubber, and &edge=1
-     runs the picture edge to edge, as on a phone. test/ov-player-core-chrome.test.js and
-     test/ov-player-host-feed-chrome.test.js run this page. -->
+     runs the picture edge to edge, as on a phone. &box=1 is a recording whose host keeps the timeline in a box of its
+     own, as OpenVibe.Video does: the track with a line of text in the bar, the timeline's buttons in its own ⋯ menu in
+     the row. test/ov-player-core-chrome.test.js, test/ov-player-host-feed-chrome.test.js and
+     test/ov-player-row-hosts-chrome.test.js run this page. -->
 <style>
 :root { color-scheme: light dark; }
 body { margin: 0; background: var(--bg-page, Canvas); color: var(--text-primary, CanvasText); font: 16px/1.5 system-ui, sans-serif; }
@@ -27,6 +29,15 @@ h1 { font-size: 1.5rem; margin: 0 0 8px; }
 .box .overlay { position: absolute; left: 0; right: 0; bottom: 0; padding: 8px; }
 .box canvas { display: block; width: 100%; aspect-ratio: 16 / 9; background: #234; }
 .stage { display: grid; gap: 8px; background: var(--bg-page, Canvas); }
+.demo-tlbox .ovtl-trackwrap { padding: 0 2px; }
+.demo-tlbox .ovtl-times { display: none; }
+.demo-tlline { min-height: 1.25rem; padding: 0 2px; color: var(--ovp-fg, #fff); font-size: 0.75rem; text-align: end; }
+.ov-player-row:has(.demo-tlmenu) { position: relative; }
+.demo-tlmenu summary { display: grid; place-items: center; width: 32px; height: 32px; color: var(--ovp-fg, #fff); cursor: pointer; list-style: none; }
+.demo-tlmenu summary::-webkit-details-marker { display: none; }
+@media (pointer: coarse) { .demo-tlmenu summary { width: 44px; height: 44px; } }
+.demo-tlmenu .ovtl-controls { position: absolute; z-index: 5; left: 0; bottom: calc(100% + 6px); display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3px; width: min(100%, 16rem); margin: 0; padding: 5px; border-radius: 8px; background: var(--bg-card, Canvas); color: var(--text-primary, CanvasText); }
+.demo-tlmenu:not([open]) .ovtl-controls { display: none; }
 .stage .chat { min-height: 120px; padding: 12px; border: 1px solid var(--border, GrayText); border-radius: 12px; }
 @media (min-width: 900px) { .stage { grid-template-columns: 1fr 240px; } }
 </style>
@@ -63,7 +74,7 @@ h1 { font-size: 1.5rem; margin: 0 0 8px; }
     }
     const controls = q.get('float') ? { float: true } : {};
     // &timeline=0: a recording with the player's own scrubber; &edge=1: the picture runs edge to edge, as on a phone.
-    if (q.get('timeline') === '0') controls.timeline = false;
+    if (q.get('timeline') === '0' || q.get('box')) controls.timeline = false;
     if (q.get('edge')) document.querySelector('main').style.padding = '0';
     if (preset === 'live' && q.get('host')) {
         // The host plays the earlier part (its first half) or the recording, each from its own zero, or live.
@@ -136,6 +147,37 @@ h1 { font-size: 1.5rem; margin: 0 0 8px; }
     }
     window.demoOptions = { preset, data, controls, ...(window.demoCanvas ? { canvas: window.demoCanvas } : {}) };
     window.demoPlayer = OVPlayer.create(document.querySelector('.box'), window.demoOptions);
+    if (q.get('box')) {
+        // The host's own box, as OpenVibe.Video's placeTimeline: the timeline in a box that takes the scrubber's place,
+        // a line of its own over the track, and the timeline's buttons in its own ⋯ menu before the row's spacer. Escape
+        // closes that menu and every key stops there, as on Video.
+        const s = document.createElement('script');
+        s.src = '../ov-timeline.js';
+        s.onload = () => window.demoPlayer.ready.then(() => {
+            const scrub = document.querySelector('.ov-player-bar > .ov-player-scrub'), row = document.querySelector('.ov-player-row');
+            const box = document.createElement('div'), line = document.createElement('div'), menu = document.createElement('details'), summary = document.createElement('summary');
+            box.className = 'demo-tlbox';
+            line.className = 'demo-tlline';
+            menu.className = 'demo-tlmenu';
+            summary.setAttribute('aria-label', 'Timeline options');
+            summary.textContent = '\u22ef';
+            const ms = (Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 3600) * 1000;
+            const host = window.demoHost = { actions: [] };
+            const tl = window.demoTimeline = OpenVibeTimeline.create(box, { mode: 'vod', timeline: { start: 0, ranges: [{ from: 0, to: ms }], liveEdge: ms, windowEnd: ms },
+                onAction: (a) => host.actions.push(a) });
+            tl.bindVideo(video, { startMs: 0 });
+            line.append(box.querySelector('.ovtl-behind'));
+            box.prepend(line);
+            menu.append(summary, box.querySelector('.ovtl-controls'));
+            menu.addEventListener('keydown', (e) => {
+                if (e.key === 'Escape' && menu.open) { e.preventDefault(); menu.open = false; summary.focus(); }
+                e.stopPropagation();
+            });
+            row.insertBefore(menu, row.querySelector('.ov-player-spacer'));
+            scrub.replaceWith(box);
+        });
+        document.head.append(s);
+    }
 })();
 </script>
 </body>

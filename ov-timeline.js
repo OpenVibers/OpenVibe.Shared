@@ -661,15 +661,17 @@
             b.appendChild(s);
             return b;
         };
-        const btnStart = mkBtn('', 'start', labels.start, labels.start);
-        const btnBack = mkBtn('', 'back', '−10s', labels.back10);
-        const btnPrev = mkBtn('', 'prev', labels.prevMoment, labels.prevMoment);
-        const btnNext = mkBtn('', 'next', labels.nextMoment, labels.nextMoment);
-        const btnCatch = mkBtn('', 'fast', `${labels.catchup} 1.1×`, `${labels.catchup} at 1.1× until live`);
+        // Each button says what it is in its class (ovtl-start … ovtl-share, Go live is-golive), so a host's row finds it
+        // wherever it is kept (ov-player-row.js), whatever the words.
+        const btnStart = mkBtn('ovtl-start', 'start', labels.start, labels.start);
+        const btnBack = mkBtn('ovtl-back', 'back', '−10s', labels.back10);
+        const btnPrev = mkBtn('ovtl-prev', 'prev', labels.prevMoment, labels.prevMoment);
+        const btnNext = mkBtn('ovtl-next', 'next', labels.nextMoment, labels.nextMoment);
+        const btnCatch = mkBtn('ovtl-catchup', 'fast', `${labels.catchup} 1.1×`, `${labels.catchup} at 1.1× until live`);
         btnCatch.setAttribute('aria-pressed', 'false');
         const btnLive = mkBtn('is-golive', null, labels.golive, labels.golive);
         btnLive.querySelector('.ovtl-btn-t').before(el('span', 'ovtl-dot'));
-        const btnShare = mkBtn('', 'share', 'Share', labels.share);
+        const btnShare = mkBtn('ovtl-share', 'share', 'Share', labels.share);
         controls.append(btnStart, btnBack, btnPrev, btnNext, btnCatch, btnLive, btnShare);
         const vod = opts.mode === 'vod';
         if (vod) { btnCatch.style.display = 'none'; btnLive.style.display = 'none'; }
