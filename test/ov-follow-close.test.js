@@ -29,7 +29,8 @@ function extractFollow(file) {
     assert.ok(end > 0, `${file}: follow() body closes`);
     const text = src.slice(sig, end);
     assert.match(text, /onClose/, `${file}: follow() knows onClose`);
-    return { follow: new Function(`${text}; return follow;`)(), src };
+    // The file's own fetch helper (ovFetch, outside this function since 4.57x) is the stubbed fetch here.
+    return { follow: new Function('ovFetch', `${text}; return follow;`)((...args) => globalThis.fetch(...args)), src };
 }
 
 const enc = new TextEncoder();

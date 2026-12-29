@@ -841,3 +841,26 @@ res.send(Find.form({ ...spec, values, count: rows.length }) + renderRows(rows) +
 `node scripts/kit-gallery.js --find` shows model, deal and video examples. The browser's light/dark themes
 use the shared tokens, and motion follows the page's preference. The bar is a filter for the caller's existing
 results, not a new service or an account/API action.
+
+### Visitor update titles
+
+Shared's `shipped.isSwitchedOff(titleOrEntry)` (Node
+`require('openvibe-shared/shipped')`, browser `OpenVibeShipped.isSwitchedOff`)
+keeps merged but disabled work out of visitor update lists: an operator's
+`behind ENV_NAME` switch, explicit `(still off)` / `(switched off)` /
+`(switched off for now)` notes, and numbered (including lettered) Media plane
+steps. Ordinary descriptions containing “off”, such as “off by default” in a
+visitor's own setting, remain news. The shared SSR, browser lists and log, menu
+“What’s new” and shipped summary cards use that predicate. The menu and cards
+also have the identical, parity-tested fallback for when they render before
+the footer's script; no additional asset request is needed.
+
+Independent site lists need their own call to this exported predicate at the
+presentation boundary. OpenVibe.Chat's `oc-ev-items` has two renderers
+(`server/web/event-cards.js`, `public/web/chat.js`); OpenVibe.Codes prints
+its own /updates list instead of the shared log. OpenVibe.Live's independent
+deploy-news rule already omits switched-off titles and can use the shared
+export when it updates its pin; its home log uses Shared's `appendDays`.
+OpenVibe.Blog's source changelog remains a historical record, not a filtered
+visitor list. No source feed, deployed-commit history or release metadata is
+changed by this presentation rule.
