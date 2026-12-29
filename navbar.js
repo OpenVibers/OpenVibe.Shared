@@ -1338,22 +1338,25 @@
         if (_kbWatch || typeof window === 'undefined' || !window.visualViewport || typeof document === 'undefined') return;
         _kbWatch = true;
         const vv = window.visualViewport; const html = document.documentElement;
-        let raf = 0; let base = 0; let lastKb = ''; let turned = typeof screen !== 'undefined' && screen.orientation ? screen.orientation.type : '';
+        // --ov-kb starts as its own fallback (no stylesheet reads it before a keyboard opens): 0px is never written (12-29).
+        let base = 0; let lastKb = '0px'; let turned = typeof screen !== 'undefined' && screen.orientation ? screen.orientation.type : '';
         const typing = () => { const a = document.activeElement; return !!a && (a.isContentEditable || a.tagName === 'TEXTAREA' || (a.tagName === 'INPUT' && !/^(button|checkbox|radio|range|color|file|submit|reset|image|hidden)$/i.test(a.type || ''))); };
         const paint = () => {
-            raf = 0;
             const o = typeof screen !== 'undefined' && screen.orientation ? screen.orientation.type : '';
             if (o !== turned) { turned = o; base = 0; }
             const t = typing();
             if (!t) base = Math.max(base, vv.height);
             const kb = Math.max(0, Math.round(Math.max(base, window.innerHeight) - vv.height - vv.offsetTop));
             const on = t && kb > 120;
-            if (html.classList.contains('ov-kb-open') !== on) html.classList.toggle('ov-kb-open', on);
             // Written only when it changes (4.322.0): a write on <html> invalidates the whole page's style.
             const v = `${on ? kb : 0}px`;
-            if (v !== lastKb) { lastKb = v; html.style.setProperty('--ov-kb', v); }
+            if (html.classList.contains('ov-kb-open') === on && v === lastKb) return null;
+            return () => {
+                if (html.classList.contains('ov-kb-open') !== on) html.classList.toggle('ov-kb-open', on);
+                if (v !== lastKb) { lastKb = v; html.style.setProperty('--ov-kb', v); }
+            };
         };
-        const later = () => { if (!raf) raf = requestAnimationFrame(paint); };
+        const later = () => OVFrame.measure('navbar-keyboard', paint);
         vv.addEventListener('resize', later); vv.addEventListener('scroll', later);
         document.addEventListener('focusin', later); document.addEventListener('focusout', () => setTimeout(later, 60));
         later();
@@ -1442,6 +1445,24 @@
         }
         return { get, refresh };
     })());
+    // ── One frame for the Frame's measuring (12-29): each part read sizes in its own frame callback after another had written,
+    // so a page that was loading was restyled whole once per part (openvibe.live on a phone at 4x: eight restyles of 1,000
+    // to 2,100 elements each). OpenVibeFrame.measure(key, read): `read` only reads and returns what to write (a function),
+    // and every part's reads run before any part's writes, once a frame; a key asked again before its frame runs once.
+    if (typeof OVFrame.measure !== 'function') OVFrame.measure = (function () {
+        const jobs = new Map(); let raf = 0;
+        const late = (e) => setTimeout(() => { throw e; });   // one part's mistake is reported, and never stops another
+        function run() {
+            raf = 0;
+            const reads = [...jobs.values()], writes = []; jobs.clear();
+            for (const read of reads) { try { const w = read(); if (typeof w === 'function') writes.push(w); } catch (e) { late(e); } }
+            for (const w of writes) { try { w(); } catch (e) { late(e); } }
+        }
+        return function measure(key, read) {
+            jobs.set(key, read);
+            if (!raf) raf = (typeof root.requestAnimationFrame === 'function' ? root.requestAnimationFrame.bind(root) : (cb) => setTimeout(cb, 16))(run);
+        };
+    })();
 
     // A render's document/window listeners and panels; the next render (each boost page move) aborts them, so the old bar can go.
     let _renderAbort = null;
@@ -3332,8 +3353,10 @@
         for (let i = 0; i < order.length && over(); i += 1) order[i].classList.add('ovnav-out');
     }
     let _fitWatch = null, _fitSeen = null;
+    // 12-29: fitted in the Frame's read phase (it writes and reads only the bar's links, so later reads stay cheap), not as
+    // the bar is drawn: there the first read restyled the whole page being built.
     function hookFit(nav) {
-        fitLinks.call(nav);
+        OVFrame.measure('navbar-links', () => { fitLinks.call(nav); });
         if (typeof ResizeObserver !== 'function' || typeof MutationObserver !== 'function') return;
         if (_fitWatch) { _fitWatch.disconnect(); _fitSeen.disconnect(); }
         let t = 0;
@@ -3390,12 +3413,14 @@
     // again: a live channel on a phone at 4x CPU spent ~150 ms of a 300 ms task there (11-28). A new bar carries the old
     // one's classes, and a first one starts at the top (a page being built has not scrolled), so it is right before the
     // frame that checks it.
-    let _topHooked = false, _lastY = 0, _topRaf = 0;
+    // 12-29: it reads in the Frame's read phase (OpenVibeFrame.measure) and answers its writes.
+    let _topHooked = false, _lastY = 0;
     function syncTop() {
-        if (!_navEl) return;
+        const nav = _navEl;
+        if (!nav) return null;
         const y = root.scrollY || (document.documentElement && document.documentElement.scrollTop) || 0;
-        const fixed = root.getComputedStyle && root.getComputedStyle(_navEl).position === 'fixed';
-        const h = fixed ? 0 : (_navEl.offsetHeight || 52);
+        const fixed = root.getComputedStyle && root.getComputedStyle(nav).position === 'fixed';
+        const h = fixed ? 0 : (nav.offsetHeight || 52);
         // Phones: away while reading down, back on the first scroll up; never with one of its menus open or focus in it.
         let hide = null;
         if (_config.autoHide !== false) {
@@ -3408,11 +3433,13 @@
             else if (dy < -6) hide = false;
         }
         _lastY = y;
-        _navEl.classList.toggle('ovnav-top', y <= 4);
-        if (hide !== null) { _navEl.classList.toggle('ovnav-hide', hide); navHidden(hide); }
-        // A fixed bar (a site that positions it itself, like Live) takes no room, so an overlay page needs no pull-up.
-        const de = document.documentElement;
-        if (de && de.style && (typeof de.style.getPropertyValue !== 'function' || de.style.getPropertyValue('--ovnav-real-h') !== `${h}px`)) de.style.setProperty('--ovnav-real-h', `${h}px`);
+        return () => {
+            nav.classList.toggle('ovnav-top', y <= 4);
+            if (hide !== null) { nav.classList.toggle('ovnav-hide', hide); navHidden(hide); }
+            // A fixed bar (a site that positions it itself, like Live) takes no room, so an overlay page needs no pull-up.
+            const de = document.documentElement;
+            if (de && de.style && (typeof de.style.getPropertyValue !== 'function' || de.style.getPropertyValue('--ovnav-real-h') !== `${h}px`)) de.style.setProperty('--ovnav-real-h', `${h}px`);
+        };
     }
     // html.ov-nav-hidden mirrors the bar's ovnav-hide for page styles (kit.css's --ovk-top), so no page rule needs
     // a :has() rule on html for it (4.347.0).
@@ -3420,11 +3447,7 @@
         const de = typeof document !== 'undefined' && document.documentElement;
         if (de && de.classList && de.classList.contains('ov-nav-hidden') !== !!on) de.classList.toggle('ov-nav-hidden', !!on);
     }
-    function syncTopSoon() {
-        if (_topRaf) return;
-        const f = typeof root.requestAnimationFrame === 'function' ? root.requestAnimationFrame.bind(root) : (cb) => setTimeout(cb, 16);
-        _topRaf = f(() => { _topRaf = 0; syncTop(); });
-    }
+    function syncTopSoon() { OVFrame.measure('navbar-top', syncTop); }
     function hookTop() {
         // The first bar starts at the top; a re-rendered one carried the old one's state (render's carried classes).
         if (_navEl && !_topHooked && _navEl.classList) _navEl.classList.toggle('ovnav-top', _lastY <= 4);

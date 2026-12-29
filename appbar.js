@@ -120,28 +120,42 @@
     }
 
     /** Slide the pill under the lit tab's icon (the bar is its offset parent), on the next frame and once a frame
-     *  (4.322.0): placed at once, it forced a layout every time the navbar drew the bar while a page loaded. */
-    let pillFrame = 0, pillBar = null, pillInstant = false;
+     *  (4.322.0): placed at once, it forced a layout every time the navbar drew the bar while a page loaded. 12-29: in the
+     *  Frame's read phase (OpenVibeFrame.measure, navbar.js) with the other parts' reads, its writes after them all. */
+    let pillFrame = false, pillBar = null, pillInstant = false, fontsLater = false;
+    const raf = (f) => (typeof requestAnimationFrame === 'function' ? requestAnimationFrame(f) : setTimeout(f, 16));
     function placePill(bar, instant) {
         pillBar = bar; pillInstant = pillInstant || !!instant;
         if (pillFrame) return;
-        const raf = typeof requestAnimationFrame === 'function' ? requestAnimationFrame : (f) => setTimeout(f, 16);
-        pillFrame = raf(() => { pillFrame = 0; const b = pillBar, i = pillInstant; pillBar = null; pillInstant = false; if (b && b.isConnected) placePillNow(b, i); });
+        pillFrame = true;
+        const read = () => {
+            pillFrame = false; const b = pillBar, i = pillInstant; pillBar = null; pillInstant = false;
+            // The fonts' promise is asked for here, with the reads: asked for as the bar was drawn, it restyled the page at once.
+            const f = fontsLater && document.fonts; fontsLater = false;
+            if (f && f.ready && typeof f.ready.then === 'function') f.ready.then(() => placePill(barEl, true)).catch(() => {});
+            return b && b.isConnected ? placePillNow(b, i) : null;
+        };
+        const frame = root.OpenVibeFrame;
+        if (frame && typeof frame.measure === 'function') frame.measure('appbar-pill', read);
+        else raf(() => { const w = read(); if (w) w(); });
     }
+    /** Reads where the pill goes and answers the writes that put it there. */
     function placePillNow(bar, instant) {
         const pill = bar && bar.querySelector('.ovnav-ab-pill');
         const ic = bar && bar.querySelector('.ovnav-ab.is-here .ovnav-ab-ic');
-        if (bar) bar.classList.toggle('ab-none', !ic);   // no tab is this page: no pill (a class, not :has(): has-rules-cost)
-        if (!pill || !ic) return;
-        if (instant) bar.classList.add('ab-still');
         // From where the icon and the bar are now (not offsetTop: a positioned tab or a late icon made that stale, and
         // the pill sat above its icon), centred on the icon both ways.
-        const b = bar.getBoundingClientRect(), r = ic.getBoundingClientRect();
-        if (!r.width) return;
-        bar.style.setProperty('--ab-x', `${Math.round(r.left - b.left - bar.clientLeft + (r.width - 52) / 2)}px`);
-        bar.style.setProperty('--ab-y', `${Math.round(r.top - b.top - bar.clientTop + (r.height - 28) / 2)}px`);
-        const raf = typeof requestAnimationFrame === 'function' ? requestAnimationFrame : (f) => setTimeout(f, 16);
-        if (instant) raf(() => raf(() => bar.classList.remove('ab-still')));
+        const b = pill && ic && bar.getBoundingClientRect(), r = b && ic.getBoundingClientRect();
+        const x = r && r.width ? `${Math.round(r.left - b.left - bar.clientLeft + (r.width - 52) / 2)}px` : null;
+        const y = x && `${Math.round(r.top - b.top - bar.clientTop + (r.height - 28) / 2)}px`;
+        return () => {
+            if (bar.classList.contains('ab-none') === !!ic) bar.classList.toggle('ab-none', !ic);   // no tab is this page: no pill (a class, not :has(): has-rules-cost)
+            if (!x) return;
+            if (instant) bar.classList.add('ab-still');
+            if (bar.style.getPropertyValue('--ab-x') !== x) bar.style.setProperty('--ab-x', x);
+            if (bar.style.getPropertyValue('--ab-y') !== y) bar.style.setProperty('--ab-y', y);
+            if (instant) raf(() => raf(() => bar.classList.remove('ab-still')));
+        };
     }
     /** Light one tab (and only it), as the page it opens. */
     function light(bar, a) {
@@ -204,7 +218,7 @@
             pillWatch = new ResizeObserver(() => placePill(barEl, true));
             pillWatch.observe(bar); bar.querySelectorAll('.ovnav-ab-ic').forEach((el) => pillWatch.observe(el));
         }
-        if (document.fonts && document.fonts.ready && typeof document.fonts.ready.then === 'function') document.fonts.ready.then(() => placePill(barEl, true)).catch(() => {});
+        fontsLater = true;
     }
 
     const api = { render, spec };

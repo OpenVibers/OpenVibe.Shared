@@ -221,16 +221,20 @@
         return false;
     }
 
+    // Only reads (12-29: in the read phase, before anything is written): true when the page's room is to be measured again.
+    function pageDue(barHeight, barEl) {
+        if (!document.body) return false;
+        const size = [root.innerWidth, root.innerHeight, barHeight].join(':');
+        const fresh = pageDirty || size !== pageSize;
+        if (!fresh && !pageCheck) return false;
+        pageCheck = false;
+        if (!fresh && (!barHeight || !barEl || !roomMoved(barHeight))) return false;
+        pageDirty = false; pageSize = size;
+        return true;
+    }
     // Read original padding and the content end together, then write once per affected
     // scrollport. At rest the viewport's visible floor is the bar's top, not its bottom.
     function reservePage(barHeight, barEl) {
-        if (!document.body) return;
-        const size = [root.innerWidth, root.innerHeight, barHeight].join(':');
-        const fresh = pageDirty || size !== pageSize;
-        if (!fresh && !pageCheck) return;
-        pageCheck = false;
-        if (!fresh && (!barHeight || !barEl || !roomMoved(barHeight))) return;
-        pageDirty = false; pageSize = size;
         // Reading the natural padding can briefly shrink the scroll range. Keep
         // the person's old position when our final geometry can still hold it.
         const positions = activePagePorts.map(p => [p.scroll, p.scroll.scrollTop]);
@@ -304,7 +308,9 @@
         written.set(name, value);
         html.style.setProperty(name, value);
     }
-    function measure() {
+    // 12-29: look() only reads, in the Frame's read phase with the other parts' reads (OpenVibeFrame.measure, navbar.js),
+    // and answers its writes; the page's room is measured again only when pageDue() says so.
+    function look() {
         raf = 0;
         const vv = root.visualViewport;
         const vh = vv ? vv.height : root.innerHeight;
@@ -319,8 +325,6 @@
         const barEl = document.querySelector('.ovnav-appbar');
         const fullscreen = !!(document.fullscreenElement || document.webkitFullscreenElement);
         const away = fullscreen || !!(document.body && document.body.classList.contains('ov-panel-open'));
-        if (html.classList.contains('ovb-fullscreen') !== fullscreen) html.classList.toggle('ovb-fullscreen', fullscreen);
-        if (html.classList.contains('ovb-page-away') !== away) html.classList.toggle('ovb-page-away', away);
         const barStyle = barEl && getComputedStyle(barEl);
         const bar = away || html.classList.contains('ov-typing') || !barStyle || barStyle.display === 'none' ||
             barStyle.visibility === 'hidden' ? 0 : barEl.getBoundingClientRect().height;
@@ -331,16 +335,28 @@
                 if (m) mini = m + 8;      // its 8 px above the bar
             }
         } catch { /* no matchMedia: no full-width small player to stack */ }
-        put('--ovb-lift', px(lift));
-        // A visible height of 0 happens between two documents; keep the last real one.
-        if (vh > 0) put('--ovb-vh', px(vh));
-        put('--ovb-bar', px(bar));
-        if (bar > 0) put('--ovb-page-measured', px(bar));
-        put('--ovb-mini', px(mini));
-        reservePage(bar, barEl);
+        const page = pageDue(bar, barEl);
+        return () => {
+            if (html.classList.contains('ovb-fullscreen') !== fullscreen) html.classList.toggle('ovb-fullscreen', fullscreen);
+            if (html.classList.contains('ovb-page-away') !== away) html.classList.toggle('ovb-page-away', away);
+            put('--ovb-lift', px(lift));
+            // A visible height of 0 happens between two documents; keep the last real one.
+            if (vh > 0) put('--ovb-vh', px(vh));
+            put('--ovb-bar', px(bar));
+            if (bar > 0) put('--ovb-page-measured', px(bar));
+            put('--ovb-mini', px(mini));
+            if (page) reservePage(bar, barEl);
+        };
     }
+    function measure() { const write = look(); write(); }
 
-    const later = () => { if (!raf) raf = requestAnimationFrame(measure); };
+    const later = () => {
+        if (raf) return;
+        raf = 1;
+        const frame = root.OpenVibeFrame;
+        if (frame && typeof frame.measure === 'function') frame.measure('bottom', look);
+        else raf = requestAnimationFrame(measure);
+    };
 
     /** Watch the parts that are added to the page after this file, and their size changes. A change inside a part only
      *  measures again (next frame); the observer is re-armed only when the parts themselves change (4.322.0). */
@@ -363,10 +379,12 @@
         root.addEventListener('orientationchange', pageLater);
         document.addEventListener('fullscreenchange', pageLater);
         document.addEventListener('webkitfullscreenchange', pageLater);
-        document.addEventListener('transitionend', e => { if (e.target.matches?.('.ovnav-appbar')) pageLater(); });
+        // The bar's entrance, the load event and a class on <html> or <body> only look whether the room moved (12-29: each
+        // let the padding go, measured and wrote the same 58 px back, four to five times a visit); a new size measures anew.
+        document.addEventListener('transitionend', e => { if (e.target.matches?.('.ovnav-appbar')) pageSeen(); });
         root.addEventListener('hashchange', () => { anchorSeen = ''; pageLater(); });
         document.addEventListener('focusin', later); document.addEventListener('focusout', () => setTimeout(later, 60));
-        root.addEventListener('load', pageLater);
+        root.addEventListener('load', pageSeen);
         document.addEventListener('visibilitychange', later);
         if (typeof MutationObserver === 'function' && document.body) {
             // Only elements coming and going matter here: a bar, the small player or a composer arriving or leaving, and a
@@ -389,11 +407,11 @@
                 if (swap) pageLater(); else if (grew) pageSeen();
             });
             observer.observe(document.body, { childList: true, subtree: true });
-            visibilityObserver = new MutationObserver(pageLater);
+            visibilityObserver = new MutationObserver(pageSeen);
             visibilityObserver.observe(html, { attributes: true, attributeFilter: ['class'] });
             visibilityObserver.observe(document.body, { attributes: true, attributeFilter: ['class'] });
         }
-        watch(true);
+        watch();
         setTimeout(later, 300);      // fonts, a late app bar, a small player opened by the page
     }
 
