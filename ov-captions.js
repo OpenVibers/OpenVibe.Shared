@@ -18,7 +18,8 @@
  *
  * With no tracks given and a <video> with a captions <track>, the track's cues are adopted
  * (read hidden, so nothing doubles up) — the VOD path. Live hosts push cues (the X7 engines).
- * Times are the video's own milliseconds (from/to in ms, like the frames index).
+ * Times are the video's own milliseconds (from/to in ms, like the frames index); with no video, or a <canvas> picture
+ * (no clock of its own), live cues run on the time since attach.
  */
 (function (root) {
     'use strict';
@@ -82,11 +83,12 @@
         const t0 = (root.performance && root.performance.now) ? root.performance.now() : Date.now();
         // Live cues are stamped on the caption clock: the video's time plus a shift that a replacement element (a
         // reconnect whose clock starts again at 0) takes up, so that clock never runs back and a line keeps its end.
+        // A <canvas> picture (JSMpeg, dressed by ov-player-canvas.js) has no clock: its currentTime stays 0, so its
+        // captions run on the time since attach, as with no video at all.
         let shiftMs = 0;
-        const nowMs = () => {
-            if (video && Number.isFinite(video.currentTime)) return video.currentTime * 1000 + shiftMs;
-            return ((root.performance && root.performance.now) ? root.performance.now() : Date.now()) - t0;
-        };
+        const wallMs = () => ((root.performance && root.performance.now) ? root.performance.now() : Date.now()) - t0;
+        const mediaMs = (v) => (v && v.localName !== 'canvas' && Number.isFinite(v.currentTime) ? v.currentTime * 1000 : wallMs());
+        const nowMs = () => mediaMs(video) + shiftMs;
 
         const el = doc.createElement('div');
         el.className = 'ovc';
@@ -315,7 +317,7 @@
                 if (video) { video.removeEventListener('loadedmetadata', adoptPlayerCc); if (onLoad) video.removeEventListener('loadedmetadata', onLoad); }
                 const was = nowMs();
                 video = next;
-                if (live) shiftMs = Number.isFinite(next.currentTime) ? Math.max(0, was - next.currentTime * 1000) : 0;
+                if (live) shiftMs = Math.max(0, was - mediaMs(next));
                 if (onLoad) { video.addEventListener('loadedmetadata', onLoad); adoptNativeTracks(); }
                 lastKey = '';
                 paint();

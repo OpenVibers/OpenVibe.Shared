@@ -539,6 +539,45 @@ const saved = (v, at) => ({ ov_player_prefs: JSON.stringify({ v, at }) });
         p.destroy();
     }
 
+    // ── canvas-live-cue-expires: a <canvas> picture has no clock (its currentTime stays 0), so a live line pushed on it
+    //    runs on the time since the captions started: pushed at 0 s for 4 s, it is on screen at 3.9 s and gone at 4.1 s and
+    //    7 s; a new canvas put in at 2 s keeps that end. The control: a video whose own clock runs (the page's clock still)
+    //    ends its line on the video's time. The real ov-captions.js. ──
+    for (const kind of ['canvas', 'video']) {
+        let wall = 0;
+        const w = world({ video: kind === 'canvas' ? '<canvas width="640" height="360"></canvas>' : '<video preload="none"></video>', extra: { performance: { now: () => wall } } });
+        const canvas = kind === 'canvas' ? { play() {}, pause() {}, volume() {}, mute() {} } : undefined;
+        const p = w.create({ preset: 'live', canvas, controls: { captions: { live: true }, player: { inPlace: true, live: true } } });
+        const h = await p.ready;
+        await tick();
+        if (kind === 'video') { w.metadata(Infinity); w.flush(); }
+        const cap = h.part('captions');
+        assert.ok(cap, `${kind}: live captions are on`);
+        const line = () => { w.frame(); const c = cap.element.querySelector('.ovc-card.is-cur'); return c ? c.textContent : ''; };
+        const at = (s) => { if (kind === 'canvas') wall = s * 1000; else { h.media.currentTime = s; w.flush(); } };
+        cap.push({ text: 'hello', durMs: 4000 });
+        assert.strictEqual(line(), 'hello', `${kind}: the line is on screen when pushed`);
+        if (kind === 'canvas') {
+            at(2);
+            const next = w.document.createElement('canvas');
+            w.v.parentNode.replaceChild(next, w.v);
+            p.setMedia(next);
+            assert.strictEqual(line(), 'hello', 'canvas: a new canvas keeps the line on screen');
+        }
+        at(3.9);
+        assert.strictEqual(line(), 'hello', `${kind}: still on screen just before its end`);
+        at(4.1);
+        assert.strictEqual(line(), '', `${kind}: gone at its end (4 s)`);
+        at(7);
+        assert.strictEqual(line(), '', `${kind}: and still gone later`);
+        cap.push({ text: 'again', durMs: 4000 });
+        at(10.9);
+        assert.strictEqual(line(), 'again', `${kind}: a later line runs on the same clock`);
+        at(11.1);
+        assert.strictEqual(line(), '', `${kind}: and ends 4 s after it was pushed`);
+        p.destroy();
+    }
+
     // ── defaults: every preset does what it did before these options ──
     {
         const w = world();
