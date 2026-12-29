@@ -83,6 +83,25 @@ Content ends, then **32 px on a computer (24 on a phone)**, then the footer. Tha
 collapses with the footer's, so it does not add — but a container's `padding-bottom` does, and is removed in the
 site that has it.
 
+### A short page: the footer's floor and the bar's room together (12-29)
+
+On a page shorter than the window, `footer.js` brings the footer down (its floor: a top margin of exactly the missing
+height) and `bottom.js` keeps the end out from under the app bar. Worked out apart, each undid the other, and which file
+arrived first decided the end: 45 px of empty scroll with the footer under the bar, or the footer floating over 149 px
+of it. Now `footer.js` names its footer on `OpenVibeFrame.footer`, and once `bottom.js` is on the page the floor is
+worked out there, in the same read as the bar's room, and written with it; a change the footer sees only calls
+`OpenVibeBottom.floor()` to look. Whichever file comes later joins in: the floor `footer.js` wrote alone is read as the
+stylesheet's margin plus what it added, never undone on screen. The rule for the end state:
+
+- a page shorter than the room above the bar does not scroll at all, and the footer's end is at the bar's top (at the
+  window's end without a bar: a computer, a panel open, the keyboard, a phone turned wider than 760 px);
+- a longer page gets no floor; scrolled to the end, its last line clears the bar, no more.
+
+The last line is what is shown: what a closed `<details>` holds (the compact footer's "More from OpenVibe") is laid out
+but does not count. Without `bottom.js` (an older copy, or a page without the navbar) `footer.js` keeps its own floor at
+the window's end. `test/short-page-end-chrome.test.js` loads such pages at 390 × 844, 1500 and 2100 with either file
+first, cold and cached.
+
 `scripts/audit-page-end.js` measures the gap on every site's home at 390 and 1280 and lists every page over the rule:
 
 ```

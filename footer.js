@@ -1077,11 +1077,21 @@
     let _floorRaf = 0;
     let _floorWatch = null;
     let _floorRo = null;
+    // 12-29: once bottom.js is on the page, the floor is worked out there, with the bar's room, in one read and written
+    // with it (alone, each undid the other: a short page scrolled into nothing, its footer under the bar). The footer is
+    // named on OpenVibeFrame.footer for it; here a change only asks it to look.
+    const handed = () => {
+        const b = root.OpenVibeBottom;
+        if (!b || typeof b.floor !== 'function') return false;
+        b.floor();
+        return true;
+    };
     function floor(el) {
         if (!el || typeof window === 'undefined' || typeof el.getBoundingClientRect !== 'function' || typeof getComputedStyle !== 'function') return;
         const prevEl = _floorEl;
         _floorEl = el;
         _floorBase = null;
+        OVFrame.footer = el;
         // 4.388.0 (the owner, 12-10, a viewer's "Page Unresponsive" on a live channel; a 3-minute profile there had this
         // function first among our own): it cleared its margin, read the layout and wrote the margin back, so every
         // resize anywhere on a 5,000-element page cost an extra full layout. It reads only now (what it added is known),
@@ -1091,7 +1101,7 @@
         const fit = () => {
             _floorRaf = 0;
             const cur = _floorEl;
-            if (!cur || !cur.isConnected) return null;
+            if (!cur || !cur.isConnected || handed()) return null;
             if (_floorBase === null) {
                 if (cur.style.marginTop) cur.style.marginTop = '';   // only after a resize: the stylesheet's own margin
                 _floorBase = parseFloat(getComputedStyle(cur).marginTop) || 0;
@@ -1107,7 +1117,7 @@
             return cur.style.marginTop === want ? null : () => { cur.style.marginTop = want; };
         };
         const soon = () => {
-            if (_floorRaf) return;
+            if (_floorRaf || handed()) return;
             _floorRaf = 1;
             const frame = root.OpenVibeFrame;
             if (frame && typeof frame.measure === 'function') frame.measure('footer-floor', fit);
