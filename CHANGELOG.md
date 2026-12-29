@@ -1,5 +1,9 @@
 # Changelog
 
+## 4.572.0 — 2026-12-29
+
+- Wallet: a purchase sent again after payments closed says it went through (#1308)
+
 ## 4.571.0 — 2026-12-29
 
 - The shared player can dress a live player without moving its picture (#1375)
