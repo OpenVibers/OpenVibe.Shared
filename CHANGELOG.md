@@ -1,5 +1,10 @@
 # Changelog
 
+## 4.576.0 — 2026-12-29
+
+- Moving previews: a card that comes back to the page plays again (#1403)
+- Shared theme: reduced motion from the first frame, and the legal and numbers pages in the right colours (#1402)
+
 ## 4.575.0 — 2026-12-29
 
 - Shared theme: the first paint is already in the right colours, for a season and for a chosen theme (#1398)
