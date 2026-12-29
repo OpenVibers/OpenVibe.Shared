@@ -21,7 +21,15 @@ const h = require('../browser-harness');
 
 const ROOT = path.join(__dirname, '..');
 if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('feed-card-header-chrome: skipped (no Chrome; set CHROME_BIN)'); process.exit(0); }
-const at = (m) => new Date(Date.now() - m * 60e3).toISOString();
+// The feed draws a day line where the local day changes, and a day line ends a run of go-lives or updates, so every
+// item sits in one local day whatever the clock says: in the half hour after midnight they are dated just before it
+// (12-29: CI at 00:22 UTC put the two go-lives either side of midnight and they never folded).
+const NOW = (() => {
+    const now = Date.now(), d = new Date(now);
+    const midnight = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+    return now - midnight < 30 * 60e3 ? midnight - 60e3 : now;
+})();
+const at = (m) => new Date(NOW - m * 60e3).toISOString();
 const pic = (n) => ({ thumb: `https://first-frame.invalid/${n}.jpg` });
 const person = (name) => ({ name, avatar: null, level: 2 });
 const items = [
