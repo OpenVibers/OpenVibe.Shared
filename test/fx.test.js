@@ -54,7 +54,8 @@ function setup({ reduce = false, calm = false, off = false, timeline = false, ht
         assert.ok(!/data-ov-motion=reduced\][^{]*\{[^}]*(animation|transition):none/.test(css), 'nothing is stopped under Calm');
         assert.ok(css.includes('[data-fx-demo]{--ov-move:1;') && css.includes('--ov-dur-1:.12s;--ov-dur-2:.2s'), 'a demo scope sets its own lengths and distance, so no setting reaches inside it');
         assert.ok(/html:is\([^)]*neon-tokyo[^)]*\) \[data-fx-demo\]\{--ov-dur-1:\.09s/.test(css), 'in the look\'s own feel');
-        assert.ok(!/infinite/.test(css.replace(/\.ovfx-shimmer\{[^}]*\}/, '')), 'nothing loops but a placeholder\'s shimmer');
+        assert.ok(!/infinite/.test(css.replace(/\.ovfx-shimmer\[data-fx~=shimmer i\]::after\{[^}]*\}/, '')), 'nothing loops but a placeholder\'s shimmer');
+        assert.ok(css.includes('.ovfx-shimmer[data-fx~=shimmer i]{'), 'the placeholder look lasts while data-fx says shimmer, so taking the word away ends it');
         assert.strictEqual(typeof t.window.OVFx.confetti, 'function');
         // A feel per look (4.67.0): quiet themes move calmly (no overshoot), neon ones snap; Calm still wins.
         assert.match(css, /html:is\(\[data-theme=paper\],[^)]*\)\{--ov-dur-1:\.15s;[^}]*--ov-ease-spring:var\(--ov-ease-out\)\}/, 'calm looks: slower, no overshoot');

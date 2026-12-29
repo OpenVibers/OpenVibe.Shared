@@ -3145,7 +3145,8 @@
     }
     function leaveResults() {
         view = 'suggest';
-        if (rflight) { rflight.abort(); rflight = null; }
+        // A question let go takes its light with it: an aborted one never answers, so nothing else would (12-28).
+        if (rflight) { rflight.abort(); rflight = null; el.classList.remove('ovs-busy'); }
         el.classList.remove('ovs-results-on');
         rtabsEl.hidden = true;
     }
@@ -3814,6 +3815,7 @@
         if (surface) { surface.destroy(); surface = null; }
         else document.documentElement.style.overflow = '';
         if (inflight) { inflight.abort(); inflight = null; }
+        el.classList.remove('ovs-busy');
         if (ctx && typeof ctx.onClose === 'function') { try { ctx.onClose(); } catch { /* */ } }
         try { document.dispatchEvent(new CustomEvent('openvibe-menu', { detail: { open: false } })); } catch { /* */ }
         if (lastFocus && lastFocus.focus) { try { lastFocus.focus({ preventScroll: true }); } catch { /* */ } }

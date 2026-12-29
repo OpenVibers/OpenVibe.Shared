@@ -184,7 +184,9 @@
     }
     let waited = false;
     async function load() {
-      const token = options.getToken ? await options.getToken() : sessionToken();
+      // A page's own token call that fails says so, never "Loading" for good (12-28).
+      let token;
+      try { token = options.getToken ? await options.getToken() : sessionToken(); } catch (_) { state = 'unreachable'; paint(); return; }
       // 4.261.0 (the owner's shot of openvibe.actor/you: "Sign in to choose a computer" while signed in): the bar resolves
       // the person a moment after the page, so a picker that asked first waits for it (its auth event, then a few
       // tries) before saying "Sign in".

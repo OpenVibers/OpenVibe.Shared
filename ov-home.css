@@ -804,9 +804,11 @@ html[data-ov-motion=off] .ovfd-reel-i{animation:none}
 .ovfd-update{display:flex;gap:10px;align-items:center;padding:8px 10px;border-radius:12px;color:inherit;text-decoration:none}
 .ovfd-update .ovh-ic{width:34px;height:34px;border-radius:10px;flex:none}
 .ovfd-update-txt{min-width:0;display:grid;gap:2px}.ovfd-update-txt b{font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ovfd-update-txt small{font-size:12px;color:var(--text-muted,#93a0b4)}
-.ovfd-skel{display:block;height:180px;border-radius:16px;background:linear-gradient(90deg,color-mix(in srgb,var(--text-primary,#e8ecf3) 5%,transparent) 0,color-mix(in srgb,var(--text-primary,#e8ecf3) 9%,transparent) 50%,color-mix(in srgb,var(--text-primary,#e8ecf3) 5%,transparent) 100%);background-size:200% 100%;animation:ovfd-shimmer 1.4s ease-in-out infinite}
+/* The light is drawn once and moved (openvibe-shared/endless-animations, ov-band): the same wave, a tile of two widths. */
+.ovfd-skel{display:block;position:relative;overflow:hidden;height:180px;border-radius:16px}
+.ovfd-skel::after{content:"";position:absolute;inset:0 -100%;pointer-events:none;background:linear-gradient(90deg,color-mix(in srgb,var(--text-primary,#e8ecf3) 5%,transparent) 0,color-mix(in srgb,var(--text-primary,#e8ecf3) 9%,transparent) 50%,color-mix(in srgb,var(--text-primary,#e8ecf3) 5%,transparent) 100%) 0 0/66.667% 100%;transform:translateX(-33.333%);animation:ov-band 1.4s ease-in-out infinite}
 .ovfd-more{min-height:1px}.ovfd-caught{text-align:center;padding:10px 0}
-@keyframes ovfd-shimmer{to{background-position:-200% 0}}
+@keyframes ov-band { from { transform: translateX(-33.333%); } to { transform: translateX(33.333%); } }
 
 /* 4.223.0 (the owner, 11-12: "these icons are tiny … fix this icon shit"): the kind glyph beside the time at 18 px and a
    site's face drawn as an app icon; lengths read as times. The Rundown has its own card: its mark, whom it is about, a

@@ -459,7 +459,10 @@ html[data-ov-motion=off] .ovs-gans, html[data-ov-motion=off] .ovs-gans-t.is-in {
 @media (pointer: coarse) { .ovs-chip { height: 44px; } .ovs-group button, .ovs-group .ovs-more { min-height: 44px; display: inline-flex; align-items: center; } }
 .ovs-foot { display: flex; gap: 14px; padding: 8px 16px; border-top: 1px solid var(--border, rgba(255,255,255,.1)); font-size: 12px; color: var(--text-muted, #93a0b4); }
 .ovs-foot kbd { display: inline-grid; place-items: center; min-width: 24px; height: 20px; box-sizing: border-box; font: inherit; font-weight: 700; padding: 1px 5px; border-radius: 5px; border: 1px solid var(--border, rgba(255,255,255,.14)); }
-.ovs-busy .ovs-bar { background-image: linear-gradient(90deg, transparent, color-mix(in srgb, var(--accent, #3b82f6) 40%, transparent), transparent); background-size: 40% 2px; background-repeat: no-repeat; background-position: -40% 100%; animation: ovs-scan 1s linear infinite; }
+/* While it looks, a light runs along the field's lower edge: drawn once and moved (openvibe-shared/endless-animations, ov-band),
+   the field clipping it as it clipped its background. */
+.ovs-busy .ovs-bar { overflow: hidden; overflow: clip; }
+.ovs-busy .ovs-bar::after { content: ""; position: absolute; left: -31%; bottom: 0; width: 162%; height: 2px; pointer-events: none; background: linear-gradient(90deg, transparent 37.65%, color-mix(in srgb, var(--accent, #3b82f6) 40%, transparent) 50%, transparent 62.35%); transform: translateX(-33.333%); animation: ov-band 1s linear infinite; }
 .ovs-snip { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-top: 2px; font-size: 13px; line-height: 1.4; color: var(--text-secondary, #a8b3c4); white-space: normal; }
 .ovs-results-on .ovs-item a { align-items: flex-start; padding: 9px 10px; }
 .ovs-results-on .ovs-ic { margin-top: 1px; text-transform: lowercase; }
@@ -467,11 +470,11 @@ html[data-ov-motion=off] .ovs-gans, html[data-ov-motion=off] .ovs-gans-t.is-in {
 .ovs-rtabs::-webkit-scrollbar { display: none; }
 .ovs-rtabs .ovs-tab[hidden] { display: none; }
 .ovs-skels { display: grid; gap: 6px; padding: 4px 6px 8px; }
-.ovs-skel { display: block; height: 52px; border-radius: 12px; background: linear-gradient(90deg, var(--bg-hover, rgba(255,255,255,.05)) 0%, color-mix(in srgb, var(--bg-hover, rgba(255,255,255,.05)) 40%, transparent) 50%, var(--bg-hover, rgba(255,255,255,.05)) 100%); background-size: 200% 100%; animation: ovs-shimmer 1.3s linear infinite; }
+.ovs-skel { display: block; position: relative; overflow: hidden; height: 52px; border-radius: 12px; }
+.ovs-skel::after { content: ""; position: absolute; inset: 0 -100%; pointer-events: none; background: linear-gradient(90deg, var(--bg-hover, rgba(255,255,255,.05)) 0%, color-mix(in srgb, var(--bg-hover, rgba(255,255,255,.05)) 40%, transparent) 50%, var(--bg-hover, rgba(255,255,255,.05)) 100%) 0 0 / 66.667% 100%; transform: translateX(-33.333%); animation: ov-band 1.3s linear infinite; }
 .ovs-route { padding: 10px 14px 6px; font-size: 12px; color: var(--text-muted, #93a0b4); }
-@keyframes ovs-shimmer { to { background-position: -200% 0; } }
+@keyframes ov-band { from { transform: translateX(-33.333%); } to { transform: translateX(33.333%); } }
 @keyframes ovs-in { from { opacity: 0; } to { opacity: 1; } }
-@keyframes ovs-scan { to { background-position: 140% 100%; } }
 @media (hover: none), (max-width: 640px) { .ovs-foot, .ovs-key { display: none; } }
 @media (max-width: 640px) {
   .ovs-panel { top: 0; left: 0; width: 100vw; height: 100dvh; max-height: none; transform: none; border-radius: 0; border: 0; }
