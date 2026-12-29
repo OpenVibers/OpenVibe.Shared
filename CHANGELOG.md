@@ -1,5 +1,9 @@
 # Changelog
 
+## 4.571.0 — 2026-12-29
+
+- The shared player can dress a live player without moving its picture (#1375)
+
 ## 4.570.0 — 2026-12-28
 
 - One player: a live host can keep its own picture and take the bar and the speed (#1372)
