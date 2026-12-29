@@ -122,6 +122,58 @@ const saved = (v, at) => ({ ov_player_prefs: JSON.stringify({ v, at }) });
         assert.ok(w.at().rate > 200, 'and stamped as the newest');
     }
 
+    // ── prefs: pick-speed-before-ready — a speed the person picks while the later parts still load is kept, not put back ──
+    for (const early of [false, true]) {   // its ratechange still queued when ready comes, or let out before
+        const w = world({ store: saved({ rate: 1.5 }, { rate: 100 }) });
+        const writes = [];
+        const set = w.P.set;
+        w.P.set = (k, v) => { if (k === 'rate') writes.push(v); return set(k, v); };
+        // The hover pictures' reader is the one file not on the page: it loads when the test lets it.
+        const head = w.document.head, append = head.appendChild;
+        const held = [];
+        let asked;
+        const waiting = new Promise((ok) => { asked = ok; });
+        head.appendChild = (n) => { held.push(n); asked(); return n; };
+        const p = w.create({ preset: 'recording', data: { framesUrl: '/v1/timelines/x' } });
+        await waiting;
+        w.flush();
+        assert.strictEqual(w.v.playbackRate, 1.5, 'the saved speed is on the video as soon as prefs is on');
+        assert.strictEqual(w.at().rate, 100, 'and it is not stamped anew');
+        w.v.playbackRate = 1.75;   // the person picks a speed while the timeline's files load
+        if (early) w.flush();
+        head.appendChild = append;
+        held.splice(0).forEach((n) => head.appendChild(n));
+        await p.ready;
+        w.flush();
+        assert.strictEqual(w.v.playbackRate, 1.75, `early=${early}: the speed picked before ready stays on the video`);
+        assert.strictEqual(w.P.get('rate'), 1.75, `early=${early}: and is kept as the choice`);
+        assert.ok(w.at().rate > 100, `early=${early}: stamped as the newest`);
+        assert.deepStrictEqual(writes, [1.75], `early=${early}: written once`);
+        w.v.playbackRate = 2;
+        w.flush();
+        assert.deepStrictEqual(writes, [1.75, 2], `early=${early}: a speed picked after ready is written once more`);
+        assert.strictEqual(w.v.playbackRate, 2);
+    }
+    {
+        // Destroyed while the later parts load: the speed is no longer watched.
+        const w = world({ store: saved({ rate: 1.5 }, { rate: 100 }) });
+        const head = w.document.head, append = head.appendChild;
+        const held = [];
+        let asked;
+        const waiting = new Promise((ok) => { asked = ok; });
+        head.appendChild = (n) => { held.push(n); asked(); return n; };
+        const p = w.create({ preset: 'recording', data: { framesUrl: '/v1/timelines/x' } });
+        await waiting;
+        p.destroy();
+        w.v.playbackRate = 1.75;
+        w.flush();
+        head.appendChild = append;
+        held.splice(0).forEach((n) => head.appendChild(n));
+        await p.ready;
+        w.flush();
+        assert.deepStrictEqual([w.P.get('rate'), w.at().rate], [1.5, 100], 'a player destroyed before ready keeps no speed');
+    }
+
     // ── prefs: volume and mute follow the person, over player.js's own per-site volume ──
     {
         const w = world({ store: { ...saved({ volume: 0.4, mute: true }, { volume: 100, mute: 100 }), 'ov-player-volume': JSON.stringify({ volume: 0.9, muted: false }) } });

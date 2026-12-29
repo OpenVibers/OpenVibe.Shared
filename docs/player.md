@@ -31,7 +31,8 @@ The parts, each a file that works on its own too:
 - **prefs** (`player-prefs.js`): the person's speed, volume and mute are put on the media and kept (`OVPlayerPrefs`,
   same keys as today; per setting the newest choice wins). Only a value the person chose is put on the media, and a value
   is written only when the media moved: putting a kept value back is not a new choice, so an older device's speed never
-  beats a newer one. A choice made on another tab or device is put on the media too. A page's own mute (the `muted`
+  beats a newer one. A speed the person picks while the later parts still load is kept and stays on the media. A choice
+  made on another tab or device is put on the media too. A page's own mute (the `muted`
   attribute, autoplay) stays, and is not kept as the person's. A site needs no sync of its own.
 - **player** (`player.js`, `player.css`): play, the bar, volume, time, captions and AD buttons, speed, PiP, fullscreen,
   keys and touch, exactly as `video[data-ov-player]` gets them. Options are `OpenVibePlayer.enhance`'s.

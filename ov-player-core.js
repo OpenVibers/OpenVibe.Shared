@@ -64,6 +64,8 @@
     // one: putting a value back is not a new choice (#927: the speed was stamped anew on every page open, so an older
     // device's speed beat a newer one). A choice made on another tab or device arrives through on() and is put on the
     // media the same way. A page that mutes its video (muted, autoplay) keeps that mute, and it is not kept as the person's.
+    // The speed is watched from the start (player.js sets none of its own): one picked while the later parts load is the
+    // person's newest choice, kept and left on the media. Volume and mute are watched once every part is on.
     const SOUND = { rate: 'playbackRate', volume: 'volume', mute: 'muted' };
     use('prefs', { files: ['player-prefs.js'], mount(ctx) {
         const p = root.OVPlayerPrefs, m = ctx.media, offs = [], seen = {};
@@ -85,10 +87,12 @@
             p.set(k, k === 'mute' ? !!v : v);
         };
         put('rate');
+        offs.push(on(m, 'ratechange', () => write('rate')));
         ctx.after(() => {
             if (gone) return;
+            write('rate');   // a speed picked while the later parts loaded, its event not yet out, is kept before put
             Object.keys(SOUND).forEach(put);
-            offs.push(on(m, 'ratechange', () => write('rate')), on(m, 'volumechange', () => { write('volume'); write('mute'); }),
+            offs.push(on(m, 'volumechange', () => { write('volume'); write('mute'); }),
                 p.on((k) => { if (SOUND[k] && !gone) put(k); }));
         });
         return () => { gone = true; offs.splice(0).forEach((off) => off()); };
