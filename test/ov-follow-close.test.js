@@ -29,7 +29,12 @@ function extractFollow(file) {
     assert.ok(end > 0, `${file}: follow() body closes`);
     const text = src.slice(sig, end);
     assert.match(text, /onClose/, `${file}: follow() knows onClose`);
-    return { follow: new Function(`${text}; return follow;`)(), src };
+    // follow() fetches through the file's own ovFetch (network-origin policy, #1215), which lives outside the
+    // extracted text. For these non-openvibe.network URLs that policy passes the call to fetch unchanged, so the
+    // harness supplies exactly that: an ovFetch reading globalThis.fetch at call time (the stubs swap it per case).
+    assert.match(text, /\bovFetch\(/, `${file}: follow() fetches through ovFetch`);
+    const ovFetch = (...args) => globalThis.fetch(...args);
+    return { follow: new Function('ovFetch', `${text}; return follow;`)(ovFetch), src };
 }
 
 const enc = new TextEncoder();
