@@ -180,6 +180,26 @@ On a phone-wide picture (520 px or less, the player's own width) a recording or 
 player's own scrubber. `test/ov-player-core-chrome.test.js` (checkPhone, checkTurn) holds it at 320, 390, 520, 521 and
 1280 px, mouse and touch, dark and light, for a recording with and without a timeline and for a clip.
 
+### A host's own timeline box
+
+A site may keep the timeline (`OpenVibeTimeline.create`) in a box of its own (OpenVibe.Video: the track and a line of
+text in the bar where the scrubber was, the timeline's buttons in its own ⋯ menu in the row). The one row works with it:
+
+- Any child of the bar but the row, whatever its class, and anything in the row that holds a track (`.ovtl-track`) get
+  the whole line above the buttons. A track never ends up beside them.
+- Each timeline button says what it is in its class (`ovtl-start`, `ovtl-back`, `ovtl-prev`, `ovtl-next`,
+  `ovtl-catchup`, `ovtl-share`; Go live `is-golive`). The row finds them wherever the host keeps them, and a missing one
+  changes nothing. On a phone they fold into the one More. They are the same elements, moved, so their handlers,
+  disabled states and copy feedback stay.
+- A host's piece they leave with no control (its own menu: a `<details>` with only its `<summary>`) steps out
+  (`.ov-player-emptied`) while they are away. It comes back with them when the player grows, and if the focus was on a
+  button that went back into the closed menu, it lands on the menu's opener.
+- Back 10 s, out of sight in such a menu, comes to the row after the time while it fits.
+
+`docs/player-demo.html?preset=recording&edge=1&box=1` is a host shaped like Video's.
+`test/ov-player-row-hosts-chrome.test.js` holds it at 320, 390, 520, 521 and 1280 px, fine and coarse. It also fails
+when any host's track (the shared box, the live bar in place, the host's own box) is narrower than half of its player.
+
 ### The strip above the track
 
 In every player the seek bar in the bar keeps a strip above its track for the hover picture. A press on that strip,

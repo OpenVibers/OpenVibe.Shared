@@ -2,9 +2,18 @@
    for player.js inPlace). The timeline's buttons and the player's share one line under the track; nothing is kept above
    the track (the hover picture floats over the picture), so the bar covers no more of a phone's picture than it must. */
 .ov-player.is-one-row .ov-player-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0 2px; padding: 44px 6px 4px; }
-.ov-player.is-one-row .ovp-timeline, .ov-player.is-one-row .ovtl, .ov-player.is-one-row .ovtl-controls, .ov-player.is-one-row .ov-player-row { display: contents; }
+/* The shared box opens into the row; a host's own box (and its own menu) keeps its layout. */
+.ov-player.is-one-row .ovp-timeline, .ov-player.is-one-row .ovp-timeline > .ovtl, .ov-player.is-one-row .ovp-timeline .ovtl-controls, .ov-player.is-one-row .ov-player-row { display: contents; }
 .ov-player.is-one-row .ovtl-gapcard, .ov-player.is-one-row .ovtl-trackwrap { flex: 0 0 100%; order: -2; }
 .ov-player.is-one-row .ovtl-trackwrap { padding: 0; }
+/* A host's own box in the bar (OpenVibe.Video's track with its line of text), whatever its class, and anything in the
+   row that holds a track: the whole line above the buttons, so a track never ends up beside them. */
+.ov-player.is-one-row .ov-player-bar > :not(.ov-player-row, .ov-player-more-menu, .ovp-timeline),
+.ov-player.is-one-row :is(.ov-player-row, .ov-player-slot) > :has(.ovtl-track) { flex: 0 0 100%; order: -2; min-width: 0; }
+/* A host's piece the timeline's buttons left empty (its own menu) steps out while they are in More (ov-player-row.js). */
+.ov-player-bar .ov-player-emptied { display: none !important; }
+/* Back 10 s brought to the row from a host's closed menu: an icon, as in the row. */
+.ov-player.is-one-row .ov-player-row > .ovtl-btn:not(.is-golive) .ovtl-btn-t { display: none; }
 .ov-player.is-one-row .ov-player-play, .ov-player.is-one-row .ov-player-volume { order: -1; }
 /* The timeline's own times say where the picture is: the player's time readout steps out. */
 .ov-player.is-one-row .ov-player-time { display: none; }
@@ -27,7 +36,6 @@
    line of times steps out and the track is 16 px, as the player's own scrubber, which takes the track's place without a
    timeline. Speed and picture in picture, off a phone's bar, are in More. */
 .ov-player.is-phone-row .ov-player-bar { padding: 16px 6px 2px; }
-.ov-player.is-phone-row .ov-player-scrub { flex: 0 0 100%; order: -2; }
 .ov-player.is-phone-row .ov-player-time { display: inline-flex; order: -1; }
 .ov-player.is-phone-row .ovtl-times { display: none; }
 .ov-player.is-phone-row .ovtl-track { height: 16px; }
