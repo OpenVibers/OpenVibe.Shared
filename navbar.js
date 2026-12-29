@@ -3305,17 +3305,20 @@
         const kids = Array.from(box.children);
         kids.forEach((k) => k.classList.remove('ovnav-out'));
         const more = (k) => !!(k.querySelector && k.querySelector('[data-link-id="ovnav-more"]'));
+        // Too wide: the bar, or the links in a box of their own that gave way instead (12-28: from 770 to 960 px Live's last
+        // link lay under the buttons at the right).
+        const over = () => nav.scrollWidth > nav.clientWidth + 1 || box.scrollWidth > box.clientWidth + 1;
         // A site's "More" links sit in the bar while they fit; only when they don't does "More" take them (4.463.0, the owner:
         // "if more only has 1 link why even put it under more, especially when there is this much space").
         const inline = kids.filter((k) => k.classList && k.classList.contains('ovnav-mi'));
         if (inline.length) {
             kids.filter(more).forEach((k) => k.classList.add('ovnav-out'));
-            if (nav.scrollWidth <= nav.clientWidth + 1) return;
+            if (!over()) return;
             inline.forEach((k) => k.classList.add('ovnav-out'));
             kids.filter(more).forEach((k) => k.classList.remove('ovnav-out'));
         }
         const order = kids.filter((k) => !more(k) && !inline.includes(k)).reverse().concat(kids.filter(more));
-        for (let i = 0; i < order.length && nav.scrollWidth > nav.clientWidth + 1; i += 1) order[i].classList.add('ovnav-out');
+        for (let i = 0; i < order.length && over(); i += 1) order[i].classList.add('ovnav-out');
     }
     let _fitWatch = null, _fitSeen = null;
     function hookFit(nav) {

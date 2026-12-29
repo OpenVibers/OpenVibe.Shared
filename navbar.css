@@ -362,9 +362,9 @@
             .openvibe-navbar-links { display: flex; align-items: center; gap: 2px; margin-left: 2px; }
             .openvibe-navbar-links > *, .openvibe-navbar-right { flex: none; white-space: nowrap; }
             @media (min-width: 861px) { .openvibe-navbar .openvibe-navbar-brand { flex: none; } }
-            .openvibe-navbar-links > .ovnav-out { display: none; }
+            .openvibe-navbar-links > .ovnav-out { display: none !important; }
             .openvibe-navbar-links > .ovnav-mi { display: contents; }
-            .openvibe-navbar-links > .ovnav-mi.ovnav-out { display: none; }
+            .openvibe-navbar-links > .ovnav-mi.ovnav-out { display: none !important; }
             .openvibe-navbar-links a {
                 display: inline-flex; align-items: center; gap: 8px; box-sizing: border-box; min-height: 40px;
                 padding: 0 13px; border-radius: 12px; font-size: 15px; font-weight: 600; letter-spacing: -.005em; line-height: 1;
