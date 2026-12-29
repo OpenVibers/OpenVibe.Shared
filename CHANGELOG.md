@@ -1,5 +1,9 @@
 # Changelog
 
+## 4.568.0 — 2026-12-28
+
+- One player keeps volume and mute, shows its seek bar early, and loads less before the first press (#1358)
+
 ## 4.567.0 — 2026-12-28
 
 - Navbar: a press on a link goes to its page, not to the logo's menu (#1367)
