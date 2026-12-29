@@ -1,5 +1,15 @@
 # Changelog
 
+## 4.573.0 — 2026-12-29
+
+- One WebSite a page by its own name, items.js once, devblog tags readable (#1382)
+- Shared player: a host's own rewind feeds the bar, and an in-place live player leaves the picture to its host (#1383)
+- Captions: the named captions box is a group (#1380)
+- The comment sheet's icons are drawn, not black shapes (#1387)
+- Shared player: the bar over a phone-wide picture fits, and taps above the track reach the picture (#1386)
+- Player row: rules Chrome finds by class, not by trying every element (#1389)
+- Frame: reads together, then writes together, so a starting page is not restyled whole again and again (#1388)
+
 ## 4.572.0 — 2026-12-29
 
 - Wallet: a purchase sent again after payments closed says it went through (#1308)
