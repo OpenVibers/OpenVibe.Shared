@@ -24,30 +24,35 @@ const ROOT = path.join(__dirname, '..');
 const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
 const SCRIPTS = ['player-prefs.js', 'player.js', 'ov-timeline.js', 'ov-player-core.js'].map((f) => [f, read(f)]);
 
-function world({ video = '<video preload="none"></video>', store = {}, account = null } = {}) {
+function world({ video = '<video preload="none"></video>', store = {}, account = null, extra = {} } = {}) {
     const { window, document } = parseHTML(`<!doctype html><html><head><link rel="stylesheet" href="https://x.test/shared/player.css"></head>
         <body><div class="box">${video}</div></body></html>`);
     const ls = { ...store };
     const localStorage = { getItem: (k) => (k in ls ? ls[k] : null), setItem: (k, v) => { ls[k] = String(v); }, removeItem: (k) => { delete ls[k]; } };
-    const v = document.querySelector('video');
+    const v = document.querySelector('video, canvas');
     const queue = [];
-    const media = { currentTime: 0, duration: NaN, volume: 1, muted: v.hasAttribute('muted'), playbackRate: 1, readyState: 0 };
-    const later = (type) => queue.push(type);
-    const prop = (k, events, set = (x) => { media[k] = x; }) => ({ get: () => media[k], set: (x) => { if (media[k] !== x) { set(x); events.forEach(later); } } });
-    Object.defineProperties(v, {
-        paused: { get: () => true }, ended: { get: () => false },
-        duration: { get: () => media.duration }, readyState: { get: () => media.readyState },
-        buffered: { get: () => ({ length: 0, start: () => 0, end: () => 0 }) },
-        textTracks: { value: Object.assign([...v.querySelectorAll('track')].map((t) => ({ kind: t.getAttribute('kind') || 'subtitles', mode: 'disabled' })), { addEventListener() {} }) },
-        volume: prop('volume', ['volumechange']), muted: prop('muted', ['volumechange']), playbackRate: prop('playbackRate', ['ratechange']),
-        // Before the media knows its length, a seek has nowhere to go: the browser keeps the playhead at 0.
-        currentTime: prop('currentTime', ['seeking', 'timeupdate', 'seeked'], (x) => { if (media.readyState >= 1) media.currentTime = x; }),
-    });
-    v.play = () => Promise.resolve();
-    v.pause = () => {};
+    const later = (type, el = v) => queue.push([el, type]);
+    // A <video> whose media behaviour is faked (any number of them: a host may put a new one in).
+    const fake = (el) => {
+        const media = { currentTime: 0, duration: NaN, volume: 1, muted: el.hasAttribute('muted'), playbackRate: 1, readyState: 0, plays: 0 };
+        const prop = (k, events, set = (x) => { media[k] = x; }) => ({ get: () => media[k], set: (x) => { if (media[k] !== x) { set(x); events.forEach((e) => later(e, el)); } } });
+        Object.defineProperties(el, {
+            paused: { get: () => true }, ended: { get: () => false },
+            duration: { get: () => media.duration }, readyState: { get: () => media.readyState },
+            buffered: { get: () => ({ length: 0, start: () => 0, end: () => 0 }) },
+            textTracks: { value: Object.assign([...el.querySelectorAll('track')].map((t) => ({ kind: t.getAttribute('kind') || 'subtitles', mode: 'disabled' })), { addEventListener() {}, removeEventListener() {} }) },
+            volume: prop('volume', ['volumechange']), muted: prop('muted', ['volumechange']), playbackRate: prop('playbackRate', ['ratechange']),
+            // Before the media knows its length, a seek has nowhere to go: the browser keeps the playhead at 0.
+            currentTime: prop('currentTime', ['seeking', 'timeupdate', 'seeked'], (x) => { if (media.readyState >= 1) media.currentTime = x; }),
+        });
+        el.play = () => { media.plays += 1; return Promise.resolve(); };
+        el.pause = () => {};
+        return media;
+    };
+    const media = v.localName === 'video' ? fake(v) : null;
     const frames = [];   // animation frames run only when the test says so
     const frame = () => frames.splice(0).forEach((f) => f && f(0));
-    const flush = () => { while (queue.length) v.dispatchEvent(new window.Event(queue.shift())); };
+    const flush = () => { while (queue.length) { const [el, type] = queue.shift(); el.dispatchEvent(new window.Event(type)); } };
     const metadata = (seconds) => { media.duration = seconds; media.readyState = 1; later('durationchange'); later('loadedmetadata'); flush(); };
 
     // Signed in, the account's copy of the choices arrives when the test says so; what is sent back is kept.
@@ -71,7 +76,7 @@ function world({ video = '<video preload="none"></video>', store = {}, account =
         requestAnimationFrame: (f) => frames.push(f), cancelAnimationFrame: (n) => { frames[n - 1] = null; }, navigator: {}, getComputedStyle: () => ({ opacity: '1' }),
         CustomEvent: window.CustomEvent, Event: window.Event, EventTarget: window.EventTarget, HTMLElement: window.HTMLElement,
         addEventListener: events.addEventListener.bind(events), removeEventListener: events.removeEventListener.bind(events),
-        dispatchEvent: events.dispatchEvent.bind(events), ...signedIn };
+        dispatchEvent: events.dispatchEvent.bind(events), ...signedIn, ...extra };
     ctx.window = ctx;
     vm.createContext(ctx);
     for (const [f, src] of SCRIPTS) vm.runInContext(src, ctx, { filename: f });
@@ -89,7 +94,7 @@ function world({ video = '<video preload="none"></video>', store = {}, account =
     };
     const P = ctx.OVPlayerPrefs;
     const changed = (key) => new Promise((ok) => { const off = P.on((k) => { if (k === key) { off(); ok(); } }); });
-    return { window: ctx, warned, document, v, media, flush, frame, metadata, P, at: () => P._state().at, ls, sent, answer, changed,
+    return { window: ctx, warned, document, v, media, fake, flush, frame, metadata, P, at: () => P._state().at, ls, sent, answer, changed,
         create: (opts) => ctx.OVPlayer.create(document.querySelector('.box'), opts),
         asked: () => [...document.querySelectorAll('script[src], link[rel="stylesheet"]')].map((n) => n.getAttribute('src') || n.getAttribute('href')) };
 }
@@ -385,6 +390,116 @@ const saved = (v, at) => ({ ov_player_prefs: JSON.stringify({ v, at }) });
         assert.deepStrictEqual([h.part('timeline').timeline.position(), w.v.playbackRate, w.P.get('rate')], [HOUR / 2, 1.5, 1.5], 'bound: the video behind the live edge plays the kept speed');
     }
 
+    // ── in place: the shared player on a host's own picture (OpenVibe.Live ask 57): unwrapped, the host's buttons in the
+    // row in its order, Fullscreen on the host's stage, and on a live picture no seek keys and no stall guard ──
+    const key = (w, target, k) => {
+        const e = new w.window.Event('keydown', { bubbles: true, cancelable: true });
+        Object.defineProperty(e, 'key', { value: k });
+        target.dispatchEvent(e);
+        return e.defaultPrevented;
+    };
+    const click = (w, el) => el.dispatchEvent(new w.window.Event('click', { bubbles: true }));
+    {
+        const intervals = [];
+        const w = world({ extra: { setInterval: (f, ms) => intervals.push(ms), clearInterval() {} } });
+        const box = w.document.querySelector('.box'), stage = w.document.createElement('section');
+        box.parentNode.insertBefore(stage, box);
+        stage.appendChild(box);
+        let full = null;
+        stage.requestFullscreen = () => { full = stage; return Promise.resolve(); };
+        const stats = w.document.createElement('button'), clip = w.document.createElement('button'), chat = w.document.createElement('button');
+        const h = await w.create({ preset: 'live', controls: { player: { inPlace: true, buttons: [stats, clip, chat], fullscreen: stage, live: true } } }).ready;
+        const p = h.part('player');
+        assert.strictEqual(w.v.parentNode, box, 'in place: the video stays where the host put it');
+        assert.ok(!w.v.closest('.ov-player'), 'in place: unwrapped');
+        assert.ok(p.root.parentNode === box && p.root.classList.contains('is-in-place'), 'in place: the controls are a layer in its box');
+        assert.strictEqual(w.v.getAttribute('preload'), 'none', 'in place: the host keeps its own loading');
+        const row = [...p.root.querySelector('.ov-player-row').children].map((n) => n.className.replace('ov-player-btn ', ''));
+        assert.ok(row.indexOf('ov-player-time') < row.indexOf('ov-player-slot') && row.indexOf('ov-player-slot') < row.indexOf('ov-player-full'), `in place: the host's buttons stand after the time, before Fullscreen (${row})`);
+        assert.deepStrictEqual([...p.slot.children], [stats, clip, chat], "in place: in the host's order");
+        click(w, p.root.querySelector('.ov-player-full'));
+        assert.strictEqual(full, stage, "in place: Fullscreen fills the host's stage, not the player");
+        const bar = p.root.querySelector('.ov-player-play');
+        for (const k of ['j', 'l', '0', '5', 'ArrowLeft', 'ArrowRight']) assert.strictEqual(key(w, bar, k), false, `live: ${k} is not a seek on a live picture, and is left to the host`);
+        assert.strictEqual(key(w, bar, 'm'), true, 'live: the other keys still work');
+        w.v.dispatchEvent(new w.window.Event('play'));
+        assert.deepStrictEqual(intervals, [], 'live: no stall guard on a live picture');
+        h.destroy();
+        assert.ok(w.v.parentNode === box && !w.document.querySelector('.ov-player') && !w.v.__ovPlayer, 'in place: destroy takes the layer away and leaves the video');
+    }
+
+    // ── canvas: JSMpeg's picture; play, pause, volume and mute go to the host's functions ──
+    {
+        const calls = [];
+        const canvas = { play: () => calls.push(['play']), pause: () => calls.push(['pause']), volume: (v) => calls.push(['volume', v]), mute: (m) => calls.push(['mute', m]) };
+        const w = world({ video: '<canvas width="640" height="360"></canvas>', store: saved({ volume: 0.5 }, { volume: 100 }) });
+        assert.deepStrictEqual([...w.window.OVPlayer.files('live', { canvas })], ['ov-player-canvas.js', 'player-prefs.js', 'player.css', 'player.js'], 'canvas: its file comes with the canvas, and only then');
+        const h = await w.create({ preset: 'live', canvas, controls: { player: { inPlace: true, live: true } } }).ready;
+        await tick();
+        const c = w.v, p = h.part('player');
+        assert.deepStrictEqual([h.media, p.video, [...h.parts]], [c, c, ['prefs', 'player']], 'canvas: the canvas is the media');
+        assert.ok(calls.some(([f, v]) => f === 'volume' && v === 0.5) && c.volume === 0.5, `canvas: the kept volume goes to the host (${JSON.stringify(calls)})`);
+        calls.length = 0;
+        click(w, p.root.querySelector('.ov-player-mute'));
+        click(w, p.root.querySelector('.ov-player-play'));
+        click(w, p.root.querySelector('.ov-player-play'));
+        const slider = p.root.querySelector('.ov-player-volume-slider');
+        slider.value = '0.3';
+        slider.dispatchEvent(new w.window.Event('input'));
+        await tick();
+        assert.deepStrictEqual(calls.slice(0, 3), [['mute', true], ['pause'], ['play']], `canvas: mute, pause and play go to the host (${JSON.stringify(calls)})`);
+        assert.ok(calls.some(([f, v]) => f === 'volume' && Math.abs(v - 0.3) < 1e-9), 'canvas: and the volume');
+        assert.strictEqual(w.P.get('volume'), 0.3, 'canvas: the volume picked is kept like any other');
+        assert.ok(p.root.querySelector('.ov-player-pip').hidden, 'canvas: no picture in picture of its own');
+        h.destroy();
+        assert.ok(!('__ovStand' in c) && !('volume' in c) && !('play' in c), 'canvas: destroy gives the canvas back as it was');
+    }
+
+    // ── swap mid-play: the host replaces its <video> (a new method, a reconnect); every part follows the new one ──
+    {
+        const w = world({ store: saved({ rate: 1.5 }, { rate: 100 }) });
+        w.window.OVCaptions = { attach: (box, o) => { const c = { video: o.video, setVideo(n) { c.video = n; }, destroy() {} }; return c; } };
+        let media = w.v;
+        const seeks = [];
+        const p = w.create({ preset: 'live', data: { timeline: TL }, controls: { captions: { live: true }, player: { inPlace: true, live: true },
+            timeline: { seek: (ms) => seeks.push(ms), playhead: () => 30 * 60000 + media.currentTime * 1000 } } });
+        const h = await p.ready;
+        await tick();
+        w.flush();
+        w.metadata(Infinity);
+        w.v.volume = 0.4;
+        w.v.muted = true;
+        w.flush();
+        const bar = h.part('player').root, cap = h.part('captions'), tl = h.part('timeline').timeline, kept = w.P.get('volume');
+        const next = w.document.createElement('video');
+        const m2 = w.fake(next);
+        m2.readyState = 1;
+        w.v.parentNode.replaceChild(next, w.v);
+        media = next;
+        p.setMedia(next);
+        w.flush();
+        assert.deepStrictEqual([next.volume, next.muted, next.playbackRate], [0.4, true, w.v.playbackRate], 'swap: the new video has the volume, the mute and the speed');
+        assert.deepStrictEqual([w.P.get('volume'), w.P.get('rate')], [kept, 1.5], 'swap: carrying them over is not a new choice');
+        assert.ok(h.media === next && h.part('player').video === next && next.__ovPlayer === h.part('player') && !w.v.__ovPlayer, 'swap: the player drives the new video');
+        assert.ok(h.part('player').root === bar && bar.isConnected && h.part('captions') === cap && cap.video === next, 'swap: the same bar and the same captions follow it');
+        assert.strictEqual(bar.querySelector('.ov-player-mute').getAttribute('aria-label'), 'Unmute (m)', 'swap: the bar shows the new video muted');
+        next.currentTime = 90;
+        w.flush();
+        assert.strictEqual(tl.position(), 30 * 60000 + 90000, "swap: the bar reads the host's place from the new video");
+        assert.deepStrictEqual([next.playbackRate, w.P.get('rate')], [1.5, 1.5], 'swap: behind the live edge the new video plays the kept speed');
+        w.v.volume = 0.1;
+        w.v.playbackRate = 2;
+        w.flush();
+        assert.deepStrictEqual([w.P.get('volume'), w.P.get('rate'), bar.querySelector('.ov-player-mute').getAttribute('aria-label')], [kept, 1.5, 'Unmute (m)'], 'swap: the old video moves nothing any more');
+        next.volume = 0.7;
+        w.flush();
+        assert.strictEqual(w.P.get('volume'), 0.7, 'swap: a volume picked on the new video is kept');
+        click(w, bar.querySelector('.ov-player-play'));
+        assert.strictEqual(m2.plays, 1, 'swap: Play plays the new video');
+        p.destroy();
+        assert.ok(!next.__ovPlayer && !w.document.querySelector('.ov-player'), 'swap: destroy takes the player off the new video');
+    }
+
     // ── defaults: every preset does what it did before these options ──
     {
         const w = world();
@@ -413,6 +528,21 @@ const saved = (v, at) => ({ ov_player_prefs: JSON.stringify({ v, at }) });
         assert.strictEqual(l.v.playbackRate, 1.5, 'live with liveEdge off: the kept speed, as before');
         lh.part('timeline').timeline.seek(15 * 60000);
         assert.strictEqual(l.v.currentTime, 900, 'live without a host seek: the bar seeks the video, as before');
+        // The player wraps the video, has no host buttons, fills itself in full screen, seeks on J and 5 and guards stalls.
+        for (const preset of ['recording', 'clip', 'live', 'audio']) {
+            const intervals = [];
+            const x = world({ extra: { setInterval: (f, ms) => intervals.push(ms), clearInterval() {} } });
+            const xh = await x.create({ preset }).ready;
+            const pl = xh.part('player');
+            x.metadata(100);
+            let full = null;
+            pl.root.requestFullscreen = () => { full = pl.root; return Promise.resolve(); };
+            click(x, pl.root.querySelector('.ov-player-full'));
+            x.v.dispatchEvent(new x.window.Event('play'));
+            assert.deepStrictEqual([x.v.parentNode === pl.root, pl.root.classList.contains('is-in-place'), pl.slot.children.length, full === pl.root, key(x, pl.root, 'j'), key(x, pl.root, '5'), intervals],
+                [true, false, 0, true, true, true, [500]], `${preset}: the player wraps the video, fills itself, seeks on J and 5 and guards stalls, as before`);
+            assert.ok(!x.asked().some((u) => /ov-player-canvas/.test(u)), `${preset}: and loads no canvas file`);
+        }
     }
 
     // ── files: only what the page needs ──
@@ -463,5 +593,5 @@ const saved = (v, at) => ({ ov_player_prefs: JSON.stringify({ v, at }) });
         console.log(`ov-player-core: bytes before the first press (brotli of what is served / budget): ${rows.join(', ')}`);
     }
     finished = true;
-    console.log('ov-player-core: speed, volume and mute kept without restamping, live plays 1x at the edge and the kept speed on a rewind, a host bar hands seeks to the host, the bar from data.durationMs at its kept place, seeks wait for the length, and only the files a page needs');
+    console.log('ov-player-core: speed, volume and mute kept without restamping, live plays 1x at the edge and the kept speed on a rewind, a host bar hands seeks to the host, the player sits on a host\'s picture in place (its buttons, its stage in full screen, no seek keys live, a canvas\'s sound to the host) and follows a new element mid-play, the bar from data.durationMs at its kept place, seeks wait for the length, and only the files a page needs');
 })().catch((e) => { console.error(e); process.exit(1); });

@@ -6,7 +6,7 @@
  *       live: true,                              // push cues as they arrive: cap.push({ text, speaker?, sound?, durMs? })
  *       prefs,                                   // OVPlayerPrefs-like { get, set, on } (default: window.OVPlayerPrefs)
  *   });
- *   cap.setTracks(tracks); cap.setLanguage(lang); cap.push(cue); cap.destroy();
+ *   cap.setTracks(tracks); cap.setLanguage(lang); cap.push(cue); cap.setVideo(next); cap.destroy();
  *
  * Rendering: a two-line rolling pair (the cue before, dimmer, above the current one) over a
  * translucent card, never over the player's own controls (it sits above the controls zone;
@@ -77,7 +77,7 @@
         if (!box) return null;
         const doc = box.ownerDocument || document;
         const prefs = opts.prefs || root.OVPlayerPrefs || null;
-        const video = opts.video || (box.querySelector ? box.querySelector('video') : null);
+        let video = opts.video || (box.querySelector ? box.querySelector('video') : null), onLoad = null;
         const live = !!opts.live;
         const t0 = (root.performance && root.performance.now) ? root.performance.now() : Date.now();
         const nowMs = () => {
@@ -304,6 +304,18 @@
                 paint();
             },
             cues: cuesNow,
+            /** The host's new element (a reconnect): the same captions follow it, and a live line on screen stays. */
+            setVideo(next) {
+                if (destroyed || !next || next === video) return;
+                const was = nowMs();
+                if (video) { video.removeEventListener('loadedmetadata', adoptPlayerCc); if (onLoad) video.removeEventListener('loadedmetadata', onLoad); }
+                video = next;
+                if (onLoad) { video.addEventListener('loadedmetadata', onLoad); adoptNativeTracks(); }
+                const by = nowMs() - was;
+                liveCues = liveCues.map((c) => ({ ...c, from: c.from + by, to: c.to + by }));
+                lastKey = '';
+                paint();
+            },
             destroy() {
                 destroyed = true;
                 if (raf && root.cancelAnimationFrame) root.cancelAnimationFrame(raf);
@@ -332,7 +344,7 @@
             else {
                 adoptNativeTracks();
                 if (video) {
-                    const onLoad = () => { adoptNativeTracks(); lang = pickLang(prefGet('captionLang', 'auto')); lastKey = ''; paint(); };
+                    onLoad = () => { adoptNativeTracks(); lang = pickLang(prefGet('captionLang', 'auto')); lastKey = ''; paint(); };
                     video.addEventListener('loadedmetadata', onLoad);
                     const prevDestroy = handle.destroy;
                     handle.destroy = () => { video.removeEventListener('loadedmetadata', onLoad); prevDestroy(); };

@@ -33,6 +33,11 @@
  * It only drives the media element (play, currentTime, volume, …) and listens to its events, so a page's own script
  * (HLS attachment, chapters, next-up, view counts) keeps working on the same element. OpenVibePlayer.enhance(video)
  * for a video added later; enhance() is idempotent.
+ *
+ * A host that keeps its own picture (OpenVibe.Live; every option off by default): enhance(video, { inPlace, mount,
+ * buttons, fullscreen, live }) leaves the video where it is and lays the controls over it in `mount`, puts the host's
+ * buttons in the row in its order (api.slot), fills `fullscreen` instead of the player, and with `live` drops the
+ * seek keys and the stall guard. api.setMedia(next) moves the same controls to the host's new element.
  */
 (function () {
     'use strict';
@@ -382,7 +387,7 @@
      * The ambient glow: two small canvases behind the player, painted from the video every 0.7 s while it plays and is
      * on screen, blurred and crossfaded by player.css. A cross-origin video taints a canvas, which can still be shown.
      */
-    function glow(root, video) {
+    function glow(root, media) {
         const reduce = document.documentElement.getAttribute('data-ov-motion') === 'off';   // a slow colour fade moves nothing: Calm keeps it
         const saver = dataSaver(typeof navigator !== 'undefined' && navigator.connection);
         const probe = document.createElement('canvas');
@@ -402,7 +407,7 @@
         if (typeof IntersectionObserver === 'function') new IntersectionObserver((es) => { visible = es[0].isIntersecting; }).observe(root);
         return {
             still(img) { paint(img); wrap.classList.add('is-on'); },
-            start() { clearInterval(timer); wrap.classList.add('is-on'); timer = setInterval(() => { if (visible && !document.hidden && video.readyState >= 2) paint(video); }, 700); },
+            start() { clearInterval(timer); wrap.classList.add('is-on'); timer = setInterval(() => { const video = media(); if (visible && !document.hidden && video.readyState >= 2) paint(video); }, 700); },
             stop() { clearInterval(timer); },
         };
     }
@@ -598,11 +603,25 @@
 
     function enhance(video, options = {}) {
         if (!video || video.__ovPlayer) return video && video.__ovPlayer;
-        video.preload = playbackPolicy().preload;
+        // inPlace (off by default; OpenVibe.Live): the picture stays where the host put it, unwrapped (its mini player and
+        // picture in picture move it, a reconnect replaces it). The controls are a layer in options.mount (else the
+        // picture's parent) and the host owns the source, its loading, its poster and its glow.
+        const inPlace = !!options.inPlace;
+        if (!inPlace) video.preload = playbackPolicy().preload;
         const idleMs = options.idleMs || 2500;
-        const root = el('div', 'ov-player is-paused is-start', { tabindex: '0', role: 'region', 'aria-label': options.label || video.getAttribute('aria-label') || 'Video player' });
-        video.parentNode.insertBefore(root, video);
-        root.appendChild(video);
+        const root = el('div', `ov-player is-paused is-start${inPlace ? ' is-in-place' : ''}`, { tabindex: '0', role: 'region', 'aria-label': options.label || video.getAttribute('aria-label') || 'Video player' });
+        if (inPlace) (options.mount || video.parentNode).appendChild(root);
+        else { video.parentNode.insertBefore(root, video); root.appendChild(video); }
+        // live (off by default): no J/L, 0–9 or ←/→ seeks and no stall guard; on a live picture they step a time that
+        // means nothing or jumps inside the HLS window. ←/→ are left to the host's own keys.
+        const seeks = !options.live;
+        // Every listener on the media is kept, so setMedia() can move them all to the host's new element.
+        const bound = [];
+        const onMedia = (type, f, o, tracks) => {
+            bound.push([tracks, type, f, o]);
+            const t = tracks ? video.textTracks : video;
+            if (t && t.addEventListener) t.addEventListener(type, f, o);
+        };
         video.controls = false;
         video.removeAttribute('controls');
         video.classList.add('ov-player-video');
@@ -622,9 +641,7 @@
         // video element would be a black box. The cover shows the streamer's face (data-ov-avatar, else the poster)
         // over a soft blur of it, and says "Audio only". Filled once the metadata says there is no picture.
         const audioLayer = el('div', 'ov-player-audio', { 'aria-hidden': 'true' });
-        root.insertBefore(placeholder, video);
-        root.insertBefore(posterLayer, video);
-        root.insertBefore(audioLayer, video);
+        root.prepend(placeholder, posterLayer, audioLayer);
         // A real held frame (continuity): emptied clears the decoded picture, so a
         // CSS flag alone would show a black box after a source replacement. Capture
         // the last decoded frame (throttled, size-capped; a cross-origin taint just
@@ -660,18 +677,18 @@
         const armShown = () => {
             if (video.requestVideoFrameCallback) video.requestVideoFrameCallback(shown);
             else if (video.readyState >= 2) shown();
-            else video.addEventListener('loadeddata', shown, { once: true });
+            else onMedia('loadeddata', shown, { once: true });
         };
         armShown();
-        video.addEventListener('emptied', () => {
+        onMedia('emptied', () => {
             if (gapHoldWanted()) holdFrame();
             else root.classList.remove('has-frame');
             armShown();
         });
-        video.addEventListener('timeupdate', () => {
+        onMedia('timeupdate', () => {
             if ((video.currentTime || 0) - lastCapture >= 1) { lastCapture = video.currentTime || 0; captureFrame(); }
         });
-        video.addEventListener('pause', () => captureFrame());
+        onMedia('pause', () => captureFrame());
         // A new source (or a backward seek) invalidates the captured frame: it
         // belongs to the previous source/position and must never pose as this one.
         const dropCapturedFrame = () => { frameUrl = null; captureAt = null; lastCapture = -10; releaseHeldFrame(); };
@@ -680,8 +697,8 @@
         // has no decoded frame yet) must then clear the frame state entirely or
         // the player sits blank -- has-frame with nothing decoded, poster and
         // placeholder both hidden -- while the next source loads.
-        video.addEventListener('loadstart', () => { dropCapturedFrame(); root.classList.remove('has-frame'); });
-        video.addEventListener('seeking', () => { if (captureAt != null && (video.currentTime || 0) < captureAt) dropCapturedFrame(); });
+        onMedia('loadstart', () => { dropCapturedFrame(); root.classList.remove('has-frame'); });
+        onMedia('seeking', () => { if (captureAt != null && (video.currentTime || 0) < captureAt) dropCapturedFrame(); });
 
         // ── Build ────────────────────────────────────────────
         const big = button('ov-player-big', 'Play', ICON.play);
@@ -712,7 +729,10 @@
         speedBtn.textContent = '1×';
         const pipBtn = button('ov-player-pip', 'Picture in picture', ICON.pip);
         const fullBtn = button('ov-player-full', 'Fullscreen (f)', ICON.full);
-        row.append(playBtn, volWrap, time, spacer, adBtn, ccBtn, speedBtn, pipBtn, fullBtn);
+        // The host's own buttons (options.buttons, in its order) stand in the row after the time; api.slot takes more.
+        const slot = el('div', 'ov-player-slot');
+        slot.append(...[].concat(options.buttons || []).filter(Boolean));
+        row.append(playBtn, volWrap, time, spacer, slot, adBtn, ccBtn, speedBtn, pipBtn, fullBtn);
         bar.append(scrub, row);
         const unmute = el('button', 'ov-player-unmute', { type: 'button', hidden: '' });
         unmute.innerHTML = `${ICON.muted}<span>Tap for sound</span>`;
@@ -721,7 +741,7 @@
         const adLine = el('div', 'ov-player-ad-line', { role: 'status', 'aria-live': canSpeak() ? 'off' : 'polite' });
         const credChip = el('div', 'ov-player-cred', { role: 'status', hidden: '' });
         root.append(spinner, big, message, unmute, flash, adLine, credChip, bar);
-        const ambient = video.hasAttribute('data-ov-ambient') || options.ambient ? glow(root, video) : null;
+        const ambient = !inPlace && (video.hasAttribute('data-ov-ambient') || options.ambient) ? glow(root, () => video) : null;
         const poster = video.getAttribute('poster');
         const posterSource = video.getAttribute('src');
         const watchPlaylist = video.getAttribute('data-ovv-hls');
@@ -765,7 +785,7 @@
             posterCheckEnded = true;
             credChip.hidden = true;
         }
-        video.addEventListener('play', endPosterCheck, { once: true });
+        onMedia('play', endPosterCheck, { once: true });
         if (poster && typeof MutationObserver === 'function') {
             const posterObserver = new MutationObserver((changes) => {
                 if (posterCheckCurrent() && changes.every(({ attributeName }) => attributeName === 'src')) return;
@@ -773,14 +793,17 @@
                 posterObserver.disconnect();
             });
             posterObserver.observe(video, { attributes: true, attributeFilter: ['poster', 'data-ov-thumb', 'data-ovv-video', 'data-ovv-hls', 'src'] });
-            video.addEventListener('play', () => posterObserver.disconnect(), { once: true });
+            onMedia('play', () => posterObserver.disconnect(), { once: true });
         }
 
-        const pipOk = typeof document !== 'undefined' && document.pictureInPictureEnabled && !video.disablePictureInPicture;
+        // A picture drawn on a <canvas> (JSMpeg, through OVPlayer.create's canvas) has no picture in picture of its own.
+        const pipOk = () => typeof document !== 'undefined' && document.pictureInPictureEnabled && !video.disablePictureInPicture && video.tagName !== 'CANVAS';
         const comes = video.hasAttribute('data-ov-mini');
-        if (!pipOk && !comes) pipBtn.hidden = true;
+        if (!pipOk() && !comes) pipBtn.hidden = true;
         if (comes) { pipBtn.setAttribute('aria-label', 'Keep watching while you browse'); pipBtn.title = 'Keep watching while you browse'; }
-        const fsOk = !!(root.requestFullscreen || root.webkitRequestFullscreen || video.webkitEnterFullscreen);
+        // What Fullscreen fills: options.fullscreen (the host's stage, its chat beside the picture), else the player.
+        const fsEl = options.fullscreen || root;
+        const fsOk = !!(fsEl.requestFullscreen || fsEl.webkitRequestFullscreen || video.webkitEnterFullscreen);
         if (!fsOk) fullBtn.hidden = true;
 
         const saved = stored();
@@ -1014,7 +1037,7 @@
         function paintAudioOnly() {
             const audio = video.readyState >= 1 && !video.videoWidth && !video.videoHeight;
             root.classList.toggle('is-audio', audio);
-            if (pipOk || comes) pipBtn.hidden = audio;
+            if (pipOk() || comes) pipBtn.hidden = audio;
             if (!audio || audioLayer.firstChild) return;
             const src = [video.getAttribute('data-ov-avatar'), video.getAttribute('poster')].find((u) => /^(https:\/\/|\/(?!\/))/.test(u || ''));
             if (src) {
@@ -1030,7 +1053,7 @@
             audioLayer.append(tag);
         }
         function paintFull() {
-            const on = fullscreenElement() === root;
+            const on = fullscreenElement() === fsEl;
             root.classList.toggle('is-fullscreen', on);
             fullBtn.innerHTML = on ? ICON.exit : ICON.full;
             const label = on ? 'Exit fullscreen (f)' : 'Fullscreen (f)';
@@ -1071,7 +1094,32 @@
 
         // ── Actions ──────────────────────────────────────────
         const api = {
-            root, video,
+            root, slot, get video() { return video; },
+            /** The host's new element (a new method, a reconnect): the same controls follow it, nothing is drawn again,
+             *  so focus stays where it was. The sound, the speed and the captions are the caller's to carry
+             *  (OVPlayer.create's setMedia does); a wrapped player puts it where the old one was. */
+            setMedia(next) {
+                if (!next || next === video || next.__ovPlayer) return api;
+                const was = video;
+                for (const [tracks, type, f, o] of bound) { const t = tracks ? was.textTracks : was; if (t && t.removeEventListener) t.removeEventListener(type, f, o); }
+                delete was.__ovPlayer;
+                was.classList.remove('ov-player-video');
+                if (!inPlace && was.parentNode === root) root.replaceChild(next, was);
+                video = next;
+                video.__ovPlayer = api;
+                video.controls = false;
+                video.removeAttribute('controls');
+                video.classList.add('ov-player-video');
+                for (const [tracks, type, f, o] of bound) { const t = tracks ? video.textTracks : video; if (t && t.addEventListener) t.addEventListener(type, f, o); }
+                endPosterCheck();
+                stallStop();
+                stall = stallGuard(video);
+                if (!video.paused) { root.classList.remove('is-start'); stallStart(); }
+                captionsUp = null;
+                paintTime(); paintBuffered(); paintPlay(); paintVolume(); applyCaptionPreference(); paintCaptions(); applyDescriptionsPreference(); paintSpeed(); paintAudioOnly();
+                liftCaptions(!root.classList.contains('is-idle'));
+                return api;
+            },
             toggle() {
                 if (video.paused || video.ended) { const p = video.play(); if (p && p.catch) p.catch(() => paintPlay()); } else video.pause();
             },
@@ -1114,8 +1162,8 @@
             },
             toggleFullscreen() {
                 if (fullscreenElement()) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
-                else if (root.requestFullscreen) root.requestFullscreen().catch(() => {});
-                else if (root.webkitRequestFullscreen) root.webkitRequestFullscreen();
+                else if (fsEl.requestFullscreen) fsEl.requestFullscreen().catch(() => {});
+                else if (fsEl.webkitRequestFullscreen) fsEl.webkitRequestFullscreen();
                 else if (video.webkitEnterFullscreen) video.webkitEnterFullscreen();
             },
         };
@@ -1214,7 +1262,7 @@
 
         // The picture: a click plays or pauses (mouse); a tap shows the controls, a double tap seeks ±10 s (touch).
         let lastTap = 0;
-        video.addEventListener('pointerup', (e) => {
+        onMedia('pointerup', (e) => {
             if (e.pointerType !== 'touch') { api.toggle(); return; }
             const now = Date.now();
             if (now - lastTap < 300) {
@@ -1231,12 +1279,14 @@
             lastTap = now;
             if (!video.paused) setIdle(true);
         });
-        video.addEventListener('dblclick', () => api.toggleFullscreen());
+        onMedia('dblclick', () => api.toggleFullscreen());
 
         root.addEventListener('pointerdown', () => { current = api; });
         root.addEventListener('focusin', () => { current = api; });
         root.addEventListener('pointermove', wake);
         root.addEventListener('focusin', wake);
+        // In place the layer lets the pointer through to the picture, which is not inside it: the picture wakes the bar.
+        if (inPlace) { onMedia('pointermove', wake); onMedia('pointerdown', () => { current = api; }); }
         // Tap-away dismisses the caption menu (on a short player the menu covers
         // the CC button, and touch has no Escape).
         root.addEventListener('pointerdown', (e) => {
@@ -1267,10 +1317,10 @@
             const tv = !!(document.documentElement && document.documentElement.classList && document.documentElement.classList.contains('ov-tv'));
             let handled = true;
             if (k === ' ' || k === 'k' || k === 'K') { if (tag === 'BUTTON' && k === ' ') return; api.toggle(); }
-            else if (k === 'j' || k === 'J') api.skip(-10);
-            else if (k === 'l' || k === 'L') api.skip(10);
-            else if (k === 'ArrowLeft' && !onSlider) api.skip(-5);
-            else if (k === 'ArrowRight' && !onSlider) api.skip(5);
+            else if (seeks && (k === 'j' || k === 'J')) api.skip(-10);
+            else if (seeks && (k === 'l' || k === 'L')) api.skip(10);
+            else if (seeks && k === 'ArrowLeft' && !onSlider) api.skip(-5);
+            else if (seeks && k === 'ArrowRight' && !onSlider) api.skip(5);
             else if (k === 'ArrowUp' && !onSlider && !tv) api.setVolume(video.volume + 0.05);
             else if (k === 'ArrowDown' && !onSlider && !tv) api.setVolume(video.volume - 0.05);
             else if (k === 'Home' && e.target === scrub) api.seek(0);
@@ -1284,45 +1334,46 @@
             }
             else if (k === 'Escape' && capMenu) { closeCaptionMenu(); ccBtn.focus(); }
             else if (k === 'd' || k === 'D') api.toggleDescriptions();
-            else if (/^[0-9]$/.test(k)) api.seek(duration() * Number(k) / 10);
+            else if (seeks && /^[0-9]$/.test(k)) api.seek(duration() * Number(k) / 10);
             else if (VOLUME_KEYS.test(k)) volumeKey(api, k);
             else handled = false;
             if (handled) { e.preventDefault(); wake(); }
         });
 
         // ── Media events ─────────────────────────────────────
-        video.addEventListener('play', () => { root.classList.remove('is-start'); paintPlay(); paintVolume(); current = api; session(api, options); if (ambient) ambient.start(); });
-        video.addEventListener('pause', () => { clearGap(false); paintPlay(); paintVolume(); stopDescriptionSpeech(); if (ambient) ambient.stop(); clearTimeout(idleTimer); setIdle(false); });
-        video.addEventListener('ended', paintPlay);
-        video.addEventListener('timeupdate', () => { paintTime(); checkSound(); paintDescriptionCue(); if (gapAt != null && root.classList.contains('is-gap') && !video.paused && video.currentTime > gapAt + 0.25) clearGap(); });
-        video.addEventListener('emptied', () => { silent = false; soundKnown = false; playedFrom = null; describedText = null; adLine.textContent = ''; paintVolume(); root.classList.remove('is-audio'); });
-        video.addEventListener('durationchange', paintTime);
-        video.addEventListener('loadedmetadata', () => { paintTime(); paintCaptions(); paintAudioOnly(); applyDescriptionsPreference(); });
-        video.addEventListener('progress', paintBuffered);
-        video.addEventListener('volumechange', paintVolume);
-        video.addEventListener('ratechange', paintSpeed);
-        video.addEventListener('waiting', () => { if (gapHoldWanted() && !video.paused && !seekingNow) showGap(); else root.classList.add('is-waiting'); });
-        video.addEventListener('stalled', () => { if (gapHoldWanted() && !video.paused && !seekingNow && bufferedAhead() < 3) showGap(); });
-        video.addEventListener('playing', () => { clearGap(); root.classList.remove('is-waiting', 'is-error'); message.textContent = ''; if (playedFrom == null) playedFrom = video.currentTime || 0; paintPlay(); wake(); });
+        onMedia('play', () => { root.classList.remove('is-start'); paintPlay(); paintVolume(); current = api; session(api, options); if (ambient) ambient.start(); });
+        onMedia('pause', () => { clearGap(false); paintPlay(); paintVolume(); stopDescriptionSpeech(); if (ambient) ambient.stop(); clearTimeout(idleTimer); setIdle(false); });
+        onMedia('ended', paintPlay);
+        onMedia('timeupdate', () => { paintTime(); checkSound(); paintDescriptionCue(); if (gapAt != null && root.classList.contains('is-gap') && !video.paused && video.currentTime > gapAt + 0.25) clearGap(); });
+        onMedia('emptied', () => { silent = false; soundKnown = false; playedFrom = null; describedText = null; adLine.textContent = ''; paintVolume(); root.classList.remove('is-audio'); });
+        onMedia('durationchange', paintTime);
+        onMedia('loadedmetadata', () => { paintTime(); paintCaptions(); paintAudioOnly(); applyDescriptionsPreference(); });
+        onMedia('progress', paintBuffered);
+        onMedia('volumechange', paintVolume);
+        onMedia('ratechange', paintSpeed);
+        onMedia('waiting', () => { if (gapHoldWanted() && !video.paused && !seekingNow) showGap(); else root.classList.add('is-waiting'); });
+        onMedia('stalled', () => { if (gapHoldWanted() && !video.paused && !seekingNow && bufferedAhead() < 3) showGap(); });
+        onMedia('playing', () => { clearGap(); root.classList.remove('is-waiting', 'is-error'); message.textContent = ''; if (playedFrom == null) playedFrom = video.currentTime || 0; paintPlay(); wake(); });
         // Playing starts the idle count (a tap on play ran wake() while the video was still paused, so nothing ever hid the
         // bar: the owner, 12-05, "the controls never go away"); a pause shows the bar for good.
-        video.addEventListener('seeked', () => { stopDescriptionSpeech(); describedText = null; adLine.textContent = ''; if (!soundKnown) playedFrom = video.currentTime || 0; });
-        video.addEventListener('canplay', () => root.classList.remove('is-waiting'));
+        onMedia('seeked', () => { stopDescriptionSpeech(); describedText = null; adLine.textContent = ''; if (!soundKnown) playedFrom = video.currentTime || 0; });
+        onMedia('canplay', () => root.classList.remove('is-waiting'));
         // 4.466.0 (12-17: a recording whose first video frame lasts 8 s left Firefox 162 at 0:00 under a spinner with the
         // next 16 s already buffered): stallGuard steps over the spot while the video plays.
-        const stall = stallGuard(video);
+        let stall = stallGuard(video);
         let stallTimer = 0;
         const stallStop = () => { if (stallTimer) { clearInterval(stallTimer); stallTimer = 0; } stall.reset(); };
-        video.addEventListener('seeking', () => stall.seeking());
-        video.addEventListener('play', () => {
-            if (stallTimer || typeof setInterval !== 'function') return;
+        onMedia('seeking', () => stall.seeking());
+        const stallStart = () => {
+            if (!seeks || stallTimer || typeof setInterval !== 'function') return;
             stallTimer = setInterval(() => {
                 if (!video.isConnected || video.paused || video.ended) { stallStop(); return; }
                 stall.tick();
             }, 500);
             if (stallTimer && typeof stallTimer.unref === 'function') stallTimer.unref();
-        });
-        for (const e of ['pause', 'ended', 'emptied']) video.addEventListener(e, stallStop);
+        };
+        onMedia('play', stallStart);
+        for (const e of ['pause', 'ended', 'emptied']) onMedia(e, stallStop);
         // 4.317.0 (the owner's phone, 11-18: "This video could not be played" printed across the play button, "improve"):
         // a failed video is a card of its own over the picture: the sign, what happened in plain words (offline, or the
         // file), and Try again, which loads the source again. The big play button stands down while it shows.
@@ -1363,8 +1414,8 @@
             if (gapTimer) clearTimeout(gapTimer);
             gapTimer = setTimeout(() => { gapTimer = null; showError(); }, Math.max(0, gapErrorMs));
         }
-        video.addEventListener('seeking', () => { seekingNow = true; });
-        video.addEventListener('seeked', () => { seekingNow = false; });
+        onMedia('seeking', () => { seekingNow = true; });
+        onMedia('seeked', () => { seekingNow = false; });
 
         const showError = () => {
             clearGap();
@@ -1386,7 +1437,7 @@
             });
             message.append(sign, words, again);
         };
-        video.addEventListener('error', () => { if (gapHoldWanted()) deferError(); else showError(); });
+        onMedia('error', () => { if (gapHoldWanted()) deferError(); else showError(); });
         // 4.319.0: a source that failed before this script ran (a fast 404 while the page was still loading) fired its
         // error with nobody listening; the card shows for it now too, instead of a play button that never plays.
         if (video.error) showError();
@@ -1394,11 +1445,11 @@
             const onTracks = () => { applyCaptionPreference(); paintCaptions(); paintDescriptions(); captionsUp = null; liftCaptions(!root.classList.contains('is-idle')); };
             // A <track>'s cues arrive after it loads: place them by where the bar is then.
             for (const tr of video.querySelectorAll('track')) tr.addEventListener('load', () => { captionsUp = null; liftCaptions(!root.classList.contains('is-idle')); });
-            video.textTracks.addEventListener('addtrack', onTracks);
-            video.textTracks.addEventListener('change', onTracks);
+            onMedia('addtrack', onTracks, undefined, true);
+            onMedia('change', onTracks, undefined, true);
         }
         // The next video in this <video>: the saved choice applies to it (and its tracks, new or reused) at once.
-        for (const e of ['emptied', 'loadstart', 'loadedmetadata']) video.addEventListener(e, () => { if (syncCaptionItem()) { applyCaptionPreference(); paintCaptions(); } });
+        for (const e of ['emptied', 'loadstart', 'loadedmetadata']) onMedia(e, () => { if (syncCaptionItem()) { applyCaptionPreference(); paintCaptions(); } });
         // A caption choice that lands later (the account's, pulled after the first frame; another player or tab) applies
         // here until the viewer chooses in this player; a player that has left the page stops listening.
         const onCaptionPrefs = (e) => {
