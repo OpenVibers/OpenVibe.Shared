@@ -84,6 +84,7 @@ const BROWSER = Object.freeze([
     'ov-stream-player.js', // reusable playback selection and lifecycle (4.468.0); loaded by the calling player
     'ov-player-core.js',   // OVPlayer.create(box, { preset, controls, data }): one player from the parts below, loaded by a page that asks
     'ov-seek-preview.js',  // OVSeekPreview: where the seek bar's hover pictures come from (frames, sprite, VTT, retry); ov-player-core loads it
+    'ov-player-canvas.js', // OVPlayerCanvas: a host's JSMpeg <canvas> as the one player's media; ov-player-core loads it for create's canvas
     'ov-picker.js',         // 4.264.0: OpenVibePicker, the animated picker for every choice (the composer loads it)
     'ov-stage.js',          // 4.309.0: OpenVibeStage, our product-demo kit (scripted beats, a cursor, a phone scene, Calm/Off, Pause)
     'ov-speak.js',          // 4.308.0: OpenVibeSpeak, answers read aloud (this device's voices or OpenVibe's; ov-session loads it)

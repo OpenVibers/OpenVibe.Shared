@@ -6,7 +6,7 @@
  *       live: true,                              // push cues as they arrive: cap.push({ text, speaker?, sound?, durMs? })
  *       prefs,                                   // OVPlayerPrefs-like { get, set, on } (default: window.OVPlayerPrefs)
  *   });
- *   cap.setTracks(tracks); cap.setLanguage(lang); cap.push(cue); cap.destroy();
+ *   cap.setTracks(tracks); cap.setLanguage(lang); cap.push(cue); cap.setVideo(next); cap.destroy();
  *
  * Rendering: a two-line rolling pair (the cue before, dimmer, above the current one) over a
  * translucent card, never over the player's own controls (it sits above the controls zone;
@@ -18,7 +18,8 @@
  *
  * With no tracks given and a <video> with a captions <track>, the track's cues are adopted
  * (read hidden, so nothing doubles up) — the VOD path. Live hosts push cues (the X7 engines).
- * Times are the video's own milliseconds (from/to in ms, like the frames index).
+ * Times are the video's own milliseconds (from/to in ms, like the frames index); with no video, or a <canvas> picture
+ * (no clock of its own), live cues run on the time since attach.
  */
 (function (root) {
     'use strict';
@@ -77,13 +78,17 @@
         if (!box) return null;
         const doc = box.ownerDocument || document;
         const prefs = opts.prefs || root.OVPlayerPrefs || null;
-        const video = opts.video || (box.querySelector ? box.querySelector('video') : null);
+        let video = opts.video || (box.querySelector ? box.querySelector('video') : null), onLoad = null;
         const live = !!opts.live;
         const t0 = (root.performance && root.performance.now) ? root.performance.now() : Date.now();
-        const nowMs = () => {
-            if (video && Number.isFinite(video.currentTime)) return video.currentTime * 1000;
-            return ((root.performance && root.performance.now) ? root.performance.now() : Date.now()) - t0;
-        };
+        // Live cues are stamped on the caption clock: the video's time plus a shift that a replacement element (a
+        // reconnect whose clock starts again at 0) takes up, so that clock never runs back and a line keeps its end.
+        // A <canvas> picture (JSMpeg, dressed by ov-player-canvas.js) has no clock: its currentTime stays 0, so its
+        // captions run on the time since attach, as with no video at all.
+        let shiftMs = 0;
+        const wallMs = () => ((root.performance && root.performance.now) ? root.performance.now() : Date.now()) - t0;
+        const mediaMs = (v) => (v && v.localName !== 'canvas' && Number.isFinite(v.currentTime) ? v.currentTime * 1000 : wallMs());
+        const nowMs = () => mediaMs(video) + shiftMs;
 
         const el = doc.createElement('div');
         el.className = 'ovc';
@@ -304,6 +309,19 @@
                 paint();
             },
             cues: cuesNow,
+            /** The host's new element (a reconnect): the same captions follow it. A live line on screen stays until its own
+             *  end: when the new element's clock is behind the caption clock (it started again), the caption clock carries
+             *  on from where it was; one at or ahead of it is taken as it is. Track cues keep the media's own time. */
+            setVideo(next) {
+                if (destroyed || !next || next === video) return;
+                if (video) { video.removeEventListener('loadedmetadata', adoptPlayerCc); if (onLoad) video.removeEventListener('loadedmetadata', onLoad); }
+                const was = nowMs();
+                video = next;
+                if (live) shiftMs = Math.max(0, was - mediaMs(next));
+                if (onLoad) { video.addEventListener('loadedmetadata', onLoad); adoptNativeTracks(); }
+                lastKey = '';
+                paint();
+            },
             destroy() {
                 destroyed = true;
                 if (raf && root.cancelAnimationFrame) root.cancelAnimationFrame(raf);
@@ -332,7 +350,7 @@
             else {
                 adoptNativeTracks();
                 if (video) {
-                    const onLoad = () => { adoptNativeTracks(); lang = pickLang(prefGet('captionLang', 'auto')); lastKey = ''; paint(); };
+                    onLoad = () => { adoptNativeTracks(); lang = pickLang(prefGet('captionLang', 'auto')); lastKey = ''; paint(); };
                     video.addEventListener('loadedmetadata', onLoad);
                     const prevDestroy = handle.destroy;
                     handle.destroy = () => { video.removeEventListener('loadedmetadata', onLoad); prevDestroy(); };

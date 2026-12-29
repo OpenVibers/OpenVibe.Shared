@@ -18,16 +18,20 @@
  * Like player.js it drives only the media element: the host still owns the source, its tech and its data.
  * Only the files a page needs are loaded, beside this file, when create() runs; no page loads this file first.
  * destroy() takes every part away, the listeners they added included, and gives the <video> back as it was.
+ * A host that keeps its own picture (OpenVibe.Live, all off by default): controls: { player: { inPlace, mount, buttons,
+ * fullscreen, live } } (player.js); canvas: { play, pause, volume, mute, paused } for a JSMpeg <canvas>, whose play,
+ * volume and mute go to the host; p.setMedia(el) when the host replaces its element: every part follows it, with the
+ * sound, the speed and the captions.
  */
 (function (root) {
     'use strict';
     if (typeof document === 'undefined' || root.OVPlayer) return;
-    const PARTS_REV = { 'player.js': 'c5efec87294d', 'player.css': '0231bfa67b8a', 'player-prefs.js': '19300ce12109', 'ov-captions.js': 'a90bd29ea25d', 'ov-timeline.js': '8cf34459449f', 'ov-seek-preview.js': '79f58e783366', 'ov-float.js': 'd485c749e443' };
+    const PARTS_REV = { 'player.js': 'c5efec87294d', 'player.css': '0231bfa67b8a', 'player-prefs.js': '19300ce12109', 'ov-captions.js': 'a90bd29ea25d', 'ov-timeline.js': '8cf34459449f', 'ov-seek-preview.js': '79f58e783366', 'ov-float.js': 'd485c749e443', 'ov-player-canvas.js': 'b90160be95c8' };
     const at = /^(https?:\/\/[^?#]*\/)/.exec((document.currentScript && document.currentScript.src) || '');
     const BASE = at ? at[1] : '/shared/';
     const warn = (m) => { try { root.console.warn(`OVPlayer: ${m}`); } catch { /* no console */ } };
     const loads = new Map();
-    const GLOBALS = { 'player.js': 'OpenVibePlayer', 'player-prefs.js': 'OVPlayerPrefs', 'ov-captions.js': 'OVCaptions', 'ov-timeline.js': 'OpenVibeTimeline', 'ov-seek-preview.js': 'OVSeekPreview', 'ov-float.js': 'OVFloat' };
+    const GLOBALS = { 'player.js': 'OpenVibePlayer', 'player-prefs.js': 'OVPlayerPrefs', 'ov-captions.js': 'OVCaptions', 'ov-timeline.js': 'OpenVibeTimeline', 'ov-seek-preview.js': 'OVSeekPreview', 'ov-float.js': 'OVFloat', 'ov-player-canvas.js': 'OVPlayerCanvas' };
 
     /** One file beside this one, once per page; a script whose name the page already has, or a sheet it links, is not asked again. */
     function need(file) {
@@ -55,6 +59,11 @@
         finally { P.addEventListener = add; }
     }
     const on = (t, type, f) => { t.addEventListener(type, f); return () => t.removeEventListener(type, f); };
+
+    // A <canvas> picture (JSMpeg) with the host's canvas: { play, pause, volume, mute, paused } is dressed as media by
+    // ov-player-canvas.js, loaded only then; setMedia() carries these from the old element to the new one.
+    const SOUNDS = ['volume', 'muted', 'playbackRate', 'defaultPlaybackRate'];
+    const canvasOf = (opts, c, how) => (opts.canvas && root.OVPlayerCanvas ? root.OVPlayerCanvas[how](c, opts.canvas) : c);
 
     const PARTS = new Map();
     function use(name, part) { PARTS.set(String(name), part); return root.OVPlayer; }
@@ -118,19 +127,22 @@
         // player.js enhances every video[data-ov-player] when it loads: the mark waits until this part has enhanced it.
         prepare(ctx) { if (!root.OpenVibePlayer && ctx.media.hasAttribute('data-ov-player')) { ctx.mark = true; ctx.media.removeAttribute('data-ov-player'); } },
         mount(ctx, o) {
-            const m = ctx.media, controls = m.hasAttribute('controls'), ours = !m.__ovPlayer;
-            const l = ledger(() => root.OpenVibePlayer.enhance(m, o));
+            const m = ctx.media, ours = !m.__ovPlayer, offs = [];
+            let controls = m.hasAttribute('controls');
+            const run = (f) => { const l = ledger(f); offs.push(l.off); return l.value; };
+            const api = run(() => root.OpenVibePlayer.enhance(m, o));
             if (ctx.mark) m.setAttribute('data-ov-player', '');
-            const wrap = m.closest('.ov-player');
+            const wrap = api.root;
             ctx.player = wrap;
-            return { api: l.value, destroy() {
-                l.off();
+            return { api, move(next) { controls = next.hasAttribute('controls'); run(() => api.setMedia(next)); }, destroy() {
+                offs.splice(0).forEach((off) => off());
+                const v = api.video;
                 if (!ours || !wrap || !wrap.parentNode) return;
-                wrap.parentNode.insertBefore(m, wrap);
+                if (wrap.contains(v)) wrap.parentNode.insertBefore(v, wrap);
                 wrap.remove();
-                delete m.__ovPlayer;
-                m.classList.remove('ov-player-video');
-                if (controls) m.setAttribute('controls', '');
+                delete v.__ovPlayer;
+                v.classList.remove('ov-player-video');
+                if (controls) v.setAttribute('controls', '');
             } };
         } });
 
@@ -140,7 +152,7 @@
         (ctx.media && [...(ctx.media.textTracks || [])].some((t) => t.kind === 'captions' || t.kind === 'subtitles')));
     use('captions', { files: ['player-prefs.js', 'ov-captions.js'], when: captionable, mount(ctx, o) {
         const c = root.OVCaptions.attach(ctx.player || ctx.box, { video: ctx.media, ...(ctx.data.tracks ? { tracks: ctx.data.tracks } : {}), ...o });
-        return c && { api: c, destroy: () => c.destroy() };
+        return c && { api: c, move: (next) => c.setVideo(next), destroy: () => c.destroy() };
     } });
 
     // The hover pictures' reader only with data.framesUrl; a live bar only with data.timeline (it draws the host's ranges;
@@ -151,7 +163,8 @@
     // goes in (the host's overlay on the picture) instead of the player's scrubber's place.
     use('timeline', { files: (ctx) => (ctx.data.framesUrl ? ['ov-seek-preview.js', 'ov-timeline.js'] : ['ov-timeline.js']),
         when: (ctx, o) => o.mode === 'vod' || !!ctx.data.timeline, mount(ctx, o) {
-        const m = ctx.media, d = ctx.data, live = o.mode !== 'vod';
+        const d = ctx.data, live = o.mode !== 'vod';
+        let m = ctx.media;
         const { chapters, seek: hostSeek, playhead, mount: into, ...opts } = o;
         const hosted = typeof hostSeek === 'function';
         const host = document.createElement('div');
@@ -161,8 +174,8 @@
         // The media's length, or data.durationMs while the media has said none (preload=none, a long fragmented MP4).
         const ms = () => { const own = m.duration * 1000; return own > 0 && own < Infinity ? own : +d.durationMs > 0 ? +d.durationMs : NaN; };
         const vod = () => ({ start: 0, ranges: [{ from: 0, to: ms() }], liveEdge: ms(), windowEnd: ms(), ...(chapters !== false && d.chapters ? { chapters: d.chapters } : {}) });
-        let tl = null, detach = null, gone = false, want = null, was = NaN;
-        const offs = [];
+        let tl = null, gone = false, want = null, was = NaN;
+        const offs = [], bound = [];
         const atLive = (at) => live && tl.segments().liveEdge - at <= 1000;   // the bar's own LIVE rule
         // The host's place moves the bar and says whether it is at the live edge, either way (a host may start behind it, or
         // rewind with its own buttons). A scrub is never moved; nor is a seek the host has not done yet: a place on the
@@ -190,11 +203,7 @@
                 if (a === 'golive' && !live) tl.seek(ms(), 'button');
                 if (typeof o.onAction === 'function') o.onAction(a, atMs, x);
             } });
-            if (hosted) offs.push(on(m, 'timeupdate', fromHost), on(m, 'seeked', fromHost));
-            else {
-                detach = tl.bindVideo(m, { startMs: Number.isFinite(d.startMs) ? d.startMs : live ? d.timeline.start : 0 });
-                if (live) offs.push(on(m, 'timeupdate', () => ctx.setEdge(atLive(tl.position()))));
-            }
+            bind();
             // The bar's kept place (broadcastId, or options.position) is played from again; otherwise it shows the media's.
             if (!live) {
                 const at = tl.position(), now = hosted ? (typeof playhead === 'function' ? +playhead() : at) : (m.currentTime || 0) * 1000;
@@ -204,12 +213,23 @@
             const css = document.getElementById('ovt-timeline-css');
             if (css && !css.sheet) offs.push(on(css, 'load', place)); else place();
         };
-        offs.push(on(m, 'loadedmetadata', start), on(m, 'durationchange', start));
+        // What listens to the media, bound again to the host's new element when it moves.
+        function bind() {
+            bound.splice(0).forEach((off) => off && off());
+            bound.push(on(m, 'loadedmetadata', start), on(m, 'durationchange', start));
+            if (!tl) return;
+            if (hosted) bound.push(on(m, 'timeupdate', fromHost), on(m, 'seeked', fromHost));
+            else {
+                bound.push(tl.bindVideo(m, { startMs: Number.isFinite(d.startMs) ? d.startMs : live ? d.timeline.start : 0 }));
+                if (live) bound.push(on(m, 'timeupdate', () => ctx.setEdge(atLive(tl.position()))));
+            }
+        }
+        bind();
         start();
-        return { api: { get timeline() { return tl; }, setPosition: (at) => setAt(+at) }, destroy() {
+        return { api: { get timeline() { return tl; }, setPosition: (at) => setAt(+at) }, move(next) { m = next; bind(); start(); if (hosted) fromHost(); }, destroy() {
             gone = true;
             offs.splice(0).forEach((off) => off());
-            if (detach) detach();
+            bound.splice(0).forEach((off) => off && off());
             if (tl) tl.destroy();
             if (host.parentNode) { if (scrub && !into) host.replaceWith(scrub); else host.remove(); }
             if (keep && keep.parentNode) keep.replaceWith(scrub);
@@ -241,10 +261,11 @@
     }
 
     const filesOf = (part, ctx, o) => (typeof part.files === 'function' ? part.files(ctx, o) : part.files || []);
-    /** The files create() would ask for (beside this one) for a preset, its controls and its data, a <video> with no tracks. */
-    function files(preset, { controls, data } = {}) {
+    /** The files create() would ask for (beside this one) for a preset, its controls and its data, a <video> with no tracks
+     *  (canvas: a host's <canvas> picture). */
+    function files(preset, { controls, data, canvas } = {}) {
         const ctx = { data: data || {}, media: null };
-        const out = [];
+        const out = canvas ? ['ov-player-canvas.js'] : [];
         for (const [name, o] of plan(PRESETS[preset] ? preset : 'recording', controls)) {
             const part = PARTS.get(name);
             if (!part.when || part.when(ctx, o)) for (const f of filesOf(part, ctx, o)) if (!out.includes(f)) out.push(f);
@@ -255,10 +276,12 @@
     function create(box, opts = {}) {
         let preset = opts.preset || 'recording';
         if (!PRESETS[preset]) { warn(`no preset is called "${preset}"; using recording`); preset = 'recording'; }
-        const media = box && (box.matches('video, audio') ? box : box.querySelector('video, audio'));
+        const pick = (sel) => box && (box.matches(sel) ? box : box.querySelector(sel));
+        const media = pick('video, audio') || (opts.canvas ? pick('canvas') : null);
         if (!media) throw new TypeError('OVPlayer.create(box): the box holds no <video> or <audio>');
         const afters = [];
-        const ctx = { box: media === box ? box.parentNode : box, media, data: opts.data || {}, preset, player: null, after: (f) => afters.push(f),
+        const ctx = { box: media === box ? box.parentNode : box, media, data: opts.data || {}, preset, player: null, up: false,
+            after: (f) => (ctx.up ? f() : afters.push(f)),
             // A live player starts at the live edge; the timeline part says when a seek leaves it or the playhead reaches it.
             edge: true, edges: [], setEdge(at) { if (ctx.edge === !!at) return; ctx.edge = !!at; ctx.edges.slice().forEach((f) => f(ctx.edge)); } };
         const mounted = new Map();
@@ -266,16 +289,43 @@
         const handle = {
             preset, media, parts: [],
             part: (name) => (mounted.has(name) ? mounted.get(name).api : null),
+            // The host's new element (a new method, a reconnect): the sound and the speed go over to it, then every part
+            // follows, the player first (the same bar, so nothing flickers and focus stays); a part with no move of its
+            // own (prefs) is mounted again on it, and finds the sound it keeps already there.
+            setMedia(next) {
+                const was = ctx.media;
+                // An element another player drives is not ours to take: refused before its sound or its dress is touched.
+                if (gone || !next || next === was || next.__ovPlayer) return handle;
+                if (opts.canvas && !root.OVPlayerCanvas) { need('ov-player-canvas.js').then(() => handle.setMedia(next), (e) => warn(e.message)); return handle; }
+                canvasOf(opts, next, 'stand');
+                for (const k of SOUNDS) { try { if (next[k] !== was[k] && was[k] != null) next[k] = was[k]; } catch { /* a value it will not take */ } }
+                ctx.media = handle.media = next;
+                for (const [name, m] of [...mounted].sort(([a], [b]) => (b === 'player') - (a === 'player'))) {
+                    try {
+                        if (m.move) { m.move(next, was); continue; }
+                        m.destroy();
+                        const r = PARTS.get(name).mount(ctx, m.o);
+                        if (r) mounted.set(name, { ...(typeof r === 'function' ? { destroy: r } : r), o: m.o });
+                    } catch (e) { warn(`${name} did not follow the new picture: ${e.message}`); }
+                }
+                canvasOf(opts, was, 'unstand');
+                return handle;
+            },
             destroy() {
                 gone = true;
                 for (const [, m] of [...mounted].reverse()) { try { m.destroy(); } catch (e) { warn(e.message); } }
                 mounted.clear();
                 handle.parts.length = 0;
+                canvasOf(opts, ctx.media, 'unstand');
             },
         };
         const wanted = plan(preset, opts.controls);
         for (const [name] of wanted) if (PARTS.get(name).prepare) PARTS.get(name).prepare(ctx);
         handle.ready = (async () => {
+            if (opts.canvas) {
+                // A player destroyed while the file came dresses nothing: the canvas stays the host's, for its next player.
+                try { await need('ov-player-canvas.js'); if (!gone) canvasOf(opts, ctx.media, 'stand'); } catch (e) { warn(e.message); }
+            }
             for (const [name, o] of wanted) {
                 const part = PARTS.get(name);
                 try {
@@ -283,10 +333,11 @@
                     for (const f of filesOf(part, ctx, o)) await need(f);
                     if (gone) break;
                     const r = part.mount(ctx, o);
-                    if (r) { mounted.set(name, typeof r === 'function' ? { destroy: r } : r); handle.parts.push(name); }
+                    if (r) { mounted.set(name, { ...(typeof r === 'function' ? { destroy: r } : r), o }); handle.parts.push(name); }
                 } catch (e) { warn(`${name} is left out: ${e.message}`); }
             }
             if (ctx.mark && !media.hasAttribute('data-ov-player')) media.setAttribute('data-ov-player', '');
+            ctx.up = true;
             if (!gone) for (const f of afters.splice(0)) { try { f(); } catch (e) { warn(e.message); } }
             return handle;
         })();

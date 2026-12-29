@@ -32,8 +32,11 @@ const BUDGETS = Object.freeze({
 // and every file its parts ask for, minified and brotli as /shared sends them (test/ov-player-core.test.js). Before the
 // parts loaded only what a page needs (4.565.0): recording and clip 36 598, live 33 083, audio 23 112. Each grew by 400 for
 // a live player that keeps its own picture (the bar hands seeks to the host and sits in its overlay; 1x at the live edge,
-// OpenVibe.Live #2106): +415 bytes in ov-player-core.js, which every preset loads.
-const PLAYER_PRESETS = Object.freeze({ recording: 32400, clip: 32400, live: 20900, audio: 20900 });
+// OpenVibe.Live #2106): +415 bytes in ov-player-core.js, which every preset loads. Each grew by 900 more for the shared
+// player on a host's own picture (OpenVibe.Live ask 57): in place, the host's buttons and stage, the live keys, and
+// setMedia moving every part to a new element: +881 bytes over core, player.js and player.css (the canvas stand-in is
+// its own file, ov-player-canvas.js, loaded only for a host's canvas).
+const PLAYER_PRESETS = Object.freeze({ recording: 33300, clip: 33300, live: 21800, audio: 21800 });
 
 const kb2 = (n) => (n / KB).toFixed(2);
 // The smallest budget, in tenths of a KB, that holds `bytes`.

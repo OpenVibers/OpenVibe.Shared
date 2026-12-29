@@ -13,6 +13,12 @@
 // And a live host that keeps its own picture (OpenVibe.Live #2106: ?preset=live&host=1), at 390 and 1280: the bar sits in
 // the host's overlay on the video, each press on it goes to the host (which plays an earlier part or the recording from
 // its own zero) and the bar takes its place from the host; the kept speed plays on a rewind and 1x at the live edge.
+// And the shared bar on that host's picture (OpenVibe.Live ask 57, ?preset=live&host=1&bar=1, then &canvas=1), at 390 and
+// 1280: the <video> stays where the host put it, unwrapped, and a host move of it (the mini player) leaves the bar; the
+// host's buttons stand in the row in its order, each a 44 px target on touch that reaches the host; Fullscreen fills the
+// host's stage with its chat; J/L, 0-9 and the arrows do not seek a live picture; a canvas's play, volume and mute go to
+// the host's functions; and a <video> swapped mid-play (a reconnect) keeps the same bar, never taken out, with the volume,
+// the mute, the captions and the focus it had, while the old element is left with no listener.
 const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
@@ -35,19 +41,24 @@ const STUB = `<script>
 (() => {
     const live = /preset=live/.test(location.search);
     const v = document.querySelector('.box video');
-    let playing = false, t = 0;
-    Object.defineProperty(v, 'paused', { get: () => !playing });
-    Object.defineProperty(v, 'ended', { get: () => false });
-    Object.defineProperty(v, 'duration', { get: () => (live ? Infinity : 3000) });
-    Object.defineProperty(v, 'readyState', { get: () => 4 });
-    Object.defineProperty(v, 'currentTime', { get: () => t, set: (x) => { t = +x; for (const e of ['seeking', 'timeupdate', 'seeked']) v.dispatchEvent(new Event(e)); } });
-    v.play = () => { playing = true; v.dispatchEvent(new Event('play')); v.dispatchEvent(new Event('playing')); return Promise.resolve(); };
-    v.pause = () => { playing = false; v.dispatchEvent(new Event('pause')); };
+    const fake = window.__fake = (v) => {
+        let playing = false, t = 0;
+        Object.defineProperty(v, 'paused', { get: () => !playing });
+        Object.defineProperty(v, 'ended', { get: () => false });
+        Object.defineProperty(v, 'duration', { get: () => (live ? Infinity : 3000) });
+        Object.defineProperty(v, 'readyState', { get: () => 4 });
+        Object.defineProperty(v, 'currentTime', { get: () => t, set: (x) => { t = +x; for (const e of ['seeking', 'timeupdate', 'seeked']) v.dispatchEvent(new Event(e)); } });
+        v.play = () => { playing = true; v.dispatchEvent(new Event('play')); v.dispatchEvent(new Event('playing')); return Promise.resolve(); };
+        v.pause = () => { playing = false; v.dispatchEvent(new Event('pause')); };
+        return v;
+    };
+    fake(v);
     const P = EventTarget.prototype, add = P.addEventListener, rem = P.removeEventListener, kept = [];
     const cap = (o) => !!(o === true || (o && o.capture));
     const find = (t, ty, f, o) => kept.findIndex((k) => k[0] === t && k[1] === ty && k[2] === f && k[3] === cap(o));
     P.addEventListener = function (ty, f, o) { if (f && find(this, ty, f, o) < 0) kept.push([this, ty, f, cap(o)]); return add.call(this, ty, f, o); };
     P.removeEventListener = function (ty, f, o) { const i = find(this, ty, f, o); if (i >= 0) kept.splice(i, 1); return rem.call(this, ty, f, o); };
+    window.__on = (el) => kept.filter((k) => k[0] === el).length;
     window.__listeners = () => ({ video: kept.filter((k) => k[0] === v).length, window: kept.filter((k) => k[0] === window).length, document: kept.filter((k) => k[0] === document).length });
     window.__warned = [];
     const warn = console.warn; console.warn = (...a) => { window.__warned.push(a.join(' ')); warn.apply(console, a); };
@@ -282,6 +293,127 @@ async function checkHost(browser, base, width, mode) {
     }
 }
 
+async function checkInPlace(browser, base, width, mode, canvas) {
+    const label = `shared bar in place${canvas ? ' on a canvas' : ''} at ${width}, ${mode}`;
+    const touch = width < 700;
+    const p = await h.openPage(browser, await browser.newContext(), { width, height: touch ? 844 : 800 });
+    const ev = (js) => p.evaluate(js);
+    const press = async (x, y) => {
+        if (touch) {
+            await p.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+            await p.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+        } else {
+            await p.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+            await p.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 });
+            await p.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 });
+        }
+    };
+    const pic = canvas ? 'canvas' : 'video';
+    // A control on the picture: there, inside the picture, not covered, 44 px on touch; then pressed for real.
+    const control = async (sel, what) => {
+        const c = await h.eventually(async () => {
+            if (!touch) await p.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: width / 2, y: 200 });
+            else await ev(`document.querySelector('.ov-player').classList.remove('is-idle')`);
+            const r = await ev(`(() => { const e = document.querySelector(${JSON.stringify(sel)}), b = document.querySelector('.box').getBoundingClientRect(); if (!e) return null;
+                const r = e.getBoundingClientRect(), at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+                return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, h: r.height, shown: !e.hidden && r.width > 0, top: !!at && (at === e || e.contains(at)), on: at ? String(at.className || at.tagName) : '',
+                    onPicture: r.top >= b.top - 0.5 && r.bottom <= b.bottom + 0.5 && r.left >= b.left - 0.5 && r.right <= b.right + 0.5 }; })()`);
+            assert.ok(r && r.shown, `${label}: ${what} is there (${sel})`);
+            assert.ok(r.onPicture, `${label}: ${what} is on the picture`);
+            assert.ok(r.top, `${label}: nothing covers ${what} (${r.on} is on top)`);
+            return r;
+        });
+        if (touch) assert.ok(c.w >= 44 - 0.5 && c.h >= 44 - 0.5, `${label}: ${what} is a 44 px target on touch (${c.w}×${c.h})`);
+        await press(c.x, c.y);
+        return c;
+    };
+    try {
+        await p.goto(`${base}/docs/player-demo.html?preset=live&host=1&bar=1${canvas ? '&canvas=1' : ''}`, { maxMs: 8000 });
+        await ev(`document.documentElement.style.colorScheme = '${mode}'`);
+        const parts = await ev('window.demoPlayer.ready.then((x) => x.parts.slice())');
+        assert.deepStrictEqual(parts, canvas ? ['prefs', 'player', 'captions'] : ['prefs', 'player', 'captions', 'timeline'], `${label}: the parts are on`);
+        // In place: the picture is where the host put it, unwrapped; the controls are a layer over it.
+        assert.deepStrictEqual(await ev(`(() => { const m = document.querySelector('${pic}'); return [m.parentNode.className, !!m.closest('.ov-player'), document.querySelector('.ov-player').parentNode.className, m === window.demoPlayer.media]; })()`),
+            ['box', false, 'box', true], `${label}: the ${pic} stays in the host's box, unwrapped, and the controls sit beside it`);
+        if (canvas) assert.ok(await ev(`[...document.querySelectorAll('script[src]')].some((s) => /ov-player-canvas\.js/.test(s.src))`), `${label}: the canvas file is loaded`);
+        else assert.ok(!(await ev(`[...document.querySelectorAll('script[src]')].some((s) => /ov-player-canvas\.js/.test(s.src))`)), `${label}: no canvas file for a <video>`);
+        if (!canvas) await h.eventually(async () => assert.ok(await ev(`!!document.querySelector('.ov-player-bar > .ovp-timeline .ovtl-track')`), `${label}: the live bar takes the scrubber's place in the shared row`), { timeout: 8000 });
+
+        // The host's buttons: in the row, in its order, after the time and before Fullscreen; each reaches the host.
+        const order = await ev(`[...document.querySelector('.ov-player-row').querySelectorAll('button, .ov-player-time')].filter((b) => !b.hidden && getComputedStyle(b).display !== 'none').map((b) => b.className.replace(/^ov-player-btn /, '').split(' ')[0])`);
+        const at = (n) => order.indexOf(n);
+        assert.ok(at('ov-player-time') < at('demo-stats') && at('demo-stats') < at('demo-clip') && at('demo-clip') < at('demo-chat') && at('demo-chat') < at('ov-player-full'), `${label}: the host's buttons stand in the row in its order (${order.join(', ')})`);
+        for (const name of ['stats', 'clip', 'chat']) await control(`.demo-${name}`, `the host's ${name} button`);
+        await h.eventually(async () => assert.deepStrictEqual(await ev('window.demoHost.pressed'), ['stats', 'clip', 'chat'], `${label}: each press reaches the host`));
+        assert.ok(await ev(`(() => { const r = document.querySelector('.ov-player').getBoundingClientRect(); return [...document.querySelectorAll('.ov-player-row > *, .ov-player-slot > *')].every((e) => { const b = e.getBoundingClientRect(); return !b.width || (b.left >= r.left - 0.5 && b.right <= r.right + 0.5); }); })()`), `${label}: the whole row fits on the picture`);
+
+        // Play, mute: to the media, or for a canvas to the host's functions.
+        await control('.ov-player-play', 'Play');
+        if (canvas) {
+            await h.eventually(async () => assert.ok((await ev('window.demoHost.calls')).some((c) => c[0] === 'pause'), `${label}: Pause goes to the host`));
+            await control('.ov-player-play', 'Play');
+            await h.eventually(async () => assert.ok((await ev('window.demoHost.calls')).some((c) => c[0] === 'play'), `${label}: Play goes to the host`));
+            await control('.ov-player-mute', 'Mute');
+            await h.eventually(async () => assert.ok((await ev('window.demoHost.calls')).some((c) => c[0] === 'mute' && c[1] === true), `${label}: Mute goes to the host`));
+            if (await ev(`getComputedStyle(document.querySelector('.ov-player-volume-slider')).display !== 'none'`)) {
+                await ev(`(() => { const s = document.querySelector('.ov-player-volume-slider'); s.value = '0.3'; s.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+                await h.eventually(async () => assert.ok((await ev('window.demoHost.calls')).some((c) => c[0] === 'volume' && Math.abs(c[1] - 0.3) < 0.01), `${label}: the volume goes to the host`));
+            }
+        } else await h.eventually(async () => assert.ok(await ev('!document.querySelector("video").paused'), `${label}: Play plays the host's video`));
+
+        // No seek keys on a live picture: J, L, 0-9 and the arrows are not taken (the host's own keys get the arrows).
+        const keys = await ev(`(() => { const b = document.querySelector('.ov-player-play'); b.focus(); const m = window.demoPlayer.media, t0 = m.currentTime;
+            const out = {}; for (const k of ['j', 'l', '5', '0', 'ArrowLeft', 'ArrowRight']) out[k] = b.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
+            return { out, moved: Math.abs(m.currentTime - t0) > (${canvas ? 1 : 0}) }; })()`);
+        assert.deepStrictEqual(keys, { out: { j: true, l: true, 5: true, 0: true, ArrowLeft: true, ArrowRight: true }, moved: false }, `${label}: no seek key is taken on a live picture`);
+
+        // Fullscreen fills the host's stage, its chat beside the picture.
+        await control('.ov-player-full', 'Fullscreen');
+        await h.eventually(async () => assert.ok(await ev(`document.fullscreenElement === document.querySelector('.stage')`), `${label}: Fullscreen fills the stage with its chat`));
+        await h.eventually(async () => assert.strictEqual(await ev(`document.querySelector('.ov-player-full').getAttribute('aria-label')`), 'Exit fullscreen (f)', `${label}: and says how to leave it`));
+        await ev('document.exitFullscreen()');
+        await h.eventually(async () => assert.ok(await ev('!document.fullscreenElement'), `${label}: and leaves it`));
+
+        if (!canvas) {
+            // The host moves its picture (the mini player): the bar stays on the stage and still drives it.
+            const moved = await ev(`(() => { const v = document.querySelector('video'), mini = document.createElement('div'); mini.className = 'mini'; document.body.append(mini); mini.append(v);
+                v.pause(); document.querySelector('.ov-player-play').click(); const r = { bar: document.querySelector('.ov-player').parentNode.className, playing: !v.paused }; document.querySelector('.box').prepend(v); mini.remove(); return r; })()`);
+            assert.deepStrictEqual(moved, { bar: 'box', playing: true }, `${label}: a host move of the video leaves the bar on the stage, still driving it`);
+
+            // A reconnect mid-play: the host puts a new <video> in; the same bar follows it.
+            const swap = await ev(`(async () => {
+                const old = document.querySelector('video'), bar = document.querySelector('.ov-player'), mute = document.querySelector('.ov-player-mute');
+                if (old.paused) await old.play();
+                old.volume = 0.4; old.muted = true;
+                window.demoPlayer.part('captions').push({ text: 'Still here', durMs: 600000 });
+                mute.focus();
+                const out = []; const mo = new MutationObserver((rs) => rs.forEach((r) => r.removedNodes.forEach((n) => { if (n.nodeType === 1 && (n === bar || n.contains(document.querySelector('.ov-player-bar')))) out.push(n.className); })));
+                mo.observe(document.body, { childList: true, subtree: true });
+                const next = window.__fake(document.createElement('video'));
+                next.playsInline = true;
+                await next.play();
+                const idle = bar.classList.contains('is-idle');
+                old.replaceWith(next);
+                window.demoPlayer.setMedia(next);
+                await new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)));
+                mo.disconnect();
+                document.querySelector('.ov-player-play').click();
+                return { same: document.querySelector('.ov-player') === bar, removed: out, idle: bar.classList.contains('is-idle') === idle, focus: document.activeElement === mute,
+                    volume: next.volume, muted: next.muted, media: window.demoPlayer.media === next, paused: next.paused, oldLeft: window.__on(old),
+                    caption: (document.querySelector('.ovc-lines') || {}).textContent || '', label: mute.getAttribute('aria-label') };
+            })()`);
+            assert.deepStrictEqual(swap, { same: true, removed: [], idle: true, focus: true, volume: 0.4, muted: true, media: true, paused: true, oldLeft: 0, caption: 'Still here', label: 'Unmute (m)' },
+                `${label}: after a swap mid-play the same bar (never taken out, not shown or hidden by it) drives the new video with its volume, mute, captions and focus, and the old one is left with no listener`);
+        }
+        assert.ok(await ev('document.documentElement.scrollWidth <= innerWidth'), `${label}: no sideways scroll`);
+        const after = await ev(`(() => { const m = window.demoPlayer.media; window.demoPlayer.destroy(); return { left: !!document.querySelector('.ov-player, .ovc'), at: m.parentNode.className, stood: '__ovStand' in m, listeners: window.__on(m) }; })()`);
+        assert.deepStrictEqual(after, { left: false, at: 'box', stood: false, listeners: 0 }, `${label}: destroy takes the layer away and leaves the picture as the host had it`);
+        assert.deepStrictEqual(p.state.errors.filter((e) => e.source === 'exception'), [], `${label}: no page errors`);
+    } finally {
+        await p.close();
+    }
+}
+
 (async () => {
     await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
     const browser = await h.launch({ tmpDir: fs.mkdtempSync(path.join(os.tmpdir(), 'ovplayer-')) });
@@ -297,7 +429,11 @@ async function checkHost(browser, base, width, mode) {
         await check(browser, base, 'recording', 390, 'light', false);
         await checkHost(browser, base, 390, 'dark');
         await checkHost(browser, base, 1280, 'light');
-        console.log('ov-player-core-chrome: recording, clip, live and audio at 390 and 1280, dark and light: every control there and doing what it says, the hover picture shown and uncovered, destroy leaves nothing behind; a live host keeps its picture, gets every seek and plays 1x at the edge');
+        for (const canvas of [false, true]) {
+            await checkInPlace(browser, base, 390, canvas ? 'light' : 'dark', canvas);
+            await checkInPlace(browser, base, 1280, canvas ? 'dark' : 'light', canvas);
+        }
+        console.log('ov-player-core-chrome: recording, clip, live and audio at 390 and 1280, dark and light: every control there and doing what it says, the hover picture shown and uncovered, destroy leaves nothing behind; a live host keeps its picture, gets every seek and plays 1x at the edge; the shared bar sits on that picture unwrapped, with the host\'s buttons, its stage in full screen, no seek keys, a canvas\'s sound to the host, and a swap mid-play that keeps the bar, the sound, the captions and the focus');
     } finally {
         await browser.close().catch(() => {});
         server.close();
