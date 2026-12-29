@@ -393,6 +393,7 @@ html[data-ov-motion=off] .ovk-fold[open] > .ovk-fold-body { animation: none; }
 .ovk-pop-item { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 40px; box-sizing: border-box; padding: 8px 10px; border: 0; border-radius: max(0px, calc(var(--ov-radius-1) - 2px)); background: transparent; color: var(--ovk-text); font: inherit; font-weight: 600; text-align: left; text-decoration: none; cursor: pointer; }
 .ovk-pop-item:hover, .ovk-pop-item:focus-visible { background: var(--ovk-panel-2); outline: none; }
 .ovk-pop-item--danger { color: var(--ovk-bad-text); }
+@media (pointer:coarse) { .ovk-pop-item { min-height: 44px; } }
 
 /* ── Settings rows: what it does on the left, its control on the right ── */
 .ovk-set-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; box-sizing: border-box; padding: 8px 14px; border-top: 1px solid var(--ovk-line); color: var(--ovk-text); cursor: pointer; }

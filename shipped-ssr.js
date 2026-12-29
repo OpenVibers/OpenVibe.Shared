@@ -15,6 +15,7 @@
  *   ssr.logHtml(data, { showSite: false });                 // the updates page's log, by day
  *   ssr.styleHtml(rev);                                     // their stylesheet, /shared/shipped.css by its hash
  */
+const { isSwitchedOff } = require('./shipped');
 const API_PATH = '/api/v1/changelog';
 const NETWORK = 'https://openvibe.network';
 const REFRESH_MS = 60_000;
@@ -61,7 +62,7 @@ function plainSubject(e) {
     const p = squash(m[1]).replace(/^openvibe/, '');
     return p && (p === squash(e.service) || p === squash(siteName(e.service))) ? m[2].charAt(0).toUpperCase() + m[2].slice(1) : s;
 }
-function isHousekeeping(e) { return Boolean(e && (e.kind === 'internal' || PIN_BUMP.test(String(e.subject || '')))); }
+function isHousekeeping(e) { return Boolean(e && (e.kind === 'internal' || PIN_BUMP.test(String(e.subject || '')) || isSwitchedOff(e))); }
 /** The changes a visitor is shown in the short list: real changes only, never a library bump or a version line. */
 function forVisitors(entries, n) {
     return (Array.isArray(entries) ? entries : []).filter((e) => e && words(e) && !isHousekeeping(e)
@@ -195,7 +196,7 @@ function entryHtml(e, showSite) {
  * and shipped.js removes it once its own log has loaded.
  */
 function logHtml(data, { showSite = false } = {}) {
-    const entries = (Array.isArray(data && data.entries) ? data.entries : []).filter((e) => e && words(e) && e.deployed_at && dayOf(e.deployed_at));
+    const entries = (Array.isArray(data && data.entries) ? data.entries : []).filter((e) => e && words(e) && !isSwitchedOff(e) && e.deployed_at && dayOf(e.deployed_at));
     if (!entries.length) return '';
     const days = [];
     let current = null;
