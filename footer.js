@@ -1008,7 +1008,7 @@
     let _shippedLoading = false;
     // shipped.js's content hash (scripts/sibling-revs.js writes it), and the footer's "shipped" line is fetched only when the
     // footer comes near the screen (4.138.0): most visits never scroll there, and it is 12 KB.
-    const FOOTER_REV = { 'shipped.js': '8a37d744fbf9', 'footer.css': 'a9d8449428fa' };
+    const FOOTER_REV = { 'shipped.js': '1c8558e9cdea', 'footer.css': 'a9d8449428fa' };
     let _shippedSeen = null;
     function shippedWhenNear(el) {
         if (typeof IntersectionObserver !== 'function' || !el || !el.getBoundingClientRect) { loadShipped(); return; }
