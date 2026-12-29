@@ -138,6 +138,16 @@ async function check(browser, base, preset, width, mode) {
             else await p.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 5, y: 5 });
         }
 
+        // A quick tap (a trackpad's press and release come within one frame, 12-28: it sought nothing): the video goes there too.
+        if (timeline) {
+            const quick = await ev(`(() => { const t = document.querySelector('.ovtl-track'), r = t.getBoundingClientRect(), v = document.querySelector('video');
+                const at = { bubbles: true, cancelable: true, pointerId: 77, pointerType: '${touch ? 'touch' : 'mouse'}', button: 0, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 };
+                t.dispatchEvent(new PointerEvent('pointerdown', at)); t.dispatchEvent(new PointerEvent('pointerup', { ...at, clientX: r.left + r.width * 0.6 }));
+                const got = v.currentTime; return { got, scrubbing: !!document.querySelector('.is-scrubbing') }; })()`);
+            const span = preset === 'live' ? 3600 : 3000;
+            assert.ok(Math.abs(quick.got - span * 0.6) < span * 0.04 && !quick.scrubbing, `${label}: a quick tap seeks to where it was let go (${JSON.stringify(quick)} of ${span})`);
+        }
+
         // Seek: pressed a quarter along, the video goes there.
         const bar = timeline ? '.ovtl-track' : '.ov-player-scrub';
         const sb = await ev(`(() => { const r = document.querySelector('${bar}').getBoundingClientRect(); return { x: r.left + r.width / 4, y: r.top + r.height / 2 }; })()`);
