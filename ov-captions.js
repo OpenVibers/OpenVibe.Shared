@@ -92,6 +92,7 @@
 
         const el = doc.createElement('div');
         el.className = 'ovc';
+        el.setAttribute('role', 'group');
         el.setAttribute('aria-label', 'Captions');
         const row = doc.createElement('div');
         row.className = 'ovc-row';
