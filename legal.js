@@ -950,6 +950,7 @@ function page(kind, site) {
     return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 ${head}
 ${require('./app-icon').headTags({ site: site.id })}
+${require('./shell').firstPaint()}
 <script src="/shared/theme-loader.js" defer></script><style>${CSS}</style></head><body>
 ${require('./frame').noscriptNav({ name: site.name })}
 <main>${article(kind, site)}</main>${require('./footer-server').ssr({ service: site.service || site.id || 'network', variant: 'compact' })}

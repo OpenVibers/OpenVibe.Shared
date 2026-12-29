@@ -27,8 +27,9 @@ const BUDGETS = Object.freeze({
     'ov-app-row.js': 6000,             // the home pages' drifting app row; asserted in test/ov-app-row-chrome.test.js
     'ov-app-row.css': 3000,
     // Waited on by every page before its first paint (docs/first-paint.md). This counts the source with its notes; what a
-    // visitor is sent (minified) is about 1.05 KB, held under 1.5 KB by test/theme-season.test.js.
-    'theme-first.js': 1.6 * KB,
+    // visitor is sent (minified) is about 1.05 KB, held under 1.5 KB by test/theme-season.test.js. 12-29: 1.6 to 1.7 KB for
+    // the system's reduced motion in the first frame (about 70 B sent).
+    'theme-first.js': 1.7 * KB,
 });
 
 // What OVPlayer.create costs before the first press, per preset, with no tracks and no hover pictures: ov-player-core.js

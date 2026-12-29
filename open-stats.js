@@ -305,6 +305,7 @@ ${head}
 <meta name="robots" content="index, follow"><link rel="alternate" type="application/json" href="${API}/api/v1/stats?days=${days}" title="These numbers as JSON">
 ${appIcon}
 <meta name="color-scheme" content="dark light"><script type="application/ld+json">${ld}</script>
+${require('./shell').firstPaint()}
 <script src="/shared/theme-loader.js" defer></script><style>*,*::before,*::after{box-sizing:border-box}body{margin:0;background:var(--bg-primary,#0a0f1c);color:var(--text-primary,#e6edf7);font-family:Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif}a{color:var(--accent,#3b82f6)}
 ${icons.CSS}
 ${CSS}</style></head><body>

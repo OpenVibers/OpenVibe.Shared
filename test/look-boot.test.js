@@ -40,8 +40,8 @@ const loader = fs.readFileSync(path.join(ROOT, 'theme-loader.js'), 'utf8');
 assert.ok(KEYS.length > 20 && KEYS[0] === '--bg-primary', 'the token order comes from theme-loader.js');
 assert.ok(loader.includes(`const THEME_KEYS = ${JSON.stringify(KEYS).replace(/"/g, "'").replace(/,/g, ', ')}`) || KEYS.every((k) => loader.includes(`'${k}'`)), 'every key is the loader\'s');
 // 12-29: 2,850, it is theme-first.js's own code (the canvas as the loader writes it, the display styles, the season's sheet,
-// theme-loader.js's view-transition guard).
-assert.ok(BOOT.length < 2900, `small enough to inline (${BOOT.length} chars)`);
+// theme-loader.js's view-transition guard); 3,030 with the system's reduced motion in the first frame.
+assert.ok(BOOT.length < 3100, `small enough to inline (${BOOT.length} chars)`);
 
 // ── Paints what this browser last painted here ──
 let r = boot({ store: { ov_paint: paint(nord, { 'data-theme': 'nord', 'data-theme-mode': 'dark', 'data-ov-motion': 'reduced' }) } });
