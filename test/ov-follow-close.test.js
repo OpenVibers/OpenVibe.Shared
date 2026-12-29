@@ -29,7 +29,10 @@ function extractFollow(file) {
     assert.ok(end > 0, `${file}: follow() body closes`);
     const text = src.slice(sig, end);
     assert.match(text, /onClose/, `${file}: follow() knows onClose`);
-    return { follow: new Function(`${text}; return follow;`)(), src };
+    // follow() calls its file's own ovFetch (the local-address guard, outside follow() since 4.540.0, #1215).
+    // Here it is the stubbed fetch, read at call time because each case swaps globalThis.fetch.
+    assert.match(text, /\bovFetch\(/, `${file}: follow() fetches through ovFetch`);
+    return { follow: new Function('ovFetch', `${text}; return follow;`)((...args) => globalThis.fetch(...args)), src };
 }
 
 const enc = new TextEncoder();
