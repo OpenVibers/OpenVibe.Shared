@@ -75,13 +75,15 @@ a visit that does not fold, `later` calls straight through and `opened` resolves
 
 The page is folded only on a fresh visit to that page: never without scripts, on a reload, on an `#anchor`, on back or
 forward, when printed, or in a browser without `IntersectionObserver` and `ResizeObserver`. If `ov-fold.js` fails or has not
-started by the page's load event, everything opens.
+started by the page's load event, everything opens. `ov-fold.js` is asked for once the first block is read; a page with the
+head line and no block ends the fold once it is read and loads nothing more.
 
 - **Before the first paint**, each block on the first screen is opened as the parser adds it (a block that opens shorter
   than its place brings the next one up). A crawler that draws a very tall window sees everything open.
 - **A folded block keeps its place**: the height it took when it opened at the last visit at this width, and the margins it
-  met its neighbours with, so the page below moves by nothing when it opens. Kept in `localStorage` `ov_fold`, per page
-  path and per width (four widths per page, eight pages).
+  met its neighbours with (a child's negative margin that reaches through its edge too), so the page below moves by nothing
+  when it opens. Kept in `localStorage` `ov_fold`, per page path and per width (four widths per page, eight pages). Resized
+  while folded (a phone turned, a window widened), what is still folded takes the place kept for the new width.
 - **Opened near**: within about one screen of the viewport, and further ahead the way a fast scroll goes (as far as it
   travels in 400 ms), so a hard swipe never meets an empty block.
 - **Opened when still**: 10 s after load with nothing moving, one block per idle moment, in the page's order. A scroll, a
@@ -134,3 +136,5 @@ move guesses once. `test/home-fold-chrome.test.js` stays, reading the new names.
 `test/ov-fold-chrome.test.js` and `test/ov-fold-open-chrome.test.js` run the demo page (`docs/fold-demo.html`) in real
 Chrome at 390 (touch), 768 and 1280 px: the first frame, what stays folded, the fill order, places kept with no shift in
 view, a hard swipe, every way everything opens, every case that never folds, and the four repairs.
+`test/ov-fold-place-chrome.test.js`: the place follows a resize while folded, negative margins that collapse through a block
+are kept, and a page with no block loads nothing more.

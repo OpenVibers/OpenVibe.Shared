@@ -18,6 +18,7 @@
     const folded = (b) => !F.isOpen(b);
 
     function start() {
+        if (!root.hasAttribute('data-ov-folding')) return;   // the head piece found nothing to fold once the page was read
         const roots = [...document.querySelectorAll(F.root)], blocks = F.blocks, all = new Set(blocks());
         const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) F.open(e.target); }), { rootMargin: '100% 0px' });
         document.addEventListener('ov-fold-open', (e) => io.unobserve(e.target));
@@ -30,19 +31,21 @@
         let showing = false;
         const atOpen = new Map(), px = (v) => parseFloat(v) || 0;
         const flows = (el) => { const cs = getComputedStyle(el); return cs.display !== 'none' && cs.float === 'none' && !/^(fixed|absolute)$/.test(cs.position); };
-        // The margin a block meets the next box with on one side: its own, or a first (last) child's that collapses through it.
+        // The margin a block meets the next box with on one side: its own collapsed with a first (last) child's that collapses
+        // through it, as CSS adds them: the largest positive one plus the most negative one (a child's -24px pulls it in).
         function margin(b, side) {
-            let m = px(getComputedStyle(b)['margin' + side]);
+            let m = px(getComputedStyle(b)['margin' + side]), pos = Math.max(0, m), neg = Math.min(0, m);
             for (let el = b, n = 0; n < 8; n++) {
                 const cs = getComputedStyle(el);
                 if (!/^(block|list-item)$/.test(cs.display) || cs.overflow !== 'visible' || cs.contain !== 'none' || px(cs['border' + side + 'Width']) || px(cs['padding' + side])) break;
                 let c = side === 'Top' ? el.firstElementChild : el.lastElementChild;
                 while (c && !flows(c)) c = side === 'Top' ? c.nextElementSibling : c.previousElementSibling;
                 if (!c) break;
-                m = Math.max(m, px(getComputedStyle(c)['margin' + side]));
+                m = px(getComputedStyle(c)['margin' + side]);
+                pos = Math.max(pos, m); neg = Math.min(neg, m);
                 el = c;
             }
-            return Math.round(m);
+            return Math.round(pos + neg);
         }
         const ro = new ResizeObserver((entries) => {
             showing = roots.some((r) => r.getBoundingClientRect().height > 0);
