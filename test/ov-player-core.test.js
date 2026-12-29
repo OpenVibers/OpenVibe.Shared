@@ -260,6 +260,161 @@ const saved = (v, at) => ({ ov_player_prefs: JSON.stringify({ v, at }) });
         assert.ok(tl && tl.position() === 0, 'with the length, the bar stands at the start');
     }
 
+    // ── prefs, live preset: the kept speed plays on a rewind only; the live edge plays 1x (OpenVibe.Live #2106) ──
+    const tick = () => new Promise((ok) => setTimeout(ok, 0));
+    const HOUR = 3600000, TL = { start: 0, ranges: [{ from: 0, to: HOUR }], liveEdge: HOUR };
+    {
+        const w = world({ store: saved({ rate: 1.5 }, { rate: 100 }) });
+        const h = await w.create({ preset: 'live' }).ready;
+        w.flush();
+        assert.deepStrictEqual([...h.parts], ['prefs', 'player'], 'live without ranges: no bar, always at the live edge');
+        assert.strictEqual(w.v.playbackRate, 1, 'the live picture plays 1x, not the kept 1.5x');
+        assert.deepStrictEqual([w.P.get('rate'), w.at().rate], [1.5, 100], 'the kept speed stays kept, not stamped');
+        w.v.playbackRate = 1.25;   // picked at the live edge
+        w.flush();
+        assert.strictEqual(w.P.get('rate'), 1.25, 'a speed picked at the live edge is kept for the next rewind');
+        assert.strictEqual(w.v.playbackRate, 1, 'and the live picture goes on at 1x');
+    }
+
+    // ── timeline, host mode: each seek goes to the host, the position comes from the host, the bar sits in its overlay ──
+    for (const player of [true, false]) {
+        const w = world({ store: saved({ rate: 1.5 }, { rate: 100 }) });
+        const overlay = w.document.createElement('div');
+        w.document.querySelector('.box').append(overlay);
+        const seeks = [];
+        let at = HOUR;
+        const p = w.create({ preset: 'live', data: { timeline: TL }, controls: { player, timeline: { mount: overlay, seek: (ms, how) => seeks.push([ms, how]), playhead: () => at } } });
+        const h = await p.ready;
+        await tick();
+        w.flush();
+        const part = h.part('timeline'), tl = part.timeline;
+        const scrub = player && w.document.querySelector('.ov-player-scrub');
+        assert.ok(overlay.querySelector('.ovp-timeline .ovtl-track'), `player=${player}: the bar is in the host's overlay`);
+        assert.ok(!w.document.querySelector('.ov-player-bar .ov-player-scrub'), `player=${player}: and no second seek bar is left in the player`);
+        assert.strictEqual(w.v.playbackRate, 1, `player=${player}: at the live edge, 1x`);
+        tl.seek(15 * 60000);
+        w.flush();
+        assert.deepStrictEqual(seeks, [[15 * 60000, 'api']], `player=${player}: the seek went to the host`);
+        assert.strictEqual(w.v.currentTime, 0, `player=${player}: and the bar never set the video's time itself`);
+        assert.deepStrictEqual([w.v.playbackRate, w.v.defaultPlaybackRate], [1.5, 1.5], `player=${player}: a rewind plays the kept speed, also after the host loads another source`);
+        at = 20 * 60000;
+        w.v.dispatchEvent(new w.window.Event('timeupdate'));
+        assert.strictEqual(tl.position(), at, `player=${player}: the playhead comes from the host`);
+        part.setPosition(21 * 60000);
+        assert.strictEqual(tl.position(), 21 * 60000, `player=${player}: or is given by it`);
+        w.document.querySelector('.ovtl-btn.is-golive').dispatchEvent(new w.window.Event('click'));
+        w.flush();
+        assert.deepStrictEqual(seeks[seeks.length - 1], [HOUR, 'button'], `player=${player}: Go live goes to the host`);
+        assert.deepStrictEqual([w.v.playbackRate, w.P.get('rate')], [1, 1.5], `player=${player}: back at the live edge 1x, the kept speed kept`);
+        tl.seek(30 * 60000);
+        w.flush();
+        assert.strictEqual(w.v.playbackRate, 1.5, `player=${player}: rewound again`);
+        const catchUp = w.document.querySelector('.ovtl-btn[aria-pressed]');
+        catchUp.dispatchEvent(new w.window.Event('click'));
+        w.flush();
+        assert.strictEqual(w.v.playbackRate, 1.1, `player=${player}: catch-up plays 1.1x`);
+        catchUp.dispatchEvent(new w.window.Event('click'));
+        w.flush();
+        assert.deepStrictEqual([w.v.playbackRate, w.P.get('rate')], [1.5, 1.5], `player=${player}: catch-up off gives the kept speed back, and keeps no 1x`);
+        at = HOUR - 500;   // a rewind played (or caught up) into the live edge
+        w.v.dispatchEvent(new w.window.Event('timeupdate'));
+        w.flush();
+        assert.strictEqual(w.v.playbackRate, 1, `player=${player}: playing into the live edge goes back to 1x`);
+        p.destroy();
+        assert.strictEqual(overlay.children.length, 0, `player=${player}: destroy takes the bar out of the overlay`);
+        if (scrub) assert.ok(scrub.parentNode && scrub.parentNode.classList.contains('ov-player-bar'), "and puts the player's own scrubber back");
+    }
+
+    // ── host-rewind-position-controls-rate: the host's place says whether it is at the live edge, either way ──
+    for (const how of ['playhead', 'setPosition']) {
+        // A host that starts behind the live edge (Live's DVR opened on a rewind): the kept speed, not 1x.
+        const w = world({ store: saved({ rate: 1.5 }, { rate: 100 }) });
+        const seeks = [];
+        let at = 30 * 60000;
+        const p = w.create({ preset: 'live', data: { timeline: TL }, controls: { player: false, timeline: { seek: (ms, why) => seeks.push([ms, why]), playhead: () => at } } });
+        const h = await p.ready;
+        await tick();
+        w.flush();
+        const part = h.part('timeline'), tl = part.timeline;
+        const report = (ms) => { at = ms; if (how === 'playhead') w.v.dispatchEvent(new w.window.Event('timeupdate')); else part.setPosition(ms); w.flush(); };
+        assert.strictEqual(tl.position(), 30 * 60000, `${how}: the bar starts where the host is`);
+        assert.deepStrictEqual([w.v.playbackRate, w.P.get('rate')], [1.5, 1.5], `${how}: a host that starts behind the live edge plays the kept speed`);
+        report(HOUR);
+        assert.strictEqual(w.v.playbackRate, 1, `${how}: the host at the live edge: 1x`);
+        report(HOUR - 20 * 60000);   // the host rewound with its own buttons, after starting at the edge
+        assert.deepStrictEqual([w.v.playbackRate, w.P.get('rate')], [1.5, 1.5], `${how}: a rewind the host made itself plays the kept speed`);
+        // A seek on its way: the host's old place does not undo it, its new one is taken.
+        w.document.querySelector('.ovtl-btn.is-golive').dispatchEvent(new w.window.Event('click'));
+        w.flush();
+        assert.deepStrictEqual([seeks[seeks.length - 1], w.v.playbackRate], [[HOUR, 'button'], 1], `${how}: Go live goes to the host, 1x`);
+        report(HOUR - 20 * 60000 + 250);
+        assert.deepStrictEqual([w.v.playbackRate, tl.position()], [1, HOUR], `${how}: the host's old place, before it went live, neither moves the bar nor gives the kept speed`);
+        report(HOUR - 200);
+        assert.deepStrictEqual([w.v.playbackRate, tl.position()], [1, HOUR - 200], `${how}: the host's live place is taken`);
+        tl.seek(15 * 60000);
+        w.flush();
+        assert.strictEqual(w.v.playbackRate, 1.5, `${how}: rewound by the bar, the kept speed`);
+        report(HOUR);
+        assert.deepStrictEqual([w.v.playbackRate, tl.position()], [1.5, 15 * 60000], `${how}: the host's old live place does not undo the rewind`);
+        report(15 * 60000 + 100);
+        assert.deepStrictEqual([w.v.playbackRate, tl.position()], [1.5, 15 * 60000 + 100], `${how}: the host's rewound place is taken`);
+        tl.seek(HOUR);
+        w.flush();
+        report(15 * 60000 + 30000);   // the host could not go live and plays on from where it was
+        assert.deepStrictEqual([w.v.playbackRate, tl.position()], [1.5, 15 * 60000 + 30000], `${how}: a host that stayed behind is believed once it has moved on`);
+        // A scrub in hand is not moved by the host, and the speed waits for where it lets go.
+        tl.seek(HOUR);
+        w.flush();
+        report(HOUR);
+        w.document.querySelector('.ovp-timeline .ovtl').classList.add('is-scrubbing');
+        report(10 * 60000);
+        assert.deepStrictEqual([w.v.playbackRate, tl.position()], [1, HOUR], `${how}: during a scrub the host moves neither the bar nor the speed`);
+        p.destroy();
+    }
+    {
+        // The bar bound to the video itself: a place behind the edge the video went to on its own (not by the bar) too.
+        const w = world({ store: saved({ rate: 1.5 }, { rate: 100 }) });
+        const h = await w.create({ preset: 'live', data: { timeline: TL, startMs: 0 } }).ready;
+        await tick();
+        w.metadata(Infinity);
+        w.v.currentTime = 3600;
+        w.flush();
+        assert.deepStrictEqual([h.part('timeline').timeline.position(), w.v.playbackRate], [HOUR, 1], 'bound: at the live edge, 1x');
+        w.v.currentTime = 1800;
+        w.flush();
+        assert.deepStrictEqual([h.part('timeline').timeline.position(), w.v.playbackRate, w.P.get('rate')], [HOUR / 2, 1.5, 1.5], 'bound: the video behind the live edge plays the kept speed');
+    }
+
+    // ── defaults: every preset does what it did before these options ──
+    {
+        const w = world();
+        assert.deepStrictEqual(JSON.parse(JSON.stringify(w.window.OVPlayer.PRESETS)), {
+            recording: { prefs: {}, player: {}, captions: {}, timeline: { mode: 'vod' } },
+            clip: { prefs: {}, player: {}, captions: {}, timeline: { mode: 'vod', chapters: false } },
+            live: { prefs: { liveEdge: true }, player: {}, timeline: {} },
+            audio: { prefs: {}, player: { label: 'Sound player' }, captions: {} },
+        }, 'the presets are as before; live alone gains liveEdge');
+        for (const preset of ['recording', 'clip', 'audio']) {
+            const x = world({ store: saved({ rate: 1.5 }, { rate: 100 }) });
+            await x.create({ preset }).ready;
+            x.flush();
+            assert.strictEqual(x.v.playbackRate, 1.5, `${preset}: the kept speed is on the media, as before`);
+            assert.strictEqual(x.v.defaultPlaybackRate, undefined, `${preset}: and nothing else of the media is touched`);
+        }
+        const r = world();
+        const h = await r.create({ preset: 'recording', data: { durationMs: 60000 } }).ready;
+        r.metadata(60);
+        h.part('timeline').timeline.seek(30000);
+        assert.strictEqual(r.v.currentTime, 30, 'recording: the bar still seeks the video itself');
+        const l = world({ store: saved({ rate: 1.5 }, { rate: 100 }) });
+        const lh = await l.create({ preset: 'live', data: { timeline: TL, startMs: 0 }, controls: { prefs: { liveEdge: false } } }).ready;
+        l.metadata(Infinity);
+        l.flush();
+        assert.strictEqual(l.v.playbackRate, 1.5, 'live with liveEdge off: the kept speed, as before');
+        lh.part('timeline').timeline.seek(15 * 60000);
+        assert.strictEqual(l.v.currentTime, 900, 'live without a host seek: the bar seeks the video, as before');
+    }
+
     // ── files: only what the page needs ──
     {
         const w = world();
@@ -308,5 +463,5 @@ const saved = (v, at) => ({ ov_player_prefs: JSON.stringify({ v, at }) });
         console.log(`ov-player-core: bytes before the first press (brotli of what is served / budget): ${rows.join(', ')}`);
     }
     finished = true;
-    console.log('ov-player-core: speed, volume and mute kept without restamping, the bar from data.durationMs at its kept place, seeks wait for the length, and only the files a page needs');
+    console.log('ov-player-core: speed, volume and mute kept without restamping, live plays 1x at the edge and the kept speed on a rewind, a host bar hands seeks to the host, the bar from data.durationMs at its kept place, seeks wait for the length, and only the files a page needs');
 })().catch((e) => { console.error(e); process.exit(1); });
