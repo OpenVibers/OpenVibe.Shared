@@ -221,7 +221,7 @@
     /** The newest real change in the changes the Feed was drawn from (0 when there are none). */
     function newestChange() {
         let n = 0;
-        if (Array.isArray(changesData)) for (const e of changesData) { const t = Date.parse(e && (e.deployed_at || e.committed_at) || ''); if (t > n && !HOUSEKEEPING.test(String(e.subject || ''))) n = t; }
+        if (Array.isArray(changesData)) for (const e of changesData) { const t = Date.parse(e && (e.deployed_at || e.committed_at) || ''); if (t > n && !hideChange(e)) n = t; }
         return n;
     }
     const markFeedSeen = () => {
@@ -1406,6 +1406,22 @@
     // changesAt: when the changes in hand were asked of Network (this clock); a look marks only from a recent read (feedShown).
     let changesData = null, changesAt = 0, changesLoading = null;
     const HOUSEKEEPING = /^(?:openvibe-(?:shared|sdk|contracts|publishing)|openvibe-codes-cli)\s+v?\d|^(?:bump|pin)\b|\(was v\d/i;
+    // Same pure fallback when the footer has not yet loaded shipped.js; parity is checked in the title test.
+    // BEGIN switched-off title rule
+    // A feature behind an operator's switch is not visitor news yet. Lettered media-plane steps count too.
+    function isSwitchedOff(entry) {
+        const titles = typeof entry === 'string' ? [entry] : [entry?.subject, entry?.plain];
+        return titles.some((title) => {
+            const s = String(title || '').trim();
+            return /\bbehind\s+(?:the\s+)?(?:switch\s+)?[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+\b|\((?:still|switched)\s+off(?:\s+for\s+now)?\)/.test(s)
+                || /^(?:(?:OpenVibe[. ])?[A-Z][\w.-]*:\s+)?Media plane step \d+[a-z]?\b/.test(s);
+        });
+    }
+    // END switched-off title rule
+    function hideChange(e) {
+        const switchedOff = root.OpenVibeShipped?.isSwitchedOff || isSwitchedOff;
+        return HOUSEKEEPING.test(String(e?.subject || '')) || switchedOff(e);
+    }
     /** fresh: past the session's copy and the browser's cache, for a look (feedShown). → the changes, or null on a failure. */
     function loadChanges(fresh) {
         if (!fresh) { try { const c = JSON.parse(sessionStorage.getItem('ov_changes') || 'null'); if (c && Array.isArray(c.data) && Date.now() - c.at < 300000) { changesData = c.data; changesAt = Number(c.at) || 0; return Promise.resolve(c.data); } } catch { /* */ } }
@@ -1524,7 +1540,7 @@
         const seen = feedSeen();
         if (!seen || !Array.isArray(changesData)) return 0;
         let n = 0;
-        for (const e of changesData) { const t = Date.parse(e.deployed_at || e.committed_at || ''); if (t > seen && !HOUSEKEEPING.test(String(e.subject || ''))) n++; }
+        for (const e of changesData) { const t = Date.parse(e.deployed_at || e.committed_at || ''); if (t > seen && !hideChange(e)) n++; }
         return n;
     }
     /** A steady hue per app, the same sum as the home screen's (ov-home.js hueOf), so a place's tile matches its app. */
@@ -2750,7 +2766,7 @@
         if (Array.isArray(changesData) && changesData.length) {
             const newest = new Map();
             for (const e of changesData) {
-                if (!e || !e.service || HOUSEKEEPING.test(String(e.subject || '')) || newest.has(e.service)) continue;
+                if (!e || !e.service || hideChange(e) || newest.has(e.service)) continue;
                 const site = byId.get(e.service) || (e.service === 'media' ? byId.get('media-hub') : null);
                 if (!site || (site.group === 'build' && !useOf(site.id))) continue;
                 newest.set(e.service, { e, site });
@@ -2766,7 +2782,7 @@
                     url: safeUrl(`${site.url.replace(/\/$/, '')}/updates`), site: site.icon || site.id, kind: 'update', tag: fresh ? 'New' : '' };
             }).filter((x) => x.url && x.snippet);
             const dayAgo = Date.now() - 86400000;
-            const today = changesData.filter((e) => e && e.service && !HOUSEKEEPING.test(String(e.subject || '')) && Date.parse(at(e) || 0) > dayAgo).length;
+            const today = changesData.filter((e) => e && e.service && !hideChange(e) && Date.parse(at(e) || 0) > dayAgo).length;
             if (rows.length) groups.push({ title: today ? `What's new (${today} today)` : "What's new", items: rows, section: 'news', more: { label: 'All updates', href: 'https://openvibe.network/updates' } });
         }
         groups.push(...later);
