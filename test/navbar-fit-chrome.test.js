@@ -50,6 +50,15 @@ const READ = `(() => { const nav = document.querySelector('.openvibe-navbar'); i
             assert.ok(v.over <= 1, `${width}: the bar holds its row (${v.over} px over)`);
             assert.deepEqual(v.shown, LINKS.slice(0, v.shown.length).map((l) => l[1]), `${width}: the links that stay are the first ones, in order, whole`);
             seen[width] = v.shown.length;
+            // A bar a site's server drew (data-ov-hydrate, the first-paint rules) in which the links' box gives way: the links that do
+            // not fit leave there too, and none lies under the buttons at the right (12-28, a phone held sideways on Live).
+            const under = await page.evaluate(`(async () => { const nav = document.querySelector('.openvibe-navbar'), box = nav.querySelector('.openvibe-navbar-links');
+                const st = document.createElement('style'); st.textContent = '.openvibe-navbar[data-ov-hydrate] .openvibe-navbar-links a { display: inline-flex } .openvibe-navbar[data-ov-hydrate] .openvibe-navbar-links { min-width: 0; flex: 0 1 auto }';
+                document.head.append(st); nav.setAttribute('data-ov-hydrate', '1'); nav.style.width = 'calc(100% - 1px)'; await new Promise((ok) => setTimeout(ok, 300));
+                const shown = [...box.children].filter((e) => e.getBoundingClientRect().width > 0), last = shown.length ? shown.at(-1).getBoundingClientRect().right : 0;
+                const out = [shown.length, Math.round(last), Math.round(nav.querySelector('.openvibe-navbar-right').getBoundingClientRect().left)];
+                nav.removeAttribute('data-ov-hydrate'); nav.style.width = ''; st.remove(); await new Promise((ok) => setTimeout(ok, 200)); return out; })()`);
+            assert.ok(under[0] > 0 && under[1] <= under[2], `${width}: server-drawn, no link under the buttons (${under})`);
             // The menu button is at the right on a computer too (4.193.0): one of it, after the links, before the person;
             // the brand button (the mark and the name: this site's pages, then every site, 347) is the left end.
             const m = await page.evaluate(`(() => { const x = (s) => { const e = document.querySelector(s); if (!e) return null; const r = e.getBoundingClientRect(); return r.width > 0 ? [Math.round(r.left), Math.round(r.right)] : null; };
