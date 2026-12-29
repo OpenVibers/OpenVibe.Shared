@@ -155,7 +155,7 @@ const OWN = { 'player.js': { name: 'CREDENTIALS_REV', files: ['credentials.js'] 
     'ov-audio.js': { name: 'CSS_REV', files: ['ov-audio.css'] },
     'ov-timeline.js': { name: 'CSS_REV', files: ['ov-timeline.css'] },
     // plan-one-player: the parts OVPlayer.create loads beside itself, only those its preset needs.
-    'ov-player-core.js': { name: 'PARTS_REV', files: ['player.js', 'player.css', 'player-prefs.js', 'ov-captions.js', 'ov-timeline.js', 'ov-seek-preview.js', 'ov-float.js', 'ov-player-canvas.js'] },
+    'ov-player-core.js': { name: 'PARTS_REV', files: ['player.js', 'player.css', 'player-prefs.js', 'ov-captions.js', 'ov-timeline.js', 'ov-seek-preview.js', 'ov-float.js', 'ov-player-canvas.js', 'ov-player-row.css', 'ov-player-row.js'] },
     // 12-23 (plan 46): two tables no release refreshed; OVFloat.ui's had kept a sheet two releases old.
     'ov-float-ui.js': { name: 'CSS_REV', files: ['ov-float-ui.css'] },
     'ov-view-switch.js': { name: 'CSS_REV', files: ['ov-view-switch.css'] },
