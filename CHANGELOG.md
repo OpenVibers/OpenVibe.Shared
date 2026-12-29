@@ -1,5 +1,9 @@
 # Changelog
 
+## 4.574.0 — 2026-12-29
+
+- Frame: the last restyles its own scripts forced at start, and a class on <html> no longer restyles the page (#1392)
+
 ## 4.573.0 — 2026-12-29
 
 - One WebSite a page by its own name, items.js once, devblog tags readable (#1382)
