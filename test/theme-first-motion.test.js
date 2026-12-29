@@ -21,18 +21,18 @@ const NOW = new Date(2026, 11, 29, 12).getTime();
 const K = Array.from({ length: 12 }, (_, i) => `#${String(i).repeat(6)}`);
 
 /** theme-first.js as a browser runs it, the system asking for less motion (`reduce`) and dark (`dark`); neither: no matchMedia. */
-function first({ store = {}, reduce, dark, season = true, display = false } = {}) {
+function first({ store = {}, reduce, dark, season = true, display = false, now = NOW, search = '', referrer = '' } = {}) {
     const attrs = {}, props = {}, links = [];
     const html = { style: { setProperty: (k, v) => { props[k] = v; } }, setAttribute: (k, v) => { attrs[k] = String(v); } };
     const win = { addEventListener() {} };
     const sandbox = {
-        document: { documentElement: html, referrer: '', head: { appendChild: (l) => links.push(l) }, currentScript: null,
+        document: { documentElement: html, referrer, head: { appendChild: (l) => links.push(l) }, currentScript: null,
             getElementById: (id) => (display && id === 'ov-display-css' ? {} : null),
             querySelector: (q) => (season && q.includes('theme-season.css') ? {} : null),
             createElement: () => ({ setAttribute(k, v) { this[k] = v; } }) },
-        location: { search: '' },
+        location: { search },
         localStorage: { getItem: (k) => (k in store ? store[k] : null) },
-        URL, JSON, Date: { now: () => NOW }, String, addEventListener() {},
+        URL, JSON, Date: { now: () => now }, String, addEventListener() {}, atob: (x) => Buffer.from(x, 'base64').toString('binary'),
     };
     if (reduce !== undefined || dark !== undefined) {
         win.matchMedia = (q) => ({ matches: q === '(prefers-reduced-motion: reduce)' ? !!reduce : q === '(prefers-color-scheme: dark)' && dark !== false });
@@ -76,18 +76,19 @@ assert.deepStrictEqual([r.attrs['data-theme'], r.attrs['data-ov-motion']], ['nor
 
 // ── What the system decided is not kept: theme-loader.js at the last visit, theme-first.js at this one ──
 const LOADER = fs.readFileSync(path.join(__dirname, '..', 'theme-loader.js'), 'utf8');
-/** theme-loader.js on a page with `store`, the system asking for less motion (`reduce`) and dark (`dark`). → the store. */
-function visit(store, { reduce = false, dark = true } = {}) {
+/** theme-loader.js on a page with `store`, the system asking for less motion (`reduce`) and dark (`dark`). → the store.
+ *  `on` collects the page's document listeners (the click that decorates a link to another OpenVibe site). */
+function visit(store, { reduce = false, dark = true, on = {} } = {}) {
     const attrs = new Map(), props = new Map();
     const html = { style: { setProperty: (k, v) => props.set(k, String(v)), removeProperty: (k) => props.delete(k), getPropertyValue: (k) => props.get(k) || '' },
         setAttribute: (k, v) => attrs.set(k, String(v)), getAttribute: (k) => (attrs.has(k) ? attrs.get(k) : null), removeAttribute: (k) => attrs.delete(k), classList: { add() {}, remove() {} } };
     const sandbox = {
         document: { documentElement: html, head: null, readyState: 'complete', cookie: '', querySelector: () => null, querySelectorAll: () => [], getElementById: () => null,
-            createElement: () => ({ setAttribute() {}, appendChild() {}, style: {} }), addEventListener() {}, getAnimations: () => [] },
+            createElement: () => ({ setAttribute() {}, appendChild() {}, style: {} }), addEventListener: (t, f) => { on[t] = f; }, getAnimations: () => [] },
         localStorage: { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: (k) => { delete store[k]; } },
         location: { hostname: 'openvibe.live', protocol: 'https:', search: '', href: 'https://openvibe.live/' }, getComputedStyle: () => ({ getPropertyValue: () => '' }),
         matchMedia: (q) => ({ matches: /reduced-motion/.test(q) ? reduce : dark, addEventListener() {} }),
-        fetch: () => Promise.resolve({ ok: false }), CustomEvent: class {}, addEventListener() {}, dispatchEvent() {}, setTimeout: (fn) => { fn(); return 1; }, clearTimeout() {},
+        btoa: (x) => Buffer.from(x, 'binary').toString('base64'), fetch: () => Promise.resolve({ ok: false }), CustomEvent: class {}, addEventListener() {}, dispatchEvent() {}, setTimeout: (fn) => { fn(); return 1; }, clearTimeout() {},
         URL, JSON, Object, String, Number, Math, Array, Promise, Error, Date: class extends Date { constructor(...a) { if (a.length) super(...a); else super(NOW); } static now() { return NOW; } }, WeakSet,
     };
     sandbox.window = sandbox;
@@ -159,6 +160,47 @@ const oldAuto = { ...paint({ 'data-theme': 'nord-light', 'data-theme-mode': 'lig
 r = first({ store: oldAuto, dark: true });
 assert.deepStrictEqual([r.attrs['data-theme'], r.attrs['data-theme-mode'], r.props['--bg-primary'], r.props['color-scheme']], [undefined, undefined, undefined, undefined], 'no stale light half on a dark system');
 assert.deepStrictEqual([r.attrs['data-ov-text'], r.props['--ov-text-scale']], ['125', '1.25'], 'the chosen text size still comes in');
+
+// custom-theme-and-ended-season-halves (12-29, the review of #1405 at b5702e1b): theme-first.js told the kept half's mode
+// by its data-theme-mode, which the loader never sets for a custom theme without --color-scheme, so after the system went
+// from dark to light the first frame kept the custom dark colours. And the other half was painted by the kept half's
+// season end (P.u), so a season that ended since came back from o. The record now says the mode it was picked for (m),
+// and o carries its own season end (u).
+const own = { ov_theme: JSON.stringify({ id: 'my-own', slug: 'my-own', variables: { '--bg-primary': '#101010', '--text-primary': '#eeeeee', '--accent': '#ff0000' }, custom: true, at: NOW - 5000 }),
+    ov_display: JSON.stringify({ scheme: 'auto', at: NOW - 5000 }) };
+s = visit({ ...own }, { dark: true });
+assert.deepStrictEqual([kept(s).a['data-theme'], kept(s).a['data-theme-mode'], kept(s).m], ['my-own', undefined, 'dark'], 'a custom dark half sets no mode; the record says the one it was picked for');
+r = first({ store: s, dark: false });
+assert.deepStrictEqual([r.attrs['data-theme'], r.attrs['data-theme-mode'], r.props['--bg-primary']], ['snowfall', 'light', '#f2f8fb'], 'custom dark then, light now: the light half (Winter\'s, on its days)');
+r = first({ store: s, dark: true });
+assert.deepStrictEqual([r.attrs['data-theme'], r.props['--bg-primary']], ['my-own', '#101010'], 'and the custom theme while the system stays dark');
+s = visit({ ...own }, { dark: false });
+r = first({ store: s, dark: true });
+assert.deepStrictEqual([r.attrs['data-theme'], r.props['--bg-primary']], ['my-own', '#101010'], 'light then, dark now: the custom theme');
+// The other half is Winter's (12-01 to 12-31), the kept one no season's: on 01-03 its colours are left to the loader.
+s = visit({ ...own }, { dark: true });
+assert.strictEqual(kept(s).o.a['data-ov-season'], 'winter');
+r = first({ store: s, dark: false, now: new Date(2027, 0, 3, 12).getTime() });
+assert.deepStrictEqual([r.attrs['data-theme'], r.attrs['data-ov-season'], r.props['--bg-primary'], r.props['color-scheme']], [undefined, undefined, undefined, undefined], 'an ended season is not painted from the other half');
+r = first({ store: s, dark: false, now: new Date(2026, 11, 31, 12).getTime() });
+assert.deepStrictEqual([r.attrs['data-theme'], r.attrs['data-ov-season']], ['snowfall', 'winter'], 'and is on its last day');
+
+// link-keeps-motion-on-screen (12-29, the review of #1405 at b5702e1b): the record drops a Calm the system decided, and the
+// link to another OpenVibe site was made from that record too, so a site on a release before 4.576.0 (no motion line in
+// its theme-first.js, only the carried attributes) lost Calm in its first frame. A link is read at once: it carries the
+// motion on screen, and this release's theme-first.js still asks the system itself (the link's display says Auto).
+const on = {};
+s = visit({ ...nord }, { reduce: true, on });
+assert.strictEqual(kept(s).a['data-ov-motion'], undefined, 'the record still keeps no derived Calm');
+const link = { href: 'https://openvibe.chat/', hasAttribute: () => false, closest() { return this; } };
+on.click({ target: link });
+const L = JSON.parse(Buffer.from(new URL(link.href).searchParams.get('ov_look'), 'base64').toString('binary'));
+assert.deepStrictEqual([L.d.motion, L.p.a['data-theme'], L.p.a['data-ov-motion']], ['auto', 'nord', 'reduced'], 'the link carries the Calm on screen');
+const carried = { search: new URL(link.href).search, referrer: 'https://openvibe.network/' };
+r = first({ ...carried, reduce: false });
+assert.deepStrictEqual([r.attrs['data-theme'], r.attrs['data-ov-motion']], ['nord', undefined], 'this release still asks the system (Auto carried)');
+r = first({ ...carried, reduce: true });
+assert.deepStrictEqual([r.attrs['data-theme'], r.attrs['data-ov-motion']], ['nord', 'reduced']);
 
 // Contrast, data saver and the rest are only ever set by a choice (the loader derives none from the system): kept as is.
 s = visit({ ...nord, ov_display: JSON.stringify({ contrast: 'more', data: 'saver', at: NOW - 5000 }) });

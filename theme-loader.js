@@ -680,7 +680,7 @@
         const end = new Date(y + (s.from > s.to && s.from <= String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0') ? 1 : 0), Number(to[0]) - 1, Number(to[1]) + 1);
         return end.getTime();
     }
-    function paintRecord() {
+    function paintRecord(link) {
         const el = document.documentElement, a = {};
         for (let i = 0; i < PAINT_ATTRS.length; i++) { const v = el.getAttribute(PAINT_ATTRS[i]); if (v) a[PAINT_ATTRS[i]] = v; }
         // k: every token of the look on screen (a token a stylesheet already had in force was not written, so not read off
@@ -690,11 +690,14 @@
         const plain = !_trying && !_shown.custom && _shown.id === DEFAULT_ID && Object.keys(DISPLAY_DEFAULT).every(function (k) { return k === 'clock' || k === 'tz' || d[k] === DISPLAY_DEFAULT[k]; });
         const rec = { k: THEME_KEYS.map(function (k) { return String(ui[k] || el.style.getPropertyValue(k)).trim(); }), a: a, ts: el.style.getPropertyValue('--ov-text-scale').trim(), u: seasonUntil(_season), f: plain ? 0 : 1, at: Date.now() };
         // 12-29: what the system decided is never kept as a choice. Motion on Auto keeps no data-ov-motion (theme-first.js
-        // asks the system itself); Light and Dark on Auto keep both halves, o the one the system did not ask for this time.
-        if (d.motion === 'auto') delete a['data-ov-motion'];
+        // asks the system itself); a link (lookToken) is read at once, so it carries the motion on screen: a site on a
+        // release before 4.576.0 has no motion line of its own. Light and Dark on Auto keep both halves: m, the mode this
+        // half was picked for (a custom theme without --color-scheme sets no data-theme-mode), and o, the other one with
+        // its season's end (u).
+        if (d.motion === 'auto' && !link) delete a['data-ov-motion'];
         if (d.scheme === 'auto' && !_trying) {
-            const p = pick(_shown.id, _shown.vars || THEMES[_shown.id] || THEMES[DEFAULT_ID], _shown.custom, deviceMode() === 'dark' ? 'light' : 'dark'), v = withOn(p.vars || {});
-            rec.o = { k: THEME_KEYS.map((k) => String(v[k] || '').trim()), a: { 'data-theme': p.painted, 'data-theme-mode': modeOf(p.painted, v), 'data-ov-season': p.seasonal ? p.seasonal.id : '' } };
+            const m = rec.m = deviceMode(), p = pick(_shown.id, _shown.vars || THEMES[_shown.id] || THEMES[DEFAULT_ID], _shown.custom, m === 'dark' ? 'light' : 'dark'), v = withOn(p.vars || {});
+            rec.o = { k: THEME_KEYS.map((k) => String(v[k] || '').trim()), a: { 'data-theme': p.painted, 'data-theme-mode': modeOf(p.painted, v), 'data-ov-season': p.seasonal ? p.seasonal.id : '' }, u: seasonUntil(p.seasonal) };
         }
         return rec;
     }
@@ -704,7 +707,7 @@
         _paintTimer = setTimeout(function () { _paintTimer = 0; if (_trying) return; try { localStorage.setItem(PAINT_KEY, JSON.stringify(paintRecord())); } catch (e) { /* */ } }, 0);
     }
     function lookToken() {
-        const rec = { v: 1, d: readDisplay(), da: displayAt(), t: _shown.id, c: _shown.custom ? 1 : 0, ta: themeAt(), p: paintRecord() };
+        const rec = { v: 1, d: readDisplay(), da: displayAt(), t: _shown.id, c: _shown.custom ? 1 : 0, ta: themeAt(), p: paintRecord(1) };
         return btoa(JSON.stringify(rec)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
     }
     function readLook() {

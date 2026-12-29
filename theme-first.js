@@ -22,14 +22,15 @@
         // A broken one reads as the defaults (theme-loader.js's readDisplay()), and the paint goes on.
         try { D = D || JSON.parse(localStorage.getItem('ov_display')) || {}; } catch (e) { D = {}; }
         if (P && P.k && !(P.f === 0 && document.querySelector('link[href*="theme-season.css"]'))) {
-            var A = P.a || {}, k = P.k, o = P.o || {};
+            var A = P.a || {}, k = P.k, o = P.o || {}, u = P.u;
             // Calm not chosen was the system's (an older record keeps it): the motion line below decides.
             if (D.motion != 'reduced' && A['data-ov-motion'] == 'reduced') delete A['data-ov-motion'];
-            // Light or Dark on Auto: the half the system asks for now (o, kept since 12-29; none: the loader's).
-            if (D.scheme == 'auto' && mq && (v = A['data-theme-mode']) && v != (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')) {
-                k = o.k || []; Object.assign(A, o.a || { 'data-theme': '', 'data-theme-mode': '', 'data-ov-season': '' });
+            // Light or Dark on Auto: the half the system asks for now (o, kept since 12-29; none: the loader's). m: the
+            // kept half's mode.
+            if (D.scheme == 'auto' && mq && (v = P.m || A['data-theme-mode']) && v != (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')) {
+                k = o.k || []; u = o.u || u; Object.assign(A, o.a || { 'data-theme': '', 'data-theme-mode': '', 'data-ov-season': '' });
             }
-            var over = P.u && Date.now() > P.u, past = over && A['data-ov-season'];
+            var over = u && Date.now() > u, past = over && A['data-ov-season'];
             if (!past) {
                 for (i = 0; i < K.length; i++) { v = String(k[i] || ''); if (v && ok.test(v)) d.style.setProperty(K[i], v); }
                 // The canvas as theme-loader.js writes it.
