@@ -390,6 +390,41 @@ const saved = (v, at) => ({ ov_player_prefs: JSON.stringify({ v, at }) });
         assert.deepStrictEqual([h.part('timeline').timeline.position(), w.v.playbackRate, w.P.get('rate')], [HOUR / 2, 1.5, 1.5], 'bound: the video behind the live edge plays the kept speed');
     }
 
+    // ── the host feeds the bar (OpenVibe.Live's rewind): ranges() read on each timeupdate, where a new object redraws and
+    // the same one costs nothing; setTimeline; its highlights as markers; LIVE goes to the host's seek ──
+    {
+        const w = world();
+        const seeks = [];
+        let model = null, at = HOUR / 2;
+        const h = await w.create({ preset: 'live', controls: { player: false, timeline: { seek: (ms, how) => seeks.push([ms, how]), playhead: () => at, ranges: () => model } } }).ready;
+        await tick();
+        w.flush();
+        const part = h.part('timeline');
+        assert.deepStrictEqual([[...h.parts], !!part.timeline, !!w.document.querySelector('.ovtl')], [['prefs', 'timeline'], false, false], 'no ranges yet: the part is on and draws nothing');
+        model = { start: 0, ranges: [{ from: 0, to: HOUR / 2 }], liveEdge: HOUR / 2, markers: [{ at: HOUR / 4, label: 'Big play', kind: 'highlight' }] };
+        w.v.dispatchEvent(new w.window.Event('timeupdate'));
+        await tick();   // the bar goes up once its sheet has loaded
+        const tl = part.timeline;
+        assert.ok(tl && w.document.querySelector('.ovp-timeline .ovtl-track'), "the host's ranges, read on the next timeupdate, put the bar up");
+        assert.deepStrictEqual([tl.segments().liveEdge, tl.position()], [HOUR / 2, HOUR / 2], 'its live edge and its place are the host\'s');
+        const marks = () => [...w.document.querySelectorAll('.ovtl-marker')].map((m) => `${m.dataset.kind}:${m.title}`);
+        assert.deepStrictEqual(marks(), ['highlight:Big play'], "the host's highlights are markers on the bar");
+        const seg = tl.segments();
+        w.v.dispatchEvent(new w.window.Event('timeupdate'));
+        assert.strictEqual(tl.segments(), seg, 'the same ranges object again: the bar is not drawn again');
+        model = { start: 0, ranges: [{ from: 0, to: HOUR }], liveEdge: HOUR, markers: [{ at: HOUR / 2, label: 'Goal', kind: 'highlight' }, { at: HOUR * 0.75, label: 'Save', kind: 'highlight' }] };
+        at = HOUR;
+        w.v.dispatchEvent(new w.window.Event('timeupdate'));
+        assert.deepStrictEqual([tl.segments().liveEdge, tl.position(), marks()], [HOUR, HOUR, ['highlight:Goal', 'highlight:Save']], 'a new one: the bar grows to the new live edge, with the new highlights');
+        part.setTimeline({ start: 0, ranges: [{ from: 0, to: HOUR * 1.5 }], liveEdge: HOUR * 1.5 });
+        assert.deepStrictEqual([tl.segments().liveEdge, marks().length], [HOUR * 1.5, 0], 'setTimeline gives the ranges too');
+        tl.seek(10 * 60000);
+        w.document.querySelector('.ovtl-btn.is-golive').dispatchEvent(new w.window.Event('click'));
+        assert.deepStrictEqual(seeks, [[10 * 60000, 'api'], [HOUR * 1.5, 'button']], "every seek goes to the host's, LIVE too, at the live edge");
+        h.destroy();
+        assert.ok(!w.document.querySelector('.ovtl'), 'destroy takes the fed bar away');
+    }
+
     // ── in place: the shared player on a host's own picture (OpenVibe.Live ask 57): unwrapped, the host's buttons in the
     // row in its order, Fullscreen on the host's stage, and on a live picture no seek keys and no stall guard ──
     const key = (w, target, k) => {
@@ -455,8 +490,9 @@ const saved = (v, at) => ({ ov_player_prefs: JSON.stringify({ v, at }) });
         assert.ok(!('__ovStand' in c) && !('volume' in c) && !('play' in c), 'canvas: destroy gives the canvas back as it was');
     }
 
-    // ── in-place-fullscreen-holds-picture: in place with no fullscreen of the host's, the button, F and a double click
-    //    fill the element that holds the picture and the controls, never the controls alone (a screen with no picture) ──
+    // ── in-place-fullscreen-holds-picture: in place with no fullscreen of the host's, the button, F and (on a picture
+    //    that is not live) a double click fill the element that holds the picture and the controls, never the controls
+    //    alone (a screen with no picture). On a live picture a double click on it is the host's. ──
     {
         const w = world();
         const box = w.document.querySelector('.box');
@@ -470,12 +506,16 @@ const saved = (v, at) => ({ ov_player_prefs: JSON.stringify({ v, at }) });
         click(w, full);
         key(w, p.root.querySelector('.ov-player-play'), 'f');
         w.v.dispatchEvent(new w.window.Event('dblclick'));
-        assert.deepStrictEqual(filled, ['box', 'box', 'box'], `in-place fullscreen: button, F and double click fill the picture's box (${filled})`);
+        assert.deepStrictEqual(filled, ['box', 'box'], `in-place fullscreen: button and F fill the picture's box, a double click on a live picture is the host's (${filled})`);
         Object.defineProperty(w.document, 'fullscreenElement', { value: box, configurable: true });
         w.document.dispatchEvent(new w.window.Event('fullscreenchange'));
         assert.strictEqual(full.getAttribute('aria-label'), 'Exit fullscreen (f)', 'in-place fullscreen: the button knows the box is full screen');
         delete w.document.fullscreenElement;
         h.destroy();
+        const own = await w.create({ preset: 'live', controls: { player: { inPlace: true } } }).ready;
+        w.v.dispatchEvent(new w.window.Event('dblclick'));
+        assert.deepStrictEqual(filled, ['box', 'box', 'box'], `in-place fullscreen, not live: a double click fills the picture's box too (${filled})`);
+        own.destroy();
     }
 
     // ── set-media-refuses-owned: an element another player drives is refused before anything on it changes (its sound
@@ -720,6 +760,7 @@ const saved = (v, at) => ({ ov_player_prefs: JSON.stringify({ v, at }) });
         assert.deepStrictEqual(F('audio', { controls: { captions: { live: true } } }), [...base, 'ov-captions.js'], 'or with live cues');
         assert.deepStrictEqual(F('live'), base, "a live player without the host's ranges keeps the player's own bar");
         assert.deepStrictEqual(F('live', { data: { timeline: { start: 0, ranges: [] } } }), [...base, 'ov-timeline.js']);
+        assert.deepStrictEqual(F('live', { controls: { timeline: { ranges: () => null } } }), [...base, 'ov-timeline.js'], 'or with a host that feeds its ranges');
         const h = await w.create({ preset: 'live' }).ready;
         assert.deepStrictEqual([...h.parts], ['prefs', 'player'], 'live without ranges: prefs and player');
         assert.ok(!w.asked().some((u) => /ov-(captions|timeline|seek-preview)/.test(u)), `and nothing else is asked for (${w.asked()})`);

@@ -7,7 +7,8 @@
  *   recording  prefs, player, captions, timeline (vod; hover pictures from data.framesUrl, chapters from data.chapters)
  *   clip       prefs, player, captions, timeline (vod, no chapters)
  *   live       prefs (liveEdge: 1x at the live edge, the kept speed on a rewind), player, timeline (live; only with
- *              data.timeline, the host's ranges and live edge; seek/playhead/mount hand the bar to a host's own picture)
+ *              data.timeline or a ranges() of the host's, its ranges and live edge; seek/playhead/mount hand the bar to a
+ *              host's own picture)
  *   audio      prefs, player, captions
  * `controls` turns a part on (true or its options) or off (false); a name no part has is warned about and left out.
  * Parts: prefs (player-prefs.js: speed, volume and mute follow the person), player (player.js: the bar, keys, touch,
@@ -160,12 +161,13 @@
     // A host whose picture is not one <video> with one zero (Live's DVR: WebRTC, HLS, JSMpeg, a rewind into an earlier
     // part's own file) passes seek(atMs, how): every seek goes to it and the media is never bound; playhead() (ms on the
     // bar's clock) is read on each timeupdate, and api.setPosition(ms) takes one any time. mount: the element the bar
-    // goes in (the host's overlay on the picture) instead of the player's scrubber's place.
+    // goes in (the host's overlay on the picture) instead of the player's scrubber's place. The host's ranges (its
+    // highlights as markers): ranges() read on each timeupdate (a new object redraws the bar), or api.setTimeline(t).
     use('timeline', { files: (ctx) => (ctx.data.framesUrl ? ['ov-seek-preview.js', 'ov-timeline.js'] : ['ov-timeline.js']),
-        when: (ctx, o) => o.mode === 'vod' || !!ctx.data.timeline, mount(ctx, o) {
+        when: (ctx, o) => o.mode === 'vod' || !!(ctx.data.timeline || o.ranges), mount(ctx, o) {
         const d = ctx.data, live = o.mode !== 'vod';
         let m = ctx.media;
-        const { chapters, seek: hostSeek, playhead, mount: into, ...opts } = o;
+        const { chapters, seek: hostSeek, playhead, ranges, mount: into, ...opts } = o;
         const hosted = typeof hostSeek === 'function';
         const host = document.createElement('div');
         host.className = 'ovp-timeline';
@@ -174,7 +176,13 @@
         // The media's length, or data.durationMs while the media has said none (preload=none, a long fragmented MP4).
         const ms = () => { const own = m.duration * 1000; return own > 0 && own < Infinity ? own : +d.durationMs > 0 ? +d.durationMs : NaN; };
         const vod = () => ({ start: 0, ranges: [{ from: 0, to: ms() }], liveEdge: ms(), windowEnd: ms(), ...(chapters !== false && d.chapters ? { chapters: d.chapters } : {}) });
-        let tl = null, gone = false, want = null, was = NaN;
+        // The host's timeline: data.timeline, then each new one it feeds.
+        let tl = null, gone = false, want = null, was = NaN, fed = (ranges && ranges()) || d.timeline;
+        const feed = (t) => {
+            if (gone || !t || t === fed) return;
+            fed = t;
+            if (tl) tl.setTimeline(t); else start();
+        };
         const offs = [], bound = [];
         const atLive = (at) => live && tl.segments().liveEdge - at <= 1000;   // the bar's own LIVE rule
         // The host's place moves the bar and says whether it is at the live edge, either way (a host may start behind it, or
@@ -192,9 +200,9 @@
             if (into) { into.appendChild(host); if (scrub) scrub.replaceWith(keep); } else (scrub ? scrub.replaceWith(host) : (ctx.player || m).after(host));
         };
         const start = () => {
-            if (gone || (!live && !(ms() > 0 && Number.isFinite(ms())))) return;
-            if (tl) { if (!d.timeline) tl.setTimeline(vod()); return; }
-            tl = root.OpenVibeTimeline.create(host, { ...opts, timeline: d.timeline || vod(), framesUrl: d.framesUrl, onSeek(at, how) {
+            if (gone || (live ? !fed : !(ms() > 0 && Number.isFinite(ms())))) return;
+            if (tl) { if (!fed) tl.setTimeline(vod()); return; }
+            tl = root.OpenVibeTimeline.create(host, { ...opts, timeline: fed || vod(), framesUrl: d.framesUrl, onSeek(at, how) {
                 if (live) ctx.setEdge(atLive(at));   // before the host or the media moves, so the speed is right for it
                 if (hosted) { want = at; hostSeek(at, how); }
                 if (typeof o.onSeek === 'function') o.onSeek(at, how);
@@ -217,16 +225,17 @@
         function bind() {
             bound.splice(0).forEach((off) => off && off());
             bound.push(on(m, 'loadedmetadata', start), on(m, 'durationchange', start));
+            if (ranges) bound.push(on(m, 'timeupdate', () => feed(ranges())));
             if (!tl) return;
             if (hosted) bound.push(on(m, 'timeupdate', fromHost), on(m, 'seeked', fromHost));
             else {
-                bound.push(tl.bindVideo(m, { startMs: Number.isFinite(d.startMs) ? d.startMs : live ? d.timeline.start : 0 }));
+                bound.push(tl.bindVideo(m, { startMs: Number.isFinite(d.startMs) ? d.startMs : live ? fed.start : 0 }));
                 if (live) bound.push(on(m, 'timeupdate', () => ctx.setEdge(atLive(tl.position()))));
             }
         }
         bind();
         start();
-        return { api: { get timeline() { return tl; }, setPosition: (at) => setAt(+at) }, move(next) { m = next; bind(); start(); if (hosted) fromHost(); }, destroy() {
+        return { api: { get timeline() { return tl; }, setPosition: (at) => setAt(+at), setTimeline: feed }, move(next) { m = next; bind(); start(); if (hosted) fromHost(); }, destroy() {
             gone = true;
             offs.splice(0).forEach((off) => off());
             bound.splice(0).forEach((off) => off && off());

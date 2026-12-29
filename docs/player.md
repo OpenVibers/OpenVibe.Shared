@@ -56,6 +56,22 @@ The parts, each a file that works on its own too:
     place on the other side of the live edge from it, within 10 s of where the host was before, is the old one and waits.
   - `mount`: the element the bar goes in (the host's overlay on the picture) instead of the player's scrubber.
     `controls: { timeline: { mount: document.querySelector('.overlay') } }`
+  - `ranges()`: the host's timeline (`{ start, ranges, liveEdge, markers, … }`, as `data.timeline`), read when the bar
+    starts and on each `timeupdate`. A new object draws the bar again; the same object costs nothing, so a host keeps one
+    and makes a new one only when its parts or its live edge change. `p.part('timeline').setTimeline(t)` gives one at any
+    other time. Until there is one, a live player keeps its own bar and the timeline draws nothing; the first one puts the
+    bar up. With `ranges` the timeline part loads even without `data.timeline`.
+    `controls: { timeline: { seek, playhead, ranges: () => dvr.model() } }`
+  - Highlights are the timeline's `markers` (`{ at, label, kind: 'highlight' }`): ticks on the bar, named in the hover
+    picture, and the steps of Previous and Next moment (`stepKinds: ['highlight']` steps only them).
+  - LIVE and "Copy link to this moment" go through the host too: LIVE is a seek to the bar's live edge (`seek(liveEdge,
+    'button')`), and the link is the moment the host's `playhead` says, as `?t=<ISO>` on the page's address (or the
+    `shareUrl(at)` option's). `onAction('golive' | 'share', at, url)` follows each.
+  - `framesAt(at)`: hover pictures for each recording part. It returns `{ frames, offset }`, the frames index of the part
+    that holds `at` and where that part's own 0 is on the bar (in ms), or `null`, which falls back to the one index
+    (`data.framesUrl`, or the timeline's `frames`). Each part's pictures are found from its own 0, and the sheets near the
+    pointer are loaded ahead from that part's index. It is an `OpenVibeTimeline.create` option, so a bar without the
+    player takes it too. `controls: { timeline: { framesAt: (at) => dvr.picturesAt(at) } }`
 - **float** (`ov-float.js`): off in every preset; `controls: { float: true }` or its `OVFloat.attach` options.
 
 A name no part has is warned about in the console and left out; so is a part whose file did not load. An unknown preset
@@ -99,6 +115,11 @@ p.setMedia(nextVideo);
   in-place player fills the nearest element that holds both the picture and its controls, never the controls alone.
 - `live`: J, L, 0-9 and the left and right arrows don't seek (the host may use the arrows for its own keys), and the
   stall guard is off.
+- `inPlace` with `live`: a click, a double click and a tap on the picture are the host's. The player does not play,
+  pause, skip, unmute or go full screen on them; a press on the picture only shows the row. The row's own buttons and
+  keys work as before. Without `live`, a click on the picture still plays or pauses and a double click fills the screen.
+- With `inPlace` no frame is copied from the picture (no canvas and no JPEG every second): the host shows its own
+  poster and its own last frame, so the player's poster layer is never shown.
 - With `inPlace`, captions the host pushes (`captions: { live: true }`) use the row's CC button.
 - `canvas: { play, pause, volume, mute, paused }` (a `create` option, next to `controls`): the picture is a `<canvas>`
   (JSMpeg). `ov-player-canvas.js` loads, and only then. Play, pause, volume (0 to 1) and mute (true or false) go to the
@@ -113,6 +134,9 @@ p.setMedia(nextVideo);
   controls.
 
 `docs/player-demo.html?preset=live&host=1&bar=1` is such a host (add `&canvas=1` for a canvas).
+`?preset=live&host=1&feed=1` feeds the bar as Live's rewind does: its ranges come a moment later (`ranges()`), its
+highlights are markers, and its two recording parts each have their own hover pictures (`framesAt`).
+`test/ov-player-host-feed-chrome.test.js` runs both at 390 px (touch) and 1280 px (mouse).
 
 ## Bytes before the first press
 
@@ -121,13 +145,14 @@ tracks and no hover pictures (`test/ov-player-core.test.js` holds them to `PLAYE
 
 | Preset | 4.565.0 | Now |
 | --- | --- | --- |
-| `recording`, `clip` | 36,598 | 33,070 |
-| `live` | 33,083 | 21,457 |
-| `audio` | 23,112 | 21,457 |
+| `recording`, `clip` | 36,598 | 33,282 |
+| `live` | 33,083 | 21,624 |
+| `audio` | 23,112 | 21,624 |
 
 Hover pictures add `ov-seek-preview.js` (1,970), captions `ov-captions.js` and its sheet (3,515), a canvas
 `ov-player-canvas.js` (about 700). The shared bar on a host's picture added 881 to every preset, in the core,
-`player.js` and `player.css`.
+`player.js` and `player.css`. A host's own ranges and hover pictures for each part, with the picture left to an in-place
+live host, added 93 to `live` and `audio`, and 138 to `recording` and `clip` (with `ov-timeline.js`).
 
 Nothing a site uses today changes: `video[data-ov-player]`, `OpenVibePlayer.enhance`, `OpenVibeTimeline.create`, the
 class names, the keys and the saved settings are the same, and `OVPlayer` calls them.
