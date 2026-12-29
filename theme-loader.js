@@ -497,7 +497,8 @@
     // pauses until it is 200 px from view. Chrome runs only what it paints on the GPU, so each loop off screen made the
     // page restyle every frame (Live's phone home: 452 restyled frames in 8 s, 87 with them paused). 12-29: each is found
     // as it starts and only its element's animations are read, in the Frame's read phase; listing the page's at 1.5 and
-    // 5 s restyled all of Live's phone home twice (180 to 410 ms each at 4x). A gone element is let go.
+    // 5 s restyled all of Live's phone home twice (180 to 410 ms each at 4x). A gone element is let go as it goes: while
+    // one is watched, a removal from the page lets every watched element that left it go (isConnected reads no style).
     (function loops() {
         if (typeof document === 'undefined' || !document.addEventListener) return;
         const A = 'data-ov-offscreen', watched = new Set(), started = new Set();
@@ -505,9 +506,26 @@
             es.forEach(function (e) { if (e.isIntersecting) e.target.removeAttribute(A); else e.target.setAttribute(A, ''); });
         }, { rootMargin: '200px 0px' });
         const endless = function (t) { return function (a) { const fx = a.effect; return fx && fx.target === t && a.animationName && a.playState === 'running' && fx.getTiming().iterations === Infinity; }; };
-        function look() {
+        let mo = null;   // made with the first watched loop; observes only while one is watched
+        function letGo() {
             watched.forEach(function (t) { if (!t.isConnected) { io.unobserve(t); watched.delete(t); } });
-            started.forEach(function (t) { try { if (t.isConnected && t.getAnimations({ subtree: true }).some(endless(t))) { watched.add(t); io.observe(t); } } catch (e) { /* */ } });
+            if (!watched.size && mo) mo.disconnect();
+        }
+        function watchRemovals() {
+            if (!mo && typeof MutationObserver === 'function') mo = new MutationObserver(function (rs) {
+                for (let i = 0; i < rs.length; i++) if (rs[i].removedNodes.length) return letGo();
+            });
+            if (mo) mo.observe(document, { childList: true, subtree: true });
+        }
+        function look() {
+            letGo();
+            started.forEach(function (t) {
+                try {
+                    if (!t.isConnected || !t.getAnimations({ subtree: true }).some(endless(t))) return;
+                    if (!watched.size) watchRemovals();
+                    watched.add(t); io.observe(t);
+                } catch (e) { /* */ }
+            });
             started.clear();
         }
         document.addEventListener('animationstart', function (e) {

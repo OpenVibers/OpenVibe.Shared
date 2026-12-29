@@ -19,7 +19,10 @@ if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('offsc
 const root = path.join(__dirname, '..');
 const PAGE = `<!doctype html><html><head><meta charset="utf-8">
 <script>{ const all = Document.prototype.getAnimations; window.__listings = 0; window.__all = () => all.call(document);
-  Document.prototype.getAnimations = function () { window.__listings++; return all.call(this); }; }</script>
+  Document.prototype.getAnimations = function () { window.__listings++; return all.call(this); };
+  window.__letGo = []; window.__starts = 0; const un = IntersectionObserver.prototype.unobserve;
+  IntersectionObserver.prototype.unobserve = function (t) { window.__letGo.push(t.id); return un.call(this, t); };
+  document.addEventListener('animationstart', () => window.__starts++, true); }</script>
 <script src="/theme-loader.js"></script>
 <style>
   @keyframes spin { to { transform: rotate(360deg); } }
@@ -69,9 +72,15 @@ const server = http.createServer((req, res) => {
         // Back on screen, the top one plays again.
         await p.evaluate('window.scrollTo(0, 0), true');
         assert.ok(await until(p, `${state('top')} === 'plain:running'`), 'back at the top it plays again');
-        // A removed element is let go on the next listing (no observer holds it): nothing throws, the page keeps going.
-        await p.evaluate("document.getElementById('far').remove(), true");
-        assert.ok(await until(p, "!document.getElementById('far') && document.getElementById('top').getAnimations()[0].playState === 'running'"), 'a removed element: the page keeps going');
+        // detached-loop-without-later-animation: a watched loop taken off the page is let go (the observer no longer holds
+        // it) as it goes, with no other animation starting after it; 'far' and 'late' are off screen, so no intersection
+        // change reports them. Before, they stayed watched until some unrelated animation started.
+        const starts = await p.evaluate('__starts');
+        await p.evaluate("document.getElementById('far').remove(), document.getElementById('late').remove(), true");
+        assert.ok(await until(p, "__letGo.includes('far') && __letGo.includes('late')", 3000), `a removed loop is let go without a later animation (${await p.evaluate('JSON.stringify(__letGo)')})`);
+        assert.strictEqual(await p.evaluate('__starts'), starts, 'no animation started after the removal');
+        assert.ok(!(await p.evaluate("__letGo.includes('top') || __letGo.includes('far-glow')")), 'the loops still on the page stay watched');
+        assert.ok(await p.evaluate("document.getElementById('top').getAnimations()[0].playState === 'running'"), 'a removed element: the page keeps going');
         console.log('offscreen-loops-chrome: loops off screen pause, on screen play, scrolling brings them back');
     } catch (err) {
         failed = 1;
