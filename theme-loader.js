@@ -279,7 +279,9 @@
             if (on) vars = Object.assign({}, vars, { '--on-accent': on, '--on-accent-strong': vars['--on-accent-strong'] || onColor(vars['--accent-strong'] || vars['--accent']) || on });
         }
         const el = document.documentElement, st = el.style, w = [];
-        const cs = (vars === THEMES[DEFAULT_ID] || vars === THEMES[PAIRS[DEFAULT_ID]]) && THEME_KEYS.every((k) => inl(st, k) === '') && getComputedStyle(el);
+        // The default's and the seasons' colours may be in force from a stylesheet (a site's :root, theme-season.css): read once.
+        const sheet = vars === THEMES[DEFAULT_ID] || vars === THEMES[PAIRS[DEFAULT_ID]] || SEASONS.some((s) => vars === THEMES[s.theme] || vars === THEMES[s.light]);
+        const cs = sheet && THEME_KEYS.every((k) => inl(st, k) === '') && getComputedStyle(el);
         const want = (p, v, s = v) => { const h = inl(st, p); if (h ? h.trim() !== v : h !== '' || !cs || !s || cs.getPropertyValue(p === 'background' ? 'background-color' : p).trim() !== s) w.push([p, v]); };
         for (const p of KNOWN_PROPS) if (!(p in vars) && inl(st, p) !== '') w.push([p]);
         for (const p in vars) if (p.startsWith('--')) want(p, String(vars[p]).trim());
@@ -535,8 +537,9 @@
             if (started.add(t).size === 1) { if (F && F.measure) F.measure('ov-loops', look); else requestAnimationFrame(look); }
         }, true);
     })();
+    const DISPLAY_DEFAULT = { motion: 'auto', text: '100', seasonal: 'on', scheme: 'manual', contrast: 'normal', font: 'default', colors: 'default', oled: 'off', icons: 'auto', window: 'glass', clock: 'auto', tz: 'auto', data: 'auto' };
     function readDisplay() {
-        const out = { motion: 'auto', text: '100', seasonal: 'on', scheme: 'manual', contrast: 'normal', font: 'default', colors: 'default', oled: 'off', icons: 'auto', window: 'glass', clock: 'auto', tz: 'auto', data: 'auto' };
+        const out = Object.assign({}, DISPLAY_DEFAULT);
         try { const d = JSON.parse(localStorage.getItem(DISPLAY_KEY) || 'null') || {}; for (const k in DISPLAY_OPTS) if (okDisplay(k, d[k])) out[k] = String(d[k]); } catch (e) { /* */ }
         return out;
     }
@@ -674,7 +677,12 @@
     function paintRecord() {
         const el = document.documentElement, a = {};
         for (let i = 0; i < PAINT_ATTRS.length; i++) { const v = el.getAttribute(PAINT_ATTRS[i]); if (v) a[PAINT_ATTRS[i]] = v; }
-        return { k: THEME_KEYS.map(function (k) { return el.style.getPropertyValue(k).trim(); }), a: a, ts: el.style.getPropertyValue('--ov-text-scale').trim(), u: seasonUntil(_season), at: Date.now() };
+        // k: every token of the look on screen (a token a stylesheet already had in force was not written, so not read off
+        // <html>); f: 0 when it was made from no choice at all (the default theme, every display setting as it comes), the
+        // look theme-season.css gives, which theme-first.js then leaves to it.
+        const ui = _ui || {}, d = readDisplay();
+        const plain = !_trying && !_shown.custom && _shown.id === DEFAULT_ID && Object.keys(DISPLAY_DEFAULT).every(function (k) { return k === 'clock' || k === 'tz' || d[k] === DISPLAY_DEFAULT[k]; });
+        return { k: THEME_KEYS.map(function (k) { return String(ui[k] || el.style.getPropertyValue(k)).trim(); }), a: a, ts: el.style.getPropertyValue('--ov-text-scale').trim(), u: seasonUntil(_season), f: plain ? 0 : 1, at: Date.now() };
     }
     let _paintTimer = 0;
     function rememberPaint() {
