@@ -80,6 +80,23 @@
     const LIVE_RE = /^\s*\u{1F534}\s*(.+?) is live\. Share the stream:\s*(https?:\/\/\S+)\s*$/u;
     const RUNDOWN_RE = /^\s*\u{1F4F0}\s*(.+?):\s*[“"](.+)[”"]\s+(?:→|at)\s+(https?:\/\/\S+)\s*$/u;
     const SHIPPED_RE = /^\s*\u{1F680}\s*(\d+)\s+updates?\s+shipped:?\s*(.*)$/su;
+    // The same visitor-title rule; chat cards may precede the footer.
+    // BEGIN switched-off title rule
+    // A feature behind an operator's switch is not visitor news yet. Lettered media-plane steps count too.
+    function isSwitchedOff(entry) {
+        const titles = typeof entry === 'string' ? [entry] : [entry?.subject, entry?.plain];
+        return titles.some((title) => {
+            const s = String(title || '').trim();
+            return /\bbehind\s+(?:the\s+)?(?:switch\s+)?[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+\b|\((?:still|switched)\s+off(?:\s+for\s+now)?\)/.test(s)
+                || /^(?:(?:OpenVibe[. ])?[A-Z][\w.-]*:\s+)?Media plane step \d+[a-z]?\b/.test(s);
+        });
+    }
+    // END switched-off title rule
+    function visibleShipped(c) {
+        const switchedOff = root.OpenVibeShipped?.isSwitchedOff || isSwitchedOff;
+        const items = c.items.filter((title) => !switchedOff(title));
+        return { ...c, count: Math.max(items.length, c.count - (c.items.length - items.length)), items };
+    }
     const FOLD_MS = 15 * 60 * 1000;
     const kinds = new Map();   // kind → { match, render }
 
@@ -133,7 +150,7 @@
         const sh = text.match(SHIPPED_RE);
         if (sh) {
             const items = sh[2].split(/\s+·\s+/).map((x) => x.trim()).filter(Boolean).slice(0, 40);
-            return { kind: 'shipped', id: m.id, at, count: Number(sh[1]) || items.length, items, key: 'shipped' };
+            return visibleShipped({ kind: 'shipped', id: m.id, at, count: Number(sh[1]) || items.length, items, key: 'shipped' });
         }
         return null;
     }
@@ -179,6 +196,8 @@
             ic.innerHTML = SVG.news;
             line.append(h('b', '', c.name), h('span', '', 'on The Rundown'));
         } else if (c.kind === 'shipped') {
+            c = visibleShipped(c);
+            if (!c.count) { card.hidden = true; card.style.display = 'none'; }
             ic.innerHTML = SVG.rocket;
             const d = h('details'); const sum = h('summary');
             sum.append(h('span', 'ovcc-n', `${c.count} update${c.count === 1 ? '' : 's'} shipped`)); if (time) sum.append(h('span', 'ovcc-t', time));
@@ -213,7 +232,9 @@
         const p = prev.__ovcc;
         const t = new Date(c.at || Date.now()).getTime(), pt = Number(prev.dataset.ovccAt) || 0;
         if (c.kind === 'shipped' && p.kind === 'shipped' && Math.abs(t - pt) < 6 * 3600e3) {
+            c = visibleShipped(c);
             p.count += c.count; p.items = p.items.concat(c.items).slice(0, 80);
+            prev.hidden = !p.count; prev.style.display = p.count ? '' : 'none';
             const n = prev.querySelector('.ovcc-n'); if (n) n.textContent = `${p.count} update${p.count === 1 ? '' : 's'} shipped`;
             const ul = prev.querySelector('ul'); if (ul) c.items.forEach((x) => ul.append(h('li', '', x)));
             const pv = prev.querySelector('.ovcc-pv'); if (pv) pv.textContent = p.items.slice(0, 3).join(' · ');
