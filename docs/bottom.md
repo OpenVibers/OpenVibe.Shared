@@ -51,7 +51,10 @@ at most two restyles a second.
 It reads in the Frame's read phase: `OpenVibeFrame.measure(key, read)` (navbar.js) runs every part's reads (the navbar's
 top state and keyboard, the app bar's pill, this file, the footer's floor) and then every part's writes, once a frame;
 `read` only reads and returns a function that writes. `test/frame-start-restyles-chrome.test.js` counts what a page of
-1,500 elements costs while the whole Frame starts.
+1,500 elements costs while the whole Frame starts. The page's room is read there too, and written with the rest: letting
+our padding and the CSS fallback (`ovb-page-ready`) go first restyles only `<html>` and `<body>`. While `--ovb-bar`,
+`--ovb-mini`, `--ovb-lift` or `--ovb-vh` changes, the room is measured on the next frame, so a page whose own CSS makes
+room with them is measured with their new values; the padding a `min-height` absorbed is read and added on the next frame.
 
 `navbar.js` loads `bottom.js` on every page before the bar and the small player draw. Every rule that uses
 these variables keeps its old value as the fallback, so a page that did not get `bottom.js` keeps the bar it had.

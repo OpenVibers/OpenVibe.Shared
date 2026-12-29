@@ -58,7 +58,7 @@
     // Each scrollport the last full measurement gave room to, and the room below its content it was left with (read on the
     // next look, never right after writing it).
     const pageRest = new Map();
-    let anchorSeen = '', activePagePorts = [];
+    let anchorSeen = '', activePagePorts = [], pageChecks = null;
 
     function styles() { cssLink('ovb-styles', 'bottom.css', CSS_REV['bottom.css']); }
 
@@ -234,13 +234,16 @@
     }
     // Read original padding and the content end together, then write once per affected
     // scrollport. At rest the viewport's visible floor is the bar's top, not its bottom.
-    function reservePage(barHeight, barEl) {
+    // 12-29: readPage() runs in the Frame's read phase, writePage() in its write phase. Letting our own padding and the CSS
+    // fallback go (ovb-page-ready, read by appbar.css's two rules on <html> and <body> alone) restyles those two only, so it
+    // is done here before reading; in the write phase, after the parts' writes on <html>, it restyled the whole page.
+    function readPage(barHeight, barEl) {
         // Reading the natural padding can briefly shrink the scroll range. Keep
         // the person's old position when our final geometry can still hold it.
         const positions = activePagePorts.map(p => [p.scroll, p.scroll.scrollTop]);
         releasePageStyles();
         if (!html.classList.contains('ovb-page-ready')) html.classList.add('ovb-page-ready');
-        if (!barHeight || !barEl) { activePagePorts = []; watchPages([]); return; }
+        if (!barHeight || !barEl) { activePagePorts = []; watchPages([]); return { positions, writes: [], checks: [] }; }
         const ports = pagePorts(); activePagePorts = ports;
         watchPages(ports);
         // Reserve the final bar footprint while its entrance transition runs too.
@@ -265,38 +268,46 @@
                 const add = Math.ceil(missing + 0.75);
                 writes.push([pad, 'padding-bottom', oldPad + add]);
                 pageRest.set(pad, { room: null });
-                if (contentEnd != null) checks.push({ p, contentEnd, needed, oldPad, add, before: room(p, contentEnd) });
+                // The room below the content is the scroll height less this: what the padding adds shows in the scroll height.
+                if (contentEnd != null) { const before = room(p, contentEnd); checks.push({ p, needed, oldPad, add, before, rel: port.scrollHeight - before }); }
             }
             if (oldScrollPad < needed) writes.push([port, 'scroll-padding-bottom', needed]);
         }
-        for (const [el, prop, value] of writes) reserve(el, prop, value);
-        // The slack below the content may not be scroll room the padding adds to: a border-box
-        // body with min-height: 100vh (or any min-height) absorbs the new padding and the end
-        // stays under the bar with nothing to scroll. Read the result once and add what was absorbed.
+        return { positions, writes, checks, top };
+    }
+    function writePage(plan) {
+        for (const [el, prop, value] of plan.writes) reserve(el, prop, value);
+        // The slack below the content may not be scroll room the padding adds to: a border-box body with min-height: 100vh
+        // (or any min-height) absorbs the new padding and the end stays under the bar with nothing to scroll. The next read
+        // phase reads the result once (readFixes) and adds what was absorbed.
+        if (plan.checks.length) { pageChecks = plan.checks; later(); }
+        for (const [port, y] of plan.positions) if (port.isConnected && activePagePorts.some(p => p.scroll === port) &&
+                port.scrollTop < y) port.scrollTop = y;
+        // A hash restored before the bar arrived may have landed underneath it. Once per
+        // hash, correct that initial position; ordinary navigation uses scroll-padding.
+        const hash = root.location && root.location.hash;
+        if (plan.top != null && hash && hash !== anchorSeen) {
+            anchorSeen = hash;
+            let target; try { target = document.getElementById(decodeURIComponent(hash.slice(1))); } catch { /* malformed */ }
+            if (target) {
+                const rect = target.getBoundingClientRect();
+                if (rect.top >= 0 && rect.top <= root.innerHeight && rect.bottom > plan.top) target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+            }
+        }
+    }
+    function readFixes() {
         const fixes = [];
-        for (const c of checks) {
-            const after = room(c.p, c.contentEnd), lack = c.needed - after;
+        for (const c of pageChecks) {
+            if (!c.p.scroll.isConnected) continue;
+            const after = c.p.scroll.scrollHeight - c.rel, lack = c.needed - after;
             if (lack <= 0.25) continue;
             // Some of it took (the min-height ran out): add the rest. None took: the absorbed
             // slack is at most the trailing room counted, so the full clearance is enough.
             const add = after - c.before > 0.25 ? c.add + Math.ceil(lack + 0.75) : Math.ceil(c.needed + 0.75);
             fixes.push([c.p.padding, 'padding-bottom', c.oldPad + Math.max(add, c.add)]);
-            pageRest.set(c.p.padding, { room: null });
         }
-        for (const [el, prop, value] of fixes) reserve(el, prop, value);
-        for (const [port, y] of positions) if (port.isConnected && activePagePorts.some(p => p.scroll === port) &&
-                port.scrollTop < y) port.scrollTop = y;
-        // A hash restored before the bar arrived may have landed underneath it. Once per
-        // hash, correct that initial position; ordinary navigation uses scroll-padding.
-        const hash = root.location && root.location.hash;
-        if (hash && hash !== anchorSeen) {
-            anchorSeen = hash;
-            let target; try { target = document.getElementById(decodeURIComponent(hash.slice(1))); } catch { /* malformed */ }
-            if (target) {
-                const rect = target.getBoundingClientRect();
-                if (rect.top >= 0 && rect.top <= root.innerHeight && rect.bottom > top) target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-            }
-        }
+        pageChecks = null;
+        return fixes;
     }
 
     // 4.322.0: every size is read before anything is written, and a property is written only when it changes. Each write
@@ -335,17 +346,20 @@
                 if (m) mini = m + 8;      // its 8 px above the bar
             }
         } catch { /* no matchMedia: no full-width small player to stack */ }
-        const page = pageDue(bar, barEl);
+        // A page's own CSS may make room with these: while one of them changes, the page is measured on the next frame.
+        const vars = [['--ovb-lift', px(lift)], ['--ovb-vh', vh > 0 && px(vh)], ['--ovb-bar', px(bar)], ['--ovb-page-measured', bar > 0 && px(bar)], ['--ovb-mini', px(mini)]];
+        const moving = vars.some(([k, v]) => v && written.get(k) !== v);
+        // The padding written last frame is checked first (readFixes); a page measured anew needs no check.
+        const fixes = pageChecks && !pageDirty ? readFixes() : (pageChecks = null);
+        const page = !fixes && !moving && pageDue(bar, barEl) && readPage(bar, barEl);
         return () => {
             if (html.classList.contains('ovb-fullscreen') !== fullscreen) html.classList.toggle('ovb-fullscreen', fullscreen);
             if (html.classList.contains('ovb-page-away') !== away) html.classList.toggle('ovb-page-away', away);
-            put('--ovb-lift', px(lift));
             // A visible height of 0 happens between two documents; keep the last real one.
-            if (vh > 0) put('--ovb-vh', px(vh));
-            put('--ovb-bar', px(bar));
-            if (bar > 0) put('--ovb-page-measured', px(bar));
-            put('--ovb-mini', px(mini));
-            if (page) reservePage(bar, barEl);
+            for (const [k, v] of vars) if (v) put(k, v);
+            if (moving) later();
+            if (page) writePage(page);
+            if (fixes) for (const [el, prop, value] of fixes) { reserve(el, prop, value); pageRest.set(el, { room: null }); }
         };
     }
     function measure() { const write = look(); write(); }

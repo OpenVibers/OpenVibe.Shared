@@ -493,35 +493,47 @@
             }
         } catch (e) { /* no Web Animations here: loops keep their own speed */ }
     }
-    if (typeof document !== 'undefined' && document.addEventListener) {
-        document.addEventListener('animationstart', function (e) { if (document.documentElement.getAttribute('data-ov-motion') === 'reduced') paceLoops(e.target); }, true);
-    }
     // 4.441.0 (the owner, 12-15: "improve resource usage overall on any pages"): an endless CSS animation off screen
-    // pauses until it is 200 px from view. Chrome runs only what it paints on the GPU, so each loop off screen (a rail's
-    // loading tail, a name effect lower down, a glow below the fold) made the page restyle every frame: Live's phone
-    // home, 452 restyled frames in 8 s, 87 with them paused. Nobody sees a paused one. Listed now and then, not per
-    // frame (listing costs a style pass); a gone element is let go.
-    (function offscreenLoops() {
-        if (typeof document === 'undefined' || typeof IntersectionObserver !== 'function' || typeof document.getAnimations !== 'function') return;
-        const A = 'data-ov-offscreen', watched = new Set();
-        const io = new IntersectionObserver(function (es) {
+    // pauses until it is 200 px from view. Chrome runs only what it paints on the GPU, so each loop off screen made the
+    // page restyle every frame (Live's phone home: 452 restyled frames in 8 s, 87 with them paused). 12-29: each is found
+    // as it starts and only its element's animations are read, in the Frame's read phase; listing the page's at 1.5 and
+    // 5 s restyled all of Live's phone home twice (180 to 410 ms each at 4x). A gone element is let go as it goes: while
+    // one is watched, a removal from the page lets every watched element that left it go (isConnected reads no style).
+    (function loops() {
+        if (typeof document === 'undefined' || !document.addEventListener) return;
+        const A = 'data-ov-offscreen', watched = new Set(), started = new Set();
+        const io = typeof IntersectionObserver === 'function' && new IntersectionObserver(function (es) {
             es.forEach(function (e) { if (e.isIntersecting) e.target.removeAttribute(A); else e.target.setAttribute(A, ''); });
         }, { rootMargin: '200px 0px' });
-        let n = 0;
-        function scan() {
-            if (!document.hidden) {
-                try {
-                    watched.forEach(function (t) { if (!t.isConnected) { io.unobserve(t); watched.delete(t); } });
-                    document.getAnimations().forEach(function (a) {
-                        const fx = a.effect, t = fx && fx.target;
-                        if (!t || watched.has(t) || !a.animationName || a.playState !== 'running' || fx.getTiming().iterations !== Infinity) return;
-                        watched.add(t); io.observe(t);
-                    });
-                } catch (e) { /* no Web Animations here */ }
-            }
-            setTimeout(scan, ++n < 2 ? 3500 : 10000);
+        const endless = function (t) { return function (a) { const fx = a.effect; return fx && fx.target === t && a.animationName && a.playState === 'running' && fx.getTiming().iterations === Infinity; }; };
+        let mo = null;   // made with the first watched loop; observes only while one is watched
+        function letGo() {
+            watched.forEach(function (t) { if (!t.isConnected) { io.unobserve(t); watched.delete(t); } });
+            if (!watched.size && mo) mo.disconnect();
         }
-        setTimeout(scan, 1500);
+        function watchRemovals() {
+            if (!mo && typeof MutationObserver === 'function') mo = new MutationObserver(function (rs) {
+                for (let i = 0; i < rs.length; i++) if (rs[i].removedNodes.length) return letGo();
+            });
+            if (mo) mo.observe(document, { childList: true, subtree: true });
+        }
+        function look() {
+            letGo();
+            started.forEach(function (t) {
+                try {
+                    if (!t.isConnected || !t.getAnimations({ subtree: true }).some(endless(t))) return;
+                    if (!watched.size) watchRemovals();
+                    watched.add(t); io.observe(t);
+                } catch (e) { /* */ }
+            });
+            started.clear();
+        }
+        document.addEventListener('animationstart', function (e) {
+            const t = e.target, F = window.OpenVibeFrame;
+            if (document.documentElement.getAttribute('data-ov-motion') === 'reduced') paceLoops(t);
+            if (!io || !t.getAnimations || watched.has(t) || started.has(t)) return;
+            if (started.add(t).size === 1) { if (F && F.measure) F.measure('ov-loops', look); else requestAnimationFrame(look); }
+        }, true);
     })();
     function readDisplay() {
         const out = { motion: 'auto', text: '100', seasonal: 'on', scheme: 'manual', contrast: 'normal', font: 'default', colors: 'default', oled: 'off', icons: 'auto', window: 'glass', clock: 'auto', tz: 'auto', data: 'auto' };
@@ -614,9 +626,7 @@
         try { sessionStorage.removeItem(TRY_KEY); } catch { /* */ }
         try {
             document.documentElement.removeAttribute('data-ov-trying');
-            if (typeof root.__ovTryBarClose === 'function') root.__ovTryBarClose();
-            const bar = document.getElementById('ov-try-bar');
-            if (bar) bar.remove();
+            if (root.__ovTryBarClose) root.__ovTryBarClose();   // the bar's file closes and removes it (theme-try.js)
             const u = new URL(location.href);
             if (u.searchParams.has('ov-try')) { u.searchParams.delete('ov-try'); history.replaceState(history.state, '', u.pathname + (u.search || '') + u.hash); }
         } catch { /* no DOM */ }

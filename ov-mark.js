@@ -177,9 +177,9 @@
         const may = !el.hasAttribute('data-static') && !document.hidden && st.onScreen === true;
         if (may && !off(el) && !st.firstVisible) {
             st.firstVisible = true;
-            if (introOnPage) st.introEnd = introDeadline(now);
             if (season()) setTimeout(() => { if (stylesReady(el)) fallOnce(el); }, 900);
         }
+        if (introOnPage && st.firstVisible && !st.introEnd) st.introEnd = introDeadline(now);
         const s = el.getAttribute('data-state');
         // Anything the mark is showing keeps it moving: a state, a page on its way, a known progress.
         const showing = (s && s !== 'idle') || el.hasAttribute('data-nav') || el.hasAttribute('data-progress');
@@ -250,6 +250,10 @@
     const bound = new WeakSet();
     function track(el) {
         // Decide when the first mark can paint. A late stylesheet must never restart the page with a partial mark.
+        // 12-29: in the Frame's read phase with the other parts' reads (OpenVibeFrame.measure, navbar.js), not while the
+        // navbar draws the mark: that read restyled the whole page once per signed-out start. The intro waits for it.
+        const F = window.OpenVibeFrame;
+        if (introOnPage === undefined && F && F.measure) { introOnPage = null; F.measure('ov-mark', () => { const ready = stylesReady(el); return () => { introOnPage = ready; updateAll(); }; }); }
         if (introOnPage === undefined) introOnPage = stylesReady(el);
         state.set(el, { firstVisible: false, introEnd: 0, lingerEnd: 0, hover: false, focus: false, onScreen: io ? null : true, timer: 0 });
         if (!bound.has(el)) {

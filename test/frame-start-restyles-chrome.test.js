@@ -9,7 +9,9 @@
 //     stay within EACH for one start and ALL for the twelve;
 //   - the default theme writes none of its colours, its canvas or its color-scheme on <html> (the stylesheet's are already in
 //     force), and theme-loader removes no attribute that is not there; a chosen theme still paints before the Frame's scripts;
-//   - nothing moves: no layout shift, no sideways scroll.
+//   - nothing moves: no layout shift, no sideways scroll;
+//   - once it has settled, a class written on <html> or <body> restyles a few elements, not the page (12-29: theme-loader.css's
+//     ::placeholder rule tested [class], and Chrome restyled all of openvibe.live, 2,354 elements, for each such class).
 // Skipped (exit 0) without Chrome or with OV_SKIP_BROWSER=1.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -23,9 +25,10 @@ const { DEFAULT_VARS } = require('../builtin-themes');
 if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('frame-start-restyles-chrome: skipped (no Chrome; set CHROME_BIN)'); process.exit(0); }
 
 // 12-29, this page, twice each: today's code 5 to 8 a start, 69 and 70 in all; reading together before writing together 3 to
-// 6 a start, 50 and 51 in all. What is left: the page's own first styles, ov-mark.js reading its stylesheet as the navbar
-// draws the mark, and bottom.js's first look at the page's room (it lets the CSS fallback go, once a page).
-const EACH = 7, ALL = 58;
+// 6 a start, 50 and 51 in all. Then ov-mark.js reads its stylesheet in the read phase, bottom.js reads the page's room there
+// and writes it in the write phase, and a class on <html> no longer restyles the page: 2 to 5 a start, 44 and 46 in all.
+// What is left: the page's own first styles (the frame, and the footer's first read), and the navbar fitting its links.
+const EACH = 6, ALL = 50;
 const ROOT = path.join(__dirname, '..');
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const USER = "{ id: 42, username: 'moosely', display_name: 'moosely', avatar_url: null }";
@@ -79,6 +82,18 @@ async function traced(p, url, ms) {
     await done;
     return events;
 }
+// The most elements one write restyles, once the page has settled.
+async function restyledBy(p, expr) {
+    const counts = [];
+    p.on('Tracing.dataCollected', (e) => { for (const x of e.value || []) if (x.name === 'UpdateLayoutTree' && x.ph === 'X') counts.push(x.args.elementCount || 0); });
+    const done = new Promise((r) => p.on('Tracing.tracingComplete', r));
+    await p.evaluate('getComputedStyle(document.body).color, true');
+    await p.send('Tracing.start', { traceConfig: { includedCategories: ['devtools.timeline'] }, transferMode: 'ReportEvents' });
+    await p.evaluate(`${expr}; getComputedStyle(document.body).color, true`);
+    await p.send('Tracing.end');
+    await done;
+    return Math.max(0, ...counts);
+}
 const who = (e) => ((e.args.beginData && e.args.beginData.stackTrace) || []).slice(0, 2).map((f) => `${f.functionName || '?'}@${f.url.split('/').pop()}:${f.lineNumber}`).join(' < ') || '(the frame)';
 
 (async () => {
@@ -106,6 +121,10 @@ const who = (e) => ((e.args.beginData && e.args.beginData.stackTrace) || []).sli
                 assert.ok(v.nav && v.foot && v.bar, `${label}: the navbar, the footer and the app bar are drawn`);
                 assert.ok(big.length <= EACH, `${label}: at most ${EACH} restyles of more than half the page while it starts (${big.length}):\n  ${big.map((e) => `${e.args.elementCount} ${who(e)}`).join('\n  ')}`);
                 assert.ok(!v.wide, `${label}: no sideways scroll`);
+                for (const el of ['documentElement', 'body']) {
+                    const n = await restyledBy(p, `document.${el}.classList.toggle('ov-probe-class')`);
+                    assert.ok(n < 50, `${label}: a class written on <${el === 'body' ? 'body' : 'html'}> restyles ${n} of ${v.n} elements (at most 50)`);
+                }
                 // Today's code shifts 0.043 at 1280 px as a guest (the footer's floor); nothing more may move.
                 assert.ok(v.shift < 0.05, `${label}: no more layout shift than before (${v.shift})`);
                 if (theme === 'forest') {
