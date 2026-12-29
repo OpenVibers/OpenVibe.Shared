@@ -180,9 +180,9 @@
     }
     function modeOf(id, vars) { return MODES[id] || ((vars && vars['--color-scheme']) === 'light' ? 'light' : 'dark'); }
     function otherHalf(id, mode) { return PAIRS[id] && MODES[PAIRS[id]] === mode ? PAIRS[id] : (mode === 'light' ? PAIRS[DEFAULT_ID] : DEFAULT_ID); }
-    function halfFor(themeId, vars, custom) {
+    function halfFor(themeId, vars, custom, mode) {
         if (readDisplay().scheme !== 'auto') return { id: themeId, vars: vars, custom: custom };
-        const want = deviceMode();
+        const want = mode || deviceMode();
         if (modeOf(themeId, vars) === want) return { id: themeId, vars: vars, custom: custom };
         const other = otherHalf(themeId, want);
         return { id: other, vars: THEMES[other], custom: false };
@@ -194,12 +194,8 @@
         _shown = { id: themeId, vars: vars, custom: !!custom };
         // A theme being tried (?ov-try=) wins every repaint; _shown keeps the real one for Stop.
         if (_trying && _trying.vars) return paintTry();
-        const half = halfFor(themeId, vars, !!custom);
-        const s = isDefault(half.id) && !half.custom && readDisplay().seasonal !== 'off' ? seasonNow() : null;
-        const seasonTheme = s ? (modeOf(half.id) === 'light' && s.light ? s.light : s.theme) : null;
-        const seasonal = seasonTheme && THEMES[seasonTheme] ? s : null;
-        const painted = seasonal ? seasonTheme : half.id;
-        applyVars(seasonal ? THEMES[seasonTheme] : half.vars);
+        const { seasonal, painted, vars: v } = pick(themeId, vars, custom);
+        applyVars(v);
         const changed = (_season && _season.id) !== (seasonal && seasonal.id);
         _season = seasonal;
         try {
@@ -211,6 +207,15 @@
         } catch { /* no DOM */ }
         if (changed) { try { window.dispatchEvent(new CustomEvent('ov:season', { detail: seasonal })); } catch { /* */ } }
         return painted;
+    }
+
+    /** What show() paints for a theme: its half for `mode` (the device's when none) under Auto, or the season's. */
+    function pick(themeId, vars, custom, mode) {
+        const half = halfFor(themeId, vars, !!custom, mode);
+        const s = isDefault(half.id) && !half.custom && readDisplay().seasonal !== 'off' ? seasonNow() : null;
+        const seasonTheme = s ? (modeOf(half.id) === 'light' && s.light ? s.light : s.theme) : null;
+        const seasonal = seasonTheme && THEMES[seasonTheme] ? s : null;
+        return { seasonal: seasonal, painted: seasonal ? seasonTheme : half.id, vars: seasonal ? THEMES[seasonTheme] : half.vars };
     }
 
     /** The Light / Dark / Auto switch's state: 'auto', else the mode of the theme on screen. */
@@ -271,13 +276,14 @@
     const rgb = (c) => /^#[0-9a-f]{6}$/i.test(c) && `rgb(${[1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)).join(', ')})`;
     function setAttr(el, n, v) { if (el.getAttribute(n) !== (v ?? null)) v == null ? el.removeAttribute(n) : el.setAttribute(n, v); }
     let _ui;
+    // A theme without its own text-on-accent colours (custom and older server themes) gets readable ones derived.
+    function withOn(vars) {
+        const on = vars['--accent'] && !vars['--on-accent'] && onColor(vars['--accent']);
+        return on ? Object.assign({}, vars, { '--on-accent': on, '--on-accent-strong': vars['--on-accent-strong'] || onColor(vars['--accent-strong'] || vars['--accent']) || on }) : vars;
+    }
     function applyVars(vars) {
         if (!vars || typeof vars !== 'object') return;
-        // A theme without its own text-on-accent colours (custom and older server themes) gets readable ones derived.
-        if (vars['--accent'] && !vars['--on-accent']) {
-            const on = onColor(vars['--accent']);
-            if (on) vars = Object.assign({}, vars, { '--on-accent': on, '--on-accent-strong': vars['--on-accent-strong'] || onColor(vars['--accent-strong'] || vars['--accent']) || on });
-        }
+        vars = withOn(vars);
         const el = document.documentElement, st = el.style, w = [];
         // The default's and the seasons' colours may be in force from a stylesheet (a site's :root, theme-season.css): read once.
         const sheet = vars === THEMES[DEFAULT_ID] || vars === THEMES[PAIRS[DEFAULT_ID]] || SEASONS.some((s) => vars === THEMES[s.theme] || vars === THEMES[s.light]);
@@ -674,7 +680,7 @@
         const end = new Date(y + (s.from > s.to && s.from <= String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0') ? 1 : 0), Number(to[0]) - 1, Number(to[1]) + 1);
         return end.getTime();
     }
-    function paintRecord() {
+    function paintRecord(link) {
         const el = document.documentElement, a = {};
         for (let i = 0; i < PAINT_ATTRS.length; i++) { const v = el.getAttribute(PAINT_ATTRS[i]); if (v) a[PAINT_ATTRS[i]] = v; }
         // k: every token of the look on screen (a token a stylesheet already had in force was not written, so not read off
@@ -682,7 +688,18 @@
         // look theme-season.css gives, which theme-first.js then leaves to it.
         const ui = _ui || {}, d = readDisplay();
         const plain = !_trying && !_shown.custom && _shown.id === DEFAULT_ID && Object.keys(DISPLAY_DEFAULT).every(function (k) { return k === 'clock' || k === 'tz' || d[k] === DISPLAY_DEFAULT[k]; });
-        return { k: THEME_KEYS.map(function (k) { return String(ui[k] || el.style.getPropertyValue(k)).trim(); }), a: a, ts: el.style.getPropertyValue('--ov-text-scale').trim(), u: seasonUntil(_season), f: plain ? 0 : 1, at: Date.now() };
+        const rec = { k: THEME_KEYS.map(function (k) { return String(ui[k] || el.style.getPropertyValue(k)).trim(); }), a: a, ts: el.style.getPropertyValue('--ov-text-scale').trim(), u: seasonUntil(_season), f: plain ? 0 : 1, at: Date.now() };
+        // 12-29: what the system decided is never kept as a choice. Motion on Auto keeps no data-ov-motion (theme-first.js
+        // asks the system itself); a link (lookToken) is read at once, so it carries the motion on screen: a site on a
+        // release before 4.576.0 has no motion line of its own. Light and Dark on Auto keep both halves: m, the mode this
+        // half was picked for (a custom theme without --color-scheme sets no data-theme-mode), and o, the other one with
+        // its season's end (u).
+        if (d.motion === 'auto' && !link) delete a['data-ov-motion'];
+        if (d.scheme === 'auto' && !_trying) {
+            const m = rec.m = deviceMode(), p = pick(_shown.id, _shown.vars || THEMES[_shown.id] || THEMES[DEFAULT_ID], _shown.custom, m === 'dark' ? 'light' : 'dark'), v = withOn(p.vars || {});
+            rec.o = { k: THEME_KEYS.map((k) => String(v[k] || '').trim()), a: { 'data-theme': p.painted, 'data-theme-mode': modeOf(p.painted, v), 'data-ov-season': p.seasonal ? p.seasonal.id : '' }, u: seasonUntil(p.seasonal) };
+        }
+        return rec;
     }
     let _paintTimer = 0;
     function rememberPaint() {
@@ -690,7 +707,7 @@
         _paintTimer = setTimeout(function () { _paintTimer = 0; if (_trying) return; try { localStorage.setItem(PAINT_KEY, JSON.stringify(paintRecord())); } catch (e) { /* */ } }, 0);
     }
     function lookToken() {
-        const rec = { v: 1, d: readDisplay(), da: displayAt(), t: _shown.id, c: _shown.custom ? 1 : 0, ta: themeAt(), p: paintRecord() };
+        const rec = { v: 1, d: readDisplay(), da: displayAt(), t: _shown.id, c: _shown.custom ? 1 : 0, ta: themeAt(), p: paintRecord(1) };
         return btoa(JSON.stringify(rec)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
     }
     function readLook() {
