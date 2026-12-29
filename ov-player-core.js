@@ -294,7 +294,8 @@
             // own (prefs) is mounted again on it, and finds the sound it keeps already there.
             setMedia(next) {
                 const was = ctx.media;
-                if (gone || !next || next === was) return handle;
+                // An element another player drives is not ours to take: refused before its sound or its dress is touched.
+                if (gone || !next || next === was || next.__ovPlayer) return handle;
                 if (opts.canvas && !root.OVPlayerCanvas) { need('ov-player-canvas.js').then(() => handle.setMedia(next), (e) => warn(e.message)); return handle; }
                 canvasOf(opts, next, 'stand');
                 for (const k of SOUNDS) { try { if (next[k] !== was[k] && was[k] != null) next[k] = was[k]; } catch { /* a value it will not take */ } }
@@ -322,7 +323,8 @@
         for (const [name] of wanted) if (PARTS.get(name).prepare) PARTS.get(name).prepare(ctx);
         handle.ready = (async () => {
             if (opts.canvas) {
-                try { await need('ov-player-canvas.js'); canvasOf(opts, ctx.media, 'stand'); } catch (e) { warn(e.message); }
+                // A player destroyed while the file came dresses nothing: the canvas stays the host's, for its next player.
+                try { await need('ov-player-canvas.js'); if (!gone) canvasOf(opts, ctx.media, 'stand'); } catch (e) { warn(e.message); }
             }
             for (const [name, o] of wanted) {
                 const part = PARTS.get(name);

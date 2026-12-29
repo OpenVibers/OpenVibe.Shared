@@ -802,9 +802,12 @@
         const paintKind = () => { speedBtn.hidden = video.tagName === 'CANVAS'; if (!comes) pipBtn.hidden = !pipOk(); };
         paintKind();
         if (comes) { pipBtn.setAttribute('aria-label', 'Keep watching while you browse'); pipBtn.title = 'Keep watching while you browse'; }
-        // What Fullscreen fills: options.fullscreen (the host's stage, its chat beside the picture), else the player.
-        const fsEl = options.fullscreen || root;
-        const fsOk = !!(fsEl.requestFullscreen || fsEl.webkitRequestFullscreen || video.webkitEnterFullscreen);
+        // What Fullscreen fills: options.fullscreen (the host's stage, its chat beside the picture), else the player. In
+        // place the player is only the controls, beside the picture: it fills the nearest element holding both, so the
+        // viewer never gets the controls full screen without the picture.
+        const both = () => { let n = root.parentNode; while (n && n.nodeType === 1 && !n.contains(video)) n = n.parentNode; return n && n.nodeType === 1 ? n : root; };
+        const fsEl = () => options.fullscreen || (inPlace ? both() : root);
+        const fsOk = !!(fsEl().requestFullscreen || fsEl().webkitRequestFullscreen || video.webkitEnterFullscreen);
         if (!fsOk) fullBtn.hidden = true;
 
         const saved = stored();
@@ -1056,7 +1059,7 @@
             audioLayer.append(tag);
         }
         function paintFull() {
-            const on = fullscreenElement() === fsEl;
+            const on = fullscreenElement() === fsEl();
             root.classList.toggle('is-fullscreen', on);
             fullBtn.innerHTML = on ? ICON.exit : ICON.full;
             const label = on ? 'Exit fullscreen (f)' : 'Fullscreen (f)';
@@ -1165,9 +1168,7 @@
             },
             toggleFullscreen() {
                 if (fullscreenElement()) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
-                else if (fsEl.requestFullscreen) fsEl.requestFullscreen().catch(() => {});
-                else if (fsEl.webkitRequestFullscreen) fsEl.webkitRequestFullscreen();
-                else if (video.webkitEnterFullscreen) video.webkitEnterFullscreen();
+                else { const fs = fsEl(); if (fs.requestFullscreen) fs.requestFullscreen().catch(() => {}); else if (fs.webkitRequestFullscreen) fs.webkitRequestFullscreen(); else if (video.webkitEnterFullscreen) video.webkitEnterFullscreen(); }
             },
         };
         video.__ovPlayer = api;

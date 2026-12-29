@@ -95,7 +95,8 @@ p.setMedia(nextVideo);
   loading, its poster and its glow.
 - `buttons`: the host's own buttons, in the host's order, in the shared row after the time. `p.part('player').slot` is
   the element that holds them, so more can go in later. A row that holds them wraps on a phone.
-- `fullscreen`: the element Fullscreen fills (the stage with its chat), instead of the player alone.
+- `fullscreen`: the element Fullscreen fills (the stage with its chat), instead of the player alone. Without it an
+  in-place player fills the nearest element that holds both the picture and its controls, never the controls alone.
 - `live`: J, L, 0-9 and the left and right arrows don't seek (the host may use the arrows for its own keys), and the
   stall guard is off.
 - With `inPlace`, captions the host pushes (`captions: { live: true }`) use the row's CC button.
@@ -103,10 +104,12 @@ p.setMedia(nextVideo);
   (JSMpeg). `ov-player-canvas.js` loads, and only then. Play, pause, volume (0 to 1) and mute (true or false) go to the
   host's functions, each only when it changes. `paused` (a function or a boolean) says how it starts. There is no
   speed and no picture in picture. A canvas has no clock of its own, so a line the host pushes runs on the time since
-  the captions started and ends on time (a 4 s line is gone 4 s after it was pushed).
+  the captions started and ends on time (a 4 s line is gone 4 s after it was pushed). A `play` that throws, or returns
+  a promise that rejects, leaves the picture paused and the bar on Play.
 - `p.setMedia(next)`: the host replaced its element. The volume, the mute and the speed go over to the new one, and
   every part follows it: the same bar (it never blinks, and focus stays), the same captions with the line on screen
-  (it keeps its own end even when the new element's clock starts again at 0), the timeline. The old element is left with no listener. `OpenVibePlayer`'s own `api.setMedia(next)` moves only the
+  (it keeps its own end even when the new element's clock starts again at 0), the timeline. The old element is left with no listener. An element another player already drives is refused, and nothing on it
+  changes. `OpenVibePlayer`'s own `api.setMedia(next)` moves only the
   controls.
 
 `docs/player-demo.html?preset=live&host=1&bar=1` is such a host (add `&canvas=1` for a canvas).

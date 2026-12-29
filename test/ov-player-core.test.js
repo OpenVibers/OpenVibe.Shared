@@ -455,6 +455,92 @@ const saved = (v, at) => ({ ov_player_prefs: JSON.stringify({ v, at }) });
         assert.ok(!('__ovStand' in c) && !('volume' in c) && !('play' in c), 'canvas: destroy gives the canvas back as it was');
     }
 
+    // ── in-place-fullscreen-holds-picture: in place with no fullscreen of the host's, the button, F and a double click
+    //    fill the element that holds the picture and the controls, never the controls alone (a screen with no picture) ──
+    {
+        const w = world();
+        const box = w.document.querySelector('.box');
+        const filled = [];
+        box.requestFullscreen = () => { filled.push('box'); return Promise.resolve(); };
+        const h = await w.create({ preset: 'live', controls: { player: { inPlace: true, live: true } } }).ready;
+        const p = h.part('player');
+        p.root.requestFullscreen = () => { filled.push('controls'); return Promise.resolve(); };
+        const full = p.root.querySelector('.ov-player-full');
+        assert.ok(!full.hidden, 'in-place fullscreen: the button stands');
+        click(w, full);
+        key(w, p.root.querySelector('.ov-player-play'), 'f');
+        w.v.dispatchEvent(new w.window.Event('dblclick'));
+        assert.deepStrictEqual(filled, ['box', 'box', 'box'], `in-place fullscreen: button, F and double click fill the picture's box (${filled})`);
+        Object.defineProperty(w.document, 'fullscreenElement', { value: box, configurable: true });
+        w.document.dispatchEvent(new w.window.Event('fullscreenchange'));
+        assert.strictEqual(full.getAttribute('aria-label'), 'Exit fullscreen (f)', 'in-place fullscreen: the button knows the box is full screen');
+        delete w.document.fullscreenElement;
+        h.destroy();
+    }
+
+    // ── set-media-refuses-owned: an element another player drives is refused before anything on it changes (its sound
+    //    stays its own, and this player keeps driving its own picture) ──
+    {
+        const w = world();
+        const h = await w.create({ preset: 'live', controls: { player: { inPlace: true, live: true } } }).ready;
+        await tick();
+        w.v.volume = 0.2;
+        w.v.muted = true;
+        w.flush();
+        const other = w.document.createElement('div'), theirs = w.document.createElement('video');
+        w.fake(theirs);
+        other.appendChild(theirs);
+        w.document.body.appendChild(other);
+        const them = w.window.OpenVibePlayer.enhance(theirs);
+        theirs.volume = 0.9;
+        w.flush();
+        h.setMedia(theirs);
+        w.flush();
+        assert.deepStrictEqual([theirs.volume, theirs.muted, theirs.__ovPlayer === them], [0.9, false, true], "set media: another player's video keeps its sound and its player");
+        assert.ok(h.media === w.v && h.part('player').video === w.v && w.v.__ovPlayer === h.part('player'), 'set media: this player still drives its own picture');
+        h.destroy();
+    }
+
+    // ── canvas-destroy-before-ready: a canvas player destroyed before it is ready leaves the canvas undressed, so the
+    //    next player's hooks are the ones Play calls (with the canvas file loaded already, and loaded by create) ──
+    for (const preloaded of [true, false]) {
+        const w = world({ video: '<canvas width="640" height="360"></canvas>' });
+        if (preloaded) vm.runInContext(read('ov-player-canvas.js'), w.window, { filename: 'ov-player-canvas.js' });
+        const calls = [];
+        const hooks = (who) => ({ paused: true, play: () => calls.push(who), pause() {}, volume() {}, mute() {} });
+        const first = w.create({ preset: 'live', canvas: hooks('first'), controls: { player: { inPlace: true, live: true } } });
+        first.destroy();
+        await first.ready;
+        await tick();
+        assert.ok(!('__ovStand' in w.v) && !('play' in w.v), `canvas destroyed before ready (${preloaded ? 'file loaded' : 'file loading'}): the canvas is the host's again`);
+        const h = await w.create({ preset: 'live', canvas: hooks('second'), controls: { player: { inPlace: true, live: true } } }).ready;
+        click(w, h.part('player').root.querySelector('.ov-player-play'));
+        assert.deepStrictEqual(calls, ['second'], `canvas destroyed before ready (${preloaded ? 'file loaded' : 'file loading'}): Play calls the new host, not the old one`);
+        h.destroy();
+    }
+
+    // ── canvas-play-refused: a host's play that throws (or rejects) leaves the canvas paused with Play on the bar, no
+    //    playing; one that answers later plays ──
+    for (const how of ['throws', 'rejects', 'resolves']) {
+        const w = world({ video: '<canvas width="640" height="360"></canvas>' });
+        const play = { throws: () => { throw new Error('no socket'); }, rejects: () => Promise.reject(new Error('no socket')), resolves: () => Promise.resolve() }[how];
+        const h = await w.create({ preset: 'live', canvas: { paused: true, play, pause() {}, volume() {}, mute() {} }, controls: { player: { inPlace: true, live: true } } }).ready;
+        const c = w.v, seen = [];
+        for (const t of ['play', 'playing', 'pause']) c.addEventListener(t, () => seen.push(t));
+        let refused = null;
+        await c.play().catch((e) => { refused = e; });
+        await tick();
+        const btn = h.part('player').root.querySelector('.ov-player-play');
+        if (how === 'resolves') assert.deepStrictEqual([c.paused, refused, seen, btn.getAttribute('aria-label')], [false, null, ['play', 'playing'], 'Pause (k)'], 'canvas play resolves: it plays');
+        else {
+            assert.deepStrictEqual([c.paused, !!refused, seen.includes('playing'), btn.getAttribute('aria-label')], [true, true, false, 'Play (k)'], `canvas play ${how}: paused, refused, never playing, Play on the bar (${seen})`);
+            click(w, btn);
+            await tick();
+            assert.strictEqual(btn.getAttribute('aria-label'), 'Play (k)', `canvas play ${how}: the bar's Play is refused the same way`);
+        }
+        h.destroy();
+    }
+
     // ── swap mid-play: the host replaces its <video> (a new method, a reconnect); every part follows the new one ──
     {
         const w = world({ store: saved({ rate: 1.5 }, { rate: 100 }) });
