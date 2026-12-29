@@ -5,6 +5,9 @@
 //   - a first child's negative margin that collapses through a block's edge (-24px at the top, -16px at the bottom) is kept
 //     as the block's own, so the folded block meets its neighbours where the open one does and opening it moves nothing
 //     below; a block with no margins of its own is the control;
+//   - margins that do not collapse (noncollapsing-margins): a child's margin inside a flex item, or at the bottom of a parent
+//     with a height of its own, stays inside the block: it is not added to the place kept, so opening moves nothing below;
+//     an ordinary block and a zero-margin block are the controls (an ordinary block's margins still are kept);
 //   - a page with no block to fold ends the fold once it is read: no data-ov-folding, no sheet, and ov-fold.js never asked.
 //   node test/ov-fold-place-chrome.test.js
 const assert = require('node:assert/strict');
@@ -25,6 +28,15 @@ const MARGINS = head(`.spacer { height: 5000px; margin-bottom: 32px; } .gap { he
 .neg > h2 { margin: -24px 0 0; } .neg > p { margin: 0 0 -16px; } .zero > h2, .zero > p { margin: 0; }`) + `<main data-ov-fold-root>
 <div class="spacer"></div><section data-ov-fold="neg" class="neg" id="neg"><h2>Pulled up</h2><p>Words.</p></section><div class="gap" id="mid"></div>
 <section data-ov-fold="zero" class="zero" id="zero"><h2>Plain</h2><p>Words.</p></section><div class="gap" id="after"></div></main></body></html>`;
+const PLAIN = '.spacer { height: 5000px; margin-bottom: 32px; } .gap { height: 40px; }';
+const flexed = (inner) => head(PLAIN + ' .col { display: flex; flex-direction: column; } .col > .spacer { flex: none; }') + `<main class="col" data-ov-fold-root><div class="spacer"></div>${inner}</main><div class="gap" id="after"></div></body></html>`;
+const blocked = (inner) => head(PLAIN) + `<main data-ov-fold-root><div class="spacer"></div>${inner}</main><div class="gap" id="after"></div></body></html>`;
+// A flex item: its child's top margin (24px) stays inside it.
+const FLEX = flexed('<section data-ov-fold="flex"><h2 style="margin: 24px 0 0">Inside a flex item</h2><p>Words.</p></section>');
+// A parent with a height of its own: its last child's bottom margin (24px) stays inside it (the child is 100px, the parent 150px).
+const FIXED = blocked('<section data-ov-fold="fixed" style="height: 150px"><div style="height: 100px; margin-bottom: 24px">Child</div></section>');
+// Controls: an ordinary block whose child margins collapse through it (24px at the top and the bottom), and a block with none.
+const ORDINARY = blocked('<section data-ov-fold="plain"><h2 style="margin: 24px 0 0">Ordinary</h2><p style="margin: 0 0 24px">Words.</p></section>');
 const NONE = head('') + '<main><h1>Nothing folds here</h1><p>A page with the head line and no block.</p></main></body></html>';
 
 /** A fresh visit to url, from another page of the same origin, until its load event is done. */
@@ -99,6 +111,40 @@ const fold = (name) => `(() => { const b = document.querySelector('[data-ov-fold
                     assert.ok(Math.abs(reopened[k] - folded[k]) <= 1, `${k}: opening moves nothing (${JSON.stringify({ folded, reopened })})`);
                 }
                 report.push(`margins: neg kept ${JSON.stringify(kept.w390.neg)}, zero ${JSON.stringify(kept.w390.zero)}; folded ${JSON.stringify(folded)}, open ${JSON.stringify(reopened)}`);
+            } finally { await page.close(); await ctx.dispose(); }
+        }
+
+        // noncollapsing-margins, with an ordinary block as the control: the places kept count only margins that collapse, so
+        // the folded block and the open one leave the same room, and what follows does not move when it opens.
+        {
+            const ctx = await browser.newContext();
+            const page = await h.openPage(browser, ctx, { width: 390, height: 844 });
+            const room = (name) => `(() => { const b = document.querySelector('[data-ov-fold=${name}]'); return { open: b.hasAttribute('data-ov-open'), after: ${at('after')} }; })()`;
+            try {
+                for (const [name, html, keep] of [['flex', FLEX, [0, 0]], ['fixed', FIXED, [0, 0]], ['plain', ORDINARY, [24, 24]]]) {
+                    srv.set(html);
+                    await go(page, other);
+                    await page.evaluate(`localStorage.removeItem('ov_fold')`);
+                    await go(page, demo);
+                    assert.ok(!(await page.evaluate(room(name))).open, `${name}: folded at first`);
+                    await page.evaluate("document.getElementById('after').scrollIntoView()");
+                    await h.eventually(async () => assert.ok((await page.evaluate(room(name))).open, `${name}: open near`), { timeout: 3000 });
+                    await page.evaluate(FRAMES);
+                    const open = await page.evaluate(room(name));
+                    await go(page, other);
+                    const kept = await page.evaluate(`JSON.parse(localStorage.getItem('ov_fold') || '{}')['/fold-demo']`);
+                    assert.ok(kept && kept.w390 && kept.w390[name], `${name}: the place is kept: ${JSON.stringify(kept)}`);
+                    assert.deepEqual(kept.w390[name].slice(1), keep, `${name}: the margins kept are the ones that collapse: ${JSON.stringify(kept.w390)}`);
+                    await go(page, demo);
+                    const folded = await page.evaluate(room(name));
+                    assert.ok(!folded.open, `${name}: the next visit folds it`);
+                    await page.evaluate('OVFold.openAll()');
+                    await page.evaluate(FRAMES);
+                    const reopened = await page.evaluate(room(name));
+                    assert.ok(Math.abs(folded.after - open.after) <= 1, `${name}: what follows is where it is when open (${folded.after} folded, ${open.after} open)`);
+                    assert.ok(Math.abs(reopened.after - folded.after) <= 1, `${name}: opening moves nothing below (${folded.after} to ${reopened.after})`);
+                    report.push(`${name}: kept ${JSON.stringify(kept.w390[name])}, what follows at ${folded.after} folded, ${reopened.after} open`);
+                }
             } finally { await page.close(); await ctx.dispose(); }
         }
 

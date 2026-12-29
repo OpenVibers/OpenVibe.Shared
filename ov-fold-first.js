@@ -12,7 +12,7 @@
     if (window.OVFold) return;
     var d = document.documentElement, path = location.pathname, waiting = new Map(), me = document.currentScript;
     // ov-fold.js by its content hash (scripts/sibling-revs.js).
-    const FOLD_REV = { 'ov-fold.js': 'da7f35669437' };
+    const FOLD_REV = { 'ov-fold.js': 'fc0f68d2eaa5' };
     var R = ':is([data-ov-fold-root=""],[data-ov-fold-root="' + path.replace(/["\\\n]/g, '\\$&') + '"])', B = R + ' [data-ov-fold]';
     var on = function () { return d.hasAttribute('data-ov-folding'); };
     var blocks = function () { return Array.prototype.slice.call(document.querySelectorAll(B)); };
@@ -71,6 +71,11 @@
             try { sheet.replaceSync(rules(width = innerWidth)); } catch (e) { unfold(); }
         };
         addEventListener('resize', resized);
+        // Keys that go to what is not drawn yet open everything: Tab, Ctrl+F, F3, End, Page Up/Down. Here, not in ov-fold.js,
+        // which may come after the first press (a slow or late file): the browser moves focus after this runs.
+        addEventListener('keydown', function (e) {
+            if (on() && (e.key === 'Tab' || e.key === 'F3' || /^(End|PageUp|PageDown)$/.test(e.key) || ((e.ctrlKey || e.metaKey) && /^[fg]$/i.test(e.key)))) openAll();
+        }, true);
         // ov-fold.js loads once a block is read; with none once the page is read, the fold ends.
         var s = null, need = function () {
             if (s || !blocks().length) return;

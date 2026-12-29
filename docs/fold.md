@@ -81,14 +81,16 @@ head line and no block ends the fold once it is read and loads nothing more.
 - **Before the first paint**, each block on the first screen is opened as the parser adds it (a block that opens shorter
   than its place brings the next one up). A crawler that draws a very tall window sees everything open.
 - **A folded block keeps its place**: the height it took when it opened at the last visit at this width, and the margins it
-  met its neighbours with (a child's negative margin that reaches through its edge too), so the page below moves by nothing
+  met its neighbours with (a child's margin that reaches through its edge too, negative or not; one that does not collapse,
+  inside a flex or grid item or above a parent with a height of its own, is not counted), so the page below moves by nothing
   when it opens. Kept in `localStorage` `ov_fold`, per page path and per width (four widths per page, eight pages). Resized
   while folded (a phone turned, a window widened), what is still folded takes the place kept for the new width.
 - **Opened near**: within about one screen of the viewport, and further ahead the way a fast scroll goes (as far as it
   travels in 400 ms), so a hard swipe never meets an empty block.
 - **Opened when still**: 10 s after load with nothing moving, one block per idle moment, in the page's order. A scroll, a
   touch, a wheel or a key stops it until the page is still again.
-- **All at once**: Tab, Ctrl+F (or F3, End, Page Up, Page Down), the focus moving with no pointer just before it (a screen
+- **All at once**: Tab, Ctrl+F (or F3, End, Page Up, Page Down; handled in `ov-fold-first.js`, so a press before
+  `ov-fold.js` has come is not lost), the focus moving with no pointer just before it (a screen
   reader), a link or a jump to an `#anchor` inside the page (the page goes there once it is open), back to the page from the
   back-forward cache, printing.
 

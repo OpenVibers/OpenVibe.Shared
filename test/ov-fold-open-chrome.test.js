@@ -3,6 +3,8 @@
 // demo page (docs/fold-demo.html) in real Chrome:
 //   - at 390 (touch) and 1280 px: an #anchor inside the page, a link to one, Tab, Ctrl+F and End open everything; focus that
 //     moves with no pointer does too from the first moment (Live waited a second); focus after a pointer press does not;
+//   - early-tab-before-watcher: with ov-fold.js still on its way (held), two Tabs from a fresh page open the folded block
+//     before focus moves, so the second Tab lands on the link inside it, not on the footer's; ov-fold.js already there is the control;
 //   - a visit opened on an #anchor, a reload, back, printing, no scripts, or ov-fold.js that never comes: nothing folded;
 //     a root named for another path folds nothing here;
 //   - still for 10 s after load, the rest opens in the page's order, one at a time; scrolling again stops that;
@@ -32,6 +34,11 @@ function hooks() {
 }
 const key = (page, k, code, vk, modifiers = 0) => page.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: k, code, windowsVirtualKeyCode: vk, modifiers })
     .then(() => page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code, windowsVirtualKeyCode: vk, modifiers }));
+// A page with a link in the hero, one inside a folded block far down, and one in the footer.
+const TABS = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Early Tab</title><link rel="icon" href="data:,">
+<style>body { margin: 0; font: 16px/1.5 sans-serif; } .spacer { height: 5000px; }</style><script src="/shared/ov-fold-first.js"></script></head><body>
+<a id="top" href="/other">Top</a><main data-ov-fold-root><div class="spacer"></div><section data-ov-fold="far"><h2>Far</h2><a id="inside" href="/other">Inside</a></section></main>
+<footer><a id="foot" href="/other">Footer</a></footer></body></html>`;
 const folded = (s) => s.blocks.some((b) => !b.open && !b.hidden);
 
 (async () => {
@@ -102,6 +109,34 @@ const folded = (s) => s.blocks.some((b) => !b.open && !b.hidden);
                     report.push(`${label}: notes ${wide} px measured at 1280, kept under 1280 after a resize to 390 (${narrow} px there)`);
                 }
             } finally { await page.close(); await ctx.dispose(); }
+        }
+
+        // early-tab-before-watcher: ov-fold.js is held back (as a slow connection or a late helper would) while two Tabs go
+        // to a fresh page; the control lets it through first.
+        for (const hold of [true, false]) {
+            const ctx = await browser.newContext();
+            const page = await h.openPage(browser, ctx, { width: 390, height: 844 });
+            const held = [];
+            try {
+                srv.set(TABS);
+                page.on('Fetch.requestPaused', (e) => { if (hold) held.push(e); else page.send('Fetch.continueRequest', { requestId: e.requestId }).catch(() => {}); });
+                await page.send('Fetch.enable', { patterns: [{ urlPattern: '*/shared/ov-fold.js*', requestStage: 'Request' }] });
+                await page.send('Page.navigate', { url: demo });
+                await h.eventually(async () => assert.ok(await page.evaluate("document.readyState !== 'loading' && document.documentElement.hasAttribute('data-ov-folding')"), 'the page is read and folded'), { timeout: 5000 });
+                if (hold) await h.eventually(async () => assert.equal(held.length, 1, 'ov-fold.js is asked for and held'), { timeout: 5000 });
+                else await h.eventually(async () => assert.ok(await page.evaluate('OVFold.watching'), 'ov-fold.js came: the control'), { timeout: 5000 });
+                assert.equal(await page.evaluate('OVFold.watching'), !hold, `the watcher is ${hold ? 'not here yet' : 'here'}`);
+                assert.ok(!(await page.evaluate("document.querySelector('[data-ov-fold=far]').hasAttribute('data-ov-open')")), 'the block is folded before any key');
+                await key(page, 'Tab', 'Tab', 9);
+                await key(page, 'Tab', 'Tab', 9);
+                await page.evaluate(FRAMES);
+                assert.equal(await page.evaluate('document.activeElement && document.activeElement.id'), 'inside', `${hold ? 'early' : 'ready'}: the second Tab lands on the link in the block, not the footer's`);
+                assert.ok(await page.evaluate("document.querySelector('[data-ov-fold=far]').hasAttribute('data-ov-open')"), 'the block opened');
+                report.push(`${hold ? 'early Tab, ov-fold.js held' : 'ready helper'}: two Tabs reach the link inside the folded block`);
+            } finally {
+                for (const e of held) await page.send('Fetch.continueRequest', { requestId: e.requestId }).catch(() => {});
+                await page.close(); await ctx.dispose();
+            }
         }
 
         const ctx = await browser.newContext();

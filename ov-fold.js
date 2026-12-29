@@ -31,16 +31,26 @@
         let showing = false;
         const atOpen = new Map(), px = (v) => parseFloat(v) || 0;
         const flows = (el) => { const cs = getComputedStyle(el); return cs.display !== 'none' && cs.float === 'none' && !/^(fixed|absolute)$/.test(cs.position); };
+        // Does el let its last child's bottom margin out through its own edge: only with an automatic height and no minimum
+        // (a fixed height keeps the margin inside). The computed value says auto; a browser without it is read by where the
+        // edges are.
+        function autoHeight(el, last) {
+            try { const m = el.computedStyleMap(); return String(m.get('height')) === 'auto' && /^(auto|0(px)?)$/.test(String(m.get('min-height'))); } catch { /* no style map */ }
+            return Math.abs(el.getBoundingClientRect().bottom - last.getBoundingClientRect().bottom) < 0.5;
+        }
         // The margin a block meets the next box with on one side: its own collapsed with a first (last) child's that collapses
         // through it, as CSS adds them: the largest positive one plus the most negative one (a child's -24px pulls it in).
+        // Only a margin that does collapse is counted: not one inside a flex or grid item, a box that is its own formatting
+        // context, or (at the bottom) a parent with a height of its own.
         function margin(b, side) {
             let m = px(getComputedStyle(b)['margin' + side]), pos = Math.max(0, m), neg = Math.min(0, m);
             for (let el = b, n = 0; n < 8; n++) {
-                const cs = getComputedStyle(el);
+                const cs = getComputedStyle(el), up = el.parentElement && getComputedStyle(el.parentElement);
                 if (!/^(block|list-item)$/.test(cs.display) || cs.overflow !== 'visible' || cs.contain !== 'none' || px(cs['border' + side + 'Width']) || px(cs['padding' + side])) break;
+                if (!flows(el) || (up && /flex|grid/.test(up.display)) || cs.columnCount !== 'auto' || cs.columnWidth !== 'auto') break;
                 let c = side === 'Top' ? el.firstElementChild : el.lastElementChild;
                 while (c && !flows(c)) c = side === 'Top' ? c.nextElementSibling : c.previousElementSibling;
-                if (!c) break;
+                if (!c || (side === 'Bottom' && !autoHeight(el, c))) break;
                 m = px(getComputedStyle(c)['margin' + side]);
                 pos = Math.max(pos, m); neg = Math.min(neg, m);
                 el = c;
@@ -128,9 +138,7 @@
         if (location.hash) jump();
         // Back to this page from the back-forward cache: as on a back, nothing is left folded.
         addEventListener('pageshow', (e) => { if (e.persisted) F.openAll(); });
-        addEventListener('keydown', (e) => {
-            if (e.key === 'Tab' || e.key === 'F3' || /^(End|PageUp|PageDown)$/.test(e.key) || ((e.ctrlKey || e.metaKey) && /^[fg]$/i.test(e.key))) F.openAll();
-        }, true);
+        // (Tab, Ctrl+F, F3, End, Page Up/Down open everything from ov-fold-first.js: this file may come after the first press.)
         // Focus that moves with no pointer just before it (a screen reader, a keyboard), from the very first moment. A field
         // the page itself focuses as it starts (autofocus) is not the reader moving.
         let pointerAt = -Infinity;
