@@ -9,7 +9,10 @@
      keeps its own picture (OpenVibe.Live): the bar sits in its overlay, and each seek goes to the host, which plays an
      earlier part or the recording, each from its own zero. Add &bar=1 for the shared bar in place: the picture stays where
      it is, the host's own buttons stand in the row, Fullscreen fills the stage with its chat; &canvas=1 draws the picture
-     on a canvas (JSMpeg), whose play, volume and mute go to the host. test/ov-player-core-chrome.test.js runs this page. -->
+     on a canvas (JSMpeg), whose play, volume and mute go to the host. &feed=1 feeds the bar the way Live's rewind does:
+     the ranges come a moment later from the host (ranges()), its highlights are their markers, and each recording
+     part has its own hover pictures (framesAt). test/ov-player-core-chrome.test.js and
+     test/ov-player-host-feed-chrome.test.js run this page. -->
 <style>
 :root { color-scheme: light dark; }
 body { margin: 0; background: var(--bg-page, Canvas); color: var(--text-primary, CanvasText); font: 16px/1.5 system-ui, sans-serif; }
@@ -97,6 +100,25 @@ h1 { font-size: 1.5rem; margin: 0 0 8px; }
             });
             controls.player = { inPlace: true, buttons, fullscreen: stage, live: true };
             controls.captions = { live: true };
+        }
+        if (q.get('feed')) {
+            // The host's rewind feeds the bar: its ranges once its recording answers (&wait=1: when demoHost.answer() is
+            // called), its highlights as markers, the hover pictures of the part under the pointer, the link it copies.
+            delete data.timeline;
+            host.timeline = null;
+            host.shared = [];
+            const sheet = (name) => ({ status: 'ready', max_distance_ms: 60000, recent: [], sheets: [{ url: `/frames/${name}.svg`, from_ms: 0, to_ms: mid - t.start,
+                cols: 10, rows: 10, tile_w: 160, tile_h: 90, tiles: Array.from({ length: 100 }, (_, i) => ({ index: i, at_ms: i * (mid - t.start) / 100 })) }] });
+            const earlier = sheet('earlier'), recording = sheet('recording');
+            host.highlights = [{ at: t.start + (t.liveEdge - t.start) * 0.4, label: 'Big play', kind: 'highlight' }];
+            host.answer = () => {
+                if (host.timeline) return;
+                host.timeline = { start: t.start, ranges: [{ from: t.start, to: mid - 60000, source: 'earlier' }, { from: mid, to: t.liveEdge }], liveEdge: t.liveEdge, markers: host.highlights };
+            };
+            Object.assign(controls.timeline, { ranges: () => host.timeline,
+                framesAt: (at) => (at < mid ? { frames: earlier, offset: t.start } : { frames: recording, offset: mid }),
+                onAction: (a, at, url) => { if (a === 'share') host.shared.push([at, url]); } });
+            if (!q.get('wait')) setTimeout(host.answer, 1000);
         }
         if (q.get('bar') && q.get('canvas')) {
             // JSMpeg draws on a canvas: play, pause, volume and mute go to the host's functions.

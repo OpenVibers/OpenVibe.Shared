@@ -35,6 +35,8 @@
  *       onAction(action, atMs, extra),    // 'golive' | 'back10' | 'start' | 'share' (extra = url) | 'catchup' (extra = on)
  *       shareUrl(atMs),                   // optional; default adds ?t=<ISO> to the page URL (plan §1)
  *       thumbAt(atMs),                    // optional override: { url, x, y, w, h } in sprite px
+ *       framesAt(atMs),                   // optional: the frames index of the recording part holding atMs, as { frames, offset }
+ *                                       // (offset: where that part's elapsed 0 is on the bar); null falls back to frames
  *       framesUrl: 'https://…/v1/timelines/<id>',  // optional: Media's snapshot, read by OVSeekPreview (ov-seek-preview.js) when
  *                                       // the page has it; frames, sprite or VTT storyboard, with its retry (tl.preview())
  *       mode: 'vod',                     // a finished recording: elapsed clocks, no Go live/Catch up
@@ -823,25 +825,31 @@
             if (opts.onAction) opts.onAction('share', position, url);
         });
 
-        function rangesElapsed() {
-            return seg.ranges.map((r) => ({ from: r.from - seg.start, to: r.to - seg.start }));
+        function rangesElapsed(zero) {
+            return seg.ranges.map((r) => ({ from: r.from - zero, to: r.to - zero }));
         }
+        // The pictures of the moment last asked for: the host's index for its recording part (framesAt) with that part's
+        // zero, else the one index from the start.
+        let pics = [];
         function previewCell(at, large) {
+            const r = opts.framesAt && opts.framesAt(at);
+            const [fr, zero] = pics = r && r.frames ? [r.frames, +r.offset] : [frames, seg.start];
             if (opts.thumbAt) return opts.thumbAt(at);
-            if (frames) {
-                const elMs = at - seg.start;
+            if (fr) {
+                const rs = rangesElapsed(zero);
                 if (large) {
-                    const u = frameUrlFor(frames, elMs, rangesElapsed());
+                    const u = frameUrlFor(fr, at - zero, rs);
                     if (u) return { url: u, cover: true };
                 }
-                return frameFor(frames, elMs, rangesElapsed());
+                return frameFor(fr, at - zero, rs);
             }
             return thumbCell(thumbs, at);
         }
         // Sheets near the pointer preload once each, so hovering never waits and never storms:
         // the sheet holding the moment and its two neighbours, plus recent frames within reach.
-        function preloadAround(elapsedMs) {
+        function preloadAround(frames, zero, at) {
             if (!frames || destroyed) return;
+            const elapsedMs = at - zero;
             const sheets = (frames.sheets || []).filter((sh) => sh && sh.url);
             if (sheets.length) {
                 let idx = sheets.findIndex((sh) => elapsedMs >= +sh.from_ms && elapsedMs <= +sh.to_ms);
@@ -884,7 +892,7 @@
                     thumbEl.style.backgroundPositionY = `${-cell.y * scale}px`;
                 }
                 thumbEl.style.display = '';
-                if (frames) preloadAround(at - seg.start);
+                preloadAround(...pics, at);
             } else {
                 thumbEl.style.backgroundImage = '';
                 thumbEl.style.backgroundSize = '';

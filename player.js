@@ -37,7 +37,8 @@
  * A host that keeps its own picture (OpenVibe.Live; every option off by default): enhance(video, { inPlace, mount,
  * buttons, fullscreen, live }) leaves the video where it is and lays the controls over it in `mount`, puts the host's
  * buttons in the row in its order (api.slot), fills `fullscreen` instead of the player, and with `live` drops the
- * seek keys and the stall guard. api.setMedia(next) moves the same controls to the host's new element.
+ * seek keys and the stall guard; with both, a click, double click or tap on the picture is the host's, and no frame is
+ * copied (the host shows its own). api.setMedia(next) moves the same controls to the host's new element.
  */
 (function () {
     'use strict';
@@ -649,6 +650,7 @@
         // frame the placeholder fallback stands instead.
         let frameUrl = null, lastCapture = -10, captureAt = null, heldPoster = null;
         const captureFrame = () => {
+            if (inPlace) return;   // its poster layer is never shown: a frame copied each second would be work for nothing
             try {
                 if (video.readyState < 2 || !video.videoWidth || !video.videoHeight) return;
                 const scale = Math.min(1, 640 / video.videoWidth);
@@ -1265,8 +1267,10 @@
         scrub.addEventListener('pointercancel', endDrag);
 
         // The picture: a click plays or pauses (mouse); a tap shows the controls, a double tap seeks ±10 s (touch).
+        // In place on a live picture, a press on it is the host's: it only shows the controls.
         let lastTap = 0;
         onMedia('pointerup', (e) => {
+            if (inPlace && !seeks) return wake();
             if (e.pointerType !== 'touch') { api.toggle(); return; }
             const now = Date.now();
             if (now - lastTap < 300) {
@@ -1283,7 +1287,7 @@
             lastTap = now;
             if (!video.paused) setIdle(true);
         });
-        onMedia('dblclick', () => api.toggleFullscreen());
+        if (seeks || !inPlace) onMedia('dblclick', () => api.toggleFullscreen());
 
         root.addEventListener('pointerdown', () => { current = api; });
         root.addEventListener('focusin', () => { current = api; });
