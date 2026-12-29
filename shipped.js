@@ -227,10 +227,21 @@
 
     // ── what a visitor reads ────────────────────────────────────
     // A library pin bump ("openvibe-shared v4.1.0 (was v4.0.0) (#34)", opened by pin-bump.js on every repo at once)
-    // says nothing to a visitor: the one-liner and the short list pass over them, while the full log keeps every
-    // deployed commit. If nothing real shipped, the visitor's card stays hidden.
+    // says nothing to a visitor: the one-liner and the short list pass over them, while the full log keeps library and workshop
+    // history, but never announces a feature still switched off. If nothing real shipped, the visitor's card stays hidden.
     const PIN_BUMP = /^openvibe-[a-z][a-z0-9-]* v\d+\.\d+\.\d+ \(was v\d+\.\d+\.\d+\)/;
-    function isHousekeeping(e) { return Boolean(e && (e.kind === 'internal' || PIN_BUMP.test(String(e.subject || '')))); }
+    // BEGIN switched-off title rule
+    // A feature behind an operator's switch is not visitor news yet. Lettered media-plane steps count too.
+    function isSwitchedOff(entry) {
+        const titles = typeof entry === 'string' ? [entry] : [entry?.subject, entry?.plain];
+        return titles.some((title) => {
+            const s = String(title || '').trim();
+            return /\bbehind\s+(?:the\s+)?(?:switch\s+)?[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+\b|\((?:still|switched)\s+off(?:\s+for\s+now)?\)/.test(s)
+                || /^(?:(?:OpenVibe[. ])?[A-Z][\w.-]*:\s+)?Media plane step \d+[a-z]?\b/.test(s);
+        });
+    }
+    // END switched-off title rule
+    function isHousekeeping(e) { return Boolean(e && (e.kind === 'internal' || PIN_BUMP.test(String(e.subject || '')) || isSwitchedOff(e))); }
     // "Pin Shared to 4.547.0", "Pin openvibe-sdk v0.512.0": a pin, one library, a version and nothing else. A change
     // that only has a version somewhere in its words ("Pin your favorite creator on client 2.3.4") is a feature.
     const PIN_LINE = /^pin\s+(?:openvibe[-.\s])?(?:shared|sdk|contracts|publishing|sw|codes-cli)(?:\s+library)?\s+(?:(?:to|at)\s+)?v?\d+\.\d+\.\d+(?:[-+][\w.-]+)?(?:\s*\(was\s+v?\d+\.\d+\.\d+\))?$/i;
@@ -539,7 +550,7 @@
         const ssr = drawn ? drawn.outerHTML : '';
         node.textContent = '';
         if (!entries.length && !lead) {
-            if (ssr) { node.innerHTML = ssr; keepFocusPlace(() => showList(node, host, true)); } else keepFocusPlace(() => showList(node, host, false));
+            if (ssr && !Array.isArray(data && data.entries)) { node.innerHTML = ssr; keepFocusPlace(() => showList(node, host, true)); } else keepFocusPlace(() => showList(node, host, false));
             return node;
         }
         node.classList.add('ov-shipped');
@@ -675,6 +686,7 @@
     function appendDays(box, entries, showSite) {
         let day = box.lastElementChild && box.lastElementChild.classList.contains('ov-shipped-day') ? box.lastElementChild : null;
         for (const e of entries) {
+            if (isSwitchedOff(e)) continue;
             const d = dayOf(e.deployed_at);
             if (!day || day.getAttribute('data-day') !== d) {
                 day = el('section', { class: 'ov-shipped-day', 'data-day': d });
@@ -829,10 +841,15 @@
                 more.hidden = true;
                 return;
             }
-            const entries = Array.isArray(data.entries) ? data.entries : [];
-            if (reset && !entries.length) days.appendChild(el('p', { class: 'ov-shipped-empty' }, kindNow ? `Nothing marked ${KINDS[kindNow]} in this history yet.` : 'Nothing has shipped here yet.'));
-            appendDays(days, entries, !current);
+            const entries = (Array.isArray(data.entries) ? data.entries : []).filter((e) => !isSwitchedOff(e));
             next = data.next || null;
+            if (entries.length) days.querySelector('.ov-shipped-empty')?.remove();
+            appendDays(days, entries, !current);
+            if (!days.querySelector('.ov-shipped-day')) {
+                days.querySelector('.ov-shipped-empty')?.remove();
+                days.appendChild(el('p', { class: 'ov-shipped-empty' }, next ? 'No visitor updates in this batch.'
+                    : kindNow ? `Nothing marked ${KINDS[kindNow]} in this history yet.` : 'Nothing has shipped here for visitors yet.'));
+            }
             more.hidden = !next;
             more.disabled = false;
             tick();
@@ -861,5 +878,5 @@
         return out;
     }
 
-    return { latest, list, mount: list, log, scan, render, renderLatest, appendDays, groupEntries, groupTitle, groupNotes, serviceFor, ago, API, SITE_NAMES, siteName, isHousekeeping, forVisitors };
+    return { latest, list, mount: list, log, scan, render, renderLatest, appendDays, groupEntries, groupTitle, groupNotes, serviceFor, ago, API, SITE_NAMES, siteName, isHousekeeping, isSwitchedOff, forVisitors };
 }));
