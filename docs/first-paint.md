@@ -11,7 +11,7 @@ Now three small pieces put the right colours in force before the first paint, an
 | Piece | What it does | Size sent |
 |---|---|---|
 | `theme-season.css` | Today's look for a visitor with no theme of their own: the season's theme on its days, the default otherwise. Built by `serve.js` from `theme-season.js`, which reads `builtin-themes.js` `SEASONS` (the table `theme-loader.js` is built from). It sits on `html:root`, so it beats a site's own `:root` and loses to the inline style a chosen theme writes. | about 380 B |
-| `theme-first.js` | A person's own look (a chosen, light or custom theme, seasons off, a display setting such as text size, contrast or OLED). It reads the one entry `theme-loader.js` kept at the last visit (`localStorage` `ov_paint`: the values, the attributes, and `f`, what it was made from). With no entry it does nothing. A display setting brings in `theme-loader.css` with `blocking="render"`, so the first frame already has the text size. | about 1 KB |
+| `theme-first.js` | A person's own look (a chosen, light or custom theme, seasons off, a display setting such as text size, contrast or OLED). It reads the one entry `theme-loader.js` kept at the last visit (`localStorage` `ov_paint`: the values, the attributes, and `f`, what it was made from). Motion as it comes follows the system: when it asks for less motion, `data-ov-motion=reduced` (Calm) is set here, as `theme-loader.js` derives it, also for a look from no choice and on a first visit; a kept Full, Off or Calm wins. A display setting brings in `theme-loader.css` with `blocking="render"`, so the first frame already has the text size. | about 1 KB |
 | `theme-loader.js` | Unchanged in what it does later (the account's theme, tabs in step, the preview bar, theme-color, favicons). Before it writes a colour, it reads what is already in force. Default and season colours from a stylesheet, and a look `theme-first.js` put in force, are written again only where they differ. A stale entry (another theme picked on another site, a season that ended) is corrected as before, then kept again. | deferred |
 
 ## How each site gets it
@@ -19,7 +19,8 @@ Now three small pieces put the right colours in force before the first paint, an
 **By the pin alone:** every page drawn by `openvibe-shared/shell` (`shell.page()` or `shell.scripts()`). Its head now
 starts with `shell.firstPaint()` (the season sheet, the display styles and `theme-first.js`), and `theme-loader.js` is
 deferred. That covers OpenVibe.Blog (through openvibe-publishing's layout), OpenVibe.AI, OpenVibe.Codes, OpenVibe.Coupons,
-and every site made by `scripts/create-site.js`. Pages that inline `openvibe-shared/look-boot` (OpenVibe.Chat's layout,
+and every site made by `scripts/create-site.js`. The pages Shared draws with its own head start with it too: the legal
+pages (`legal.js`) and the numbers page (`open-stats.js`, `/stats`). Pages that inline `openvibe-shared/look-boot` (OpenVibe.Chat's layout,
 OpenVibe.Live's legal pages) get the new `theme-first.js` code by the pin too, but still need line 1 for a visitor with
 no theme.
 
@@ -66,4 +67,5 @@ Both lines are same-origin files, with no inline script and no new origin, so ev
 Tests: `test/theme-season.test.js` (the answer, its address and cache life, nothing written when in force),
 `test/theme-first-paint-chrome.test.js` (the first painted frame in real Chrome at 4x, for every case above, a blocked
 `theme-first.js`, and `shell.page()` at 390 and 1280 px), `test/frame-start-restyles-chrome.test.js` (a season start
-with no whole-page restyle from colours), `test/look-boot.test.js`.
+with no whole-page restyle from colours), `test/look-boot.test.js`, `test/theme-first-motion.test.js` (reduced motion in
+the first frame; the legal and numbers heads).

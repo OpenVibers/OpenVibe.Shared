@@ -4,7 +4,7 @@
 (function () {
     try {
         // Joined (look-boot.js) this reads ",ok=/…/i,m=": OpenVibe.Chat reads the colour test by that shape.
-        var d = document.documentElement, P = null, i, n, v, css = 0
+        var d = document.documentElement, P = null, i, n, v, css = 0, mo = 0
             ,ok=/^(#[0-9a-f]{3,8}|rgba?\([0-9.,\s%]+\)|[0-9.,\s]+|light|dark|(-?[0-9.]+(px)?\s+){2,4}rgba?\([0-9.,\s%]+\))$/i,m=/[?&]ov_look=([^&#]+)/.exec(location.search);
         // theme-loader.js's guard, for a page where it loads late: a view transition's promises, handled on arrival.
         if (!window.__ovQuietReveal) { window.__ovQuietReveal = true; addEventListener('pagereveal', function (e) { var t = e.viewTransition; if (t) [t.finished, t.ready, t.updateCallbackDone].forEach(function (p) { p && p.catch && p.catch(function () {}); }); }); }
@@ -18,22 +18,26 @@
             if (L && L.v === 1) P = L.p;
         }
         if (!P) P = JSON.parse(localStorage.getItem('ov_paint') || 'null');
-        if (!P || !P.k || (P.f === 0 && document.querySelector('link[href*="theme-season.css"]'))) return;
-        var A = P.a || {}, over = P.u && Date.now() > P.u, past = over && A['data-ov-season'];
-        if (!past) {
-            for (i = 0; i < K.length; i++) { v = String(P.k[i] || ''); if (v && ok.test(v)) d.style.setProperty(K[i], v); }
-            // The canvas as theme-loader.js writes it.
-            if (ok.test(P.k[0] || '')) d.style.setProperty('background', 'var(--bg-primary, ' + P.k[0] + ')');
-            if (ok.test(P.k[6] || '')) d.style.setProperty('color', 'var(--text-primary, ' + P.k[6] + ')');
+        if (P && P.k && !(P.f === 0 && document.querySelector('link[href*="theme-season.css"]'))) {
+            var A = P.a || {}, over = P.u && Date.now() > P.u, past = over && A['data-ov-season'];
+            if (!past) {
+                for (i = 0; i < K.length; i++) { v = String(P.k[i] || ''); if (v && ok.test(v)) d.style.setProperty(K[i], v); }
+                // The canvas as theme-loader.js writes it.
+                if (ok.test(P.k[0] || '')) d.style.setProperty('background', 'var(--bg-primary, ' + P.k[0] + ')');
+                if (ok.test(P.k[6] || '')) d.style.setProperty('color', 'var(--text-primary, ' + P.k[6] + ')');
+            }
+            for (n in A) {
+                if (!/^data-(theme|theme-mode|ov-[a-z-]+)$/.test(n) || !/^[a-z0-9-]{1,40}$/.test(A[n])) continue;
+                if ((over && /^data-ov-season/.test(n)) || (past && /^data-theme/.test(n))) continue;
+                d.setAttribute(n, A[n]);
+                if (/^data-ov-(text|contrast|font|colors|oled|motion|window)$/.test(n)) css = 1;
+                if (n === 'data-ov-motion') mo = 1;
+            }
+            if (/^[0-9.]{1,5}$/.test(P.ts || '')) d.style.setProperty('--ov-text-scale', P.ts);
+            if (!past && (A['data-theme-mode'] === 'light' || A['data-theme-mode'] === 'dark')) d.style.setProperty('color-scheme', A['data-theme-mode']);
         }
-        for (n in A) {
-            if (!/^data-(theme|theme-mode|ov-[a-z-]+)$/.test(n) || !/^[a-z0-9-]{1,40}$/.test(A[n])) continue;
-            if ((over && /^data-ov-season/.test(n)) || (past && /^data-theme/.test(n))) continue;
-            d.setAttribute(n, A[n]);
-            if (/^data-ov-(text|contrast|font|colors|oled|motion|window)$/.test(n)) css = 1;
-        }
-        if (/^[0-9.]{1,5}$/.test(P.ts || '')) d.style.setProperty('--ov-text-scale', P.ts);
-        if (!past && (A['data-theme-mode'] === 'light' || A['data-theme-mode'] === 'dark')) d.style.setProperty('color-scheme', A['data-theme-mode']);
+        // Motion as it comes: the system's, as theme-loader.js derives it. A kept or carried choice wins.
+        if (!mo && window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) { d.setAttribute('data-ov-motion', 'reduced'); css = 1; }
         if (css && !document.getElementById('ov-display-css')) {
             var l = document.createElement('link'), s = document.currentScript, at = s && /^(https?:\/\/[^?#]*\/)/.exec(s.src || '');
             l.id = 'ov-display-css'; l.rel = 'stylesheet'; l.setAttribute('blocking', 'render');
