@@ -1,0 +1,139 @@
+/* openvibe-shared/ov-fold.js (docs/fold.md): loaded by ov-fold-first.js only when it folds a page. It opens the blocks
+   still folded (OVFold.open), once each:
+     - within about one screen of the viewport, and further ahead the way a fast scroll goes, so a swipe never meets an
+       empty block;
+     - one per idle moment, in order, once the page has been still for 10 s after load; a scroll, a touch, a wheel or a key
+       stops that until the page is still again;
+     - all at once: an #anchor inside the page (it is gone to again once open), Tab, Ctrl+F (or F3, End, Page Up/Down), the
+       focus moving with no pointer (a screen reader), back to the page, printing.
+   It keeps the height each block takes as it opens, per page and per width it was measured at (localStorage ov_fold),
+   for the next visit's places. Source of what is right: OpenVibe.Live's home (12-29, public/js/home-fold.js); repaired
+   here: a height measured before a resize is kept under its own width, focus with no pointer counts from the first
+   moment, and the idle opening stops when the reader moves again. */
+(function () {
+    'use strict';
+    const F = window.OVFold, root = document.documentElement, KEY = 'ov_fold', STILL_MS = 10000, path = location.pathname;
+    if (!F || F.watching || !root.hasAttribute('data-ov-folding')) return;
+    F.watching = true;
+    const folded = (b) => !F.isOpen(b);
+
+    function start() {
+        const roots = [...document.querySelectorAll(F.root)], blocks = F.blocks, all = new Set(blocks());
+        const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) F.open(e.target); }), { rootMargin: '100% 0px' });
+        document.addEventListener('ov-fold-open', (e) => io.unobserve(e.target));
+
+        // The place each block takes as it opens (not what it grows to later), kept with the width it was measured at: its
+        // height, and the margins it meets its neighbours with. A heading's margin inside a block reaches out through the
+        // block's edge once it is open (Live's OpenVibe part: 28 px at 1280); the folded block carries that margin itself,
+        // so the gaps around it are the same folded and open, whatever its neighbours are. Read when the observer reports,
+        // with layout and style done: nothing is forced.
+        let showing = false;
+        const atOpen = new Map(), px = (v) => parseFloat(v) || 0;
+        const flows = (el) => { const cs = getComputedStyle(el); return cs.display !== 'none' && cs.float === 'none' && !/^(fixed|absolute)$/.test(cs.position); };
+        // The margin a block meets the next box with on one side: its own, or a first (last) child's that collapses through it.
+        function margin(b, side) {
+            let m = px(getComputedStyle(b)['margin' + side]);
+            for (let el = b, n = 0; n < 8; n++) {
+                const cs = getComputedStyle(el);
+                if (!/^(block|list-item)$/.test(cs.display) || cs.overflow !== 'visible' || cs.contain !== 'none' || px(cs['border' + side + 'Width']) || px(cs['padding' + side])) break;
+                let c = side === 'Top' ? el.firstElementChild : el.lastElementChild;
+                while (c && !flows(c)) c = side === 'Top' ? c.nextElementSibling : c.previousElementSibling;
+                if (!c) break;
+                m = Math.max(m, px(getComputedStyle(c)['margin' + side]));
+                el = c;
+            }
+            return Math.round(m);
+        }
+        const ro = new ResizeObserver((entries) => {
+            showing = roots.some((r) => r.getBoundingClientRect().height > 0);
+            if (!showing) return;
+            for (const { target: b } of entries) {
+                if (!all.has(b) || b.hidden || folded(b) || atOpen.has(b) || !b.getClientRects().length) continue;
+                atOpen.set(b, { w: 'w' + innerWidth, v: [Math.round(b.getBoundingClientRect().height), margin(b, 'Top'), margin(b, 'Bottom')] });
+            }
+        });
+        function keep() {
+            if (!showing) return;   // the root is not the page showing: its blocks have no size now
+            try {
+                const store = JSON.parse(localStorage.getItem(KEY) || '{}') || {}, mine = Object.assign({}, store[path]);
+                atOpen.forEach(({ w, v }, b) => { (mine[w] = Object.assign({}, mine[w]))[b.dataset.ovFold] = v; });
+                // The width showing now, then this page, go last: four widths per page and eight pages are kept.
+                const now = 'w' + innerWidth, page = {};
+                Object.keys(mine).filter((k) => k !== now).concat(mine[now] ? [now] : []).slice(-4).forEach((k) => { page[k] = mine[k]; });
+                delete store[path];
+                store[path] = page;
+                Object.keys(store).slice(0, -8).forEach((k) => delete store[k]);
+                localStorage.setItem(KEY, JSON.stringify(store));
+            } catch { /* storage full or off: the next visit guesses */ }
+        }
+        addEventListener('pagehide', keep);
+        document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') keep(); });
+
+        roots.forEach((r) => ro.observe(r));
+        all.forEach((b) => { ro.observe(b); if (folded(b)) io.observe(b); });
+
+        // A fast scroll looks further ahead, the way it goes: as far as it travels in 400 ms, on top of the screen.
+        let lastY = scrollY, lastT = performance.now(), queued = false, still = 0, step = 0, loaded = document.readyState === 'complete';
+        function ahead(v) {
+            const reach = Math.abs(v) * 400, h = innerHeight;
+            const hits = blocks().filter((b) => {
+                if (!folded(b)) return false;
+                const r = b.getBoundingClientRect();
+                return r.height > 0 && (v > 0 ? r.top < h * 2 + reach && r.bottom > -h : r.bottom > -h - reach && r.top < h * 2);
+            });
+            return () => hits.forEach(F.open);
+        }
+        addEventListener('scroll', () => {
+            const now = performance.now(), v = (scrollY - lastY) / Math.max(1, now - lastT);
+            lastY = scrollY; lastT = now;
+            moved();
+            if (Math.abs(v) < 1.5 || queued) return;
+            queued = true;
+            const read = () => { queued = false; return ahead(v); };
+            if (window.OpenVibeFrame && OpenVibeFrame.measure) OpenVibeFrame.measure('ov-fold', read);
+            else requestAnimationFrame(() => read()());
+        }, { passive: true });
+
+        // Still for STILL_MS after load: the rest opens in order, one block per idle moment, until the reader moves again.
+        const idle = window.requestIdleCallback || ((f) => setTimeout(f, 50)), unidle = window.cancelIdleCallback || clearTimeout;
+        function openNext() { step = 0; const b = blocks().find(folded); if (b) { F.open(b); step = idle(openNext, { timeout: 1000 }); } }
+        function moved() {
+            if (!loaded) return;
+            clearTimeout(still);
+            if (step) { unidle(step); step = 0; }
+            if (blocks().some(folded)) still = setTimeout(openNext, STILL_MS);
+        }
+        if (loaded) moved(); else addEventListener('load', () => { loaded = true; moved(); }, { once: true });
+        ['pointerdown', 'wheel', 'touchstart', 'keydown'].forEach((ev) => addEventListener(ev, moved, { passive: true, capture: true }));
+
+        // All at once. An anchor inside the page: the browser scrolls after this, to the place it has once open.
+        document.addEventListener('click', (e) => {
+            const a = e.target.closest && e.target.closest('a[href*="#"]');
+            if (a && a.hash && a.origin === location.origin && a.pathname === location.pathname) F.openAll();
+        }, true);
+        // A jump the browser made into a folded block found nothing there to go to: once open, it goes again.
+        function jump() {
+            if (!blocks().some(folded)) return;
+            F.openAll();
+            let to = null;
+            try { to = location.hash.length > 1 && document.getElementById(decodeURIComponent(location.hash.slice(1))); } catch { /* not an id */ }
+            if (to && roots.some((r) => r.contains(to))) to.scrollIntoView();
+        }
+        addEventListener('hashchange', jump);
+        addEventListener('popstate', jump);
+        // A jump made after the head decided to fold and before this started (a link pressed early, a script's hash).
+        if (location.hash) jump();
+        // Back to this page from the back-forward cache: as on a back, nothing is left folded.
+        addEventListener('pageshow', (e) => { if (e.persisted) F.openAll(); });
+        addEventListener('keydown', (e) => {
+            if (e.key === 'Tab' || e.key === 'F3' || /^(End|PageUp|PageDown)$/.test(e.key) || ((e.ctrlKey || e.metaKey) && /^[fg]$/i.test(e.key))) F.openAll();
+        }, true);
+        // Focus that moves with no pointer just before it (a screen reader, a keyboard), from the very first moment. A field
+        // the page itself focuses as it starts (autofocus) is not the reader moving.
+        let pointerAt = -Infinity;
+        addEventListener('pointerdown', () => { pointerAt = performance.now(); }, { capture: true, passive: true });
+        document.addEventListener('focusin', (e) => { if (performance.now() - pointerAt > 1000 && !(e.target.hasAttribute && e.target.hasAttribute('autofocus'))) F.openAll(); });
+        addEventListener('beforeprint', F.openAll);
+    }
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start, { once: true }); else start();
+})();

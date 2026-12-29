@@ -31,6 +31,15 @@ const BUDGETS = Object.freeze({
     // the system's reduced motion in the first frame (about 70 B sent); 1.9 KB when what the system decided is asked again
     // (a kept Calm only when chosen, Light or Dark on Auto by the system's answer now; about 200 B sent).
     'theme-first.js': 2.0 * KB,
+    // 12-29 (docs/fold.md): on a page that folds what is far below its first screen, waited on before its first paint
+    // like theme-first.js. 2.38 KB counts the notes; a visitor is sent about 1.3 KB minified, for the decision, the rules,
+    // the first screen opened as the page is read, and OVFold itself (a page calls it folded or not). What it saves is
+    // larger: Live's home at 390 px, 4x slower, style work 3.0 to 2.3 s and blocked 5.6 to 3.4 s.
+    'ov-fold-first.js': 2.5 * KB,
+    // Loaded only when a page folds, after the first paint: 3.04 KB with its notes, about 1.65 KB sent. Live's home-fold.js
+    // is 3.25 KB with notes; this one is smaller (OVFold moved to the head piece) and keeps the margins a block meets its
+    // neighbours with.
+    'ov-fold.js': 3.2 * KB,
 });
 
 // What OVPlayer.create costs before the first press, per preset, with no tracks and no hover pictures: ov-player-core.js
