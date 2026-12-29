@@ -1,5 +1,9 @@
 # Changelog
 
+## 4.575.0 — 2026-12-29
+
+- Shared theme: the first paint is already in the right colours, for a season and for a chosen theme (#1398)
+
 ## 4.574.0 — 2026-12-29
 
 - Frame: the last restyles its own scripts forced at start, and a class on <html> no longer restyles the page (#1392)
