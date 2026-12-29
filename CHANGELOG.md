@@ -1,5 +1,11 @@
 # Changelog
 
+## 4.570.0 — 2026-12-28
+
+- One player: a live host can keep its own picture and take the bar and the speed (#1372)
+- Navbar: a link that does not fit leaves the bar, never lies under the buttons (#1377)
+- The dock's test looks when the sheet is in (#1376)
+
 ## 4.569.0 — 2026-12-28
 
 - Feed: one stream shows its whole picture (#1373)
