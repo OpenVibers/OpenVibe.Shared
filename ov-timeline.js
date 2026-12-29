@@ -947,28 +947,28 @@
         let raf = 0, pendingX = null, pendingPointer = null, pendingY = null;
         function schedulePaint(xPx, pointer, yPx) {
             pendingX = xPx; pendingPointer = pointer; pendingY = yPx;
-            if (raf) return;
-            raf = requestAnimationFrame(() => {
-                raf = 0;
-                if (destroyed) return;
-                const x = pendingX, pointerType = pendingPointer;
-                const r = track.getBoundingClientRect();
-                if (!r.width) return;
-                let at = atForPct(((x - r.left) / r.width) * 100);
-                let snapped = null;
-                if (scrubbing) {
-                    // A snap you have to hit within a second of time is no snap on a phone (5 s is under a
-                    // pixel of track): the radius is the wider of snapMs and 14 px of the track.
-                    const radius = Math.max(opts.snapMs || 5000, ((seg.end - seg.start) * 14) / Math.max(1, r.width));
-                    snapped = snapTo(at, markers, radius);
-                    if (snapped) at = snapped.at;
-                    if (pointerType === 'touch' && snapped !== snappedTo && navigator.vibrate) navigator.vibrate(6);
-                    snappedTo = snapped;
-                    scrubAt = clamp(at, seg.start, seg.end);
-                    paintPosition();
-                }
-                showPreview(at, x - wrap.getBoundingClientRect().left, !!(boundVideo && boundVideo.paused), pointerType === 'touch' && Number.isFinite(pendingY) ? pendingY : null);
-            });
+            if (!raf) raf = requestAnimationFrame(paintPending);
+        }
+        function paintPending() {
+            raf = 0;
+            if (destroyed) return;
+            const x = pendingX, pointerType = pendingPointer;
+            const r = track.getBoundingClientRect();
+            if (!r.width) return;
+            let at = atForPct(((x - r.left) / r.width) * 100);
+            let snapped = null;
+            if (scrubbing) {
+                // A snap you have to hit within a second of time is no snap on a phone (5 s is under a
+                // pixel of track): the radius is the wider of snapMs and 14 px of the track.
+                const radius = Math.max(opts.snapMs || 5000, ((seg.end - seg.start) * 14) / Math.max(1, r.width));
+                snapped = snapTo(at, markers, radius);
+                if (snapped) at = snapped.at;
+                if (pointerType === 'touch' && snapped !== snappedTo && navigator.vibrate) navigator.vibrate(6);
+                snappedTo = snapped;
+                scrubAt = clamp(at, seg.start, seg.end);
+                paintPosition();
+            }
+            showPreview(at, x - wrap.getBoundingClientRect().left, !!(boundVideo && boundVideo.paused), pointerType === 'touch' && Number.isFinite(pendingY) ? pendingY : null);
         }
 
         track.addEventListener('pointerdown', (e) => {
@@ -985,6 +985,8 @@
         });
         const endScrub = (commit) => {
             if (!scrubbing) return;
+            // A quick click lets go before a frame has painted where it pressed: that place is worked out now.
+            if (commit && raf) { cancelAnimationFrame(raf); paintPending(); }
             const at = scrubAt;
             scrubbing = false; scrubAt = null; snappedTo = null;
             root.classList.remove('is-scrubbing');
@@ -1055,10 +1057,13 @@
             landing: () => landing,
             bindVideo(video, { startMs, onLanded = opts.onLanded, landingToleranceMs = opts.landingToleranceMs } = {}) {
                 const base = Number.isFinite(+startMs) ? +startMs : seg.start;
-                let cancelLanding = null;
+                let cancelLanding = null, pending = null;
                 const api = this;
+                // A seek before the media knows its length (no metadata yet: preload=none, a slow line) is kept and done
+                // once it does; set at once it lands at 0. Until then the bar stays where it was sent, not at the media's 0.
+                const settle = () => { if (pending == null || video.readyState < 1) return; const s = pending; pending = null; try { video.currentTime = s; } catch { /* still settling */ } };
                 const onTime = () => {
-                    if (scrubbing) return;
+                    if (scrubbing || pending != null) return;
                     api.setPosition(base + video.currentTime * 1000);
                     // Playing across a gap (M29): skip it smoothly to the next part instead of
                     // landing the playhead in dead air. Scrubbing and paused playback never skip.
@@ -1086,17 +1091,22 @@
                         cancelLanding = cancel;
                         landingCancels.add(cancel);
                     }
-                    try { video.currentTime = Math.max(0, (at - base) / 1000); } catch { /* metadata not ready */ }
+                    pending = Math.max(0, (at - base) / 1000);
+                    settle();
                 };
                 seekHooks.push(hook);
                 boundVideo = video;
                 video.addEventListener('timeupdate', onTime);
                 video.addEventListener('pause', onPause);
+                video.addEventListener('loadedmetadata', settle);
+                video.addEventListener('durationchange', settle);
                 return () => {
                     if (cancelLanding) { cancelLanding(); landingCancels.delete(cancelLanding); cancelLanding = null; }
                     if (boundVideo === video) boundVideo = null;
                     video.removeEventListener('timeupdate', onTime);
                     video.removeEventListener('pause', onPause);
+                    video.removeEventListener('loadedmetadata', settle);
+                    video.removeEventListener('durationchange', settle);
                     const i = seekHooks.indexOf(hook);
                     if (i >= 0) seekHooks.splice(i, 1);
                 };

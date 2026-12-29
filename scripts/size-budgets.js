@@ -28,6 +28,11 @@ const BUDGETS = Object.freeze({
     'ov-app-row.css': 3000,
 });
 
+// What OVPlayer.create costs before the first press, per preset, with no tracks and no hover pictures: ov-player-core.js
+// and every file its parts ask for, minified and brotli as /shared sends them (test/ov-player-core.test.js). Before the
+// parts loaded only what a page needs (4.565.0): recording and clip 36 598, live 33 083, audio 23 112.
+const PLAYER_PRESETS = Object.freeze({ recording: 32000, clip: 32000, live: 20500, audio: 20500 });
+
 const kb2 = (n) => (n / KB).toFixed(2);
 // The smallest budget, in tenths of a KB, that holds `bytes`.
 const tenthAbove = (bytes) => Math.ceil((bytes * 10) / KB) / 10;
@@ -86,4 +91,4 @@ function report({ dir = path.join(__dirname, '..'), budgets = BUDGETS, brotli, r
     return { code: result.ok ? 0 : 1, lines: format(result), result };
 }
 
-module.exports = { BUDGETS, check, format, report };
+module.exports = { BUDGETS, PLAYER_PRESETS, check, format, report };

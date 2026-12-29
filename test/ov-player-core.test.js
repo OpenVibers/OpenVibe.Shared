@@ -1,0 +1,260 @@
+'use strict';
+// OVPlayer.create's parts, with the real player-prefs.js, player.js and ov-timeline.js in a linkedom page and a <video>
+// whose media behaviour is faked. Its events wait in a queue until the test lets them out (flush), the way a browser
+// fires them a task after the change, so a part that writes back what it just put on the media is caught:
+//   - prefs: the speed, volume and mute the person chose are put on the media; putting them back is not a new choice
+//     (OpenVibe.MediaHub #927: the old part stamped the saved speed again on every open, and a newer speed from another
+//     device lost to it); a change the person makes is kept, one from another player is put on the media, and a page's
+//     own mute (autoplay) is neither undone nor kept as the person's;
+//   - timeline: the bar stands from data.durationMs before the video knows its length, plays from the bar's kept place,
+//     and a seek made before the length is known is done once it is (OpenVibe.Media #983's two workarounds);
+//   - files: only what a page needs is asked for (no captions without tracks, no hover-picture reader without
+//     data.framesUrl, no live bar without the host's ranges), and the bytes each preset costs before the first press stay
+//     inside their budgets in scripts/size-budgets.js.
+const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+const { parseHTML } = require('linkedom');
+const { brotli } = require('../scripts/size-report');
+const { minifyFile } = require('../minify');
+const { PLAYER_PRESETS } = require('../scripts/size-budgets');
+
+const ROOT = path.join(__dirname, '..');
+const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
+const SCRIPTS = ['player-prefs.js', 'player.js', 'ov-timeline.js', 'ov-player-core.js'].map((f) => [f, read(f)]);
+
+function world({ video = '<video preload="none"></video>', store = {}, account = null } = {}) {
+    const { window, document } = parseHTML(`<!doctype html><html><head><link rel="stylesheet" href="https://x.test/shared/player.css"></head>
+        <body><div class="box">${video}</div></body></html>`);
+    const ls = { ...store };
+    const localStorage = { getItem: (k) => (k in ls ? ls[k] : null), setItem: (k, v) => { ls[k] = String(v); }, removeItem: (k) => { delete ls[k]; } };
+    const v = document.querySelector('video');
+    const queue = [];
+    const media = { currentTime: 0, duration: NaN, volume: 1, muted: v.hasAttribute('muted'), playbackRate: 1, readyState: 0 };
+    const later = (type) => queue.push(type);
+    const prop = (k, events, set = (x) => { media[k] = x; }) => ({ get: () => media[k], set: (x) => { if (media[k] !== x) { set(x); events.forEach(later); } } });
+    Object.defineProperties(v, {
+        paused: { get: () => true }, ended: { get: () => false },
+        duration: { get: () => media.duration }, readyState: { get: () => media.readyState },
+        buffered: { get: () => ({ length: 0, start: () => 0, end: () => 0 }) },
+        textTracks: { value: Object.assign([...v.querySelectorAll('track')].map((t) => ({ kind: t.getAttribute('kind') || 'subtitles', mode: 'disabled' })), { addEventListener() {} }) },
+        volume: prop('volume', ['volumechange']), muted: prop('muted', ['volumechange']), playbackRate: prop('playbackRate', ['ratechange']),
+        // Before the media knows its length, a seek has nowhere to go: the browser keeps the playhead at 0.
+        currentTime: prop('currentTime', ['seeking', 'timeupdate', 'seeked'], (x) => { if (media.readyState >= 1) media.currentTime = x; }),
+    });
+    v.play = () => Promise.resolve();
+    v.pause = () => {};
+    const frames = [];   // animation frames run only when the test says so
+    const frame = () => frames.splice(0).forEach((f) => f && f(0));
+    const flush = () => { while (queue.length) v.dispatchEvent(new window.Event(queue.shift())); };
+    const metadata = (seconds) => { media.duration = seconds; media.readyState = 1; later('durationchange'); later('loadedmetadata'); flush(); };
+
+    // Signed in, the account's copy of the choices arrives when the test says so; what is sent back is kept.
+    let answer;
+    const held = new Promise((ok) => { answer = ok; });
+    const sent = [];
+    const signedIn = {};
+    if (account) {
+        signedIn.OpenVibeNavbar = { token: () => 'tok' };
+        signedIn.fetch = async (url, o = {}) => {
+            if (o.method === 'PUT') { sent.push(JSON.parse(o.body)); return { ok: true, json: async () => ({}) }; }
+            await held;
+            return { ok: true, json: async () => ({ player: account }) };
+        };
+    }
+    // Each page its own window: linkedom's is shared by every page this process parses.
+    const events = new window.EventTarget();
+    const warned = [];
+    const ctx = { document, Promise, setTimeout, clearTimeout, Date, Math, Number, String, JSON, Object, Array, URL,
+        console: { ...console, warn: (m) => warned.push(String(m)) }, localStorage,
+        requestAnimationFrame: (f) => frames.push(f), cancelAnimationFrame: (n) => { frames[n - 1] = null; }, navigator: {}, getComputedStyle: () => ({ opacity: '1' }),
+        CustomEvent: window.CustomEvent, Event: window.Event, EventTarget: window.EventTarget, HTMLElement: window.HTMLElement,
+        addEventListener: events.addEventListener.bind(events), removeEventListener: events.removeEventListener.bind(events),
+        dispatchEvent: events.dispatchEvent.bind(events), ...signedIn };
+    ctx.window = ctx;
+    vm.createContext(ctx);
+    for (const [f, src] of SCRIPTS) vm.runInContext(src, ctx, { filename: f });
+    // A file the player asks for loads: a script runs (it is one of ours, beside the core), then its load event comes.
+    const head = document.head, append = head.appendChild.bind(head);
+    head.appendChild = (n) => {
+        append(n);
+        const src = n.getAttribute('src');
+        Promise.resolve().then(() => {
+            if (src) { const f = src.replace(/^.*\//, '').replace(/\?.*$/, ''); vm.runInContext(read(f), ctx, { filename: f }); }
+            if (typeof n.onload === 'function') n.onload();
+            else n.dispatchEvent(new window.Event('load'));
+        });
+        return n;
+    };
+    const P = ctx.OVPlayerPrefs;
+    const changed = (key) => new Promise((ok) => { const off = P.on((k) => { if (k === key) { off(); ok(); } }); });
+    return { window: ctx, warned, document, v, media, flush, frame, metadata, P, at: () => P._state().at, ls, sent, answer, changed,
+        create: (opts) => ctx.OVPlayer.create(document.querySelector('.box'), opts),
+        asked: () => [...document.querySelectorAll('script[src], link[rel="stylesheet"]')].map((n) => n.getAttribute('src') || n.getAttribute('href')) };
+}
+let finished = false;
+process.on('exit', (code) => { if (!code && !finished) { console.error('ov-player-core: the test stopped before its end (a player that never got ready?)'); process.exitCode = 1; } });
+const saved = (v, at) => ({ ov_player_prefs: JSON.stringify({ v, at }) });
+
+(async () => {
+    // ── prefs: an older speed put back on open is not stamped as the newest; the account's newer one wins ──
+    {
+        const w = world({ store: saved({ rate: 1.5 }, { rate: 100 }), account: { v: { rate: 2 }, at: { rate: 200 } } });
+        const h = await w.create({ preset: 'clip' }).ready;
+        w.flush();
+        assert.ok(h.parts.includes('prefs'));
+        assert.strictEqual(w.v.playbackRate, 1.5, 'the saved speed is on the video');
+        assert.strictEqual(w.at().rate, 100, 'putting the saved speed back is not a new choice (no new stamp)');
+        const came = w.changed('rate');
+        w.answer();
+        await came;
+        w.flush();
+        assert.strictEqual(w.P.get('rate'), 2, "the account's newer speed wins");
+        assert.strictEqual(w.at().rate, 200, "and keeps the other device's stamp");
+        assert.strictEqual(w.v.playbackRate, 2, 'and is put on the video');
+        w.v.playbackRate = 1.1;   // live catch-up, never kept
+        w.flush();
+        assert.strictEqual(w.P.get('rate'), 2, 'the catch-up speed is not kept');
+        w.v.playbackRate = 1.25;
+        w.flush();
+        assert.strictEqual(w.P.get('rate'), 1.25, 'a speed the person picks is kept');
+        assert.ok(w.at().rate > 200, 'and stamped as the newest');
+    }
+
+    // ── prefs: volume and mute follow the person, over player.js's own per-site volume ──
+    {
+        const w = world({ store: { ...saved({ volume: 0.4, mute: true }, { volume: 100, mute: 100 }), 'ov-player-volume': JSON.stringify({ volume: 0.9, muted: false }) } });
+        await w.create({ preset: 'recording' }).ready;
+        w.flush();
+        assert.strictEqual(w.v.volume, 0.4, 'the volume the person chose is on the video');
+        assert.strictEqual(w.v.muted, true, 'and so is the mute');
+        assert.deepStrictEqual([w.at().volume, w.at().mute], [100, 100], 'putting them back writes nothing');
+        w.v.volume = 0.7;
+        w.v.muted = false;
+        w.flush();
+        assert.deepStrictEqual([w.P.get('volume'), w.P.get('mute')], [0.7, false], 'a change the person makes is kept');
+        assert.ok(w.at().volume > 100 && w.at().mute > 100, 'and stamped');
+        w.P.set('volume', 0.2);   // another player, another tab, or the account
+        w.flush();
+        assert.strictEqual(w.v.volume, 0.2, 'a choice made elsewhere is put on the video');
+    }
+    {
+        // Nothing chosen yet: player.js's per-site volume stands (the default 1 is not forced over it).
+        const w = world({ store: { 'ov-player-volume': JSON.stringify({ volume: 0.9, muted: false }) } });
+        await w.create({ preset: 'recording' }).ready;
+        w.flush();
+        assert.strictEqual(w.v.volume, 0.9, 'no choice made: the video keeps its volume');
+        assert.deepStrictEqual(Object.keys(w.at()), [], 'and nothing is written');
+    }
+    {
+        // A page that mutes its video (autoplay) keeps the mute, and that mute is not the person's.
+        const w = world({ video: '<video autoplay muted playsinline></video>', store: saved({ mute: false }, { mute: 100 }) });
+        await w.create({ preset: 'clip' }).ready;
+        w.flush();
+        assert.strictEqual(w.v.muted, true, "the page's mute stays");
+        assert.deepStrictEqual([w.P.get('mute'), w.at().mute], [false, 100], 'and is not kept as the choice');
+        w.v.muted = false;
+        w.flush();
+        w.v.muted = true;
+        w.flush();
+        assert.deepStrictEqual([w.P.get('mute'), w.at().mute], [false, 100], 'a muted page writes no mute');
+    }
+    {
+        // destroy(): the part stops listening.
+        const w = world({ store: saved({ volume: 0.4 }, { volume: 100 }) });
+        const p = w.create({ preset: 'clip' });
+        await p.ready;
+        w.flush();
+        p.destroy();
+        w.v.volume = 0.8;
+        w.flush();
+        assert.strictEqual(w.P.get('volume'), 0.4, 'a destroyed player keeps nothing');
+    }
+
+    // ── timeline: data.durationMs, the kept place, and a seek before the length is known ──
+    {
+        const w = world({ store: { 'ovt-pos:obj_1': '30000' } });
+        const h = await w.create({ preset: 'recording', controls: { timeline: { broadcastId: 'obj_1' } }, data: { durationMs: 60000 } }).ready;
+        w.flush();
+        const tl = h.part('timeline').timeline;
+        assert.ok(tl, 'the bar stands from data.durationMs before the video has said its length');
+        assert.strictEqual(tl.segments().liveEdge, 60000, 'with the length the page gave');
+        assert.strictEqual(tl.position(), 30000, "the bar keeps its saved place when it binds (not the video's 0)");
+        assert.strictEqual(w.v.currentTime, 0, 'nothing is sought yet: the video has no length');
+        w.v.dispatchEvent(new w.window.Event('timeupdate'));
+        assert.strictEqual(tl.position(), 30000, "a timeupdate at 0 does not pull the bar back while the seek waits");
+        w.metadata(61);
+        assert.strictEqual(w.v.currentTime, 30, 'once the length is known, the kept place is played from');
+        assert.strictEqual(tl.segments().liveEdge, 61000, "and the bar takes the video's own length");
+        tl.seek(45000);
+        assert.strictEqual(w.v.currentTime, 45, 'a seek once the length is known goes at once');
+        // A quick click on the bar: pressed and let go before a frame paints where it pressed (Chrome at 1280 px).
+        const track = w.document.querySelector('.ovtl-track');
+        track.getBoundingClientRect = () => ({ left: 0, top: 0, width: 400, height: 28, right: 400, bottom: 28 });
+        const point = (type) => { const e = new w.window.Event(type, { bubbles: true, cancelable: true }); Object.assign(e, { clientX: 100, clientY: 14, button: 0, pointerType: 'mouse', pointerId: 1 }); track.dispatchEvent(e); };
+        point('pointerdown');
+        point('pointerup');
+        assert.strictEqual(w.v.currentTime, 15.25, 'a quick click seeks to where it pressed, a quarter along');
+        w.frame();
+    }
+    {
+        // No kept place, no length from the page: the bar waits for the video's own, then shows its time.
+        const w = world();
+        const h = await w.create({ preset: 'recording' }).ready;
+        assert.strictEqual(h.part('timeline').timeline, null, 'no length yet: no bar yet');
+        w.metadata(120);
+        const tl = h.part('timeline').timeline;
+        assert.ok(tl && tl.position() === 0, 'with the length, the bar stands at the start');
+    }
+
+    // ── files: only what the page needs ──
+    {
+        const w = world();
+        const F = (...a) => [...w.window.OVPlayer.files(...a)];   // an array from the page's realm, as one of ours
+        const base = ['player-prefs.js', 'player.css', 'player.js'];
+        assert.deepStrictEqual(F('recording'), [...base, 'ov-timeline.js'], 'a recording without tracks or pictures: no captions, no picture reader');
+        assert.deepStrictEqual(F('recording', { data: { framesUrl: '/v1/timelines/x' } }), [...base, 'ov-seek-preview.js', 'ov-timeline.js'], 'the picture reader comes with data.framesUrl');
+        assert.deepStrictEqual(F('clip', { data: { tracks: [{ lang: 'en', cues: [] }] } }), [...base, 'ov-captions.js', 'ov-timeline.js'], 'captions come with tracks');
+        assert.deepStrictEqual(F('audio', { controls: { captions: { live: true } } }), [...base, 'ov-captions.js'], 'or with live cues');
+        assert.deepStrictEqual(F('live'), base, "a live player without the host's ranges keeps the player's own bar");
+        assert.deepStrictEqual(F('live', { data: { timeline: { start: 0, ranges: [] } } }), [...base, 'ov-timeline.js']);
+        const h = await w.create({ preset: 'live' }).ready;
+        assert.deepStrictEqual([...h.parts], ['prefs', 'player'], 'live without ranges: prefs and player');
+        assert.ok(!w.asked().some((u) => /ov-(captions|timeline|seek-preview)/.test(u)), `and nothing else is asked for (${w.asked()})`);
+    }
+    {
+        // A <track> on the video is something to caption.
+        const w = world({ video: '<video><track kind="captions" src="/c.vtt" srclang="en"></video>' });
+        w.window.OVCaptions = { attach: () => ({ destroy() {} }) };
+        const h = await w.create({ preset: 'clip' }).ready;
+        assert.ok(h.parts.includes('captions'), 'a captions <track> mounts the captions part');
+        const n = world();
+        const none = await n.create({ preset: 'clip' }).ready;
+        assert.ok(!none.parts.includes('captions') && !n.asked().some((u) => /ov-captions/.test(u)), 'no track: no captions part and no captions file');
+    }
+
+    // ── bytes before the first press, as the server sends them (minified, brotli 11), per preset ──
+    {
+        const SHEETS = { 'ov-timeline.js': 'ov-timeline.css', 'ov-captions.js': 'ov-captions.css' };   // each script links its own
+        const size = new Map();
+        const bytes = async (list) => {
+            let n = 0;
+            for (const f of ['ov-player-core.js', ...list, ...list.map((x) => SHEETS[x]).filter(Boolean)]) {
+                if (!size.has(f)) size.set(f, brotli(await minifyFile(f, fs.readFileSync(path.join(ROOT, f)))));
+                n += size.get(f);
+            }
+            return n;
+        };
+        const F = world().window.OVPlayer.files;
+        const rows = [];
+        for (const [preset, budget] of Object.entries(PLAYER_PRESETS)) {
+            const n = await bytes(F(preset));
+            rows.push(`${preset} ${n}/${budget}`);
+            assert.ok(n <= budget, `${preset}: ${n} bytes before the first press, over its budget of ${budget} (scripts/size-budgets.js)`);
+        }
+        console.log(`ov-player-core: bytes before the first press (brotli of what is served / budget): ${rows.join(', ')}`);
+    }
+    finished = true;
+    console.log('ov-player-core: speed, volume and mute kept without restamping, the bar from data.durationMs at its kept place, seeks wait for the length, and only the files a page needs');
+})().catch((e) => { console.error(e); process.exit(1); });

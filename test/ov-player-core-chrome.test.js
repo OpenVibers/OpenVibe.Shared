@@ -2,7 +2,7 @@
 // One player for every site (plan-one-player §4, the owner 12-27: the seek picture "never seem to work properly on live
 // or video or etc"). The control-parity test the plan asks for, in real Chrome, on the demo page itself
 // (docs/player-demo.html) with a Media timeline that answers ready: for each preset at 390 (touch) and 1280 (mouse),
-// dark and light,
+// dark and light, with a caption track where the preset has captions (and a recording without one),
 //   - the parts the preset names are on, and only the files they need were loaded;
 //   - every control is there, a 44 px target on touch, not covered, and does what it says when pressed for real
 //     (play and pause, mute, speed kept in OVPlayerPrefs at 1280, captions choices, fullscreen, seek to where it was pressed);
@@ -67,8 +67,8 @@ const server = http.createServer((req, res) => {
 const PARTS = { recording: ['prefs', 'player', 'captions', 'timeline'], clip: ['prefs', 'player', 'captions', 'timeline'], live: ['prefs', 'player', 'timeline'], audio: ['prefs', 'player', 'captions'] };
 const FILES = { prefs: ['player-prefs.js'], player: ['player.css', 'player.js'], captions: ['ov-captions.js'], timeline: ['ov-seek-preview.js', 'ov-timeline.js'] };
 
-async function check(browser, base, preset, width, mode) {
-    const label = `${preset} at ${width}, ${mode}`;
+async function check(browser, base, preset, width, mode, captions) {
+    const label = `${preset} at ${width}, ${mode}${captions ? ', with captions' : ''}`;
     const touch = width < 700;
     const p = await h.openPage(browser, await browser.newContext(), { width, height: touch ? 844 : 800 });
     const ev = (js) => p.evaluate(js);
@@ -101,13 +101,15 @@ async function check(browser, base, preset, width, mode) {
         return c;
     };
     try {
-        await p.goto(`${base}/docs/player-demo.html?preset=${preset}&frames=/v1/timelines/med_demo`, { maxMs: 8000 });
+        await p.goto(`${base}/docs/player-demo.html?preset=${preset}&frames=/v1/timelines/med_demo${captions ? '&captions=1' : ''}`, { maxMs: 8000 });
         await ev(`document.documentElement.style.colorScheme = '${mode}'`);
         const parts = await ev('window.demoPlayer.ready.then((x) => x.parts.slice())');
-        assert.deepStrictEqual(parts, PARTS[preset], `${label}: the preset's parts are on`);
+        assert.deepStrictEqual(parts, PARTS[preset].filter((n) => captions || n !== 'captions'), `${label}: the preset's parts are on`);
         const loaded = await ev(`[...document.querySelectorAll('script[src], link[rel="stylesheet"]')].map((n) => new URL(n.src || n.href).pathname.slice(1)).filter((f) => f !== 'ov-player-core.js')`);
         const want = [...new Set(parts.flatMap((n) => FILES[n]))].sort();
         assert.deepStrictEqual([...new Set(loaded.filter((f) => !/^ov-(timeline|captions)\.css$/.test(f)))].sort(), want, `${label}: only the files the preset needs (${loaded.join(', ')})`);
+
+        if (!captions) assert.ok(await ev(`!document.querySelector('.ovc-cc') && (!document.querySelector('.ov-player-cc') || document.querySelector('.ov-player-cc').hidden)`), `${label}: no CC button on a video with no captions`);
 
         const timeline = parts.includes('timeline');
         if (timeline) {
@@ -180,8 +182,8 @@ async function check(browser, base, preset, width, mode) {
         const first = await cycle();
         assert.ok(first.back, `${label}: destroy gives the video back as it was`);
         assert.strictEqual(first.listeners.video, 0, `${label}: no listener is left on the video`);
-        const again = await ev(`window.demoPlayer = OVPlayer.create(document.querySelector('.box'), { preset: '${preset}', data: ${preset === 'live' ? `{ timeline: { start: Date.now() - ${HOUR}, ranges: [{ from: Date.now() - ${HOUR}, to: Date.now() }], liveEdge: Date.now() } }` : '{}'} }); window.demoPlayer.ready.then((x) => x.parts.slice())`);
-        assert.deepStrictEqual(again, PARTS[preset], `${label}: a second create on the same video mounts the same parts`);
+        const again = await ev(`window.demoPlayer = OVPlayer.create(document.querySelector('.box'), window.demoOptions); window.demoPlayer.ready.then((x) => x.parts.slice())`);
+        assert.deepStrictEqual(again, parts, `${label}: a second create on the same video mounts the same parts`);
         const second = await cycle();
         assert.ok(second.back, `${label}: and its destroy gives it back too`);
         assert.deepStrictEqual(second.listeners, first.listeners, `${label}: a create and destroy leaves no listener behind on the video, the window or the document`);
@@ -204,9 +206,12 @@ async function check(browser, base, preset, width, mode) {
     try {
         let i = 0;
         for (const preset of Object.keys(PARTS)) {
-            for (const width of [390, 1280]) await check(browser, base, preset, width, i++ % 2 ? 'light' : 'dark');
+            // Captions load only for a video that has some: each preset with a captions part runs with a track, and
+            // recording once more without one (no captions part, no captions file, no CC button).
+            for (const width of [390, 1280]) await check(browser, base, preset, width, i++ % 2 ? 'light' : 'dark', PARTS[preset].includes('captions'));
             i++;
         }
+        await check(browser, base, 'recording', 390, 'light', false);
         console.log('ov-player-core-chrome: recording, clip, live and audio at 390 and 1280, dark and light: every control there and doing what it says, the hover picture shown and uncovered, destroy leaves nothing behind');
     } finally {
         await browser.close().catch(() => {});
