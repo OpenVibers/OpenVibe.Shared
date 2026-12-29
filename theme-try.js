@@ -162,6 +162,7 @@
     }
 
     root.OpenVibeThemeTry = function () { whenReady(tryBar); };
-    root.__ovTryBarClose = function () { if (closeBar) { closeBar(); closeBar = null; } };
+    // Stop (theme-loader.js stopTry) closes the bar and takes it off the page.
+    root.__ovTryBarClose = function () { if (closeBar) { closeBar(); closeBar = null; } const bar = document.getElementById('ov-try-bar'); if (bar) bar.remove(); };
     root.OpenVibeThemeTry();
 })(typeof globalThis !== 'undefined' ? globalThis : typeof window !== 'undefined' ? window : this);

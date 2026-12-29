@@ -4,7 +4,9 @@ const serveCss = require('./helpers/serve-css');
 // until it is near view again. Chrome runs only what it paints on the GPU, so each loop off screen made the page restyle
 // every frame (Live's phone home: 452 restyled frames in 8 s, 87 with them paused). In a real headless Chrome with
 // theme-loader.js: a loop far below the fold (on the element and on its ::after) is paused and marked, one on screen
-// and a finite one are left alone, scrolling to it plays it again, and a removed element is let go. Skipped without Chrome.
+// and a finite one are left alone, scrolling to it plays it again, and a removed element is let go. 12-29: each is found as it
+// starts, a loop that starts late too, and the page's animations are never listed (document.getAnimations() restyled all of
+// Live's phone home, 180 to 410 ms each at 4x, 1.5 s and 5 s in). Skipped without Chrome.
 const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
@@ -15,7 +17,10 @@ const h = require('../browser-harness');
 if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('offscreen-loops-chrome: skipped (no Chrome; set CHROME_BIN)'); process.exit(0); }
 
 const root = path.join(__dirname, '..');
-const PAGE = `<!doctype html><html><head><meta charset="utf-8"><script src="/theme-loader.js"></script>
+const PAGE = `<!doctype html><html><head><meta charset="utf-8">
+<script>{ const all = Document.prototype.getAnimations; window.__listings = 0; window.__all = () => all.call(document);
+  Document.prototype.getAnimations = function () { window.__listings++; return all.call(this); }; }</script>
+<script src="/theme-loader.js"></script>
 <style>
   @keyframes spin { to { transform: rotate(360deg); } }
   @keyframes glow { from { opacity: .2; } to { opacity: 1; } }
@@ -27,7 +32,8 @@ const PAGE = `<!doctype html><html><head><meta charset="utf-8"><script src="/the
 </style></head><body>
 <div id="top" class="loop"></div><div id="once-far-host"></div>
 <div class="spacer"></div>
-<div id="far" class="loop"></div><div id="far-glow" class="glow"></div><div id="once" class="once"></div>
+<div id="far" class="loop"></div><div id="far-glow" class="glow"></div><div id="once" class="once"></div><div id="late"></div>
+<script>setTimeout(() => document.getElementById('late').className = 'loop', 2500);</script>
 </body></html>`;
 const server = http.createServer((req, res) => {
     if (serveCss(req, res)) return;
@@ -43,7 +49,7 @@ const server = http.createServer((req, res) => {
     const browser = await h.launch({ tmpDir: fs.mkdtempSync(path.join(os.tmpdir(), 'ov-offscreen-')) });
     const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     const until = async (p, expr, ms = 8000) => { const end = Date.now() + ms; for (;;) { const v = await p.evaluate(expr); if (v || Date.now() > end) return v; await wait(60); } };
-    const state = (id) => `(() => { const el = document.getElementById('${id}'); const a = document.getAnimations().find((x) => x.effect && x.effect.target === el);
+    const state = (id) => `(() => { const el = document.getElementById('${id}'); const a = __all().find((x) => x.effect && x.effect.target === el);
         return (el.hasAttribute('data-ov-offscreen') ? 'marked' : 'plain') + ':' + (a ? a.playState : 'none'); })()`;
     let failed = 0;
     try {
@@ -53,6 +59,9 @@ const server = http.createServer((req, res) => {
         assert.strictEqual(await p.evaluate(state('far-glow')), 'marked:paused', 'a loop on its ::after too');
         assert.strictEqual(await p.evaluate(state('top')), 'plain:running', 'one on screen plays');
         assert.strictEqual(await p.evaluate(state('once')), 'plain:running', 'a finite animation is left alone (it ends by itself)');
+        assert.ok(await until(p, `${state('late')} === 'marked:paused'`), `a loop that starts late is found as it starts (${await p.evaluate(state('late'))})`);
+        await wait(Math.max(0, 5600 - await p.evaluate('performance.now()')));
+        assert.strictEqual(await p.evaluate('__listings'), 0, "theme-loader never lists the page's animations (each listing restyles the whole page)");
         // Scrolled near, it plays again.
         await p.evaluate("document.getElementById('far').scrollIntoView(), true");
         assert.ok(await until(p, `${state('far')} === 'plain:running'`), `scrolled to, it plays (${await p.evaluate(state('far'))})`);
