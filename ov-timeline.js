@@ -945,30 +945,35 @@
         function hidePreview() { preview.classList.remove('is-show'); root.classList.remove('is-previewing'); }
 
         let raf = 0, pendingX = null, pendingPointer = null, pendingY = null;
-        function schedulePaint(xPx, pointer, yPx) {
-            pendingX = xPx; pendingPointer = pointer; pendingY = yPx;
-            if (!raf) raf = requestAnimationFrame(paintPending);
-        }
-        function paintPending() {
-            raf = 0;
-            if (destroyed) return;
-            const x = pendingX, pointerType = pendingPointer;
+        /** The time under a pointer at xPx; while scrubbing it is also where letting go will land. Null without a width. */
+        function pointTo(xPx, pointerType) {
             const r = track.getBoundingClientRect();
-            if (!r.width) return;
-            let at = atForPct(((x - r.left) / r.width) * 100);
-            let snapped = null;
+            if (!r.width) return null;
+            let at = atForPct(((xPx - r.left) / r.width) * 100);
             if (scrubbing) {
                 // A snap you have to hit within a second of time is no snap on a phone (5 s is under a
                 // pixel of track): the radius is the wider of snapMs and 14 px of the track.
                 const radius = Math.max(opts.snapMs || 5000, ((seg.end - seg.start) * 14) / Math.max(1, r.width));
-                snapped = snapTo(at, markers, radius);
+                const snapped = snapTo(at, markers, radius);
                 if (snapped) at = snapped.at;
                 if (pointerType === 'touch' && snapped !== snappedTo && navigator.vibrate) navigator.vibrate(6);
                 snappedTo = snapped;
                 scrubAt = clamp(at, seg.start, seg.end);
-                paintPosition();
             }
-            showPreview(at, x - wrap.getBoundingClientRect().left, !!(boundVideo && boundVideo.paused), pointerType === 'touch' && Number.isFinite(pendingY) ? pendingY : null);
+            return at;
+        }
+        function schedulePaint(xPx, pointer, yPx) {
+            pendingX = xPx; pendingPointer = pointer; pendingY = yPx;
+            if (raf) return;
+            raf = requestAnimationFrame(() => {
+                raf = 0;
+                if (destroyed) return;
+                const x = pendingX, pointerType = pendingPointer;
+                const at = pointTo(x, pointerType);
+                if (at == null) return;
+                if (scrubbing) paintPosition();
+                showPreview(at, x - wrap.getBoundingClientRect().left, !!(boundVideo && boundVideo.paused), pointerType === 'touch' && Number.isFinite(pendingY) ? pendingY : null);
+            });
         }
 
         track.addEventListener('pointerdown', (e) => {
@@ -983,10 +988,11 @@
             if (scrubbing) schedulePaint(e.clientX, e.pointerType, e.clientY);
             else if (e.pointerType === 'mouse') schedulePaint(e.clientX, e.pointerType, e.clientY);
         });
-        const endScrub = (commit) => {
+        const endScrub = (commit, e) => {
             if (!scrubbing) return;
-            // A quick click lets go before a frame has painted where it pressed: that place is worked out now.
-            if (commit && raf) { cancelAnimationFrame(raf); paintPending(); }
+            // A quick tap is over before the next frame (12-28: a trackpad's press and release within one frame sought nothing,
+            // as only the frame read the pointer): what a frame still owes is read here, where the pointer was let go.
+            if (raf) { cancelAnimationFrame(raf); raf = 0; if (commit) pointTo(e && Number.isFinite(e.clientX) ? e.clientX : pendingX, pendingPointer); }
             const at = scrubAt;
             scrubbing = false; scrubAt = null; snappedTo = null;
             root.classList.remove('is-scrubbing');
@@ -994,7 +1000,7 @@
             if (commit && at != null) emitSeek(at, 'scrub');
             else paintPosition();
         };
-        track.addEventListener('pointerup', () => endScrub(true));
+        track.addEventListener('pointerup', (e) => endScrub(true, e));
         track.addEventListener('pointercancel', () => endScrub(false));
         track.addEventListener('pointerleave', () => { if (!scrubbing) hidePreview(); });
         track.addEventListener('keydown', (e) => {
