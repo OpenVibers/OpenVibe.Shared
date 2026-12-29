@@ -110,7 +110,8 @@ p.setMedia(nextVideo);
   move it. The controls are a layer over it in `mount` (else the video's parent). The host keeps the source, its
   loading, its poster and its glow.
 - `buttons`: the host's own buttons, in the host's order, in the shared row after the time. `p.part('player').slot` is
-  the element that holds them, so more can go in later. A row that holds them wraps on a phone.
+  the element that holds them, so more can go in later. A row that holds them wraps on a phone (with the live
+  timeline in it, see below, it stays one row).
 - `fullscreen`: the element Fullscreen fills (the stage with its chat), instead of the player alone. Without it an
   in-place player fills the nearest element that holds both the picture and its controls, never the controls alone.
 - `live`: J, L, 0-9 and the left and right arrows don't seek (the host may use the arrows for its own keys), and the
@@ -121,6 +122,21 @@ p.setMedia(nextVideo);
 - With `inPlace` no frame is copied from the picture (no canvas and no JPEG every second): the host shows its own
   poster and its own last frame, so the player's poster layer is never shown.
 - With `inPlace`, captions the host pushes (`captions: { live: true }`) use the row's CC button.
+- With `inPlace` and the live timeline in the row (the `timeline` part with no `mount`), the bar fits a phone-wide
+  picture (`ov-player-row.js` and `ov-player-row.css`, loaded only with `inPlace`):
+  - The timeline's buttons and the player's share one row under the track, and no strip is kept above the track: its
+    hover picture floats over the picture. The player's time readout steps out (the timeline says where the picture is).
+  - What does not fit goes into the player's own menu (the one CC opens), behind a More button (⋯) before Full screen.
+    It folds first Share, Start, Previous and Next moment and Catch up, then the host's buttons from the last, then
+    picture in picture, speed, captions and audio description, and last Back 10 s. Play, the sound, Go live and Full
+    screen always stay in the row. The buttons in the menu are the same elements, so a press does what it did, and they
+    keep the row's order. A press in the menu or anywhere else, or the controls fading, closes it; Escape closes it
+    and goes back to More.
+  - On a phone (520 px or less) the track is 16 px high, like the player's own, and the line of times under it steps
+    out. Then the middle of the picture, and 60 px above the track, stay the host's at 320 and 390 px: a finger there
+    never lands on the track.
+  - The big Play button stands above the row, never on the track. Without the timeline in the row nothing changes:
+    no More, no menu, and the row wraps as before.
 - `canvas: { play, pause, volume, mute, paused }` (a `create` option, next to `controls`): the picture is a `<canvas>`
   (JSMpeg). `ov-player-canvas.js` loads, and only then. Play, pause, volume (0 to 1) and mute (true or false) go to the
   host's functions, each only when it changes. `paused` (a function or a boolean) says how it starts. There is no
@@ -136,7 +152,17 @@ p.setMedia(nextVideo);
 `docs/player-demo.html?preset=live&host=1&bar=1` is such a host (add `&canvas=1` for a canvas).
 `?preset=live&host=1&feed=1` feeds the bar as Live's rewind does: its ranges come a moment later (`ranges()`), its
 highlights are markers, and its two recording parts each have their own hover pictures (`framesAt`).
-`test/ov-player-host-feed-chrome.test.js` runs both at 390 px (touch) and 1280 px (mouse).
+`test/ov-player-host-feed-chrome.test.js` runs both at 390 px (touch) and 1280 px (mouse). `test/ov-player-core-chrome.test.js`
+holds the one row at 320, 390 and 1280 px, with a mouse and on touch: every control lies whole on the picture and on no
+other, each is 44 px high on touch, what is left over is behind More and still works, and a press in the middle of the
+picture and 60 px above the track is the host's.
+
+### The strip above the track
+
+In every player the seek bar in the bar keeps a strip above its track for the hover picture. A press on that strip,
+or where the hover picture floats, is the picture's: a recording plays or pauses, an in-place live picture is the
+host's. Only the track and the buttons take a press. Media and Video keep today's look, at 1280 px and on a phone: the
+strip, the bar and the buttons are where they were.
 
 ## Bytes before the first press
 
@@ -145,14 +171,17 @@ tracks and no hover pictures (`test/ov-player-core.test.js` holds them to `PLAYE
 
 | Preset | 4.565.0 | Now |
 | --- | --- | --- |
-| `recording`, `clip` | 36,598 | 33,282 |
-| `live` | 33,083 | 21,624 |
-| `audio` | 23,112 | 21,624 |
+| `recording`, `clip` | 36,598 | 33,296 |
+| `live` | 33,083 | 21,638 |
+| `audio` | 23,112 | 21,638 |
 
 Hover pictures add `ov-seek-preview.js` (1,970), captions `ov-captions.js` and its sheet (3,515), a canvas
 `ov-player-canvas.js` (about 700). The shared bar on a host's picture added 881 to every preset, in the core,
 `player.js` and `player.css`. A host's own ranges and hover pictures for each part, with the picture left to an in-place
-live host, added 93 to `live` and `audio`, and 138 to `recording` and `clip` (with `ov-timeline.js`).
+live host, added 93 to `live` and `audio`, and 138 to `recording` and `clip` (with `ov-timeline.js`). The strip above
+the track left to the picture, and loading the one row with `inPlace`, added 14 to each preset: player.css lost the
+declarations a later rule with the same selector always overrode, so the budgets hold. The one row itself is in
+`ov-player-row.js` and its sheet, which only an `inPlace` player loads.
 
 Nothing a site uses today changes: `video[data-ov-player]`, `OpenVibePlayer.enhance`, `OpenVibeTimeline.create`, the
 class names, the keys and the saved settings are the same, and `OVPlayer` calls them.

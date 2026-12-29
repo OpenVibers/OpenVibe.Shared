@@ -27,7 +27,7 @@
 (function (root) {
     'use strict';
     if (typeof document === 'undefined' || root.OVPlayer) return;
-    const PARTS_REV = { 'player.js': 'a704d06aee1f', 'player.css': '6a01cf0eaa01', 'player-prefs.js': '19300ce12109', 'ov-captions.js': '2173c2f1e86c', 'ov-timeline.js': '8cf34459449f', 'ov-seek-preview.js': '79f58e783366', 'ov-float.js': 'd485c749e443', 'ov-player-canvas.js': '09e3bed73a3e' };
+    const PARTS_REV = { 'player.js': 'c6a938516d7b', 'player.css': 'ff6060771240', 'player-prefs.js': '19300ce12109', 'ov-captions.js': '2173c2f1e86c', 'ov-timeline.js': '9127375fb226', 'ov-seek-preview.js': '79f58e783366', 'ov-float.js': 'd485c749e443', 'ov-player-canvas.js': '09e3bed73a3e', 'ov-player-row.css': '8e52572c79ae', 'ov-player-row.js': '1046d494f6c9' };
     const at = /^(https?:\/\/[^?#]*\/)/.exec((document.currentScript && document.currentScript.src) || '');
     const BASE = at ? at[1] : '/shared/';
     const warn = (m) => { try { root.console.warn(`OVPlayer: ${m}`); } catch { /* no console */ } };
@@ -124,7 +124,8 @@
         return () => { gone = true; offs.splice(0).forEach((off) => off()); };
     } });
 
-    use('player', { files: ['player.css', 'player.js'],
+    // In place (a host's own picture), the row that fits the live timeline beside it (ov-player-row.js and its sheet).
+    use('player', { files: (c, o) => ['player.css', 'player.js', ...(o.inPlace ? ['ov-player-row.css', 'ov-player-row.js'] : [])],
         // player.js enhances every video[data-ov-player] when it loads: the mark waits until this part has enhanced it.
         prepare(ctx) { if (!root.OpenVibePlayer && ctx.media.hasAttribute('data-ov-player')) { ctx.mark = true; ctx.media.removeAttribute('data-ov-player'); } },
         mount(ctx, o) {
@@ -135,6 +136,7 @@
             if (ctx.mark) m.setAttribute('data-ov-player', '');
             const wrap = api.root;
             ctx.player = wrap;
+            if (o.inPlace && root.OVPlayerRow) offs.push(root.OVPlayerRow.fit(wrap));
             return { api, move(next) { controls = next.hasAttribute('controls'); run(() => api.setMedia(next)); }, destroy() {
                 offs.splice(0).forEach((off) => off());
                 const v = api.video;
