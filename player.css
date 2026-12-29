@@ -72,7 +72,7 @@
 /* The seek bar in the bar (ov-timeline) keeps a strip above its track for the hover picture: a press there is the
    picture's, and only the track and the buttons take it (the hover picture never does). */
 .ov-player-bar > .ovp-timeline { pointer-events: none; }
-.ov-player:not(.is-idle) .ov-player-bar :is(.ovtl-track, .ovtl-btn) { pointer-events: auto; }
+.ov-player:not(.is-idle) .ov-player-bar .ovtl-track, .ov-player:not(.is-idle) .ov-player-bar .ovtl-btn { pointer-events: auto; }
 
 /* Scrubber: buffered, played and a thumb in the theme's accent; the time under the pointer above it. */
 .ov-player-scrub { position: relative; height: 16px; display: flex; align-items: center; cursor: pointer; touch-action: none; outline: none; }
