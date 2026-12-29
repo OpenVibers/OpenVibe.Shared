@@ -9,6 +9,8 @@
 //     stay within EACH for one start and ALL for the twelve;
 //   - the default theme writes none of its colours, its canvas or its color-scheme on <html> (the stylesheet's are already in
 //     force), and theme-loader removes no attribute that is not there; a chosen theme still paints before the Frame's scripts;
+//   - in a season (12-29), with theme-season.css linked, neither does the season's theme: its colours are in force too (two
+//     more starts, signed out, counted on their own);
 //   - nothing moves: no layout shift, no sideways scroll;
 //   - once it has settled, a class written on <html> or <body> restyles a few elements, not the page (12-29: theme-loader.css's
 //     ::placeholder rule tested [class], and Chrome restyled all of openvibe.live, 2,354 elements, for each such class).
@@ -21,6 +23,8 @@ const http = require('node:http');
 const h = require('../browser-harness');
 const serveCss = require('./helpers/serve-css');
 const { DEFAULT_VARS } = require('../builtin-themes');
+const season = require('../theme-season');
+const WINTER = new Date(2026, 11, 29, 12).getTime();   // a day of the Winter season: Frost stands in for the default
 
 if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('frame-start-restyles-chrome: skipped (no Chrome; set CHROME_BIN)'); process.exit(0); }
 
@@ -38,9 +42,11 @@ const CARD = '<article class="card"><h2>A stream</h2><p>Someone is <b>live</b> w
 const PAGE = (q) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Frame start · OpenVibe.Live</title><link rel="icon" href="data:,">
 <style>:root{${ROOT_VARS}}html{background:var(--bg-primary);color:var(--text-primary);color-scheme:dark}body{margin:0;font:16px/1.5 system-ui;background:var(--bg-primary);color:var(--text-primary)}main{display:grid;gap:12px;padding:16px;grid-template-columns:repeat(auto-fill,minmax(240px,1fr))}.card{background:var(--bg-card);border:1px solid var(--border);border-radius:12px;padding:12px}.card h2{margin:0;font-size:1.1rem}</style>
+${q.theme === 'season' ? '<link rel="stylesheet" href="/shared/theme-season.css">' : ''}
 <script>
   localStorage.clear();
-  localStorage.setItem('ov_display', JSON.stringify({ seasonal: 'off', scheme: '${q.theme === 'light' ? 'auto' : 'manual'}', at: 1 }));
+  ${q.theme === 'season' ? `{ const D = Date, off = ${WINTER} - D.now(); window.Date = class extends D { constructor(...a) { if (a.length) super(...a); else super(D.now() + off); } static now() { return D.now() + off; } }; }`
+    : `localStorage.setItem('ov_display', JSON.stringify({ seasonal: 'off', scheme: '${q.theme === 'light' ? 'auto' : 'manual'}', at: 1 }));`}
   ${q.theme === 'forest' ? "localStorage.setItem('ov_theme', JSON.stringify({ id: 'forest', at: 1 }));" : ''}
   window.fetch = async () => new Response('{}', { status: 404 });
   window.__writes = [];
@@ -64,6 +70,7 @@ const PAGE = (q) => `<!doctype html><html lang="en"><head><meta charset="utf-8">
 const server = http.createServer((req, res) => {
     if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://x');
+    if (u.pathname === '/shared/theme-season.css') { res.writeHead(200, { 'content-type': 'text/css' }); return res.end(season.css(new Date(WINTER))); }
     const m = /^\/shared\/([a-z0-9-]+\.(js|woff2))$/.exec(u.pathname);
     if (m && fs.existsSync(path.join(ROOT, m[1]))) { res.writeHead(200, { 'content-type': m[2] === 'js' ? 'application/javascript' : 'font/woff2' }); return res.end(fs.readFileSync(path.join(ROOT, m[1]))); }
     if (u.pathname === '/page') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(PAGE(Object.fromEntries(u.searchParams))); }
@@ -104,7 +111,8 @@ const who = (e) => ((e.args.beginData && e.args.beginData.stackTrace) || []).sli
     const report = [];
     let all = 0;
     try {
-        for (const [width, height] of [[390, 844], [1280, 860]]) for (const theme of ['dark', 'light', 'forest']) for (const whom of ['guest', 'member']) {
+        for (const [width, height] of [[390, 844], [1280, 860]]) for (const theme of ['dark', 'light', 'forest', 'season']) for (const whom of ['guest', 'member']) {
+            if (theme === 'season' && whom === 'member') continue;
             const label = `${width}px ${theme} ${whom}`;
             const ctx = await browser.newContext();
             const p = await h.openPage(browser, ctx, { width, height });
@@ -115,7 +123,7 @@ const who = (e) => ((e.args.beginData && e.args.beginData.stackTrace) || []).sli
                     bg: getComputedStyle(document.documentElement).getPropertyValue('--bg-primary').trim(), wide: document.documentElement.scrollWidth > innerWidth,
                     nav: !!document.querySelector('.openvibe-navbar'), foot: !!document.querySelector('#ov-footer a'), bar: !!document.querySelector('.ovnav-appbar') })`);
                 const big = events.filter((e) => (e.args.elementCount || 0) > v.n / 2);
-                all += big.length;
+                if (theme !== 'season') all += big.length;
                 report.push(`${label}: ${big.length} whole-page restyles of ${events.length} (${v.n} elements), layout shift ${v.shift.toFixed(3)}`);
                 assert.ok(v.n >= 1500, `${label}: the page has about 1,500 elements (${v.n})`);
                 assert.ok(v.nav && v.foot && v.bar, `${label}: the navbar, the footer and the app bar are drawn`);
@@ -133,6 +141,10 @@ const who = (e) => ((e.args.beginData && e.args.beginData.stackTrace) || []).sli
                 } else {
                     assert.deepEqual(v.writes.filter((w) => w.startsWith('remove')), [], `${label}: theme-loader removes no attribute that is not there`);
                     if (theme === 'dark') assert.deepEqual(v.writes, [], `${label}: the default theme, already in the stylesheet, writes no colour`);
+                    if (theme === 'season') {
+                        assert.deepEqual(v.writes, [], `${label}: the season's theme, already in theme-season.css, writes no colour`);
+                        assert.deepEqual([v.painted, v.bg], ['#08111b', '#08111b'], `${label}: Frost from the first paint`);
+                    }
                 }
             } finally { await p.close(); await ctx.dispose(); }
         }

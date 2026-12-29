@@ -28,6 +28,7 @@ const appIcon = require('./app-icon');
 const cache = require('./cache-policy');
 const { hashAsset } = require('./assets');
 const { minifyFile } = require('./minify');
+const season = require('./theme-season');
 
 const hashes = new Map();
 const fileOf = (name) => (social.isCard(name) ? social.path(name) : appIcons.isIcon(name) ? appIcons.path(name) : files.path(name));
@@ -38,6 +39,8 @@ function hashOf(name) {
 
 /** The content-addressed URL of a browser file under `base` (default /shared). */
 function url(name, base = '/shared') {
+    // The season's look (theme-season.js): its hash is today's answer, so the address changes when the season does.
+    if (name === season.NAME) return `${String(base).replace(/\/+$/, '')}/${name}?v=${season.hash(new Date())}`;
     if (!files.isBrowserFile(name)) throw new Error(`openvibe-shared/serve: ${name} is not a browser file`);
     return `${String(base).replace(/\/+$/, '')}/${name}?v=${hashOf(name)}`;
 }
@@ -143,11 +146,23 @@ async function bodyFor(name) {
     }
 }
 
-/** Express/connect handler for app.use('/shared', handler()). */
-function handler() {
+/** Express/connect handler for app.use('/shared', handler()). `now` (tests) is the clock theme-season.css answers by. */
+function handler({ now = () => new Date() } = {}) {
     return function openvibeShared(req, res, next) {
         if (req.method !== 'GET' && req.method !== 'HEAD') return next();
         const name = String(req.path || '').replace(/^\/+/, '');
+
+        // Today's answer at any address: a page an edge kept from yesterday names yesterday's hash and still gets today's
+        // look; the current hash is kept until the answer changes, never past the season's last day (theme-season.js).
+        if (name === season.NAME) {
+            const at = now(), body = season.css(at), hash = hashAsset(body);
+            res.setHeader('Content-Type', contentType(name));
+            cacheHeaders(res, name, hash, vOf(req));
+            res.setHeader('Cache-Control', season.cacheControl(at, vOf(req) === hash));
+            if (etagMatches(req.headers['if-none-match'], hash)) { res.statusCode = 304; return res.end(); }
+            if (req.method === 'HEAD') return res.end();
+            return res.end(body);
+        }
 
         const manifest = MANIFEST_RE.exec(name);
         if (manifest) {
