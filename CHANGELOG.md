@@ -1,5 +1,17 @@
 # Changelog
 
+## 4.566.0 — 2026-12-28
+
+- Kit cards: holding a card on a phone plays its preview, as hovering does with a mouse (#1346)
+- Bottom bar measures only when something moved; the not-found page rests (#1345)
+- Live dots, rings and glows look the same and leave the browser alone (#1348)
+- Animated names move while somebody looks at them, and stand still on a good frame otherwise (#1349)
+- Shipped rows on the server: a restore drill asks the network nothing (#1353)
+- One moving preview for every video card, on a computer and on a phone (#1350)
+- items.js asks for name-motion.js by its content hash (#1355)
+- Test: names-decorated expects name-motion.js by its content hash (#1357)
+- Test: a Windows shell ends its line with CR LF (#1361)
+
 ## 4.565.0 — 2026-12-28
 
 - One player for every site: OVPlayer.create with presets, built from the parts we have (#1343)
