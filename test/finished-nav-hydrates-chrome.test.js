@@ -125,6 +125,18 @@ async function main() {
             const styled = await page.evaluate(parts.replace('return { node: nav,', 'return { node: nav === window.firstNav,'));
             assert.deepEqual(styled.box, before.box, `${width}px ${signedIn}: full stylesheet keeps navbar geometry`);
             assert.deepEqual(styled.accountSize, before.accountSize, `${width}px ${signedIn}: full stylesheet keeps account slot`);
+            // Everything in the bar can be pressed where it stands (12-28: the first-paint style took the logo button's
+            // `position` away, so its enlarged hit area lay over the whole bar and a press on any link opened the site menu).
+            const covered = await page.evaluate(`[...document.querySelectorAll('#navbar-mount > nav a, #navbar-mount > nav button')].map((e) => {
+                const r = e.getBoundingClientRect(), s = getComputedStyle(e);
+                if (!r.width || !r.height || r.left < 0 || r.right > innerWidth || s.visibility === 'hidden' || s.pointerEvents === 'none') return null;
+                const at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+                return at && at.closest('a,button') === e ? null : (e.className || e.tagName) + ' under ' + (at && (at.className || at.tagName)); }).filter(Boolean)`);
+            assert.deepEqual(covered, [], `${width}px ${signedIn}: nothing in the bar lies over a link or a button`);
+            // And nothing enlarges a hit area without its button as the anchor.
+            const loose = await page.evaluate(`[...document.querySelectorAll('#navbar-mount > nav a, #navbar-mount > nav button')].filter((e) => getComputedStyle(e).position === 'static'
+                && ['::before', '::after'].some((x) => { const s = getComputedStyle(e, x); return s.content !== 'none' && s.position === 'absolute'; })).map((e) => e.className || e.tagName)`);
+            assert.deepEqual(loose, [], `${width}px ${signedIn}: every enlarged hit area belongs to its button`);
             await page.close();
         }
         const open = async (name, js = true) => {
