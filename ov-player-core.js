@@ -161,10 +161,18 @@
         // The media's length, or data.durationMs while the media has said none (preload=none, a long fragmented MP4).
         const ms = () => { const own = m.duration * 1000; return own > 0 && own < Infinity ? own : +d.durationMs > 0 ? +d.durationMs : NaN; };
         const vod = () => ({ start: 0, ranges: [{ from: 0, to: ms() }], liveEdge: ms(), windowEnd: ms(), ...(chapters !== false && d.chapters ? { chapters: d.chapters } : {}) });
-        let tl = null, detach = null, gone = false;
+        let tl = null, detach = null, gone = false, want = null, was = NaN;
         const offs = [];
         const atLive = (at) => live && tl.segments().liveEdge - at <= 1000;   // the bar's own LIVE rule
-        const setAt = (at) => { if (!tl || !Number.isFinite(at) || host.querySelector('.is-scrubbing')) return; tl.setPosition(at); if (atLive(tl.position())) ctx.setEdge(true); };
+        // The host's place moves the bar and says whether it is at the live edge, either way (a host may start behind it, or
+        // rewind with its own buttons). A scrub is never moved; nor is a seek the host has not done yet: a place on the
+        // other side of the edge from it, within 10 s of where the host was before, is the old one and is not taken.
+        const setAt = (at) => {
+            if (!tl || !Number.isFinite(at) || host.querySelector('.is-scrubbing')) return;
+            if (want != null && atLive(at) !== atLive(want) && Math.abs(at - was) <= 10000) return;
+            want = null; was = at; tl.setPosition(at);
+            if (live) ctx.setEdge(atLive(tl.position()));
+        };
         const fromHost = () => { if (typeof playhead === 'function') setAt(+playhead()); };
         const place = () => {
             if (gone || host.parentNode) return;
@@ -175,7 +183,7 @@
             if (tl) { if (!d.timeline) tl.setTimeline(vod()); return; }
             tl = root.OpenVibeTimeline.create(host, { ...opts, timeline: d.timeline || vod(), framesUrl: d.framesUrl, onSeek(at, how) {
                 if (live) ctx.setEdge(atLive(at));   // before the host or the media moves, so the speed is right for it
-                if (hosted) hostSeek(at, how);
+                if (hosted) { want = at; hostSeek(at, how); }
                 if (typeof o.onSeek === 'function') o.onSeek(at, how);
             }, onAction(a, atMs, x) {
                 if (a === 'catchup') { if (x) m.playbackRate = 1.1; else if (ctx.rate) { if (live) ctx.setEdge(atLive(atMs)); ctx.rate(); } else m.playbackRate = 1; }
@@ -185,7 +193,7 @@
             if (hosted) offs.push(on(m, 'timeupdate', fromHost), on(m, 'seeked', fromHost));
             else {
                 detach = tl.bindVideo(m, { startMs: Number.isFinite(d.startMs) ? d.startMs : live ? d.timeline.start : 0 });
-                if (live) offs.push(on(m, 'timeupdate', () => { if (atLive(tl.position())) ctx.setEdge(true); }));
+                if (live) offs.push(on(m, 'timeupdate', () => ctx.setEdge(atLive(tl.position()))));
             }
             // The bar's kept place (broadcastId, or options.position) is played from again; otherwise it shows the media's.
             if (!live) {

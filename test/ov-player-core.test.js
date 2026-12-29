@@ -325,6 +325,66 @@ const saved = (v, at) => ({ ov_player_prefs: JSON.stringify({ v, at }) });
         if (scrub) assert.ok(scrub.parentNode && scrub.parentNode.classList.contains('ov-player-bar'), "and puts the player's own scrubber back");
     }
 
+    // ── host-rewind-position-controls-rate: the host's place says whether it is at the live edge, either way ──
+    for (const how of ['playhead', 'setPosition']) {
+        // A host that starts behind the live edge (Live's DVR opened on a rewind): the kept speed, not 1x.
+        const w = world({ store: saved({ rate: 1.5 }, { rate: 100 }) });
+        const seeks = [];
+        let at = 30 * 60000;
+        const p = w.create({ preset: 'live', data: { timeline: TL }, controls: { player: false, timeline: { seek: (ms, why) => seeks.push([ms, why]), playhead: () => at } } });
+        const h = await p.ready;
+        await tick();
+        w.flush();
+        const part = h.part('timeline'), tl = part.timeline;
+        const report = (ms) => { at = ms; if (how === 'playhead') w.v.dispatchEvent(new w.window.Event('timeupdate')); else part.setPosition(ms); w.flush(); };
+        assert.strictEqual(tl.position(), 30 * 60000, `${how}: the bar starts where the host is`);
+        assert.deepStrictEqual([w.v.playbackRate, w.P.get('rate')], [1.5, 1.5], `${how}: a host that starts behind the live edge plays the kept speed`);
+        report(HOUR);
+        assert.strictEqual(w.v.playbackRate, 1, `${how}: the host at the live edge: 1x`);
+        report(HOUR - 20 * 60000);   // the host rewound with its own buttons, after starting at the edge
+        assert.deepStrictEqual([w.v.playbackRate, w.P.get('rate')], [1.5, 1.5], `${how}: a rewind the host made itself plays the kept speed`);
+        // A seek on its way: the host's old place does not undo it, its new one is taken.
+        w.document.querySelector('.ovtl-btn.is-golive').dispatchEvent(new w.window.Event('click'));
+        w.flush();
+        assert.deepStrictEqual([seeks[seeks.length - 1], w.v.playbackRate], [[HOUR, 'button'], 1], `${how}: Go live goes to the host, 1x`);
+        report(HOUR - 20 * 60000 + 250);
+        assert.deepStrictEqual([w.v.playbackRate, tl.position()], [1, HOUR], `${how}: the host's old place, before it went live, neither moves the bar nor gives the kept speed`);
+        report(HOUR - 200);
+        assert.deepStrictEqual([w.v.playbackRate, tl.position()], [1, HOUR - 200], `${how}: the host's live place is taken`);
+        tl.seek(15 * 60000);
+        w.flush();
+        assert.strictEqual(w.v.playbackRate, 1.5, `${how}: rewound by the bar, the kept speed`);
+        report(HOUR);
+        assert.deepStrictEqual([w.v.playbackRate, tl.position()], [1.5, 15 * 60000], `${how}: the host's old live place does not undo the rewind`);
+        report(15 * 60000 + 100);
+        assert.deepStrictEqual([w.v.playbackRate, tl.position()], [1.5, 15 * 60000 + 100], `${how}: the host's rewound place is taken`);
+        tl.seek(HOUR);
+        w.flush();
+        report(15 * 60000 + 30000);   // the host could not go live and plays on from where it was
+        assert.deepStrictEqual([w.v.playbackRate, tl.position()], [1.5, 15 * 60000 + 30000], `${how}: a host that stayed behind is believed once it has moved on`);
+        // A scrub in hand is not moved by the host, and the speed waits for where it lets go.
+        tl.seek(HOUR);
+        w.flush();
+        report(HOUR);
+        w.document.querySelector('.ovp-timeline .ovtl').classList.add('is-scrubbing');
+        report(10 * 60000);
+        assert.deepStrictEqual([w.v.playbackRate, tl.position()], [1, HOUR], `${how}: during a scrub the host moves neither the bar nor the speed`);
+        p.destroy();
+    }
+    {
+        // The bar bound to the video itself: a place behind the edge the video went to on its own (not by the bar) too.
+        const w = world({ store: saved({ rate: 1.5 }, { rate: 100 }) });
+        const h = await w.create({ preset: 'live', data: { timeline: TL, startMs: 0 } }).ready;
+        await tick();
+        w.metadata(Infinity);
+        w.v.currentTime = 3600;
+        w.flush();
+        assert.deepStrictEqual([h.part('timeline').timeline.position(), w.v.playbackRate], [HOUR, 1], 'bound: at the live edge, 1x');
+        w.v.currentTime = 1800;
+        w.flush();
+        assert.deepStrictEqual([h.part('timeline').timeline.position(), w.v.playbackRate, w.P.get('rate')], [HOUR / 2, 1.5, 1.5], 'bound: the video behind the live edge plays the kept speed');
+    }
+
     // ── defaults: every preset does what it did before these options ──
     {
         const w = world();

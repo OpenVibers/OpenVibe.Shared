@@ -51,6 +51,9 @@ The parts, each a file that works on its own too:
     changes the source or the part). `controls: { timeline: { seek: (at) => dvr.go(at) } }`
   - `playhead()`: where the host is, in ms on the bar's clock, read on each `timeupdate`; `p.part('timeline').setPosition(ms)`
     gives it at any other time. `controls: { timeline: { seek, playhead: () => part.zero + video.currentTime * 1000 } }`
+    The host's place also says whether the player is at the live edge, either way: a host that starts behind it, or
+    rewinds with its own buttons, gets the kept speed. A scrub in hand is not moved, and while a seek is on its way a
+    place on the other side of the live edge from it, within 10 s of where the host was before, is the old one and waits.
   - `mount`: the element the bar goes in (the host's overlay on the picture) instead of the player's scrubber.
     `controls: { timeline: { mount: document.querySelector('.overlay') } }`
 - **float** (`ov-float.js`): off in every preset; `controls: { float: true }` or its `OVFloat.attach` options.
@@ -81,9 +84,9 @@ tracks and no hover pictures (`test/ov-player-core.test.js` holds them to `PLAYE
 
 | Preset | 4.565.0 | Now |
 | --- | --- | --- |
-| `recording`, `clip` | 36,598 | 32,149 |
-| `live` | 33,083 | 20,536 |
-| `audio` | 23,112 | 20,536 |
+| `recording`, `clip` | 36,598 | 32,175 |
+| `live` | 33,083 | 20,562 |
+| `audio` | 23,112 | 20,562 |
 
 Hover pictures add `ov-seek-preview.js` (1,970), captions `ov-captions.js` and its sheet (3,515).
 
