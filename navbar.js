@@ -318,7 +318,7 @@
      * serves its own pinned copy at /shared/ gets its own), else the network's copy.
      */
     // The files loaded from beside this one, by content (scripts/sibling-revs.js): a release changes their URLs.
-    const SIBLING_REV = { 'ov-upload.js': '3446a42c1fe1', 'link-names.js': 'f727eb46453c', 'ov-related.js': 'd4805d76199f', 'ov-termcard.js': 'e261d2e977f9', 'ov-mark.js': '6fb5e5e3f294', 'ov-glyphs.js': '35c49d9d0f3a', 'ov-brand.woff2': '3b4e6a8a5878', 'ov-look.js': 'a028179b24b5', 'ov-fx.js': '9a3d701e6a5c', 'ov-labels.js': 'c1916bf4a95b', 'ov-emotes.js': '34067c23acef', 'ov-views.js': '35348d8c2187', 'kit-web.js': '383b75cc8d15', 'ov-forms.js': '1e869f80b66d', 'ov-color-picker.js': '81adb0e358f1', 'ov-color-picker.css': 'bc07f08a95e8', 'ov-forms.css': 'b823772da942', 'ov-share.js': 'f71c2a3067a9', 'ov-share.css': 'd9ecd14b50d6', 'search.js': '54abf6d868ab', 'dock.js': '49dc4a78ae3f', 'presence.js': 'a074ed6cb1d2', 'panels.js': '7ef633ac20b2', 'surfaces.js': 'd5d813ba99e9', 'notification-ui.js': 'bffe11cc8fe3', 'history.js': 'b4cc5412b1f0', 'bottom.js': 'ba7c820f6b45', 'appbar.js': '4520312249f2', 'release-watch.js': '3dbb42e838b2', 'ov-icons.js': '0bde9ef01175', 'sso-client.js': 'c28ec8813888', 'overlay.js': '7f35ad03ce4d', 'ov-home.js': '8caa3f393588', 'nav-slots.js': '007df880306d', 'ov-scroll.js': '2a69b251fdf9', 'ov-wallet.js': '37db72ceabbc', 'ov-wallet.css': '93fe84546c05', 'purse.js': 'e6651190c6b1', 'ov-harness.js': 'cea60082c14a', 'ov-trending.js': 'bec623b26f91', 'ov-compat.js': 'cf1d654db278', 'ov-agent.js': '7b9a33ea6108', 'ov-drop.js': '9cc6ada69b13', 'ov-tip.js': '18dcaa86bcb0', 'ov-arrange.js': 'de35e5046371', 'soft.js': 'e3e3ded3b7d9', 'ov-run.js': '31309d81aaf8', 'ov-composer.js': '4af5aece17cd', 'ov-timeline.js': '84b26b1bf24a', 'items.js': '44746824bc9e', 'items.css': '9924f167fa20', 'ov-gate.js': 'e0622e255e76', 'ov-session.js': '9ccf0d5374e5', 'ov-guest-ask.js': 'ecf6df89c839', 'ov-face.js': '8d590c3ff076', 'ov-embeds.js': '862becad2653', 'navbar.css': '2b5a8793d48a', 'guide.js': 'b562f77f64c6', 'ov-picker.js': '38d9abc082e4', 'ov-speak.js': 'a8bc2a418db0', 'ov-tv.js': '638b43d999ed', 'ov-upload.css': '681d3c0ed7c8', 'ov-related.css': '73fb5bcf2d12', 'ov-termcard.css': '323c4e04d0b8', 'ov-mark.css': '15b6b1d313c4', 'ov-glyphs.css': 'a9de4fdc9431', 'ov-look.css': '559dfd945071', 'ov-fx.css': 'e4073303a83a', 'ov-labels.css': '441426ce081d', 'ov-emotes.css': '94d25f95d57a', 'ov-views.css': 'eee03b1af697', 'search.css': 'c49d96c90d2a', 'dock.css': '879bb0a18af9', 'presence.css': 'a15d6e66718a', 'surfaces.css': '11583057e3f0', 'notification-ui.css': '0f9aade10720', 'bottom.css': '3f34bff93cec', 'appbar.css': '33c84a15bcd4', 'ov-icons.css': 'b3add59d92f8', 'overlay.css': '7da98e497bdb', 'ov-home.css': '80a5fe377177', 'nav-slots.css': '66e1ecccffc3', 'ov-scroll.css': '762b47cb4956', 'purse.css': 'f419759e7cfc', 'ov-harness.css': 'f6990b8930ba', 'ov-trending.css': '44deb24e3b41', 'ov-agent.css': 'c9df6c4b5b45', 'ov-drop.css': '1f206021eb9e', 'ov-tip.css': 'aa55cc4c4a07', 'ov-arrange.css': 'e63a4e59e3af', 'soft.css': '26cacd0ba39e', 'ov-run.css': '4027c0d26fd0', 'ov-composer.css': 'c34a5e57941d', 'ov-timeline.css': '780d327da5e2', 'ov-gate.css': 'bf45ff864e85', 'ov-session.css': 'e11ea8d1a9b6', 'ov-face.css': 'd80731ee4e1a', 'ov-embeds.css': 'bac5d34e276b', 'ov-picker.css': '49a556619e84', 'ov-tv.css': 'eafdf5956e74' };
+    const SIBLING_REV = { 'ov-upload.js': '3446a42c1fe1', 'link-names.js': 'f727eb46453c', 'ov-related.js': 'd4805d76199f', 'ov-termcard.js': 'e261d2e977f9', 'ov-mark.js': 'a97bdb334298', 'ov-glyphs.js': '35c49d9d0f3a', 'ov-brand.woff2': '3b4e6a8a5878', 'ov-look.js': 'a028179b24b5', 'ov-fx.js': '9a3d701e6a5c', 'ov-labels.js': 'c1916bf4a95b', 'ov-emotes.js': '34067c23acef', 'ov-views.js': '35348d8c2187', 'kit-web.js': '6453508459f2', 'ov-forms.js': '1e869f80b66d', 'ov-color-picker.js': '81adb0e358f1', 'ov-color-picker.css': 'bc07f08a95e8', 'ov-forms.css': 'b823772da942', 'ov-share.js': 'f71c2a3067a9', 'ov-share.css': 'd9ecd14b50d6', 'search.js': '98ec8127db71', 'dock.js': 'd3bb02d950f5', 'presence.js': 'a074ed6cb1d2', 'panels.js': '47e40ec30839', 'surfaces.js': 'd5d813ba99e9', 'notification-ui.js': 'bffe11cc8fe3', 'history.js': 'b4cc5412b1f0', 'bottom.js': '3a4b05a737b1', 'appbar.js': 'f1df535f10a5', 'release-watch.js': '3dbb42e838b2', 'ov-icons.js': '0bde9ef01175', 'sso-client.js': 'c28ec8813888', 'overlay.js': '7f35ad03ce4d', 'ov-home.js': '0a8c25dd62bd', 'nav-slots.js': '007df880306d', 'ov-scroll.js': '2a69b251fdf9', 'ov-wallet.js': '433da65da38c', 'ov-wallet.css': '93fe84546c05', 'purse.js': 'e6651190c6b1', 'ov-harness.js': '32d7bbb6d455', 'ov-trending.js': 'bec623b26f91', 'ov-compat.js': 'cf1d654db278', 'ov-agent.js': '7b9a33ea6108', 'ov-drop.js': '9cc6ada69b13', 'ov-tip.js': '18dcaa86bcb0', 'ov-arrange.js': 'b0c9a628c5c6', 'soft.js': 'e3e3ded3b7d9', 'ov-run.js': 'fd3c48fb6774', 'ov-composer.js': 'ff06fbe6f325', 'ov-timeline.js': 'da24035386d3', 'items.js': '4ee91ab1e3f4', 'items.css': '6a648a034b01', 'name-motion.js': '6dd9c82ff77f', 'ov-gate.js': 'e0622e255e76', 'ov-session.js': '1c8842a20d4d', 'ov-guest-ask.js': 'ecf6df89c839', 'ov-face.js': '8d590c3ff076', 'ov-embeds.js': '862becad2653', 'navbar.css': '78004b5b574b', 'guide.js': 'b562f77f64c6', 'ov-picker.js': '38d9abc082e4', 'ov-speak.js': 'a8bc2a418db0', 'ov-tv.js': '638b43d999ed', 'ov-card-preview.js': '16b12c540b15', 'ov-upload.css': '681d3c0ed7c8', 'ov-related.css': '73fb5bcf2d12', 'ov-termcard.css': '323c4e04d0b8', 'ov-mark.css': '15b6b1d313c4', 'ov-glyphs.css': 'a9de4fdc9431', 'ov-look.css': '559dfd945071', 'ov-fx.css': 'e4073303a83a', 'ov-labels.css': '441426ce081d', 'ov-emotes.css': '94d25f95d57a', 'ov-views.css': 'eee03b1af697', 'search.css': 'd65301b30977', 'dock.css': '879bb0a18af9', 'presence.css': 'a15d6e66718a', 'surfaces.css': '11583057e3f0', 'notification-ui.css': '0f9aade10720', 'bottom.css': '3f34bff93cec', 'appbar.css': '33c84a15bcd4', 'ov-icons.css': 'b3add59d92f8', 'overlay.css': '7da98e497bdb', 'ov-home.css': 'beb12ff7bbc5', 'nav-slots.css': '66e1ecccffc3', 'ov-scroll.css': '762b47cb4956', 'purse.css': 'f419759e7cfc', 'ov-harness.css': 'd5d41c54315b', 'ov-trending.css': '44deb24e3b41', 'ov-agent.css': 'c9df6c4b5b45', 'ov-drop.css': '1f206021eb9e', 'ov-tip.css': 'aa55cc4c4a07', 'ov-arrange.css': 'e63a4e59e3af', 'soft.css': '26cacd0ba39e', 'ov-run.css': '1ed11ef61ac8', 'ov-composer.css': '2686f56b1179', 'ov-timeline.css': '780d327da5e2', 'ov-gate.css': 'bf45ff864e85', 'ov-session.css': '2cb432c3789a', 'ov-face.css': 'd80731ee4e1a', 'ov-embeds.css': 'bac5d34e276b', 'ov-picker.css': '49a556619e84', 'ov-tv.css': 'eafdf5956e74', 'ov-card-preview.css': '86e6024f0129' };
     // A crawler that renders the page reads it whole without the bar's extras: of Googlebot's 29,772 visits in ten days 25 % read a page and
     // 52 % went to these scripts and their live data (2026-12-06, real Googlebot by its published addresses). The page's own content never
     // comes from here. CUBOT is a phone, not a bot.
@@ -627,6 +627,8 @@
     // The attribute a name wears: data-ov-subject="usr_…", or nothing when the data carries no subject.
     const subjectAttr = (data) => { const s = subjectOf(data); return s ? ` data-ov-subject="${s}"` : ''; };
     let itemsReady = null;
+    // Any items.js tag: the navbar's, the feed's (ov-home.js) or one the page wrote itself.
+    const ITEMS_TAG = 'script#ov-items-loader, script[data-ov-items], script[src$="/items.js"], script[src*="/items.js?"]';
     /** items.css and items.js, once a page, the first time a name needs them. */
     function items(then) {
         try {
@@ -640,8 +642,17 @@
         if (!itemsReady) {
             itemsReady = new Promise((resolve) => {
                 try {
+                    // An items.js the page already has (the feed's, or one the page wrote itself) is waited for, never
+                    // loaded a second time (12-29: openvibe.community/pulse fetched it twice).
+                    const prev = document.querySelector(ITEMS_TAG);
+                    if (prev) {
+                        prev.addEventListener('load', () => resolve(true), { once: true });
+                        prev.addEventListener('error', () => resolve(false), { once: true });
+                        setTimeout(() => resolve(!!root.OpenVibeItems), 5000);
+                        return;
+                    }
                     const sc = document.createElement('script');
-                    sc.id = 'ov-items-loader'; sc.src = siblingV('items.js'); sc.async = true;
+                    sc.id = 'ov-items-loader'; sc.src = siblingV('items.js'); sc.async = true; sc.setAttribute('data-ov-items', '');
                     sc.onload = () => resolve(true); sc.onerror = () => resolve(false);
                     document.head.appendChild(sc);
                 } catch { resolve(false); }
@@ -1327,22 +1338,25 @@
         if (_kbWatch || typeof window === 'undefined' || !window.visualViewport || typeof document === 'undefined') return;
         _kbWatch = true;
         const vv = window.visualViewport; const html = document.documentElement;
-        let raf = 0; let base = 0; let lastKb = ''; let turned = typeof screen !== 'undefined' && screen.orientation ? screen.orientation.type : '';
+        // --ov-kb starts as its own fallback (no stylesheet reads it before a keyboard opens): 0px is never written (12-29).
+        let base = 0; let lastKb = '0px'; let turned = typeof screen !== 'undefined' && screen.orientation ? screen.orientation.type : '';
         const typing = () => { const a = document.activeElement; return !!a && (a.isContentEditable || a.tagName === 'TEXTAREA' || (a.tagName === 'INPUT' && !/^(button|checkbox|radio|range|color|file|submit|reset|image|hidden)$/i.test(a.type || ''))); };
         const paint = () => {
-            raf = 0;
             const o = typeof screen !== 'undefined' && screen.orientation ? screen.orientation.type : '';
             if (o !== turned) { turned = o; base = 0; }
             const t = typing();
             if (!t) base = Math.max(base, vv.height);
             const kb = Math.max(0, Math.round(Math.max(base, window.innerHeight) - vv.height - vv.offsetTop));
             const on = t && kb > 120;
-            if (html.classList.contains('ov-kb-open') !== on) html.classList.toggle('ov-kb-open', on);
             // Written only when it changes (4.322.0): a write on <html> invalidates the whole page's style.
             const v = `${on ? kb : 0}px`;
-            if (v !== lastKb) { lastKb = v; html.style.setProperty('--ov-kb', v); }
+            if (html.classList.contains('ov-kb-open') === on && v === lastKb) return null;
+            return () => {
+                if (html.classList.contains('ov-kb-open') !== on) html.classList.toggle('ov-kb-open', on);
+                if (v !== lastKb) { lastKb = v; html.style.setProperty('--ov-kb', v); }
+            };
         };
-        const later = () => { if (!raf) raf = requestAnimationFrame(paint); };
+        const later = () => OVFrame.measure('navbar-keyboard', paint);
         vv.addEventListener('resize', later); vv.addEventListener('scroll', later);
         document.addEventListener('focusin', later); document.addEventListener('focusout', () => setTimeout(later, 60));
         later();
@@ -1431,6 +1445,24 @@
         }
         return { get, refresh };
     })());
+    // ── One frame for the Frame's measuring (12-29): each part read sizes in its own frame callback after another had written,
+    // so a page that was loading was restyled whole once per part (openvibe.live on a phone at 4x: eight restyles of 1,000
+    // to 2,100 elements each). OpenVibeFrame.measure(key, read): `read` only reads and returns what to write (a function),
+    // and every part's reads run before any part's writes, once a frame; a key asked again before its frame runs once.
+    if (typeof OVFrame.measure !== 'function') OVFrame.measure = (function () {
+        const jobs = new Map(); let raf = 0;
+        const late = (e) => setTimeout(() => { throw e; });   // one part's mistake is reported, and never stops another
+        function run() {
+            raf = 0;
+            const reads = [...jobs.values()], writes = []; jobs.clear();
+            for (const read of reads) { try { const w = read(); if (typeof w === 'function') writes.push(w); } catch (e) { late(e); } }
+            for (const w of writes) { try { w(); } catch (e) { late(e); } }
+        }
+        return function measure(key, read) {
+            jobs.set(key, read);
+            if (!raf) raf = (typeof root.requestAnimationFrame === 'function' ? root.requestAnimationFrame.bind(root) : (cb) => setTimeout(cb, 16))(run);
+        };
+    })();
 
     // A render's document/window listeners and panels; the next render (each boost page move) aborts them, so the old bar can go.
     let _renderAbort = null;
@@ -3305,21 +3337,26 @@
         const kids = Array.from(box.children);
         kids.forEach((k) => k.classList.remove('ovnav-out'));
         const more = (k) => !!(k.querySelector && k.querySelector('[data-link-id="ovnav-more"]'));
+        // Too wide: the bar, or the links in a box of their own that gave way instead (12-28: from 770 to 960 px Live's last
+        // link lay under the buttons at the right).
+        const over = () => nav.scrollWidth > nav.clientWidth + 1 || box.scrollWidth > box.clientWidth + 1;
         // A site's "More" links sit in the bar while they fit; only when they don't does "More" take them (4.463.0, the owner:
         // "if more only has 1 link why even put it under more, especially when there is this much space").
         const inline = kids.filter((k) => k.classList && k.classList.contains('ovnav-mi'));
         if (inline.length) {
             kids.filter(more).forEach((k) => k.classList.add('ovnav-out'));
-            if (nav.scrollWidth <= nav.clientWidth + 1) return;
+            if (!over()) return;
             inline.forEach((k) => k.classList.add('ovnav-out'));
             kids.filter(more).forEach((k) => k.classList.remove('ovnav-out'));
         }
         const order = kids.filter((k) => !more(k) && !inline.includes(k)).reverse().concat(kids.filter(more));
-        for (let i = 0; i < order.length && nav.scrollWidth > nav.clientWidth + 1; i += 1) order[i].classList.add('ovnav-out');
+        for (let i = 0; i < order.length && over(); i += 1) order[i].classList.add('ovnav-out');
     }
     let _fitWatch = null, _fitSeen = null;
+    // 12-29: fitted in the Frame's read phase (it writes and reads only the bar's links, so later reads stay cheap), not as
+    // the bar is drawn: there the first read restyled the whole page being built.
     function hookFit(nav) {
-        fitLinks.call(nav);
+        OVFrame.measure('navbar-links', () => { fitLinks.call(nav); });
         if (typeof ResizeObserver !== 'function' || typeof MutationObserver !== 'function') return;
         if (_fitWatch) { _fitWatch.disconnect(); _fitSeen.disconnect(); }
         let t = 0;
@@ -3376,12 +3413,14 @@
     // again: a live channel on a phone at 4x CPU spent ~150 ms of a 300 ms task there (11-28). A new bar carries the old
     // one's classes, and a first one starts at the top (a page being built has not scrolled), so it is right before the
     // frame that checks it.
-    let _topHooked = false, _lastY = 0, _topRaf = 0;
+    // 12-29: it reads in the Frame's read phase (OpenVibeFrame.measure) and answers its writes.
+    let _topHooked = false, _lastY = 0;
     function syncTop() {
-        if (!_navEl) return;
+        const nav = _navEl;
+        if (!nav) return null;
         const y = root.scrollY || (document.documentElement && document.documentElement.scrollTop) || 0;
-        const fixed = root.getComputedStyle && root.getComputedStyle(_navEl).position === 'fixed';
-        const h = fixed ? 0 : (_navEl.offsetHeight || 52);
+        const fixed = root.getComputedStyle && root.getComputedStyle(nav).position === 'fixed';
+        const h = fixed ? 0 : (nav.offsetHeight || 52);
         // Phones: away while reading down, back on the first scroll up; never with one of its menus open or focus in it.
         let hide = null;
         if (_config.autoHide !== false) {
@@ -3394,11 +3433,13 @@
             else if (dy < -6) hide = false;
         }
         _lastY = y;
-        _navEl.classList.toggle('ovnav-top', y <= 4);
-        if (hide !== null) { _navEl.classList.toggle('ovnav-hide', hide); navHidden(hide); }
-        // A fixed bar (a site that positions it itself, like Live) takes no room, so an overlay page needs no pull-up.
-        const de = document.documentElement;
-        if (de && de.style && (typeof de.style.getPropertyValue !== 'function' || de.style.getPropertyValue('--ovnav-real-h') !== `${h}px`)) de.style.setProperty('--ovnav-real-h', `${h}px`);
+        return () => {
+            nav.classList.toggle('ovnav-top', y <= 4);
+            if (hide !== null) { nav.classList.toggle('ovnav-hide', hide); navHidden(hide); }
+            // A fixed bar (a site that positions it itself, like Live) takes no room, so an overlay page needs no pull-up.
+            const de = document.documentElement;
+            if (de && de.style && (typeof de.style.getPropertyValue !== 'function' || de.style.getPropertyValue('--ovnav-real-h') !== `${h}px`)) de.style.setProperty('--ovnav-real-h', `${h}px`);
+        };
     }
     // html.ov-nav-hidden mirrors the bar's ovnav-hide for page styles (kit.css's --ovk-top), so no page rule needs
     // a :has() rule on html for it (4.347.0).
@@ -3406,11 +3447,7 @@
         const de = typeof document !== 'undefined' && document.documentElement;
         if (de && de.classList && de.classList.contains('ov-nav-hidden') !== !!on) de.classList.toggle('ov-nav-hidden', !!on);
     }
-    function syncTopSoon() {
-        if (_topRaf) return;
-        const f = typeof root.requestAnimationFrame === 'function' ? root.requestAnimationFrame.bind(root) : (cb) => setTimeout(cb, 16);
-        _topRaf = f(() => { _topRaf = 0; syncTop(); });
-    }
+    function syncTopSoon() { OVFrame.measure('navbar-top', syncTop); }
     function hookTop() {
         // The first bar starts at the top; a re-rendered one carried the old one's state (render's carried classes).
         if (_navEl && !_topHooked && _navEl.classList) _navEl.classList.toggle('ovnav-top', _lastY <= 4);

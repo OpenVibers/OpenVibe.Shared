@@ -145,7 +145,11 @@ function headTags(o = {}) {
         let site = null;
         try { site = origin ? (require('./crawl-sites.json').sites || []).find((s) => { try { return new URL(s.url).origin === origin; } catch { return false; } }) : null; } catch { site = null; }
         const nodes = [jsonLd.organization()];
-        if (site) nodes.push(jsonLd.website({ name: /^Open/.test(site.name) ? site.name : `OpenVibe.${site.name}`, url: origin + '/', description: site.description }));
+        // The site is called what the page calls it (its siteName: Open.Shoes, OpenRe.Stream), the directory's name only
+        // when it says none; and a WebSite the page already names for this address, even inside another node (a WebPage's
+        // isPartOf), is not named a second time (12-29: two WebSite entries on open.shoes and openre.stream).
+        const siteName = String(o.siteName || '').trim();
+        if (site && !namesSiteAt(ld, origin)) nodes.push(jsonLd.website({ name: siteName || (/^Open/.test(site.name) ? site.name : `OpenVibe.${site.name}`), url: origin + '/', description: site.description }));
         addNodes(nodes);
     }
     for (const item of ld) out.push(jsonLdTag(item));
@@ -172,6 +176,20 @@ function isOpenVibeOrg(x) {
     if (ORG_IDS.has(x['@id'])) return true;
     if (![].concat(x['@type'] || []).includes('Organization') || typeof x.url !== 'string') return false;
     try { return new URL(x.url).hostname.toLowerCase().replace(/^www\./, '') === 'openvibe.network'; } catch { return false; }
+}
+
+// A WebSite node for this origin anywhere in the page's structured data, nested ones too: by its @id or its url.
+function namesSiteAt(ld, origin) {
+    const at = (v) => { try { return typeof v === 'string' && new URL(v).origin === origin; } catch { return false; } };
+    const seen = new Set();
+    const walk = (x, depth) => {
+        if (!x || typeof x !== 'object' || depth > 12 || seen.has(x)) return false;
+        seen.add(x);
+        if (Array.isArray(x)) return x.some((v) => walk(v, depth + 1));
+        if ([].concat(x['@type'] || []).includes('WebSite') && (at(x['@id']) || at(x.url))) return true;
+        return Object.values(x).some((v) => walk(v, depth + 1));
+    };
+    return walk(ld, 0);
 }
 
 const jsonLd = {

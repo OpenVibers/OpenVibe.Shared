@@ -1008,7 +1008,7 @@
     let _shippedLoading = false;
     // shipped.js's content hash (scripts/sibling-revs.js writes it), and the footer's "shipped" line is fetched only when the
     // footer comes near the screen (4.138.0): most visits never scroll there, and it is 12 KB.
-    const FOOTER_REV = { 'shipped.js': 'f5fbdbe78b38', 'footer.css': 'a9d8449428fa' };
+    const FOOTER_REV = { 'shipped.js': '8a37d744fbf9', 'footer.css': 'a9d8449428fa' };
     let _shippedSeen = null;
     function shippedWhenNear(el) {
         if (typeof IntersectionObserver !== 'function' || !el || !el.getBoundingClientRect) { loadShipped(); return; }
@@ -1077,21 +1077,33 @@
     let _floorRaf = 0;
     let _floorWatch = null;
     let _floorRo = null;
+    // 12-29: once bottom.js is on the page, the floor is worked out there, with the bar's room, in one read and written
+    // with it (alone, each undid the other: a short page scrolled into nothing, its footer under the bar). The footer is
+    // named on OpenVibeFrame.footer for it; here a change only asks it to look.
+    const handed = () => {
+        const b = root.OpenVibeBottom;
+        if (!b || typeof b.floor !== 'function') return false;
+        b.floor();
+        return true;
+    };
     function floor(el) {
         if (!el || typeof window === 'undefined' || typeof el.getBoundingClientRect !== 'function' || typeof getComputedStyle !== 'function') return;
         const prevEl = _floorEl;
         _floorEl = el;
         _floorBase = null;
+        OVFrame.footer = el;
         // 4.388.0 (the owner, 12-10, a viewer's "Page Unresponsive" on a live channel; a 3-minute profile there had this
         // function first among our own): it cleared its margin, read the layout and wrote the margin back, so every
         // resize anywhere on a 5,000-element page cost an extra full layout. It reads only now (what it added is known),
         // and writes only when the answer changes. The stylesheet's own margin is read once, and again after a resize.
+        // 12-29: it reads in the Frame's read phase (OpenVibeFrame.measure, navbar.js) and answers its one write; the first
+        // look is in the next frame too (before its paint), not while the page is still being built.
         const fit = () => {
             _floorRaf = 0;
             const cur = _floorEl;
-            if (!cur || !cur.isConnected) return;
+            if (!cur || !cur.isConnected || handed()) return null;
             if (_floorBase === null) {
-                cur.style.marginTop = '';
+                if (cur.style.marginTop) cur.style.marginTop = '';   // only after a resize: the stylesheet's own margin
                 _floorBase = parseFloat(getComputedStyle(cur).marginTop) || 0;
             }
             const set = parseFloat(cur.style.marginTop);
@@ -1102,10 +1114,16 @@
             const under = bs ? (parseFloat(bs.paddingBottom) || 0) + (parseFloat(bs.marginBottom) || 0) : 0;
             const gap = Math.floor(window.innerHeight - (cur.getBoundingClientRect().bottom - added + window.scrollY + under));
             const want = gap > 0 ? `${_floorBase + gap}px` : '';
-            if (cur.style.marginTop !== want) cur.style.marginTop = want;
+            return cur.style.marginTop === want ? null : () => { cur.style.marginTop = want; };
         };
-        const soon = () => { if (!_floorRaf) _floorRaf = requestAnimationFrame(fit); };
-        fit();
+        const soon = () => {
+            if (_floorRaf || handed()) return;
+            _floorRaf = 1;
+            const frame = root.OpenVibeFrame;
+            if (frame && typeof frame.measure === 'function') frame.measure('footer-floor', fit);
+            else requestAnimationFrame(() => { const w = fit(); if (w) w(); });
+        };
+        soon();
         if (_floorRo && prevEl && prevEl !== el) {
             try { _floorRo.unobserve(prevEl); } catch { /* */ }
             try { _floorRo.observe(el); } catch { /* */ }

@@ -17,6 +17,7 @@ const BROWSER = Object.freeze([
     'navbar.js',            // shared top bar (eager on every site)
     'nav-icons.js',         // navbar glyphs beyond its own, fetched by navbar.js after first paint
     'theme-loader.js',      // applies the theme before first paint
+    'theme-first.js',       // a person's own look before first paint, from what theme-loader.js kept (docs/first-paint.md)
     'theme-try.js',        // the "Trying <theme>" bar (4.461.0), loaded by theme-loader.js only while a theme is being tried
     'footer.js',            // shared footer (also required on the server by frame.js)
     'shipped.js',           // "Recently shipped" from the network changelog (openvibe.blog)
@@ -84,6 +85,8 @@ const BROWSER = Object.freeze([
     'ov-stream-player.js', // reusable playback selection and lifecycle (4.468.0); loaded by the calling player
     'ov-player-core.js',   // OVPlayer.create(box, { preset, controls, data }): one player from the parts below, loaded by a page that asks
     'ov-seek-preview.js',  // OVSeekPreview: where the seek bar's hover pictures come from (frames, sprite, VTT, retry); ov-player-core loads it
+    'ov-player-canvas.js', // OVPlayerCanvas: a host's JSMpeg <canvas> as the one player's media; ov-player-core loads it for create's canvas
+    'ov-player-row.js',    // OVPlayerRow: the in-place row with the live timeline fits the picture (More holds the rest); ov-player-core loads it for inPlace
     'ov-picker.js',         // 4.264.0: OpenVibePicker, the animated picker for every choice (the composer loads it)
     'ov-stage.js',          // 4.309.0: OpenVibeStage, our product-demo kit (scripted beats, a cursor, a phone scene, Calm/Off, Pause)
     'ov-speak.js',          // 4.308.0: OpenVibeSpeak, answers read aloud (this device's voices or OpenVibe's; ov-session loads it)
@@ -160,6 +163,7 @@ const STYLES = Object.freeze([
     'items.css',            // Live's name effects for items.js (live.name_effect.css@1)
     'profile-panel.css',    // the panel profile-panel.js draws
     'player.css',           // player.js's controls
+    'ov-player-row.css',    // ov-player-row.js's one row on a host's picture
     'quest.css',            // quest.js's card: the daily quest any site can show
     'kit.css',              // the OpenVibe Kit's look (kit.js / openvibe-shared/kit build the markup; docs/kit.md)
     'ov-forms.css',         // the look of ov-forms.js's select, the site-coloured checkboxes, switches and sliders, .ov-field (docs/forms.md)

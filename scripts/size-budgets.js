@@ -26,7 +26,25 @@ const BUDGETS = Object.freeze({
     'web-runtime.js': 7.0 * KB,        // replaces a site's own loader; history in test/web-runtime.test.js
     'ov-app-row.js': 6000,             // the home pages' drifting app row; asserted in test/ov-app-row-chrome.test.js
     'ov-app-row.css': 3000,
+    // Waited on by every page before its first paint (docs/first-paint.md). This counts the source with its notes; what a
+    // visitor is sent (minified) is about 1.05 KB, held under 1.5 KB by test/theme-season.test.js. 12-29: 1.6 to 1.7 KB for
+    // the system's reduced motion in the first frame (about 70 B sent).
+    'theme-first.js': 1.7 * KB,
 });
+
+// What OVPlayer.create costs before the first press, per preset, with no tracks and no hover pictures: ov-player-core.js
+// and every file its parts ask for, minified and brotli as /shared sends them (test/ov-player-core.test.js). Before the
+// parts loaded only what a page needs (4.565.0): recording and clip 36 598, live 33 083, audio 23 112. Each grew by 400 for
+// a live player that keeps its own picture (the bar hands seeks to the host and sits in its overlay; 1x at the live edge,
+// OpenVibe.Live #2106): +415 bytes in ov-player-core.js, which every preset loads. Each grew by 900 more for the shared
+// player on a host's own picture (OpenVibe.Live ask 57): in place, the host's buttons and stage, the live keys, and
+// setMedia moving every part to a new element: +881 bytes over core, player.js and player.css (the canvas stand-in is
+// its own file, ov-player-canvas.js, loaded only for a host's canvas). 12-29: 100 more for the names and hashes of
+// ov-player-row.css and ov-player-row.js in PARTS_REV (the row on a phone-wide picture; the files load only in place).
+// 12-29: 200 more for recording and clip: on a phone-wide picture (520 px or less) they get the same one row (ov-player-row.js,
+// loaded only then), and a picture that turns phone-wide loads it later: +156 bytes in ov-player-core.js, which every
+// preset loads (live and audio still hold, at 21 817).
+const PLAYER_PRESETS = Object.freeze({ recording: 33600, clip: 33600, live: 21900, audio: 21900 });
 
 const kb2 = (n) => (n / KB).toFixed(2);
 // The smallest budget, in tenths of a KB, that holds `bytes`.
@@ -86,4 +104,4 @@ function report({ dir = path.join(__dirname, '..'), budgets = BUDGETS, brotli, r
     return { code: result.ok ? 0 : 1, lines: format(result), result };
 }
 
-module.exports = { BUDGETS, check, format, report };
+module.exports = { BUDGETS, PLAYER_PRESETS, check, format, report };

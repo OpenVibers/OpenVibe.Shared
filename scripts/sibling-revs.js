@@ -69,7 +69,7 @@ const FILES = ['ov-upload.js', 'link-names.js', 'ov-related.js', 'ov-termcard.js
 FILES.push(...FILES.filter((f) => f.endsWith('.js')).map((f) => f.replace(/\.js$/, '.css')).filter((f) => !FILES.includes(f) && fs.existsSync(path.join(ROOT, f))));
 // The files dock.js and notification-ui.js load from beside themselves: their own tables, in their own files.
 const OWN = { 'player.js': { name: 'CREDENTIALS_REV', files: ['credentials.js'] },
-    'theme-loader.js': { name: 'TRY_REV', files: ['theme-try.js', 'theme-loader.css', 'ov-small-actions.css'] }, 'dock.js': { name: 'DOCK_REV', files: ['ov-chat-cards.js', 'ov-tabs.js', 'dock-vibe.js', 'dock-code.js', 'dock-mount.js', 'dock-runs.js', 'ai-marks-client.js', 'action-center.js', 'dock-timeline.js', 'dock-actor.js', 'dock-agent.js', 'dock-timer.js', 'dock-share.js', 'dock-card.js', 'dock-chat-edits.js', 'ov-linkcard.js', 'dock.css', 'ov-chat-embed.js', 'ov-picker.js', 'ov-composer.js'] },
+    'theme-loader.js': { name: 'TRY_REV', files: ['theme-try.js', 'theme-loader.css', 'ov-small-actions.css'] }, 'theme-first.js': { name: 'CSS_REV', files: ['theme-loader.css'] }, 'dock.js': { name: 'DOCK_REV', files: ['ov-chat-cards.js', 'ov-tabs.js', 'dock-vibe.js', 'dock-code.js', 'dock-mount.js', 'dock-runs.js', 'ai-marks-client.js', 'action-center.js', 'dock-timeline.js', 'dock-actor.js', 'dock-agent.js', 'dock-timer.js', 'dock-share.js', 'dock-card.js', 'dock-chat-edits.js', 'ov-linkcard.js', 'dock.css', 'ov-chat-embed.js', 'ov-picker.js', 'ov-composer.js'] },
     'notification-ui.js': { name: 'NOTIFY_REV', files: ['notification-live.js', 'notification-ui.css'] },
     'ov-feed.js': { name: 'FEED_REV', files: ['ov-feed.css'] },
     'ov-arrange.js': { name: 'ARRANGE_CORE_REV', files: ['ov-arrange-core.js', 'ov-arrange.css'] },
@@ -155,11 +155,13 @@ const OWN = { 'player.js': { name: 'CREDENTIALS_REV', files: ['credentials.js'] 
     'ov-audio.js': { name: 'CSS_REV', files: ['ov-audio.css'] },
     'ov-timeline.js': { name: 'CSS_REV', files: ['ov-timeline.css'] },
     // plan-one-player: the parts OVPlayer.create loads beside itself, only those its preset needs.
-    'ov-player-core.js': { name: 'PARTS_REV', files: ['player.js', 'player.css', 'player-prefs.js', 'ov-captions.js', 'ov-timeline.js', 'ov-seek-preview.js', 'ov-float.js'] },
+    'ov-player-core.js': { name: 'PARTS_REV', files: ['player.js', 'player.css', 'player-prefs.js', 'ov-captions.js', 'ov-timeline.js', 'ov-seek-preview.js', 'ov-float.js', 'ov-player-canvas.js', 'ov-player-row.css', 'ov-player-row.js'] },
     // 12-23 (plan 46): two tables no release refreshed; OVFloat.ui's had kept a sheet two releases old.
     'ov-float-ui.js': { name: 'CSS_REV', files: ['ov-float-ui.css'] },
     'ov-view-switch.js': { name: 'CSS_REV', files: ['ov-view-switch.css'] },
-    'ov-card-preview.js': { name: 'CSS_REV', files: ['ov-card-preview.css'] } };
+    'ov-card-preview.js': { name: 'CSS_REV', files: ['ov-card-preview.css'] },
+    // 4.566.0: a page without a navbar gets the player of animated names from items.js.
+    'items.js': { name: 'MOTION_REV', files: ['name-motion.js'] } };
 const table = (name, files) => `    const ${name} = { ${files.map((f) => `'${f}': '${hashAsset(fs.readFileSync(path.join(ROOT, f)))}'`).join(', ')} };`;
 function writeOwn() {
     for (const [file, { name, files }] of Object.entries(OWN)) {

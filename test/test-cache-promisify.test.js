@@ -31,7 +31,7 @@ const cp = require('node:child_process');
     const file = await promisify(cp.execFile)(process.execPath, ['-e', 'process.stdout.write("1")'], { encoding: 'utf8' });
     assert.deepEqual(file, { stdout: '1', stderr: '' });
     const shell = await promisify(cp.exec)('echo 2', { encoding: 'utf8' });
-    assert.deepEqual(shell, { stdout: '2\\n', stderr: '' });
+    assert.deepEqual(shell, { stdout: \`2\${require('node:os').EOL}\`, stderr: '' });   // a Windows shell ends its line with \\r\\n
 })().catch((e) => { console.error(e); process.exit(1); });
 `);
     write('timers-fs', `${head}(async () => {

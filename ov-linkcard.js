@@ -7,7 +7,7 @@
  * later, a room line a `room_message_embeds` frame. Chat's own page drew them; Live's stream chat and the menu's Chat
  * drew nothing (plan §Y.1 A8). They all draw with this now.
  *
- *   OVLinkCard.make(embed, { onHide, hideLabel })   one card, or null for an embed it will not draw
+ *   OVLinkCard.make(embed, { onHide, hideLabel, play, details, compact })   one card, or null for an embed it will not draw
  *   OVLinkCard.render(host, embeds, { onHide, max })  replaces the cards in `host` (at most `max`, 3); returns the count
  *   OVLinkCard.html(embed, { hideAction, hideLabel })  4.321.0: the same card as HTML, for a server (no document): the
  *                                                     same rules, every field escaped; hideAction (a same-site path)
@@ -16,9 +16,22 @@
  *   OVLinkCard.KINDS, OVLinkCard.CSS                 (ov-linkcard.css is the same stylesheet as a file, for pages that
  *                                                     draw cards on the server; the script injects it otherwise)
  *
- *   embed: { url, title, description?, site_name?, image?, kind?, by?, live?, viewers?, duration?, price?, was? }
+ *   embed: { url, title, description?, site_name?, image?, kind?, by?, live?, viewers?, duration?, price?, was?,
+ *            published_at?, stats?: { views, likes, comments }, details? }
  *          (link-previews.js's shape; 12-12: a deal's price now and before, a video's length on its picture, a live
  *          stream's viewers beside LIVE; the owner: "interconnect the websites … everything better")
+ *
+ * 12-28 (the owner on YouTube links in chat: "why isnt there previews / … view count / description / comments"): a video
+ * card is a 16:9 picture with its length, the title, the channel and one line of numbers ("1.2M views · 3 years ago ·
+ * 48K likes · 2.1K comments"; what is missing is left out). Narrower than about 340 px the picture stands above the words.
+ *   play: true      the page allows a youtube-nocookie.com frame: one press on a YouTube picture plays it in the card
+ *                   (the frame is made only then, one plays at a time; a frame the page's policy refuses opens YouTube
+ *                   in a new tab). Without it the picture is part of the link, as before.
+ *   details(url)    → a promise of { about, comments: [{ by, text, likes, published_at }] }: with embed.details === true the
+ *                   card gets a small More that opens them (asked once per address). Addresses in them are links, all text.
+ *   compact: true   one row: a 64 x 36 picture, the title, "channel · views" (overlays, very narrow panes).
+ * A card that plays or opens dispatches `ov-linkcard-size` (bubbles; detail { height, change }) when its height changes,
+ * so a chat list can stay pinned to its end.
  *
  * Everything is data: text goes in as text, a link must be https, and a picture must already be on OpenVibe.Media
  * (Chat brings a page's picture there first; a page's own picture is never loaded from the page's site). The whole card
@@ -29,7 +42,7 @@
  */
 (function (root) {
     'use strict';
-    const CSS_REV = { 'ov-linkcard.css': '0adc021af6a9' };
+    const CSS_REV = { 'ov-linkcard.css': '5553f1b71021' };
     // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function cssLink(id, file, rev, d) {
@@ -52,6 +65,39 @@
     const MEDIA = /^https:\/\/openvibe\.media\/[^\s"'<>]+$/;
     const httpsUrl = (v) => { try { const u = new URL(String(v)); return u.protocol === 'https:' ? u.href : ''; } catch { return ''; } };
     const text = (v, max) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max) : '');
+    const intl = (make) => { try { return make(); } catch { return null; } };
+    const SHORT = intl(() => new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 }));
+    const REL = intl(() => new Intl.RelativeTimeFormat('en', { numeric: 'always' }));
+    /** 1234567, 'view' → "1.2M views"; '' when it is not a number. */
+    const count = (v, word) => { const n = v == null || v === '' ? NaN : Number(v); return Number.isFinite(n) && n >= 0 && SHORT ? `${SHORT.format(n)} ${word}${n === 1 ? '' : 's'}` : ''; };
+    const AGES = [[31536000, 'year'], [2592000, 'month'], [604800, 'week'], [86400, 'day'], [3600, 'hour'], [60, 'minute']];
+    /** An ISO time → "3 years ago"; '' when it is not a time or is in the future. */
+    const ago = (iso) => {
+        const s = (Date.now() - Date.parse(iso)) / 1000;
+        if (!Number.isFinite(s) || s < -60 || !REL) return '';
+        const [size, unit] = AGES.find(([k]) => s >= k) || [];
+        return size ? REL.format(-Math.floor(s / size), unit) : 'just now';
+    };
+    const statsOf = (e) => (e.stats && typeof e.stats === 'object' ? e.stats : {});
+    /** A video's one line: views, age, likes, comments, each left out (with its dot) when it is missing or does not fit. */
+    const numbers = (e) => { const s = statsOf(e); return [count(s.views, 'view'), ago(e.published_at), count(s.likes, 'like'), count(s.comments, 'comment')].filter(Boolean).map((t, i) => (i ? ` · ${t}` : t)); };
+    /** The eleven-letter id of a YouTube video address, or ''. */
+    const youtubeOf = (href) => {
+        let u; try { u = new URL(href); } catch { return ''; }
+        const h = u.hostname.replace(/^(www|m)\./, '');
+        const id = h === 'youtu.be' ? u.pathname.split('/')[1]
+            : h === 'youtube.com' ? (u.pathname === '/watch' ? u.searchParams.get('v') : (/^\/(shorts|live|embed)\/([^/]+)/.exec(u.pathname) || [])[2]) : '';
+        return /^[\w-]{11}$/.test(id || '') ? id : '';
+    };
+    /** What make() and html() both draw: the site line, the numbers, the description, the length, the price. */
+    const partsOf = (e, href, kind, o) => {
+        const full = !o.compact, by = text(e.by, 60), watching = e.live === true ? viewersOf(e.viewers) : '';
+        const from = o.compact && by ? { name: by, address: false } : siteOf(e, href);
+        const rest = (o.compact ? [kind === 'video' ? count(statsOf(e).views, 'view') : '', watching] : [by ? `by ${by}` : '', watching]).filter(Boolean);
+        const nums = full && kind === 'video' ? numbers(e) : [];
+        return { full, from, rest, nums, line: full && !nums.length ? text(e.description, 300) : '', len: full && kind === 'video' ? lengthOf(e.duration) : '', price: full ? text(e.price, 24) : '' };
+    };
+    const classOf = (pic, kind, o) => 'ovlc' + (pic ? (kind === 'video' && !o.compact ? ' ovlc-vid' : '') : ' ovlc-plain') + (o.compact ? ' ovlc-compact' : '');
     /**
      * The card's site: the name the page gives itself, as written, or else its address. 12-23 (Ask 47, the owner: links
      * written like the brand, GitHub.com, PayPal.com, OpenVibe.Video): the address is marked data-ov-address, so
@@ -107,6 +153,34 @@ html[data-theme-mode="light"] .ovlc { --ovlc-bg: var(--bg-card, var(--surface, #
 .ovlc-hide:hover, .ovlc-hide:focus-visible { color: var(--ovlc-text); border-color: var(--ovlc-accent); }
 .ovlc-hide::before { content: ""; position: absolute; inset: -10px; }
 .ovlc-hide-form { display: contents; }
+.ovlc-vid:not(.ovlc-plain) { display: flex; flex-wrap: wrap; row-gap: 8px; }
+.ovlc.ovlc-vid > .ovlc-pic { flex: 1 0 128px; width: auto; height: auto; aspect-ratio: 16 / 9; }
+.ovlc-vid > .ovlc-body { flex: 999 1 180px; }
+.ovlc.ovlc-vid > .ovlc-frame { flex-basis: 100%; z-index: 1; }
+.ovlc-frame > iframe { display: block; width: 100%; height: 100%; border: 0; }
+.ovlc-vid .ovlc-play > svg { box-sizing: border-box; width: 40px; height: 40px; padding: 10px 9px 10px 11px; border-radius: 999px; background: rgba(0, 0, 0, .55); }
+button.ovlc-pic { z-index: 1; padding: 0; border: 0; color: inherit; font: inherit; cursor: pointer; }
+.ovlc-pic:focus-visible, .ovlc-more:focus-visible, .ovlc-about:focus-visible { outline: 2px solid var(--ovlc-accent); outline-offset: 2px; }
+.ovlc-vid .ovlc-site, .ovlc-compact .ovlc-site { order: 1; }
+.ovlc-nums { order: 2; display: flex; align-items: center; gap: 8px; min-width: 0; margin: 0; color: var(--ovlc-muted); font-size: 12px; line-height: 18px; }
+.ovlc-stats { display: flex; flex-wrap: wrap; min-width: 0; height: 18px; overflow: hidden; font-variant-numeric: tabular-nums; }
+.ovlc-stats > span { white-space: pre; }
+.ovlc-vid .ovlc-line { order: 3; -webkit-line-clamp: 1; }
+.ovlc-more { position: relative; z-index: 1; flex: none; margin-left: auto; padding: 0 8px; border: 1px solid var(--ovlc-line); border-radius: 999px;
+  background: transparent; color: var(--ovlc-text); font: inherit; font-size: 12px; font-weight: 600; line-height: 16px; cursor: pointer; }
+.ovlc-more:hover, .ovlc-more[aria-expanded="true"] { border-color: var(--ovlc-accent); }
+.ovlc-about { flex: 1 1 100%; grid-column: 1 / -1; position: relative; z-index: 1; max-height: 240px; overflow: auto; padding-top: 8px;
+  border-top: 1px solid var(--ovlc-line); font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
+.ovlc-about p { margin: 0 0 8px; white-space: pre-line; }
+.ovlc-about ul { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.ovlc-about small, .ovlc-about .ovlc-about-h { display: block; color: var(--ovlc-muted); font-size: 12px; font-weight: 600; }
+.ovlc-about a { color: var(--ovlc-accent); }
+.ovlc.ovlc-compact { gap: 8px; margin: 4px 0 2px; padding: 4px 8px 4px 4px; border-radius: 10px; }
+.ovlc.ovlc-compact.ovlc-plain { padding-left: 10px; }
+.ovlc.ovlc-compact .ovlc-pic { width: 64px; height: 36px; border-radius: 6px; }
+.ovlc-compact .ovlc-title { -webkit-line-clamp: 1; font-size: 13px; }
+.ovlc-compact .ovlc-play > svg { width: 16px; height: 16px; }
+@media (pointer: coarse) { .ovlc-more::before { content: ""; position: absolute; inset: -14px -4px; } }
 @media (hover: none) { .ovlc-hide { opacity: 1; } }
 @keyframes ovlc-in { from { opacity: 0; transform: translateY(calc(6px * var(--ov-move, 1))); } }
 html[data-ov-motion="calm"] .ovlc { animation-duration: .18s; }
@@ -122,6 +196,84 @@ html[data-ov-motion="off"] .ovlc:hover, html[data-ov-motion="off"] .ovlc:focus-w
     }
     const PLAY = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l11-6.5a1 1 0 0 0 0-1.72l-11-6.5A1 1 0 0 0 8 5.5Z"/></svg>';
 
+    // ── a video that plays in its card, and its description and comments ──
+    const FRAME = 'https://www.youtube-nocookie.com';
+    let playing = null, heard = false, seq = 0, sizer = null;
+    const asked = new Map();
+    function stop() { const p = playing; playing = null; if (p && p.frame.isConnected) p.frame.replaceWith(p.box); }
+    function play(box, id, title, href) {
+        stop();
+        const frame = el('div', 'ovlc-pic ovlc-frame'), f = document.createElement('iframe');
+        f.src = `${FRAME}/embed/${id}?autoplay=1&playsinline=1&rel=0`;
+        f.title = title; f.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen'; f.allowFullscreen = true;
+        f.referrerPolicy = 'strict-origin-when-cross-origin';
+        f.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-presentation allow-popups allow-popups-to-escape-sandbox');
+        frame.appendChild(f); box.replaceWith(frame); f.focus();
+        playing = { frame, box, href };
+        // A page whose policy refuses the frame: the picture comes back and YouTube opens in a new tab.
+        if (!heard) {
+            heard = true;
+            document.addEventListener('securitypolicyviolation', (ev) => {
+                if (!playing || !String(ev.blockedURI || '').startsWith(FRAME)) return;
+                const to = playing.href; stop(); root.open(to, '_blank', 'noopener');
+            });
+        }
+    }
+    /** Text with its https addresses as links; never markup. */
+    function linked(n, s) {
+        s.split(/(https:\/\/[^\s<>"]+)/).forEach((part, i) => {
+            const u = i % 2 ? part.replace(/[).,!?;:'"]+$/, '') : '', to = u && httpsUrl(u);
+            if (!to) { if (part) n.appendChild(document.createTextNode(part)); return; }
+            const a = el('a', '', u); a.href = to; a.target = '_blank'; a.rel = 'noopener nofollow ugc';
+            n.appendChild(a);
+            if (u.length < part.length) n.appendChild(document.createTextNode(part.slice(u.length)));
+        });
+        return n;
+    }
+    function fill(box, d) {
+        box.removeAttribute('aria-busy'); box.replaceChildren();
+        const about = d && typeof d.about === 'string' ? d.about.trim().slice(0, 1500) : '';
+        if (about) box.appendChild(linked(el('p'), about));
+        const list = (d && Array.isArray(d.comments) ? d.comments : []).filter((c) => c && text(c.text, 300)).slice(0, 5);
+        if (list.length) {
+            box.appendChild(el('p', 'ovlc-about-h', 'Top comments'));
+            const ul = el('ul');
+            for (const c of list) {
+                const li = el('li');
+                li.appendChild(el('small', '', [text(c.by, 60), count(c.likes, 'like'), ago(c.published_at)].filter(Boolean).join(' · ')));
+                li.appendChild(linked(el('span'), String(c.text).trim().slice(0, 300)));
+                ul.appendChild(li);
+            }
+            box.appendChild(ul);
+        }
+        if (!box.firstChild) box.appendChild(el('p', '', 'No description or comments.'));
+    }
+    function more(card, b, href, title, ask) {
+        const say = (on) => { b.textContent = on ? 'Less' : 'More'; b.setAttribute('aria-label', `${on ? 'Less' : 'More'} about ${title}`); b.setAttribute('aria-expanded', String(on)); };
+        const open = card.querySelector(':scope > .ovlc-about');
+        if (open) { open.remove(); say(false); return; }
+        const box = el('div', 'ovlc-about');
+        box.id = `ovlc-about-${++seq}`; box.tabIndex = 0; box.setAttribute('role', 'region'); box.setAttribute('aria-label', `About ${title}`);
+        box.setAttribute('aria-busy', 'true'); box.appendChild(el('p', '', 'Loading…'));
+        card.insertBefore(box, card.querySelector(':scope > .ovlc-hide'));
+        b.setAttribute('aria-controls', box.id); say(true);
+        if (!asked.has(href)) asked.set(href, Promise.resolve().then(() => ask(href)));
+        asked.get(href).then((d) => fill(box, d), () => { asked.delete(href); box.removeAttribute('aria-busy'); box.replaceChildren(el('p', '', 'The details did not load. Close this and press More to try again.')); });
+    }
+    /** A card that grows or shrinks tells its list, so a chat that was at its end can stay there. */
+    function sized(card) {
+        if (typeof ResizeObserver !== 'function') return;
+        sizer = sizer || new ResizeObserver((all) => {
+            for (const x of all) {
+                if (!x.target.isConnected) { sizer.unobserve(x.target); continue; }
+                const h = Math.round(x.target.getBoundingClientRect().height), was = x.target.__ovlcH;
+                x.target.__ovlcH = h;
+                if (was != null && was !== h) x.target.dispatchEvent(new CustomEvent('ov-linkcard-size', { bubbles: true, detail: { height: h, change: h - was } }));
+            }
+        });
+        sizer.observe(card);
+    }
+
     /** One card, or null: an embed needs a title and an https address. */
     function make(e, opts) {
         const o = opts || {};
@@ -131,29 +283,32 @@ html[data-ov-motion="off"] .ovlc:hover, html[data-ov-motion="off"] .ovlc:focus-w
         if (!title || !href) return null;
         css();
         const kind = KINDS.includes(e.kind) ? e.kind : 'link';
-        const card = el('div', 'ovlc');
-        card.dataset.kind = kind;
         const pic = typeof e.image === 'string' && MEDIA.test(e.image) ? httpsUrl(e.image) : '';
+        const P = partsOf(e, href, kind, o);
+        const card = el('div', classOf(pic, kind, o));
+        card.dataset.kind = kind;
+        const yt = o.play === true && P.full && kind === 'video' ? youtubeOf(href) : '';
+        const want = P.full && e.details === true && typeof o.details === 'function';
         if (pic) {
-            const box = el('span', 'ovlc-pic');
+            const box = el(yt ? 'button' : 'span', 'ovlc-pic');
+            if (yt) {
+                box.type = 'button'; box.setAttribute('aria-label', `Play ${title}`);
+                box.addEventListener('click', (ev) => { ev.preventDefault(); ev.stopPropagation(); play(box, yt, title, href); });
+            }
             const img = document.createElement('img');
             img.src = pic; img.alt = ''; img.loading = 'lazy'; img.decoding = 'async';
             img.referrerPolicy = 'no-referrer';
             // A picture that will not load leaves the words alone, not a broken frame.
             img.addEventListener('error', () => { box.remove(); card.classList.add('ovlc-plain'); }, { once: true });
             box.appendChild(img);
-            if (kind === 'video' || kind === 'live') { const play = el('span', 'ovlc-play'); play.innerHTML = PLAY; box.appendChild(play); }
-            const len = kind === 'video' ? lengthOf(e.duration) : '';
-            if (len) box.appendChild(el('span', 'ovlc-len', len));
+            if (kind === 'video' || kind === 'live') { const mark = el('span', 'ovlc-play'); mark.innerHTML = PLAY; box.appendChild(mark); }
+            if (P.len) box.appendChild(el('span', 'ovlc-len', P.len));
             card.appendChild(box);
-        } else {
-            card.classList.add('ovlc-plain');
         }
         const body = el('span', 'ovlc-body');
         const site = el('span', 'ovlc-site');
         if (e.live === true) site.appendChild(el('span', 'ovlc-live', 'LIVE'));
-        const by = text(e.by, 60);
-        const from = siteOf(e, href), rest = [by ? `by ${by}` : '', e.live === true ? viewersOf(e.viewers) : ''].filter(Boolean);
+        const from = P.from, rest = P.rest;
         const said = el('span');
         if (from.address) { const at = el('span', '', from.name); at.setAttribute('data-ov-address', ''); said.appendChild(at); } else if (from.name) said.textContent = from.name;
         if (rest.length) said.appendChild(document.createTextNode((from.name ? ' · ' : '') + rest.join(' · ')));
@@ -162,10 +317,19 @@ html[data-ov-motion="off"] .ovlc:hover, html[data-ov-motion="off"] .ovlc:focus-w
         const link = el('a', 'ovlc-title', title);
         link.href = href; link.target = '_blank'; link.rel = 'noopener nofollow ugc';
         body.appendChild(link);
-        const price = text(e.price, 24);
-        if (price) { const pr = el('p', 'ovlc-price'); pr.appendChild(el('b', '', price)); const was = text(e.was, 24); if (was) pr.appendChild(el('s', '', was)); body.appendChild(pr); }
-        const line = text(e.description, 300);
-        if (line) body.appendChild(el('p', 'ovlc-line', line));
+        if (P.price) { const pr = el('p', 'ovlc-price'); pr.appendChild(el('b', '', P.price)); const was = text(e.was, 24); if (was) pr.appendChild(el('s', '', was)); body.appendChild(pr); }
+        if (P.nums.length || want) {
+            const row = el('p', 'ovlc-nums');
+            if (P.nums.length) { const list = el('span', 'ovlc-stats'); for (const t of P.nums) list.appendChild(el('span', '', t)); row.appendChild(list); }
+            if (want) {
+                const b = el('button', 'ovlc-more', 'More');
+                b.type = 'button'; b.setAttribute('aria-expanded', 'false'); b.setAttribute('aria-label', `More about ${title}`);
+                b.addEventListener('click', (ev) => { ev.preventDefault(); ev.stopPropagation(); more(card, b, href, title, o.details); });
+                row.appendChild(b);
+            }
+            body.appendChild(row);
+        }
+        if (P.line) body.appendChild(el('p', 'ovlc-line', P.line));
         card.appendChild(body);
         if (typeof o.onHide === 'function') {
             const label = text(o.hideLabel, 60) || 'Hide this preview';
@@ -174,6 +338,7 @@ html[data-ov-motion="off"] .ovlc:hover, html[data-ov-motion="off"] .ovlc:focus-w
             b.addEventListener('click', (ev) => { ev.preventDefault(); ev.stopPropagation(); o.onHide(e, card); });
             card.appendChild(b);
         }
+        if (yt || want) sized(card);
         return card;
     }
 
@@ -203,22 +368,20 @@ html[data-ov-motion="off"] .ovlc:hover, html[data-ov-motion="off"] .ovlc:focus-w
         if (!title || !href) return '';
         const kind = KINDS.includes(e.kind) ? e.kind : 'link';
         const pic = typeof e.image === 'string' && MEDIA.test(e.image) ? httpsUrl(e.image) : '';
-        const by = text(e.by, 60);
-        const from = siteOf(e, href), rest = [by ? `by ${by}` : '', e.live === true ? viewersOf(e.viewers) : ''].filter(Boolean);
+        const { from, rest, nums, line, len, price } = partsOf(e, href, kind, o);
         const site = (from.address ? `<span data-ov-address>${escHtml(from.name)}</span>` : escHtml(from.name))
             + escHtml((from.name && rest.length ? ' · ' : '') + rest.join(' · '));
-        const line = text(e.description, 300);
-        const len = kind === 'video' ? lengthOf(e.duration) : '';
-        const price = text(e.price, 24), was = price ? text(e.was, 24) : '';
+        const was = price ? text(e.was, 24) : '';
         const hide = typeof o.hideAction === 'string' && /^\/[^/\\]/.test(o.hideAction) ? o.hideAction : '';
         const label = text(o.hideLabel, 60) || 'Hide this preview';
-        return `<div class="ovlc${pic ? '' : ' ovlc-plain'}" data-kind="${kind}">`
+        return `<div class="${classOf(pic, kind, o)}" data-kind="${kind}">`
             + (pic ? `<span class="ovlc-pic"><img src="${escHtml(pic)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" data-ovlc-pic>`
                 + (kind === 'video' || kind === 'live' ? `<span class="ovlc-play">${PLAY}</span>` : '') + (len ? `<span class="ovlc-len">${escHtml(len)}</span>` : '') + '</span>' : '')
             + '<span class="ovlc-body"><span class="ovlc-site">'
             + (e.live === true ? '<span class="ovlc-live">LIVE</span>' : '') + `<span>${site}</span></span>`
             + `<a class="ovlc-title" href="${escHtml(href)}" target="_blank" rel="noopener nofollow ugc">${escHtml(title)}</a>`
             + (price ? `<p class="ovlc-price"><b>${escHtml(price)}</b>${was ? `<s>${escHtml(was)}</s>` : ''}</p>` : '')
+            + (nums.length ? `<p class="ovlc-nums"><span class="ovlc-stats">${nums.map((t) => `<span>${escHtml(t)}</span>`).join('')}</span></p>` : '')
             + (line ? `<p class="ovlc-line">${escHtml(line)}</p>` : '') + '</span>'
             + (hide ? `<form class="ovlc-hide-form" method="post" action="${escHtml(hide)}"><input type="hidden" name="hidden" value="1">`
                 + `<button type="submit" class="ovlc-hide" title="${escHtml(label)}" aria-label="${escHtml(label)}">×</button></form>` : '')

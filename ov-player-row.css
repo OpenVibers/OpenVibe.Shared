@@ -1,0 +1,44 @@
+/* The shared row on a host's own picture with the live timeline in it (ov-player-row.js sets .is-one-row; loaded only
+   for player.js inPlace). The timeline's buttons and the player's share one line under the track; nothing is kept above
+   the track (the hover picture floats over the picture), so the bar covers no more of a phone's picture than it must. */
+.ov-player.is-one-row .ov-player-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0 2px; padding: 44px 6px 4px; }
+/* The shared box opens into the row; a host's own box (and its own menu) keeps its layout. */
+.ov-player.is-one-row .ovp-timeline, .ov-player.is-one-row .ovp-timeline > .ovtl, .ov-player.is-one-row .ovp-timeline .ovtl-controls, .ov-player.is-one-row .ov-player-row { display: contents; }
+.ov-player.is-one-row .ovtl-gapcard, .ov-player.is-one-row .ovtl-trackwrap { flex: 0 0 100%; order: -2; }
+.ov-player.is-one-row .ovtl-trackwrap { padding: 0; }
+/* A host's own box in the bar (OpenVibe.Video's track with its line of text), whatever its class, and anything in the
+   row that holds a track: the whole line above the buttons, so a track never ends up beside them. */
+.ov-player.is-one-row .ov-player-bar > :not(.ov-player-row, .ov-player-more-menu, .ovp-timeline),
+.ov-player.is-one-row :is(.ov-player-row, .ov-player-slot) > :has(.ovtl-track) { flex: 0 0 100%; order: -2; min-width: 0; }
+/* A host's piece the timeline's buttons left empty (its own menu) steps out while they are in More (ov-player-row.js). */
+.ov-player-bar .ov-player-emptied { display: none !important; }
+/* Back 10 s brought to the row from a host's closed menu: an icon, as in the row. */
+.ov-player.is-one-row .ov-player-row > .ovtl-btn:not(.is-golive) .ovtl-btn-t { display: none; }
+.ov-player.is-one-row .ov-player-play, .ov-player.is-one-row .ov-player-volume { order: -1; }
+/* The timeline's own times say where the picture is: the player's time readout steps out. */
+.ov-player.is-one-row .ov-player-time { display: none; }
+/* The timeline's buttons sized as the player's: 40 px, 44 px on a touch screen. Go live keeps its word. */
+.ov-player.is-one-row .ovtl-btn { flex: none; justify-content: center; min-width: 40px; min-height: 0; height: 40px; margin: 0; padding: 0 8px; border-color: transparent; color: var(--ovp-fg); }
+@media (pointer: coarse) { .ov-player.is-one-row .ovtl-btn, .ov-player.is-one-row .ov-player-volume-slider { min-width: 44px; height: 44px; } }
+/* A phone: the track, as slim as the player's own (16 px), sits right on the row, so the middle of a phone-wide picture
+   stays the picture's, out of a finger's reach of the track; the track, Go live and the hover picture say where it is. */
+@media (max-width: 520px) { .ov-player.is-one-row .ovtl-times { display: none; } .ov-player.is-one-row .ovtl-track { height: 16px; } }
+/* More: what does not fit, in the player's own menu above the row, as a wrapping set of the same buttons. */
+.ov-player-more-menu { right: 6px; bottom: 52px; min-width: 0; max-width: calc(100% - 12px); max-height: none; flex-flow: row wrap; justify-content: flex-end; overflow: visible; }
+.ov-player-more-menu[hidden] { display: none; }
+/* Icons alone, as in the row (each button's name is its label and tooltip); open, it stands over the big Play button. */
+.ov-player-more-menu .ovtl-btn-t { display: none; }
+.ov-player.is-more .ov-player-bar { z-index: 5; }
+/* The big Play button stands in the picture above the row, never on the track. */
+.ov-player.is-one-row .ov-player-big { top: calc(50% - 48px); }
+/* A recording or a clip on a phone-wide picture (.is-phone-row: the player is 520 px or less, OVPlayerRow.fit's narrow):
+   the same one row, slim (78 px of the picture on touch), with the player's time after the sound; the timeline's
+   line of times steps out and the track is 16 px, as the player's own scrubber, which takes the track's place without a
+   timeline. Speed and picture in picture, off a phone's bar, are in More. */
+.ov-player.is-phone-row .ov-player-bar { padding: 16px 6px 2px; }
+.ov-player.is-phone-row .ov-player-time { display: inline-flex; order: -1; }
+.ov-player.is-phone-row .ovtl-times { display: none; }
+.ov-player.is-phone-row .ovtl-track { height: 16px; }
+/* On a touch screen the phone's own buttons set the volume: Mute stays, the slider steps out for Back 10 s. */
+@media (pointer: coarse) { .ov-player.is-phone-row .ov-player-volume-slider { display: none; } }
+.ov-player-more-menu > .ov-player-speed, .ov-player-more-menu > .ov-player-pip { display: inline-grid; }

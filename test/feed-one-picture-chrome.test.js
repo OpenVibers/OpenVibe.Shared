@@ -197,6 +197,9 @@ const READ = readIn('#feed');
                 assert.strictEqual(got.hero.href, R + hero, `${where}: the picture opens the newest stream`);
                 assert.deepStrictEqual(got.chips.map((c) => c.href), chips.map((n) => R + n), `${where}: a chip for each other stream, newest first`);
                 assert.strictEqual(got.strip, 0, `${where}: no row of pictures`);
+                // One stream alone shows its whole picture (12-28: the strip cut a face in half); several stay low.
+                const ratio = got.hero.width / got.hero.height;
+                assert.ok(chips.length ? ratio > 3.9 : Math.abs(ratio - 16 / 9) < 0.05, `${where}: ${chips.length ? 'a low picture over the chips' : 'the whole picture'} (${ratio.toFixed(2)})`);
             };
             oneCard('mixed-unpaired-kind', { title: 'Alex went live twice', img: '2.jpg', hero: 2, chips: [1] });
             oneCard('mixed-unpaired-kind-reversed', { title: 'Alex went live twice', img: '2.jpg', hero: 2, chips: [1] });
