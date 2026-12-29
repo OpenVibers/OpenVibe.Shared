@@ -40,15 +40,16 @@ const loader = fs.readFileSync(path.join(ROOT, 'theme-loader.js'), 'utf8');
 assert.ok(KEYS.length > 20 && KEYS[0] === '--bg-primary', 'the token order comes from theme-loader.js');
 assert.ok(loader.includes(`const THEME_KEYS = ${JSON.stringify(KEYS).replace(/"/g, "'").replace(/,/g, ', ')}`) || KEYS.every((k) => loader.includes(`'${k}'`)), 'every key is the loader\'s');
 // 12-29: 2,850, it is theme-first.js's own code (the canvas as the loader writes it, the display styles, the season's sheet,
-// theme-loader.js's view-transition guard); 3,030 with the system's reduced motion in the first frame.
-assert.ok(BOOT.length < 3100, `small enough to inline (${BOOT.length} chars)`);
+// theme-loader.js's view-transition guard); 3,030 with the system's reduced motion in the first frame; 3,470 when what the
+// system decided is asked again (motion on Auto, Light or Dark on Auto; test/theme-first-motion.test.js).
+assert.ok(BOOT.length < 3550, `small enough to inline (${BOOT.length} chars)`);
 
 // ── Paints what this browser last painted here ──
-let r = boot({ store: { ov_paint: paint(nord, { 'data-theme': 'nord', 'data-theme-mode': 'dark', 'data-ov-motion': 'reduced' }) } });
+let r = boot({ store: { ov_paint: paint(nord, { 'data-theme': 'nord', 'data-theme-mode': 'dark', 'data-ov-motion': 'reduced' }), ov_display: JSON.stringify({ motion: 'reduced' }) } });
 assert.strictEqual(r.props['--bg-primary'], '#2e3440');
 assert.strictEqual(r.props[KEYS[9]], '#88c0d0');
 assert.strictEqual(r.attrs['data-theme'], 'nord');
-assert.strictEqual(r.attrs['data-ov-motion'], 'reduced', 'Calm before first paint');
+assert.strictEqual(r.attrs['data-ov-motion'], 'reduced', 'a chosen Calm before first paint');
 assert.strictEqual(r.props.background, 'var(--bg-primary, #2e3440)', 'the page background as theme-loader writes it, so nothing flashes and nothing is written again');
 assert.strictEqual(r.props['color-scheme'], 'dark');
 assert.strictEqual(r.links.length, 1, 'Calm brings the display styles in');
