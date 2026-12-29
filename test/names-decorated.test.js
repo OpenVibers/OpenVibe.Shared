@@ -240,7 +240,7 @@ const scope = (withSubject) => ({
         assert.strictEqual(motion(r).length, 0, 'another animation does not load it');
         start[1]({ animationName: 'nameFxGolden' });
         start[1]({ animationName: 'ovHatWarp' });
-        assert.deepStrictEqual(motion(r).map((s) => s.src), ['https://live.example/shared/name-motion.js'], 'the first animated name loads it from beside items.js, once');
+        assert.deepStrictEqual(motion(r).map((s) => s.src.replace(/\?v=[0-9a-f]{12}$/, '?v=HASH')), ['https://live.example/shared/name-motion.js?v=HASH'], 'the first animated name loads it from beside items.js, once');
         assert.ok(!r.listeners.includes(start) && r.win.__ovNameMotionAsked === true, 'items.js stops listening and says it asked');
         assert.strictEqual(motion(items({ drawn: true })).length, 1, 'a name drawn before items.js loads it too');
         const later = items({ drawn: true, loading: true });
