@@ -21,24 +21,50 @@ p.destroy();                // every part gone, their listeners too; the <video>
 
 | Preset | Parts | Options and data |
 | --- | --- | --- |
-| `recording` | prefs, player, captions, timeline (vod) | `data.framesUrl` (hover pictures), `data.chapters` `[{ at, title }]` in ms, `data.tracks` (captions) |
-| `clip` | prefs, player, captions, timeline (vod, no chapters) | `data.framesUrl`, `data.tracks` |
+| `recording` | prefs, player, captions, timeline (vod) | `data.framesUrl` (hover pictures), `data.chapters` `[{ at, title }]` in ms, `data.tracks` (captions), `data.durationMs` (the length until the video says its own) |
+| `clip` | prefs, player, captions, timeline (vod, no chapters) | `data.framesUrl`, `data.tracks`, `data.durationMs` |
 | `live` | prefs, player, timeline (live) | `data.timeline` (the host's `{ start, ranges, liveEdge, … }`; without it the player's own bar stays), `data.startMs` (the wall clock at the video's zero) |
 | `audio` | prefs, player (labelled "Sound player"), captions | `data.tracks` |
 
 The parts, each a file that works on its own too:
 
-- **prefs** (`player-prefs.js`): the person's speed is applied and kept (`OVPlayerPrefs`, same keys as today).
+- **prefs** (`player-prefs.js`): the person's speed, volume and mute are put on the media and kept (`OVPlayerPrefs`,
+  same keys as today; per setting the newest choice wins). Only a value the person chose is put on the media, and a value
+  is written only when the media moved: putting a kept value back is not a new choice, so an older device's speed never
+  beats a newer one. A speed the person picks while the later parts still load is kept and stays on the media. A choice
+  made on another tab or device is put on the media too. A page's own mute (the `muted`
+  attribute, autoplay) stays, and is not kept as the person's. A site needs no sync of its own.
 - **player** (`player.js`, `player.css`): play, the bar, volume, time, captions and AD buttons, speed, PiP, fullscreen,
   keys and touch, exactly as `video[data-ov-player]` gets them. Options are `OpenVibePlayer.enhance`'s.
-- **captions** (`ov-captions.js`): `OVCaptions.attach` on the player; its options are attach's.
+- **captions** (`ov-captions.js`): `OVCaptions.attach` on the player; its options are attach's. It loads only when there
+  is something to caption: `data.tracks` (or `tracks`), `live: true`, or a captions or subtitles track on the media. A
+  video without any gets no captions file and no CC button; player.js's own CC serves a track that comes later.
 - **timeline** (`ov-timeline.js`, `ov-seek-preview.js`): the seek bar with hover pictures takes the player's scrubber's
-  place once its look has loaded. Options are `OpenVibeTimeline.create`'s (`stepKinds`, `labels`, `onAction` …).
+  place once its look has loaded. Options are `OpenVibeTimeline.create`'s (`stepKinds`, `labels`, `onAction`,
+  `broadcastId` …). `ov-seek-preview.js` loads only with `data.framesUrl`; a live player without `data.timeline` keeps
+  the player's own bar and loads neither. With `data.durationMs` the bar stands before the video knows its length
+  (`preload="none"`, a long fragmented MP4). The bar's kept place (under `broadcastId`, or the `position` option) is
+  played from when it binds. A seek made before the video knows its length is kept and done once it does.
 - **float** (`ov-float.js`): off in every preset; `controls: { float: true }` or its `OVFloat.attach` options.
 
 A name no part has is warned about in the console and left out; so is a part whose file did not load. An unknown preset
 is warned about and is `recording`. `OVPlayer.use(name, { files, prepare?, mount(ctx, options) })` adds a part: `mount`
-returns its teardown (or `{ api, destroy }`), and `OVPlayer.plan(preset, controls)` says what a create would mount.
+returns its teardown (or `{ api, destroy }`); `files` may be a function of `(ctx, options)`, `when(ctx, options)` false
+leaves the part out without loading it, and `ctx.after(fn)` runs fn once every part is on. `OVPlayer.plan(preset,
+controls)` says what a create would mount, and `OVPlayer.files(preset, { controls, data })` the files it would load.
+
+## Bytes before the first press
+
+Minified and brotli, as `/shared` sends them, `ov-player-core.js` and every file its parts load, for a video with no
+tracks and no hover pictures (`test/ov-player-core.test.js` holds them to `PLAYER_PRESETS` in `scripts/size-budgets.js`):
+
+| Preset | 4.565.0 | Now |
+| --- | --- | --- |
+| `recording`, `clip` | 36,598 | 31,731 |
+| `live` | 33,083 | 20,118 |
+| `audio` | 23,112 | 20,118 |
+
+Hover pictures add `ov-seek-preview.js` (1,970), captions `ov-captions.js` and its sheet (3,515).
 
 Nothing a site uses today changes: `video[data-ov-player]`, `OpenVibePlayer.enhance`, `OpenVibeTimeline.create`, the
 class names, the keys and the saved settings are the same, and `OVPlayer` calls them.

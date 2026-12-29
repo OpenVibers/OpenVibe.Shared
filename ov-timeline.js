@@ -1063,10 +1063,13 @@
             landing: () => landing,
             bindVideo(video, { startMs, onLanded = opts.onLanded, landingToleranceMs = opts.landingToleranceMs } = {}) {
                 const base = Number.isFinite(+startMs) ? +startMs : seg.start;
-                let cancelLanding = null;
+                let cancelLanding = null, pending = null;
                 const api = this;
+                // A seek before the media knows its length (no metadata yet: preload=none, a slow line) is kept and done
+                // once it does; set at once it lands at 0. Until then the bar stays where it was sent, not at the media's 0.
+                const settle = () => { if (pending == null || video.readyState < 1) return; const s = pending; pending = null; try { video.currentTime = s; } catch { /* still settling */ } };
                 const onTime = () => {
-                    if (scrubbing) return;
+                    if (scrubbing || pending != null) return;
                     api.setPosition(base + video.currentTime * 1000);
                     // Playing across a gap (M29): skip it smoothly to the next part instead of
                     // landing the playhead in dead air. Scrubbing and paused playback never skip.
@@ -1094,17 +1097,22 @@
                         cancelLanding = cancel;
                         landingCancels.add(cancel);
                     }
-                    try { video.currentTime = Math.max(0, (at - base) / 1000); } catch { /* metadata not ready */ }
+                    pending = Math.max(0, (at - base) / 1000);
+                    settle();
                 };
                 seekHooks.push(hook);
                 boundVideo = video;
                 video.addEventListener('timeupdate', onTime);
                 video.addEventListener('pause', onPause);
+                video.addEventListener('loadedmetadata', settle);
+                video.addEventListener('durationchange', settle);
                 return () => {
                     if (cancelLanding) { cancelLanding(); landingCancels.delete(cancelLanding); cancelLanding = null; }
                     if (boundVideo === video) boundVideo = null;
                     video.removeEventListener('timeupdate', onTime);
                     video.removeEventListener('pause', onPause);
+                    video.removeEventListener('loadedmetadata', settle);
+                    video.removeEventListener('durationchange', settle);
                     const i = seekHooks.indexOf(hook);
                     if (i >= 0) seekHooks.splice(i, 1);
                 };

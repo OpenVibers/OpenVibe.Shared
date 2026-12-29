@@ -9,11 +9,13 @@
  *   live       prefs, player, timeline (live; only with data.timeline, the host's ranges and live edge)
  *   audio      prefs, player, captions
  * `controls` turns a part on (true or its options) or off (false); a name no part has is warned about and left out.
- * Parts: prefs (player-prefs.js: the speed follows the person), player (player.js: the bar, keys, touch, PiP,
- * fullscreen), captions (ov-captions.js), timeline (ov-timeline.js with ov-seek-preview.js: the seek bar with its
- * pictures, in place of the player's own), float (ov-float.js; off unless asked). OVPlayer.use(name, part) adds one.
+ * Parts: prefs (player-prefs.js: speed, volume and mute follow the person), player (player.js: the bar, keys, touch,
+ * PiP, fullscreen), captions (ov-captions.js; only with data.tracks, live cues or a captions track on the media),
+ * timeline (ov-timeline.js: the seek bar in place of the player's own, standing from data.durationMs before the media
+ * knows its length; ov-seek-preview.js only with data.framesUrl), float (ov-float.js; off unless asked).
+ * OVPlayer.use(name, part) adds one; OVPlayer.files(preset, { controls, data }) names the files a create would load.
  * Like player.js it drives only the media element: the host still owns the source, its tech and its data.
- * Only the files a preset needs are loaded, beside this file, when create() runs; no page loads this file first.
+ * Only the files a page needs are loaded, beside this file, when create() runs; no page loads this file first.
  * destroy() takes every part away, the listeners they added included, and gives the <video> back as it was.
  */
 (function (root) {
@@ -56,10 +58,44 @@
     const PARTS = new Map();
     function use(name, part) { PARTS.set(String(name), part); return root.OVPlayer; }
 
+    // Speed, volume and mute follow the person (player-prefs.js: per setting, the newest choice wins). Only a value the
+    // person chose is put on the media, once every part is on (player.js puts back its own per-site volume while it
+    // enhances), and a value is written back only when the media moved from what was last seen on it and from the kept
+    // one: putting a value back is not a new choice (#927: the speed was stamped anew on every page open, so an older
+    // device's speed beat a newer one). A choice made on another tab or device arrives through on() and is put on the
+    // media the same way. A page that mutes its video (muted, autoplay) keeps that mute, and it is not kept as the person's.
+    // The speed is watched from the start (player.js sets none of its own): one picked while the later parts load is the
+    // person's newest choice, kept and left on the media. Volume and mute are watched once every part is on.
+    const SOUND = { rate: 'playbackRate', volume: 'volume', mute: 'muted' };
     use('prefs', { files: ['player-prefs.js'], mount(ctx) {
-        const p = root.OVPlayerPrefs, m = ctx.media, rate = +p.get('rate');
-        if (rate > 0 && m.playbackRate !== rate) m.playbackRate = rate;
-        return on(m, 'ratechange', () => { if (m.playbackRate !== 1.1) p.set('rate', m.playbackRate); });
+        const p = root.OVPlayerPrefs, m = ctx.media, offs = [], seen = {};
+        let gone = false;
+        const kept = (k) => (k === 'mute' ? !!p.get(k) : +p.get(k));
+        const same = (k, v) => (k === 'volume' ? Math.abs(v - kept(k)) < 0.005 : k === 'rate' ? Math.round(v * 4) / 4 === kept(k) : !!v === kept(k));
+        const pageMuted = () => m.hasAttribute('muted') || m.autoplay;
+        const look = (k) => { seen[k] = m[SOUND[k]]; };
+        const put = (k) => {
+            const chosen = typeof p._state !== 'function' || k in p._state().at;
+            if (chosen && !(k === 'mute' && pageMuted()) && !same(k, m[SOUND[k]])) m[SOUND[k]] = kept(k);
+            look(k);
+        };
+        const write = (k) => {
+            const v = m[SOUND[k]];
+            if (v === seen[k]) return;
+            look(k);
+            if (same(k, v) || (k === 'rate' && v === 1.1) || (k === 'mute' && v && pageMuted())) return;   // 1.1: live catch-up
+            p.set(k, k === 'mute' ? !!v : v);
+        };
+        put('rate');
+        offs.push(on(m, 'ratechange', () => write('rate')));
+        ctx.after(() => {
+            if (gone) return;
+            write('rate');   // a speed picked while the later parts loaded, its event not yet out, is kept before put
+            Object.keys(SOUND).forEach(put);
+            offs.push(on(m, 'volumechange', () => { write('volume'); write('mute'); }),
+                p.on((k) => { if (SOUND[k] && !gone) put(k); }));
+        });
+        return () => { gone = true; offs.splice(0).forEach((off) => off()); };
     } });
 
     use('player', { files: ['player.css', 'player.js'],
@@ -82,19 +118,26 @@
             } };
         } });
 
-    use('captions', { files: ['player-prefs.js', 'ov-captions.js'], mount(ctx, o) {
+    // Captions load only when there is something to caption: tracks in data or options, live cues, or a captions or
+    // subtitles track on the media (a <track> is one at once). player.js's own CC still serves a track that comes later.
+    const captionable = (ctx, o) => !!(o.live || [].concat(o.tracks || ctx.data.tracks || []).length ||
+        (ctx.media && [...(ctx.media.textTracks || [])].some((t) => t.kind === 'captions' || t.kind === 'subtitles')));
+    use('captions', { files: ['player-prefs.js', 'ov-captions.js'], when: captionable, mount(ctx, o) {
         const c = root.OVCaptions.attach(ctx.player || ctx.box, { video: ctx.media, ...(ctx.data.tracks ? { tracks: ctx.data.tracks } : {}), ...o });
         return c && { api: c, destroy: () => c.destroy() };
     } });
 
-    use('timeline', { files: ['ov-seek-preview.js', 'ov-timeline.js'], mount(ctx, o) {
+    // The hover pictures' reader only with data.framesUrl; a live bar only with data.timeline (it draws the host's ranges;
+    // without them the player's own bar stays and the timeline's files are not asked for).
+    use('timeline', { files: (ctx) => (ctx.data.framesUrl ? ['ov-seek-preview.js', 'ov-timeline.js'] : ['ov-timeline.js']),
+        when: (ctx, o) => o.mode === 'vod' || !!ctx.data.timeline, mount(ctx, o) {
         const m = ctx.media, d = ctx.data, live = o.mode !== 'vod';
-        if (live && !d.timeline) return null;   // a live bar draws the host's ranges; without them the player's own stays
         const { chapters, ...opts } = o;
         const host = document.createElement('div');
         host.className = 'ovp-timeline';
         const scrub = ctx.player && ctx.player.querySelector('.ov-player-bar > .ov-player-scrub');
-        const ms = () => m.duration * 1000;
+        // The media's length, or data.durationMs while the media has said none (preload=none, a long fragmented MP4).
+        const ms = () => { const own = m.duration * 1000; return own > 0 && own < Infinity ? own : +d.durationMs > 0 ? +d.durationMs : NaN; };
         const vod = () => ({ start: 0, ranges: [{ from: 0, to: ms() }], liveEdge: ms(), windowEnd: ms(), ...(chapters !== false && d.chapters ? { chapters: d.chapters } : {}) });
         let tl = null, detach = null, gone = false;
         const offs = [];
@@ -108,7 +151,8 @@
                 if (typeof o.onAction === 'function') o.onAction(a, atMs, x);
             } });
             detach = tl.bindVideo(m, { startMs: Number.isFinite(d.startMs) ? d.startMs : live ? d.timeline.start : 0 });
-            if (!live) tl.setPosition((m.currentTime || 0) * 1000);
+            // The bar's kept place (broadcastId, or options.position) is played from again; otherwise it shows the media's.
+            if (!live) { const at = tl.position(), now = (m.currentTime || 0) * 1000; if (at > now + 1000 && at < ms() - 2000) tl.seek(at, 'resume'); else tl.setPosition(now); }
             // The bar takes the scrubber's place once its sheet applies; a sheet that never comes leaves the scrubber.
             const css = document.getElementById('ovt-timeline-css');
             if (css && !css.sheet) offs.push(on(css, 'load', place)); else place();
@@ -148,12 +192,25 @@
         return [...PARTS.keys()].filter((k) => want[k]).map((k) => [k, want[k]]);
     }
 
+    const filesOf = (part, ctx, o) => (typeof part.files === 'function' ? part.files(ctx, o) : part.files || []);
+    /** The files create() would ask for (beside this one) for a preset, its controls and its data, a <video> with no tracks. */
+    function files(preset, { controls, data } = {}) {
+        const ctx = { data: data || {}, media: null };
+        const out = [];
+        for (const [name, o] of plan(PRESETS[preset] ? preset : 'recording', controls)) {
+            const part = PARTS.get(name);
+            if (!part.when || part.when(ctx, o)) for (const f of filesOf(part, ctx, o)) if (!out.includes(f)) out.push(f);
+        }
+        return out;
+    }
+
     function create(box, opts = {}) {
         let preset = opts.preset || 'recording';
         if (!PRESETS[preset]) { warn(`no preset is called "${preset}"; using recording`); preset = 'recording'; }
         const media = box && (box.matches('video, audio') ? box : box.querySelector('video, audio'));
         if (!media) throw new TypeError('OVPlayer.create(box): the box holds no <video> or <audio>');
-        const ctx = { box: media === box ? box.parentNode : box, media, data: opts.data || {}, preset, player: null };
+        const afters = [];
+        const ctx = { box: media === box ? box.parentNode : box, media, data: opts.data || {}, preset, player: null, after: (f) => afters.push(f) };
         const mounted = new Map();
         let gone = false;
         const handle = {
@@ -172,18 +229,20 @@
             for (const [name, o] of wanted) {
                 const part = PARTS.get(name);
                 try {
-                    for (const f of part.files || []) await need(f);
+                    if (part.when && !part.when(ctx, o)) continue;
+                    for (const f of filesOf(part, ctx, o)) await need(f);
                     if (gone) break;
                     const r = part.mount(ctx, o);
                     if (r) { mounted.set(name, typeof r === 'function' ? { destroy: r } : r); handle.parts.push(name); }
                 } catch (e) { warn(`${name} is left out: ${e.message}`); }
             }
             if (ctx.mark && !media.hasAttribute('data-ov-player')) media.setAttribute('data-ov-player', '');
+            if (!gone) for (const f of afters.splice(0)) { try { f(); } catch (e) { warn(e.message); } }
             return handle;
         })();
         return handle;
     }
 
-    const api = { create, use, plan, PRESETS, parts: () => [...PARTS.keys()] };
+    const api = { create, use, plan, files, PRESETS, parts: () => [...PARTS.keys()] };
     root.OVPlayer = api;
 })(typeof window !== 'undefined' ? window : globalThis);

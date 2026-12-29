@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>One player: the presets</title>
 <!-- The OVPlayer demo (docs/player.md). Serve the package root and open /docs/player-demo.html; add ?src= (a video),
-     &frames= (a Media timeline address) and &float=1 to try your own. test/ov-player-core-chrome.test.js runs this page. -->
+     &frames= (a Media timeline address), &captions=1 and &float=1 to try your own. test/ov-player-core-chrome.test.js runs this page. -->
 <style>
 :root { color-scheme: light dark; }
 body { margin: 0; background: var(--bg-page, Canvas); color: var(--text-primary, CanvasText); font: 16px/1.5 system-ui, sans-serif; }
@@ -40,12 +40,15 @@ h1 { font-size: 1.5rem; margin: 0 0 8px; }
     const video = document.querySelector('video');
     if (q.get('src')) video.src = q.get('src');
     const data = q.get('frames') ? { framesUrl: q.get('frames') } : {};
+    // Captions load only for a video that has some: &captions=1 gives this one an English track.
+    if (q.get('captions')) data.tracks = [{ lang: 'en', label: 'English', cues: [{ from: 0, to: 3600000, text: 'Hello from the one player' }] }];
     if (preset === 'live') {
         // A live bar draws the host's ranges: here the last hour, its first moment at the video's zero.
         const now = Date.now(), start = now - 3600000;
         Object.assign(data, { startMs: start, timeline: { start, ranges: [{ from: start, to: now }], liveEdge: now } });
     }
-    window.demoPlayer = OVPlayer.create(document.querySelector('.box'), { preset, data, controls: q.get('float') ? { float: true } : {} });
+    window.demoOptions = { preset, data, controls: q.get('float') ? { float: true } : {} };
+    window.demoPlayer = OVPlayer.create(document.querySelector('.box'), window.demoOptions);
 })();
 </script>
 </body>
