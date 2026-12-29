@@ -6,6 +6,7 @@
  * `box` holds the <video> (or is it). A preset is data: which parts, with which options (OVPlayer.PRESETS):
  *   recording  prefs, player, captions, timeline (vod; hover pictures from data.framesUrl, chapters from data.chapters)
  *   clip       prefs, player, captions, timeline (vod, no chapters)
+ *              (both: player { narrow: 520 }, one slim row with the rest behind More while the picture is phone-wide)
  *   live       prefs (liveEdge: 1x at the live edge, the kept speed on a rewind), player, timeline (live; only with
  *              data.timeline or a ranges() of the host's, its ranges and live edge; seek/playhead/mount hand the bar to a
  *              host's own picture)
@@ -124,8 +125,11 @@
         return () => { gone = true; offs.splice(0).forEach((off) => off()); };
     } });
 
-    // In place (a host's own picture), the row that fits the live timeline beside it (ov-player-row.js and its sheet).
-    use('player', { files: (c, o) => ['player.css', 'player.js', ...(o.inPlace ? ['ov-player-row.css', 'ov-player-row.js'] : [])],
+    // In place (a host's own picture), the row that fits the live timeline beside it (ov-player-row.js and its sheet). With
+    // `narrow` (recording and clip: 520) a player gets the same row while it is that wide or less, and its files only then.
+    const ROW = ['ov-player-row.css', 'ov-player-row.js'];
+    const narrow = (n, o) => !!n && +o.narrow > 0 && n.clientWidth > 0 && n.clientWidth <= +o.narrow;
+    use('player', { files: (c, o) => ['player.css', 'player.js', ...(o.inPlace || narrow(c.box, o) ? ROW : [])],
         // player.js enhances every video[data-ov-player] when it loads: the mark waits until this part has enhanced it.
         prepare(ctx) { if (!root.OpenVibePlayer && ctx.media.hasAttribute('data-ov-player')) { ctx.mark = true; ctx.media.removeAttribute('data-ov-player'); } },
         mount(ctx, o) {
@@ -136,8 +140,17 @@
             if (ctx.mark) m.setAttribute('data-ov-player', '');
             const wrap = api.root;
             ctx.player = wrap;
-            if (o.inPlace && root.OVPlayerRow) offs.push(root.OVPlayerRow.fit(wrap));
+            let gone = false;
+            const fit = () => { if (!gone && root.OVPlayerRow) offs.push(root.OVPlayerRow.fit(wrap, o.inPlace ? {} : { narrow: +o.narrow })); };
+            if (o.inPlace || (+o.narrow > 0 && root.OVPlayerRow)) fit();
+            else if (+o.narrow > 0 && root.ResizeObserver) {
+                // A wide picture that turns phone-wide (a phone turned upright, a window made narrow) loads the row then.
+                const seen = new root.ResizeObserver(() => { if (!narrow(wrap, o)) return; seen.disconnect(); ROW.reduce((p, f) => p.then(() => need(f)), Promise.resolve()).then(fit, (e) => warn(e.message)); });
+                seen.observe(wrap);
+                offs.push(() => seen.disconnect());
+            }
             return { api, move(next) { controls = next.hasAttribute('controls'); run(() => api.setMedia(next)); }, destroy() {
+                gone = true;
                 offs.splice(0).forEach((off) => off());
                 const v = api.video;
                 if (!ours || !wrap || !wrap.parentNode) return;
@@ -253,8 +266,8 @@
     } });
 
     const PRESETS = Object.freeze({
-        recording: { prefs: {}, player: {}, captions: {}, timeline: { mode: 'vod' } },
-        clip: { prefs: {}, player: {}, captions: {}, timeline: { mode: 'vod', chapters: false } },
+        recording: { prefs: {}, player: { narrow: 520 }, captions: {}, timeline: { mode: 'vod' } },
+        clip: { prefs: {}, player: { narrow: 520 }, captions: {}, timeline: { mode: 'vod', chapters: false } },
         live: { prefs: { liveEdge: true }, player: {}, timeline: {} },
         audio: { prefs: {}, player: { label: 'Sound player' }, captions: {} },
     });

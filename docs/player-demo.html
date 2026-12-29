@@ -11,7 +11,8 @@
      it is, the host's own buttons stand in the row, Fullscreen fills the stage with its chat; &canvas=1 draws the picture
      on a canvas (JSMpeg), whose play, volume and mute go to the host. &feed=1 feeds the bar the way Live's rewind does:
      the ranges come a moment later from the host (ranges()), its highlights are their markers, and each recording
-     part has its own hover pictures (framesAt). test/ov-player-core-chrome.test.js and
+     part has its own hover pictures (framesAt). &timeline=0 leaves a recording the player's own scrubber, and &edge=1
+     runs the picture edge to edge, as on a phone. test/ov-player-core-chrome.test.js and
      test/ov-player-host-feed-chrome.test.js run this page. -->
 <style>
 :root { color-scheme: light dark; }
@@ -61,6 +62,9 @@ h1 { font-size: 1.5rem; margin: 0 0 8px; }
         Object.assign(data, { startMs: start, timeline: { start, ranges: [{ from: start, to: now }], liveEdge: now } });
     }
     const controls = q.get('float') ? { float: true } : {};
+    // &timeline=0: a recording with the player's own scrubber; &edge=1: the picture runs edge to edge, as on a phone.
+    if (q.get('timeline') === '0') controls.timeline = false;
+    if (q.get('edge')) document.querySelector('main').style.padding = '0';
     if (preset === 'live' && q.get('host')) {
         // The host plays the earlier part (its first half) or the recording, each from its own zero, or live.
         const t = data.timeline, mid = t.start + (t.liveEdge - t.start) / 2, overlay = document.createElement('div');

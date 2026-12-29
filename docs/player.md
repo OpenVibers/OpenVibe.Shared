@@ -37,7 +37,8 @@ The parts, each a file that works on its own too:
   - `liveEdge: true` (on in `live` only): the kept speed plays on a rewind, the live edge plays 1x, and a speed picked
     there is kept for the next rewind. `controls: { prefs: { liveEdge: false } }` puts the kept speed on live too.
 - **player** (`player.js`, `player.css`): play, the bar, volume, time, captions and AD buttons, speed, PiP, fullscreen,
-  keys and touch, exactly as `video[data-ov-player]` gets them. Options are `OpenVibePlayer.enhance`'s.
+  keys and touch, exactly as `video[data-ov-player]` gets them. Options are `OpenVibePlayer.enhance`'s, plus `narrow`
+  (recording and clip: 520), the width at or under which the picture gets one slim row (below).
 - **captions** (`ov-captions.js`): `OVCaptions.attach` on the player; its options are attach's. It loads only when there
   is something to caption: `data.tracks` (or `tracks`), `live: true`, or a captions or subtitles track on the media. A
   video without any gets no captions file and no CC button; player.js's own CC serves a track that comes later.
@@ -157,6 +158,28 @@ holds the one row at 320, 390 and 1280 px, with a mouse and on touch: every cont
 other, each is 44 px high on touch, what is left over is behind More and still works, and a press in the middle of the
 picture and 60 px above the track is the host's.
 
+### A recording or a clip on a phone
+
+On a phone-wide picture (520 px or less, the player's own width) a recording or a clip has the same one row
+(`ov-player-row.js` and its sheet), instead of the track with its times, the timeline's buttons and the player's row:
+
+- Under the track (16 px high, the timeline's or the player's own scrubber): Play, the sound, the time, Back 10 s when
+  it fits, More and Full screen. On a touch screen the volume slider steps out (the phone's buttons set the volume), so
+  Back 10 s fits at 320 px.
+- Share, Start, Previous and Next moment, the captions, audio description, speed and picture in picture are always in
+  More's menu. Escape or a press outside closes it.
+- The bar covers 78 px of the picture on touch (74 with a mouse): at 390 px, a 201 px picture keeps 123 px clear. The
+  hover or drag picture then has room for a picture beside its time, above the finger, inside the player.
+- The files load only when the picture is that narrow. A picture that turns phone-wide later (a window made narrow, a
+  phone turned upright) loads them then; one that grows gets the full bar back. Each way the place, the sound and the
+  focus stay: a focused button keeps the focus, or More gets it when the button went into the closed menu.
+- Wider than 520 px nothing changes: at 521 and 1280 px the player is pixel for pixel as before.
+  `controls: { player: { narrow: 0 } }` keeps the full bar at every width.
+
+`docs/player-demo.html?preset=recording&edge=1` runs the picture edge to edge, and `&timeline=0` leaves a recording the
+player's own scrubber. `test/ov-player-core-chrome.test.js` (checkPhone, checkTurn) holds it at 320, 390, 520, 521 and
+1280 px, mouse and touch, dark and light, for a recording with and without a timeline and for a clip.
+
 ### The strip above the track
 
 In every player the seek bar in the bar keeps a strip above its track for the hover picture. A press on that strip,
@@ -171,9 +194,9 @@ tracks and no hover pictures (`test/ov-player-core.test.js` holds them to `PLAYE
 
 | Preset | 4.565.0 | Now |
 | --- | --- | --- |
-| `recording`, `clip` | 36,598 | 33,296 |
-| `live` | 33,083 | 21,638 |
-| `audio` | 23,112 | 21,638 |
+| `recording`, `clip` | 36,598 | 33,475 |
+| `live` | 33,083 | 21,817 |
+| `audio` | 23,112 | 21,817 |
 
 Hover pictures add `ov-seek-preview.js` (1,970), captions `ov-captions.js` and its sheet (3,515), a canvas
 `ov-player-canvas.js` (about 700). The shared bar on a host's picture added 881 to every preset, in the core,
@@ -181,7 +204,8 @@ Hover pictures add `ov-seek-preview.js` (1,970), captions `ov-captions.js` and i
 live host, added 93 to `live` and `audio`, and 138 to `recording` and `clip` (with `ov-timeline.js`). The strip above
 the track left to the picture, and loading the one row with `inPlace`, added 14 to each preset: player.css lost the
 declarations a later rule with the same selector always overrode, so the budgets hold. The one row itself is in
-`ov-player-row.js` and its sheet, which only an `inPlace` player loads.
+`ov-player-row.js` and its sheet, which only an `inPlace` player loads. The one row on a phone-wide recording or clip
+added 156 to each preset, in the core (the row's own files load only on such a picture).
 
 Nothing a site uses today changes: `video[data-ov-player]`, `OpenVibePlayer.enhance`, `OpenVibeTimeline.create`, the
 class names, the keys and the saved settings are the same, and `OVPlayer` calls them.
