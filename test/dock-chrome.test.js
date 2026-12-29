@@ -700,6 +700,8 @@ const NO_FLOATING = "!document.querySelector('#ovdk-pill, .ovdk-pill') && [...do
             assert.strictEqual(me.name, 'Juniper', 'its name');
             assert.match(me.text, /Ready · \$0\.12 of \$1\.00 today/, 'its state and today\'s spend');
             assert.strictEqual(me.go, 'Pause Juniper', 'and Pause in its settings');
+            // `is-in` comes with the frame after the sheet's own: on a busy machine the click looked for it too early (12-28, twice).
+            await until(p, "!!document.querySelector('.ovse-sheet.is-in .ovse-sheet-h button')", 'the sheet is in');
             await p.evaluate("document.querySelector('.ovse-sheet.is-in .ovse-sheet-h button').click()");
             await p.evaluate("document.querySelector('.ovs-door-host .ovse-dclose').click()");
             await until(p, "!!document.querySelector('.ovs-door-host .ovse-compose textarea[data-ov-trending=\"off\"]')", 'the writing box, without ghost suggestions');
