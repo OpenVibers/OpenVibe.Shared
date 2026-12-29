@@ -291,6 +291,18 @@
             if (p && p.open === true) return 'open:' + JSON.stringify(offers);
             return p && p.open === false && p.title ? 'closed:' + JSON.stringify(p) : 'unknown';
         }
+        /**
+         * Billing said of a purchase that payments are closed since this sheet read them (its 409 billing.payments_closed, or
+         * a retried key answered from what it did): the checkout shows Billing's words in place of the form, as a fresh closed
+         * answer would, until the next read says more. False when `p` is not a closed answer with its words.
+         */
+        function closedNow(form, kind, p) {
+            if (!p || typeof p !== 'object' || p.open !== false || !p.title || !live || disposed) return false;
+            data = { ...data, checkout: { ...(data.checkout || {}), payments: p, providers: [] } };
+            const now = document.activeElement;
+            if (form.isConnected) checkout(kind, { focus: !now || now === document.body || form.contains(now) });
+            return true;
+        }
         const drawn = new WeakMap();   // each checkout form: its kind and the payState it was drawn for
         /**
          * A checkout drawn for an older payState is drawn again; focus follows it only when it was in it. `focused` is what
@@ -422,18 +434,24 @@
                         ...(kind === 'vibes' ? { vibes: Math.round(Number(input.value) * unit) } : { amount_cents: Number(input.value) }) };
                     input.disabled = true; provider.disabled = true;
                     const result = await request(kind === 'vibes' ? '/api/v1/me/vibes/buy' : '/api/v1/me/wallet/topups', 'POST', attempt);
+                    // The same key sent again after payments closed is answered from what it did: paid and booked, with no
+                    // checkout link and Billing's closed words. Before, the sheet said "Checkout is unavailable." over the form.
+                    if (result && !result.checkout_url && result.intent && result.intent.status === 'settled' && closedNow(form, kind, result.payments)) {
+                        let fresh = true;
+                        try { await refreshWallet(); } catch { fresh = false; }
+                        if (disposed) return;
+                        if (fresh) render();
+                        status.classList.remove('is-error');
+                        status.textContent = fresh ? 'This payment went through: what you bought is in your balance.'
+                            : 'This payment went through. Open Wallet again to see your new balance.';
+                        return;
+                    }
                     if (!checkoutAllowed(result.checkout_url, providers, attempt.provider)) throw new Error('Checkout is unavailable.');
                     root.location.assign(result.checkout_url);
                 } catch (e) {
                     submit.disabled = false;
-                    // Billing closed payments after this sheet read them (the review of #1012): its refusal says so with its
-                    // words; the checkout shows them in place of the form, as a fresh closed answer would, until the next read.
-                    const closed = e && e.code === 'billing.payments_closed' && e.details && e.details.payments;
-                    if (closed && closed.open === false && closed.title && live && !disposed) {
-                        data = { ...data, checkout: { ...(data.checkout || {}), payments: closed, providers: [] } };
-                        const now = document.activeElement;
-                        if (form.isConnected) checkout(kind, { focus: !now || now === document.body || form.contains(now) });
-                    }
+                    // Billing closed payments after this sheet read them (the review of #1012): its refusal says so with its words.
+                    if (e && e.code === 'billing.payments_closed') closedNow(form, kind, e.details && e.details.payments);
                     message(e);
                 }
             });
