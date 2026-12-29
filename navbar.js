@@ -627,6 +627,8 @@
     // The attribute a name wears: data-ov-subject="usr_…", or nothing when the data carries no subject.
     const subjectAttr = (data) => { const s = subjectOf(data); return s ? ` data-ov-subject="${s}"` : ''; };
     let itemsReady = null;
+    // Any items.js tag: the navbar's, the feed's (ov-home.js) or one the page wrote itself.
+    const ITEMS_TAG = 'script#ov-items-loader, script[data-ov-items], script[src$="/items.js"], script[src*="/items.js?"]';
     /** items.css and items.js, once a page, the first time a name needs them. */
     function items(then) {
         try {
@@ -640,8 +642,17 @@
         if (!itemsReady) {
             itemsReady = new Promise((resolve) => {
                 try {
+                    // An items.js the page already has (the feed's, or one the page wrote itself) is waited for, never
+                    // loaded a second time (12-29: openvibe.community/pulse fetched it twice).
+                    const prev = document.querySelector(ITEMS_TAG);
+                    if (prev) {
+                        prev.addEventListener('load', () => resolve(true), { once: true });
+                        prev.addEventListener('error', () => resolve(false), { once: true });
+                        setTimeout(() => resolve(!!root.OpenVibeItems), 5000);
+                        return;
+                    }
                     const sc = document.createElement('script');
-                    sc.id = 'ov-items-loader'; sc.src = siblingV('items.js'); sc.async = true;
+                    sc.id = 'ov-items-loader'; sc.src = siblingV('items.js'); sc.async = true; sc.setAttribute('data-ov-items', '');
                     sc.onload = () => resolve(true); sc.onerror = () => resolve(false);
                     document.head.appendChild(sc);
                 } catch { resolve(false); }
