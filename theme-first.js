@@ -19,7 +19,8 @@
         }
         if (!P) P = JSON.parse(localStorage.getItem('ov_paint') || 'null');
         // Its display settings (ov_display, or carried): what the system decided is asked again, never kept as a choice.
-        D = D || JSON.parse(localStorage.getItem('ov_display')) || {};
+        // A broken one reads as the defaults (theme-loader.js's readDisplay()), and the paint goes on.
+        try { D = D || JSON.parse(localStorage.getItem('ov_display')) || {}; } catch (e) { D = {}; }
         if (P && P.k && !(P.f === 0 && document.querySelector('link[href*="theme-season.css"]'))) {
             var A = P.a || {}, k = P.k, o = P.o || {};
             // Calm not chosen was the system's (an older record keeps it): the motion line below decides.

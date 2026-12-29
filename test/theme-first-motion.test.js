@@ -122,8 +122,21 @@ r = first({ store: { ...old, ov_display: JSON.stringify({ motion: 'auto' }) }, r
 assert.strictEqual(r.attrs['data-ov-motion'], undefined, 'Auto said in so many words: the same');
 r = first({ store: { ...old, ov_display: JSON.stringify({ motion: 'reduced' }) }, reduce: false });
 assert.strictEqual(r.attrs['data-ov-motion'], 'reduced', 'an old record with Calm chosen keeps it');
-r = first({ store: { ...old, ov_display: '{broken' }, reduce: false });
-assert.deepStrictEqual(r.attrs, {}, 'a broken display record throws nothing (the loader paints as before)');
+// malformed-display-keeps-first-paint (12-29, the review of #1405): a broken ov_display threw inside the one try, so the
+// first frame lost a valid paint and the system's Reduce with it. Now it reads as the defaults, as theme-loader.js's
+// readDisplay() does: motion and scheme Auto. The absent and the valid record are the controls.
+const nordPaint = paint({ 'data-theme': 'nord', 'data-theme-mode': 'dark' }, { f: 1 });
+for (const [name, display] of [['malformed', { ov_display: '{broken' }], ['absent', {}], ['valid', { ov_display: JSON.stringify({ motion: 'auto' }) }]]) {
+    r = first({ store: { ...display }, reduce: true });
+    assert.deepStrictEqual([r.attrs, r.links.length], [{ 'data-ov-motion': 'reduced' }, 1], `${name} display, no paint, system Reduce: Calm and the display styles`);
+    r = first({ store: { ...nordPaint, ...display }, reduce: true });
+    assert.deepStrictEqual([r.attrs['data-theme'], r.attrs['data-theme-mode'], r.attrs['data-ov-motion'], r.props['--bg-primary'], r.props['--text-primary'], r.props['color-scheme'], r.links.length],
+        ['nord', 'dark', 'reduced', K[0], K[6], 'dark', 1], `${name} display, Nord paint, system Reduce: Nord's colours and Calm`);
+    r = first({ store: { ...nordPaint, ...display }, reduce: false });
+    assert.deepStrictEqual([r.attrs['data-theme'], r.attrs['data-ov-motion'], r.props['--bg-primary'], r.links.length], ['nord', undefined, K[0], 0], `${name} display, Nord paint, full motion: Nord, nothing more`);
+    r = first({ store: { ...old, ...display }, reduce: false });
+    assert.deepStrictEqual([r.attrs['data-theme'], r.attrs['data-ov-motion']], ['nord', undefined], `${name} display: an old record's derived Calm is dropped (motion reads Auto)`);
+}
 
 // Light and Dark on Auto: the system was light at the last visit and is dark now.
 const auto = { ...nord, ov_display: JSON.stringify({ scheme: 'auto', at: NOW - 5000 }) };
