@@ -1,5 +1,11 @@
 # Changelog
 
+## 4.573.0 — 2026-12-29
+
+- One WebSite a page by its own name, items.js once, devblog tags readable (#1382)
+- Shared player: a host's own rewind feeds the bar, and an in-place live player leaves the picture to its host (#1383)
+- Captions: the named captions box is a group (#1380)
+
 ## 4.572.0 — 2026-12-29
 
 - Wallet: a purchase sent again after payments closed says it went through (#1308)
