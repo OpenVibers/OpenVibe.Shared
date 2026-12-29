@@ -1,5 +1,12 @@
 # Changelog
 
+## 4.574.0 — 2026-12-29
+
+- Frame: the last restyles its own scripts forced at start, and a class on <html> no longer restyles the page (#1392)
+- Shared player: a recording or clip on a phone has one slim row of controls (#1393)
+- Theme loader's size check counts what a visitor gets, not the source with its notes (#1395)
+- Frame: a short page with the bottom bar has no empty scroll, and its footer ends at the bar (#1396)
+
 ## 4.573.0 — 2026-12-29
 
 - One WebSite a page by its own name, items.js once, devblog tags readable (#1382)
