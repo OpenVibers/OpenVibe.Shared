@@ -37,7 +37,10 @@ const BUDGETS = Object.freeze({
 // setMedia moving every part to a new element: +881 bytes over core, player.js and player.css (the canvas stand-in is
 // its own file, ov-player-canvas.js, loaded only for a host's canvas). 12-29: 100 more for the names and hashes of
 // ov-player-row.css and ov-player-row.js in PARTS_REV (the row on a phone-wide picture; the files load only in place).
-const PLAYER_PRESETS = Object.freeze({ recording: 33400, clip: 33400, live: 21900, audio: 21900 });
+// 12-29: 200 more for recording and clip: on a phone-wide picture (520 px or less) they get the same one row (ov-player-row.js,
+// loaded only then), and a picture that turns phone-wide loads it later: +156 bytes in ov-player-core.js, which every
+// preset loads (live and audio still hold, at 21 817).
+const PLAYER_PRESETS = Object.freeze({ recording: 33600, clip: 33600, live: 21900, audio: 21900 });
 
 const kb2 = (n) => (n / KB).toFixed(2);
 // The smallest budget, in tenths of a KB, that holds `bytes`.

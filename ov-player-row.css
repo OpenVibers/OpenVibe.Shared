@@ -22,3 +22,15 @@
 .ov-player.is-more .ov-player-bar { z-index: 5; }
 /* The big Play button stands in the picture above the row, never on the track. */
 .ov-player.is-one-row .ov-player-big { top: calc(50% - 48px); }
+/* A recording or a clip on a phone-wide picture (.is-phone-row: the player is 520 px or less, OVPlayerRow.fit's narrow):
+   the same one row, slim (78 px of the picture on touch), with the player's time after the sound; the timeline's
+   line of times steps out and the track is 16 px, as the player's own scrubber, which takes the track's place without a
+   timeline. Speed and picture in picture, off a phone's bar, are in More. */
+.ov-player.is-phone-row .ov-player-bar { padding: 16px 6px 2px; }
+.ov-player.is-phone-row .ov-player-scrub { flex: 0 0 100%; order: -2; }
+.ov-player.is-phone-row .ov-player-time { display: inline-flex; order: -1; }
+.ov-player.is-phone-row .ovtl-times { display: none; }
+.ov-player.is-phone-row .ovtl-track { height: 16px; }
+/* On a touch screen the phone's own buttons set the volume: Mute stays, the slider steps out for Back 10 s. */
+@media (pointer: coarse) { .ov-player.is-phone-row .ov-player-volume-slider { display: none; } }
+.ov-player-more-menu > .ov-player-speed, .ov-player-more-menu > .ov-player-pip { display: inline-grid; }

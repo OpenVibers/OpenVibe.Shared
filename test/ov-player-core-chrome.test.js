@@ -24,6 +24,12 @@
 // and on no other, each is 44 px high on touch, what does not fit is behind More (pressed for real, and its buttons still
 // do what they say), and a press in the middle of the picture and 60 px above the track is the host's; and in a
 // recording, a press on the strip above the track, and where the hover picture floats, reaches the picture.
+// And a recording or a clip on a phone-wide picture (checkPhone, openvibe.media/v/7395 at 390 px on 12-29: three rows over
+// 145 px of a 201 px picture), at 320, 390, 520, 521 and 1280, mouse and touch, dark and light, with and without a
+// timeline: one row (Play, the sound, the time, Back 10 s, More, Full screen) covering at most 84 px, the rest behind
+// More (its menu closes on a press outside and on Escape), 44 px targets on touch, the drag picture whole above the
+// finger, and from 521 px up neither the row nor its files; and a picture turned from 1280 to 390 and back (checkTurn)
+// keeps its place, its sound, the focus and the keyboard order.
 const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
@@ -89,6 +95,9 @@ const FILES = { prefs: ['player-prefs.js'], player: ['player.css', 'player.js'],
 async function check(browser, base, preset, width, mode, captions) {
     const label = `${preset} at ${width}, ${mode}${captions ? ', with captions' : ''}`;
     const touch = width < 700;
+    // A recording or a clip on a phone-wide picture (the demo's is 358 px at 390) has the one row: its files, and the
+    // speed and the captions behind More.
+    const phone = touch && (preset === 'recording' || preset === 'clip');
     const p = await h.openPage(browser, await browser.newContext(), { width, height: touch ? 844 : 800 });
     const ev = (js) => p.evaluate(js);
     const centre = (sel) => ev(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return null; const r = e.getBoundingClientRect();
@@ -125,7 +134,7 @@ async function check(browser, base, preset, width, mode, captions) {
         const parts = await ev('window.demoPlayer.ready.then((x) => x.parts.slice())');
         assert.deepStrictEqual(parts, PARTS[preset].filter((n) => captions || n !== 'captions'), `${label}: the preset's parts are on`);
         const loaded = await ev(`[...document.querySelectorAll('script[src], link[rel="stylesheet"]')].map((n) => new URL(n.src || n.href).pathname.slice(1)).filter((f) => f !== 'ov-player-core.js')`);
-        const want = [...new Set(parts.flatMap((n) => FILES[n]))].sort();
+        const want = [...new Set([...parts.flatMap((n) => FILES[n]), ...(phone ? ['ov-player-row.css', 'ov-player-row.js'] : [])])].sort();
         assert.deepStrictEqual([...new Set(loaded.filter((f) => !/^ov-(timeline|captions)\.css$/.test(f)))].sort(), want, `${label}: only the files the preset needs (${loaded.join(', ')})`);
 
         if (!captions) assert.ok(await ev(`!document.querySelector('.ovc-cc') && (!document.querySelector('.ov-player-cc') || document.querySelector('.ov-player-cc').hidden)`), `${label}: no CC button on a video with no captions`);
@@ -185,14 +194,26 @@ async function check(browser, base, preset, width, mode, captions) {
         await h.eventually(async () => assert.ok(await ev('document.querySelector("video").paused'), `${label}: Pause pauses`));
         await control('.ov-player-mute', 'Mute');
         await h.eventually(async () => assert.ok(await ev('document.querySelector("video").muted'), `${label}: Mute mutes`));
-        // Speed: player.css keeps it (and PiP) off a phone's bar (520 px and under), as it does today.
-        if (touch) assert.strictEqual(await ev(`getComputedStyle(document.querySelector('.ov-player-speed')).display`), 'none', `${label}: no Speed on a phone's bar, as today`);
+        // On the one row a button may be behind More: More is pressed first.
+        const more = async (sel) => {
+            if (!phone || !(await ev(`!!document.querySelector('.ov-player-more-menu ${sel}')`))) return;
+            await control('.ov-player-more', 'More');
+            await h.eventually(async () => assert.ok(await ev(`!document.querySelector('.ov-player-more-menu').hidden`), `${label}: More opens its menu`));
+        };
+        // Speed: player.css keeps it (and PiP) off a phone's bar (520 px and under), as it does today; the one row has
+        // it behind More.
+        if (phone) {
+            await more('.ov-player-speed');
+            await control('.ov-player-speed', 'Speed in More');
+            await h.eventually(async () => assert.deepStrictEqual(await ev('[document.querySelector("video").playbackRate, OVPlayerPrefs.get("rate")]'), [1.25, 1.25], `${label}: Speed in More changes the speed, and it is kept`));
+        } else if (touch) assert.strictEqual(await ev(`getComputedStyle(document.querySelector('.ov-player-speed')).display`), 'none', `${label}: no Speed on a phone's bar, as today`);
         else {
             await control('.ov-player-speed', 'Speed');
             await h.eventually(async () => assert.deepStrictEqual(await ev('[document.querySelector("video").playbackRate, OVPlayerPrefs.get("rate")]'), [1.25, 1.25], `${label}: Speed changes the speed, and it is kept`));
         }
         if (parts.includes('captions')) {
             const cc = (await ev(`(() => { const b = document.querySelector('.ov-player-cc'); return b && !b.hidden; })()`)) ? '.ov-player-cc' : '.ovc-cc';
+            await more(cc);
             await control(cc, 'Captions');
             await h.eventually(async () => assert.ok(await ev('!document.querySelector(".ovc-menu").hidden'), `${label}: Captions opens the caption choices`));
             await ev(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
@@ -574,6 +595,165 @@ async function checkStrip(browser, base, width, mode) {
     }
 }
 
+// A recording or a clip on a phone-wide picture (openvibe.media/v/7395 at 390 px, 12-29: three rows over 145 px of a
+// 201 px picture). The picture runs edge to edge (&edge=1), so 520 and 521 are its own width.
+const ROW = ['ov-player-row.css', 'ov-player-row.js'];
+async function checkPhone(browser, base, { width, touch, mode, preset, timeline }) {
+    const label = `the ${preset}${timeline ? '' : ' without a timeline'} at ${width}, ${touch ? 'touch' : 'mouse'}, ${mode}`;
+    const phone = width <= 520;
+    const p = await h.openPage(browser, await browser.newContext(), { width, height: 844 });
+    const ev = (js) => p.evaluate(js);
+    await p.send('Emulation.setTouchEmulationEnabled', { enabled: touch, maxTouchPoints: touch ? 5 : 1 });
+    const press = async (x, y) => {
+        if (touch) {
+            await p.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+            await p.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+        } else for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) await p.send('Input.dispatchMouseEvent', { type, x, y, button: type === 'mouseMoved' ? 'none' : 'left', clickCount: 1 });
+    };
+    const awake = () => ev(`document.querySelector('.ov-player').classList.remove('is-idle')`);
+    // The controls that show, outside the menu or in it: where each is and what is on top at its centre.
+    const shown = (scope) => ev(`(() => { const v = document.querySelector('video').getBoundingClientRect(), b = document.querySelector('.ov-player-bar').getBoundingClientRect();
+        const list = [...document.querySelectorAll(${JSON.stringify(scope)})].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== 'hidden'; })
+            .map((e) => { const r = e.getBoundingClientRect(), at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+                return { name: e.getAttribute('aria-label') || String(e.className), cls: String(e.className), l: r.left, t: r.top, r: r.right, b: r.bottom, top: !!at && (at === e || e.contains(at)) }; });
+        return { pic: { l: v.left, t: v.top, r: v.right, b: v.bottom }, bar: b.top, list }; })()`);
+    const fits = (pic, list, where) => {
+        for (const c of list) {
+            assert.ok(c.l >= pic.l - 0.5 && c.r <= pic.r + 0.5 && c.t >= pic.t - 0.5 && c.b <= pic.b + 0.5, `${label}: ${c.name} lies whole on the picture${where}`);
+            assert.ok(c.top, `${label}: nothing covers ${c.name}${where}`);
+            if (touch && /btn/.test(c.cls)) assert.ok(c.b - c.t >= 44 - 0.5 && c.r - c.l >= 44 - 0.5, `${label}: ${c.name} is a 44 px target on touch${where} (${c.r - c.l}×${c.b - c.t})`);
+        }
+        for (const [i, a] of list.entries()) for (const b of list.slice(i + 1)) {
+            assert.ok(Math.min(a.r, b.r) - Math.max(a.l, b.l) <= 0.5 || Math.min(a.b, b.b) - Math.max(a.t, b.t) <= 0.5, `${label}: ${a.name} and ${b.name} do not lie on each other${where}`);
+        }
+    };
+    try {
+        await p.goto(`${base}/docs/player-demo.html?preset=${preset}&edge=1${timeline ? '&frames=/v1/timelines/med_demo' : '&timeline=0'}&captions=1`, { maxMs: 8000 });
+        await ev(`document.documentElement.style.colorScheme = '${mode}'`);
+        await ev('window.demoPlayer.ready.then(() => true)');
+        if (timeline) await h.eventually(async () => assert.ok(await ev(`!!document.querySelector('.ov-player-bar > .ovp-timeline .ovtl-track')`), `${label}: the seek bar is in the bar`), { timeout: 8000 });
+        assert.strictEqual(await ev(`document.querySelector('video').getBoundingClientRect().width`), Math.min(width, 960), `${label}: the picture is ${Math.min(width, 960)} px wide (the demo's main is 960 at most)`);
+        const loaded = await ev(`[...document.querySelectorAll('script[src], link[rel="stylesheet"]')].map((n) => new URL(n.src || n.href).pathname.slice(1))`);
+        assert.deepStrictEqual(ROW.map((f) => loaded.includes(f)), [phone, phone], `${label}: the row's files load ${phone ? 'on a phone-wide picture' : 'only on a phone-wide picture'} (${loaded.join(', ')})`);
+        await awake();
+        if (!phone) {
+            assert.ok(await ev(`!document.querySelector('.ov-player.is-one-row, .ov-player-more')`), `${label}: wider than 520 px the bar is as it was`);
+            return;
+        }
+        // One slim row under the track: Play, the sound, the time, Back 10 s, More, Full screen; the rest in More.
+        const row = await h.eventually(async () => {
+            const r = await shown('.ov-player-bar button:not(.ov-player-more-menu *), .ov-player-time, .ov-player-volume-slider');
+            fits(r.pic, r.list, '');
+            return r;
+        });
+        const play = row.list.find((c) => /ov-player-play/.test(c.cls));
+        assert.ok(row.list.every((c) => Math.abs((c.t + c.b) / 2 - (play.t + play.b) / 2) <= 3), `${label}: one row (${row.list.map((c) => `${c.name}@${Math.round(c.t)}`).join(', ')})`);
+        const names = row.list.map((c) => c.name);
+        for (const n of ['Play (k)', 'Mute (m)', 'ov-player-time', 'More', 'Fullscreen (f)']) assert.ok(names.includes(n), `${label}: ${n} is in the row (${names.join(', ')})`);
+        const folded = await ev(`[...document.querySelectorAll('.ov-player-more-menu button')].map((b) => b.getAttribute('aria-label'))`);
+        const want = [...(timeline ? ['Start from the beginning', 'Previous moment', 'Next moment', 'Share at this moment'] : []), 'Playback speed: 1×'];
+        for (const n of want) assert.ok(folded.includes(n), `${label}: ${n} is in More (${folded.join(', ')})`);
+        assert.ok(folded.some((n) => /^Captions/.test(n)) || !(await ev(`(() => { const b = document.querySelector('.ov-player-cc'); return !!b && !b.hidden; })()`)), `${label}: the captions are in More`);
+        if (timeline && touch) assert.ok(names.includes('Back 10 seconds'), `${label}: Back 10 s fits the row on a touch screen`);
+        const cover = row.pic.b - Math.min(row.bar, ...row.list.map((c) => c.t));
+        assert.ok(cover <= 84, `${label}: the bar covers ${cover} px of the ${row.pic.b - row.pic.t} px picture, at most 84`);
+        assert.ok(await ev('document.documentElement.scrollWidth <= innerWidth'), `${label}: no sideways scroll`);
+
+        // The hover picture (a drag on touch) shows a picture, above the finger, whole inside the player.
+        if (timeline) {
+            const t = await ev(`(() => { const r = document.querySelector('.ovtl-track').getBoundingClientRect(); return { x: r.left + r.width * 0.06, y: r.top + r.height / 2, top: r.top }; })()`);
+            if (touch) {
+                await p.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: t.x - 4, y: t.y }] });
+                await p.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: t.x, y: t.y }] });
+            } else await p.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: t.x, y: t.y });
+            const card = await h.eventually(async () => {
+                const c = await ev(`(() => { const pv = document.querySelector('.ovtl-preview'), th = pv.querySelector('.ovtl-thumb'), r = pv.getBoundingClientRect(), b = document.querySelector('.ov-player').getBoundingClientRect();
+                    return { shown: pv.classList.contains('is-show'), picture: !pv.classList.contains('is-tight') && !th.classList.contains('is-empty') && /url\\(/.test(th.style.backgroundImage) && th.getBoundingClientRect().width > 0,
+                        inside: r.top >= b.top - 0.5 && r.bottom <= b.bottom + 0.5 && r.left >= b.left - 0.5 && r.right <= b.right + 0.5, bottom: r.bottom }; })()`);
+                assert.ok(c.shown && c.picture, `${label}: the ${touch ? 'drag' : 'hover'} shows a picture, not the time alone (${JSON.stringify(c)})`);
+                return c;
+            });
+            assert.ok(card.inside, `${label}: the picture lies whole inside the player`);
+            assert.ok(card.bottom <= t.top + 0.5, `${label}: and above the ${touch ? 'finger' : 'pointer'}`);
+            if (touch) await p.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] });
+            else await p.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 5, y: 5 });
+        }
+
+        // More: its menu fits the picture, the focus goes into it; a press outside closes it, and so does Escape, which
+        // gives the focus back to More.
+        const more = row.list.find((c) => c.name === 'More');
+        const openMore = async () => {
+            await awake();
+            await press((more.l + more.r) / 2, (more.t + more.b) / 2);
+            await h.eventually(async () => assert.ok(await ev(`!document.querySelector('.ov-player-more-menu').hidden && document.querySelector('.ov-player-more').getAttribute('aria-expanded') === 'true'`), `${label}: More opens its menu`));
+        };
+        await openMore();
+        const menu = await shown('.ov-player-more-menu button');
+        assert.strictEqual(menu.list.length, folded.length, `${label}: every button in More shows`);
+        fits(menu.pic, menu.list, ' in More');
+        assert.ok(await ev(`document.querySelector('.ov-player-more-menu').contains(document.activeElement)`), `${label}: the focus goes into the menu`);
+        await press(width / 2, 20);
+        await h.eventually(async () => assert.ok(await ev(`document.querySelector('.ov-player-more-menu').hidden`), `${label}: a press outside closes More`));
+        await openMore();
+        await p.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+        await p.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+        await h.eventually(async () => assert.ok(await ev(`document.querySelector('.ov-player-more-menu').hidden && document.activeElement === document.querySelector('.ov-player-more')`), `${label}: Escape closes More and goes back to it`));
+        // Speed in More still does what it says.
+        await openMore();
+        const speed = (await shown('.ov-player-more-menu .ov-player-speed')).list[0];
+        await press((speed.l + speed.r) / 2, (speed.t + speed.b) / 2);
+        await h.eventually(async () => assert.strictEqual(await ev('document.querySelector("video").playbackRate'), 1.25, `${label}: Speed in More changes the speed`));
+        assert.deepStrictEqual(p.state.errors.filter((e) => e.source === 'exception').map((e) => e.text), [], `${label}: no page errors`);
+    } finally {
+        await p.close();
+    }
+}
+
+// A picture that turns phone-wide and back (a window made narrow, a phone turned): the row's files load only then, and
+// each way the place, the sound, the open menu's focus and the keyboard order stay.
+async function checkTurn(browser, base, mode) {
+    const label = `a recording turned from 1280 to 390 and back, ${mode}`;
+    const p = await h.openPage(browser, await browser.newContext(), { width: 1280, height: 800 });
+    const ev = (js) => p.evaluate(js);
+    const size = (width, height) => p.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+    // Every focusable control of the player, in the order Tab takes them, as names.
+    const order = () => ev(`[...document.querySelectorAll('.ov-player-bar button, .ov-player-bar [tabindex="0"], .ov-player-bar input')].filter((e) => !e.closest('[hidden]') && e.getClientRects().length).map((e) => e.getAttribute('aria-label') || e.className)`);
+    const state = () => ev(`(() => { const v = document.querySelector('video'), a = document.activeElement; return { at: v.currentTime, muted: v.muted, volume: v.volume, focus: a && (a.getAttribute('aria-label') || a.className), phone: document.querySelector('.ov-player').classList.contains('is-phone-row') }; })()`);
+    try {
+        await p.goto(`${base}/docs/player-demo.html?preset=recording&edge=1&frames=/v1/timelines/med_demo`, { maxMs: 8000 });
+        await ev(`document.documentElement.style.colorScheme = '${mode}'`);
+        await ev('window.demoPlayer.ready.then(() => true)');
+        await h.eventually(async () => assert.ok(await ev(`!!document.querySelector('.ov-player-bar > .ovp-timeline .ovtl-track')`), `${label}: the seek bar is in the bar`), { timeout: 8000 });
+        const asked = () => ev(`ROW.filter((f) => [...document.querySelectorAll('script[src], link[rel="stylesheet"]')].some((n) => new URL(n.src || n.href).pathname === '/' + f))`.replace('ROW', JSON.stringify(ROW)));
+        assert.deepStrictEqual(await asked(), [], `${label}: wide, the row's files are not asked for`);
+        await ev(`(() => { const v = document.querySelector('video'); v.currentTime = 600; v.volume = 0.4; v.muted = true; document.querySelector('.ov-player').classList.remove('is-idle'); return true; })()`);
+        const wide = await order();
+        const before = await state();
+        await size(390, 844);
+        await h.eventually(async () => assert.ok((await state()).phone, `${label}: at 390 the one row comes`), { timeout: 8000 });
+        assert.deepStrictEqual(await asked(), ROW, `${label}: and its files load then`);
+        // Tab still goes through the controls in the bar's own order (a subsequence of the wide bar's, More aside).
+        const narrow = (await order()).filter((n) => n !== 'More');
+        assert.deepStrictEqual(narrow, wide.filter((n) => narrow.includes(n)), `${label}: the keyboard order is the bar's own (${narrow.join(', ')})`);
+        // Open More and put the focus on Share in it; then the picture grows: Share is back in the bar, still focused.
+        await ev(`(() => { document.querySelector('.ov-player').classList.remove('is-idle'); document.querySelector('.ov-player-more').click(); document.querySelector('.ov-player-more-menu [aria-label="Share at this moment"]').focus(); return true; })()`);
+        assert.strictEqual((await state()).focus, 'Share at this moment', `${label}: Share in More has the focus`);
+        await size(1280, 800);
+        await h.eventually(async () => assert.ok(!(await state()).phone, `${label}: at 1280 the full bar is back`), { timeout: 8000 });
+        assert.deepStrictEqual(await order(), wide, `${label}: every control is back where it was`);
+        const after = await state();
+        assert.deepStrictEqual([after.at, after.muted, after.volume, after.focus], [before.at, before.muted, before.volume, 'Share at this moment'], `${label}: the place, the sound and the focus stay`);
+        // Narrow again with the focus on Share: Share goes into the closed menu, so the focus goes to More.
+        await size(390, 844);
+        await h.eventually(async () => assert.ok((await state()).phone, `${label}: at 390 again the one row comes`), { timeout: 8000 });
+        const back = await state();
+        assert.deepStrictEqual([back.at, back.muted, back.volume, back.focus], [before.at, before.muted, before.volume, 'More'], `${label}: the place and the sound stay, and the focus goes to More`);
+        assert.deepStrictEqual(p.state.errors.filter((e) => e.source === 'exception').map((e) => e.text), [], `${label}: no page errors`);
+    } finally {
+        await p.close();
+    }
+}
+
 (async () => {
     await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
     const browser = await h.launch({ tmpDir: fs.mkdtempSync(path.join(os.tmpdir(), 'ovplayer-')) });
@@ -596,7 +776,13 @@ async function checkStrip(browser, base, width, mode) {
         for (const [width, touch, mode] of [[320, true, 'dark'], [390, true, 'light'], [390, false, 'dark'], [1280, false, 'light'], [1280, true, 'dark']]) await checkRow(browser, base, width, touch, mode);
         await checkStrip(browser, base, 390, 'light');
         await checkStrip(browser, base, 1280, 'dark');
-        console.log('ov-player-core-chrome: recording, clip, live and audio at 390 and 1280, dark and light: every control there and doing what it says, the hover picture shown and uncovered, destroy leaves nothing behind; a live host keeps its picture, gets every seek and plays 1x at the edge; the shared bar sits on that picture unwrapped, with the host\'s buttons, its stage in full screen, no seek keys, a canvas\'s sound to the host, and a swap mid-play that keeps the bar, the sound, the captions and the focus; with the live bar in it, one row that fits the picture at 320, 390 and 1280 (the rest behind More) and leaves the middle and the strip above the track to the picture');
+        for (const [width, touch, mode, preset, timeline] of [[320, true, 'dark', 'recording', true], [320, false, 'light', 'clip', true], [390, true, 'light', 'recording', true],
+            [390, false, 'dark', 'recording', true], [390, true, 'dark', 'recording', false], [390, true, 'light', 'clip', true], [520, true, 'dark', 'clip', true],
+            [520, false, 'light', 'recording', false], [521, true, 'light', 'recording', true], [521, false, 'dark', 'clip', true], [1280, false, 'light', 'recording', true],
+            [1280, true, 'dark', 'clip', true]]) await checkPhone(browser, base, { width, touch, mode, preset, timeline });
+        await checkTurn(browser, base, 'dark');
+        await checkTurn(browser, base, 'light');
+        console.log('ov-player-core-chrome: recording, clip, live and audio at 390 and 1280, dark and light: every control there and doing what it says, the hover picture shown and uncovered, destroy leaves nothing behind; a live host keeps its picture, gets every seek and plays 1x at the edge; the shared bar sits on that picture unwrapped, with the host\'s buttons, its stage in full screen, no seek keys, a canvas\'s sound to the host, and a swap mid-play that keeps the bar, the sound, the captions and the focus; with the live bar in it, one row that fits the picture at 320, 390 and 1280 (the rest behind More) and leaves the middle and the strip above the track to the picture; a recording or a clip on a phone-wide picture has one slim row too, and none from 521 px up');
     } finally {
         await browser.close().catch(() => {});
         server.close();

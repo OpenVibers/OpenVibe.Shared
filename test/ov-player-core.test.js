@@ -710,11 +710,11 @@ const saved = (v, at) => ({ ov_player_prefs: JSON.stringify({ v, at }) });
     {
         const w = world();
         assert.deepStrictEqual(JSON.parse(JSON.stringify(w.window.OVPlayer.PRESETS)), {
-            recording: { prefs: {}, player: {}, captions: {}, timeline: { mode: 'vod' } },
-            clip: { prefs: {}, player: {}, captions: {}, timeline: { mode: 'vod', chapters: false } },
+            recording: { prefs: {}, player: { narrow: 520 }, captions: {}, timeline: { mode: 'vod' } },
+            clip: { prefs: {}, player: { narrow: 520 }, captions: {}, timeline: { mode: 'vod', chapters: false } },
             live: { prefs: { liveEdge: true }, player: {}, timeline: {} },
             audio: { prefs: {}, player: { label: 'Sound player' }, captions: {} },
-        }, 'the presets are as before; live alone gains liveEdge');
+        }, 'the presets are as before; live alone gains liveEdge, recording and clip the one row on a phone-wide picture');
         for (const preset of ['recording', 'clip', 'audio']) {
             const x = world({ store: saved({ rate: 1.5 }, { rate: 100 }) });
             await x.create({ preset }).ready;
