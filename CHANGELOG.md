@@ -1,5 +1,9 @@
 # Changelog
 
+## 4.567.0 — 2026-12-28
+
+- Navbar: a press on a link goes to its page, not to the logo's menu (#1367)
+
 ## 4.566.0 — 2026-12-28
 
 - Kit cards: holding a card on a phone plays its preview, as hovering does with a mouse (#1346)
