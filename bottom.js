@@ -29,6 +29,14 @@
  *   OpenVibeBottom.measure()   measure now (a page that changed its own bottom calls it)
  *   OpenVibeBottom.lift()      the current lift in px
  *   OpenVibeBottom.height()    the visible viewport's height in px
+ *   OpenVibeBottom.floor()     footer.js: the footer (OpenVibeFrame.footer) or the page changed; look whether its floor moved
+ *
+ * The page's end (12-29): footer.js's floor, a top margin that brings the footer of a short page down, and the room kept
+ * here for the bar were worked out apart and undid each other (a short page with 45 px of empty scroll and the footer
+ * under the bar, or the footer floating over 149 px of it, by which file came first). Once this file is on the page, both
+ * are worked out here, in one read, and written together: a page shorter than the room above the bar does not scroll and
+ * its footer ends at the bar's top (at the window's end without a bar); a longer one has no floor, and its last line
+ * clears the bar, no more.
  */
 (function (root) {
     'use strict';
@@ -59,6 +67,9 @@
     // next look, never right after writing it).
     const pageRest = new Map();
     let anchorSeen = '', activePagePorts = [], pageChecks = null;
+    // The footer whose floor is worked out here (footer.js names it OpenVibeFrame.footer), as the last full look found it:
+    // its stylesheet's margin and what the page itself keeps under it.
+    let floorAt = { el: null };
 
     function styles() { cssLink('ovb-styles', 'bottom.css', CSS_REV['bottom.css']); }
 
@@ -136,6 +147,9 @@
         const cs = getComputedStyle(el), rect = el.getBoundingClientRect();
         if (cs.display === 'none' || cs.visibility === 'hidden' || cs.position === 'fixed' || cs.position === 'absolute' ||
                 el.matches('.ovnav-appbar, .ovmini, dialog, script, style, link, template') || !rect.width || !rect.height) return null;
+        // What a closed <details> holds is laid out but not shown (12-29: the compact footer's "More from OpenVibe", 862 px
+        // of it, made a short page's end 904 px under the bar).
+        if (el.checkVisibility && !el.checkVisibility()) return null;
         if (el.matches('button, input, textarea, select, img, video, canvas, iframe, svg, [role="button"]')) return rect.bottom;
         let bottom = null;
         // Descend only into children at the trailing edge. A busy list need not
@@ -198,10 +212,46 @@
         let contentEnd = tail(p.padding, true); if (contentEnd > last) contentEnd = last;
         return { rect, top, maxScroll, contentEnd, needed };
     }
+    // The footer's floor: how far its natural end (the stylesheet's margin, nothing added) can come down so that it ends at
+    // the bar's top (the window's end without a bar), the page's own room under it counted; 0 when it cannot.
+    function footerOf() {
+        const f = root.OpenVibeFrame && root.OpenVibeFrame.footer;
+        return f && f.isConnected && f.getBoundingClientRect ? f : null;
+    }
+    function floorGap(f, added, under, barHeight) {
+        // What the footer's own content reaches past its box counts too (a link's 44 px touch ring on a touch screen: 1 px).
+        const end = f.getBoundingClientRect().bottom + Math.max(0, f.scrollHeight - f.clientHeight) - added + root.scrollY;
+        const gap = Math.floor(root.innerHeight - Math.max(barHeight, under) - end);
+        return gap > 0 ? gap : 0;
+    }
+    // In the read phase of a full look, after our padding is let go: the footer's own margin and the page's own room, read
+    // as they are; the floor is then written with the room (writePage), never apart from it.
+    function floorRead(barHeight) {
+        const f = footerOf();
+        floorAt = { el: f };
+        if (!f) return null;
+        if (f.style.marginTop) f.style.marginTop = '';   // footer.js's own floor, or ours: the stylesheet's margin under it
+        const bs = getComputedStyle(document.body);
+        const base = number(getComputedStyle(f).marginTop), under = number(bs.paddingBottom) + number(bs.marginBottom);
+        floorAt = { el: f, base, under };
+        const gap = floorGap(f, 0, under, barHeight);
+        return { el: f, want: gap > 0 ? px(base + gap) : '' };
+    }
+    // Only reads: the footer came, went, or its floor is no longer the answer (the page or the footer grew or shrank).
+    function floorMoved(barHeight) {
+        const f = footerOf();
+        if (f !== floorAt.el) return true;
+        if (!f) return false;
+        const set = parseFloat(f.style.marginTop), added = Number.isFinite(set) ? set - floorAt.base : 0;
+        return Math.abs(floorGap(f, added, floorAt.under, barHeight) - added) > 0.5;
+    }
+
     // Only reads: true when the room the last full measurement left no longer holds (the content's end went under the bar,
     // the room below it grew or shrank, a scrollport came or went). A page that only gets longer, or a change that moves
     // nothing, keeps what it has and nothing is written.
-    function roomMoved(barHeight) {
+    function roomMoved(barHeight, barEl) {
+        if (floorMoved(barHeight)) return true;
+        if (!barHeight || !barEl) return false;
         const ports = pagePorts();
         watchPages(ports);
         if (!samePorts(ports, activePagePorts)) return true;
@@ -228,7 +278,7 @@
         const fresh = pageDirty || size !== pageSize;
         if (!fresh && !pageCheck) return false;
         pageCheck = false;
-        if (!fresh && (!barHeight || !barEl || !roomMoved(barHeight))) return false;
+        if (!fresh && !roomMoved(barHeight, barEl)) return false;
         pageDirty = false; pageSize = size;
         return true;
     }
@@ -243,7 +293,10 @@
         const positions = activePagePorts.map(p => [p.scroll, p.scroll.scrollTop]);
         releasePageStyles();
         if (!html.classList.contains('ovb-page-ready')) html.classList.add('ovb-page-ready');
-        if (!barHeight || !barEl) { activePagePorts = []; watchPages([]); return { positions, writes: [], checks: [] }; }
+        // The footer's floor first, from the page as it is without it: a page it brings down to the bar's top already ends
+        // above the bar, and is given no room below; a page it leaves alone is given the room it needs.
+        const floor = floorRead(barHeight && barEl ? barHeight : 0);
+        if (!barHeight || !barEl) { activePagePorts = []; watchPages([]); return { positions, writes: [], checks: [], floor }; }
         const ports = pagePorts(); activePagePorts = ports;
         watchPages(ports);
         // Reserve the final bar footprint while its entrance transition runs too.
@@ -273,9 +326,10 @@
             }
             if (oldScrollPad < needed) writes.push([port, 'scroll-padding-bottom', needed]);
         }
-        return { positions, writes, checks, top };
+        return { positions, writes, checks, top, floor };
     }
     function writePage(plan) {
+        if (plan.floor && plan.floor.el.style.marginTop !== plan.floor.want) plan.floor.el.style.marginTop = plan.floor.want;
         for (const [el, prop, value] of plan.writes) reserve(el, prop, value);
         // The slack below the content may not be scroll room the padding adds to: a border-box body with min-height: 100vh
         // (or any min-height) absorbs the new padding and the end stays under the bar with nothing to scroll. The next read
@@ -432,6 +486,7 @@
     root.OpenVibeBottom = {
         measure,
         refresh: pageLater,
+        floor: pageSeen,
         lift: () => { const n = parseFloat(html.style.getPropertyValue('--ovb-lift')); return Number.isFinite(n) ? n : 0; },
         height: () => { const vv = root.visualViewport; return vv ? vv.height : root.innerHeight; },
         _stop: () => { if (observer) observer.disconnect(); if (resize) resize.disconnect(); if (pageObserver) { pageObserver.disconnect(); pageWatched = new Set(); } if (visibilityObserver) visibilityObserver.disconnect(); releasePageStyles(); },
