@@ -38,6 +38,22 @@ if (process.argv[2] === '--owner') {
         } finally { fs.rmSync(root, { recursive: true, force: true }); }
     });
 
+    // A failed cleanup says what was left, not a bare "(1)" (the macOS leg, 12-29). Its folder made read-only: the
+    // profile inside cannot be unlinked. Root ignores the mode, so the case needs an ordinary user.
+    if (process.platform !== 'win32' && process.getuid && process.getuid() !== 0) {
+        test('a profile the keeper cannot remove is named in the error', { timeout: 9000 }, async () => {
+            const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ov-owned-unit-'));
+            try {
+                const owned = await start(process.execPath, [fixture], root);
+                fs.chmodSync(root, 0o555);
+                await assert.rejects(owned.close(), /Chrome watchdog cleanup failed \(3: its profile not removed\)/);
+            } finally {
+                fs.chmodSync(root, 0o755);
+                fs.rmSync(root, { recursive: true, force: true });
+            }
+        });
+    }
+
     const kinds = ['closed', 'exit', 'uncaught', 'SIGTERM', 'SIGINT', 'SIGKILL'];
     for (const kind of process.platform === 'win32' ? kinds.filter((k) => k !== 'SIGINT') : kinds) {
         test(`keeper removes the owned process tree and profile after ${kind}`, { timeout: 9000 }, async () => {
