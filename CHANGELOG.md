@@ -1,5 +1,9 @@
 # Changelog
 
+## 4.585.0 — 2026-12-30
+
+- One shared check that no test loads from a developer's home folder (#1423)
+
 ## 4.584.0 — 2026-12-30
 
 - Mac check: Chrome cleanup no longer fails on reaped helpers; a red ink check keeps its screenshots (#1422)
