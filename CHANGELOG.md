@@ -1,5 +1,10 @@
 # Changelog
 
+## 4.581.0 — 2026-12-29
+
+- Loading shimmers move a light band instead of repainting, and always end (#1360)
+- Data: Saver also holds kit card previews and open players (#1307)
+
 ## 4.580.0 — 2026-12-29
 
 - Rewind bar: the preview is never an empty box, and never under a finger (#1414)
