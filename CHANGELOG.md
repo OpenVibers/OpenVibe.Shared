@@ -1,5 +1,9 @@
 # Changelog
 
+## 4.578.0 — 2026-12-29
+
+- Shared: what is far below the first screen is drawn when you get near it (#1410)
+
 ## 4.577.0 — 2026-12-29
 
 - Stream closed without end: followRun re-reads the run once (#910)
