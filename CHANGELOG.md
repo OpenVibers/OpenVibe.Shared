@@ -1,5 +1,9 @@
 # Changelog
 
+## 4.582.0 — 2026-12-30
+
+- Browser checks start as on Linux on a Mac too; the macOS leg runs one Chrome at a time (#1417)
+
 ## 4.581.0 — 2026-12-29
 
 - Loading shimmers move a light band instead of repainting, and always end (#1360)
