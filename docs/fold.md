@@ -93,14 +93,19 @@ So `shell.page` puts the head line on every page it builds (`fold: false` leaves
   block at once folds on every path. Its every link stays in the HTML, for search engines, readers without scripts, the
   page's text version, find and print. `footer.js` starts it at once but draws it again (the site order, the phone's
   groups, the account row, the pulse, the "shipped" line) only as it opens. Its place before it was ever seen is guessed
-  per width in `footer.css` (1060 px on a phone, 1330 px up to 1199 px, 520 px wider), then the height last seen.
+  per width in `footer.css`, measured 12-30 at 360 to 1920 px where its columns change: 1060 px up to 560 px, then 1330
+  px with touch or 1070 px with a mouse, 620 px from 1100 px, 520 px from 1200 px; then the height last seen.
 - **the strip as a block of the page's root:** `frame.shipped` marks a strip that has rows `data-ov-fold="ov-shipped"`. It is
   folded only inside a page's fold root (Quest's home); outside a root nothing happens. A block inside another block is part
   of that one (Wiki's home holds the strip in its own `shipped` block), so a page's own block around it still works.
-  `shipped.js` mounts an element in a folded block as the block opens. Its guess is in `shipped.css` (590, 325, 210 px).
+  `shipped.js` mounts an element in a folded block as the block opens. Its guess is in `shipped.css` (590 px on a phone, 325 px wider with touch, 210 px with a mouse or from 1200 px).
 
 A page without the head line, or with an older one that does not know a block of its own, shows and starts the footer as
 before: `footer.js` waits only while the fold really keeps its footer folded.
+
+12-30, the same tool on copies of the three homes (their HTML as served, the shared files from main, then from this
+change with the footer printed as a block; 7 runs, 390 px, CPU 4x): blocked time 671 → 601 ms on Blog (control 15),
+571 → 328 ms on Tools (control 9), 555 → 407 ms on Wiki (control 44); 2,000 fewer styled nodes on each.
 
 ## What it does
 

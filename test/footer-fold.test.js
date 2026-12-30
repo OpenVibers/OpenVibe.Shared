@@ -37,7 +37,10 @@ assert.ok(/data-ov-fold="ov-footer"/.test(footer({ service: 'wiki', variant: 'au
 assert.ok(!/data-ov-fold/.test(footer({ service: 'wiki', variant: 'full', fold: false })), 'fold: false prints none');
 
 const css = fs.readFileSync(path.join(root, 'footer.css'), 'utf8');
-for (const [rule, px] of [[/\.ovf\[data-ov-fold\]\{--ov-fold-guess:(\d+)px\}/, 1060], [/min-width:561px\)\{\.ovf\[data-ov-fold\]\{--ov-fold-guess:(\d+)px/, 1330], [/min-width:1200px\)\{\.ovf\[data-ov-fold\]\{--ov-fold-guess:(\d+)px/, 520]]) {
+// Measured 12-30 where the footer's columns change (560, 1100, 1200 px), with touch and without: within a sixth of each.
+for (const [rule, px] of [[/\.ovf\[data-ov-fold\]\{--ov-fold-guess:(\d+)px\}/, 1060], [/min-width:561px\)\{\.ovf\[data-ov-fold\]\{--ov-fold-guess:(\d+)px/, 1330],
+    [/min-width:561px\) and \(pointer:fine\)\{\.ovf\[data-ov-fold\]\{--ov-fold-guess:(\d+)px/, 1070], [/min-width:1100px\)\{\.ovf\[data-ov-fold\]\{--ov-fold-guess:(\d+)px/, 620],
+    [/min-width:1200px\)\{\.ovf\[data-ov-fold\]\{--ov-fold-guess:(\d+)px/, 520]]) {
     assert.equal(Number((rule.exec(css) || [])[1]), px, `footer.css guesses ${px} px at its width`);
 }
 
@@ -47,7 +50,7 @@ const strip = frame.shipped({ service: 'wiki', items: { entries: [entry] }, now:
 assert.match(strip, /^<section class="ov-shipped-home" aria-label="What shipped" data-ov-fold="ov-shipped">/, 'a strip with rows is a block');
 assert.ok(!/data-ov-fold/.test(frame.shipped({ service: 'wiki', items: null })), 'an empty strip is not');
 assert.ok(!/data-ov-fold/.test(frame.shipped({ service: 'wiki', items: { entries: [entry] }, fold: false })), 'fold: false prints none');
-assert.match(fs.readFileSync(path.join(root, 'shipped.css'), 'utf8'), /\.ov-shipped-home\[data-ov-fold\]\{--ov-fold-guess:590px\}[\s\S]*min-width:561px[\s\S]*325px[\s\S]*min-width:1200px[\s\S]*210px/, 'shipped.css guesses per width');
+assert.match(fs.readFileSync(path.join(root, 'shipped.css'), 'utf8'), /\.ov-shipped-home\[data-ov-fold\]\{--ov-fold-guess:590px\}[\s\S]*min-width:561px[\s\S]*325px[\s\S]*min-width:561px\) and \(pointer:fine\),\(min-width:1200px\)[\s\S]*210px/, 'shipped.css guesses per width');
 
 // ov-fold-first.js's block selector, run on a document (linkedom matches :is and :not with a list).
 const src = fs.readFileSync(path.join(root, 'ov-fold-first.js'), 'utf8');
