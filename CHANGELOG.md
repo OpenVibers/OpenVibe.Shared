@@ -1,5 +1,9 @@
 # Changelog
 
+## 4.579.0 — 2026-12-29
+
+- Shared: the printed bar fits a phone before any script, and folded blocks are left alone (#1413)
+
 ## 4.578.0 — 2026-12-29
 
 - Shared: what is far below the first screen is drawn when you get near it (#1410)
