@@ -1,5 +1,9 @@
 # Changelog
 
+## 4.588.0 — 2026-12-30
+
+- Player: solid glyphs in the row, and api.wake() for a host that keeps the picture's presses (#1433)
+
 ## 4.587.0 — 2026-12-30
 
 - The bar costs a page fewer style passes while it opens: the season's leaves on one clock (#1429)
