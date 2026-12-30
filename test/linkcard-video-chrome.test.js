@@ -149,6 +149,10 @@ const LOOK = `(() => {
                 const before = shut.h;
                 await press(p, '#m1 .ovlc-more');
                 await h.eventually(async () => assert.strictEqual(await p.evaluate("!!document.querySelector('#m1 .ovlc-about li')"), true, 'the comments arrive'), { timeout: 4000 });
+                // 12-30 (main red at a509b63e): the card tells the page it grew from its ResizeObserver, which runs in the next
+                // frame before it is painted, so a person never sees the chat off its end. A read in the same moment the
+                // comments land comes before that frame (on a busy machine the poll can land there): read after one frame.
+                await p.evaluate('new Promise((r) => requestAnimationFrame(() => setTimeout(() => r(1), 0)))');
                 const opened = await p.evaluate(`(() => { const c = document.querySelector('#m1 .ovlc'), a = c.querySelector('.ovlc-about'), b = c.querySelector('.ovlc-more'), chat = document.getElementById('chat');
                     return { asked: window.__asked, expanded: b.getAttribute('aria-expanded'), label: b.getAttribute('aria-label'), controls: b.getAttribute('aria-controls') === a.id,
                         text: a.querySelector('p').textContent, links: [...a.querySelectorAll('a')].map((x) => x.href), markup: !!a.querySelector('b, img'), comments: a.querySelectorAll('li').length,

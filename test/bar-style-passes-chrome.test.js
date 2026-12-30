@@ -4,13 +4,19 @@
 // was the season's fall from the mark: each leaf had its own delay and length, and Chrome restyled the page on every frame
 // while leaves started and ended. Now the leaves share one clock. In real headless Chrome, a plain page with the bar in the
 // winter season, at 390 px (touch), 1280 px (mouse) and 390 px with Reduce motion, signed out:
-//   - Chrome's own count of style passes (RecalcStyleCount, what the 12-29 survey counted) stays within QUIET while the
-//     leaves fall, from SETTLED after the first one shows (the mark's intro is over by then) until their box is gone, and
-//     within ALL from navigation until then;
+//   - the leaves share one clock: each has one animation of its own (no CSS animation), all of the same length and
+//     started at the same moment, so Chrome can run them all off the main thread;
 //   - the leaves still fall: they appear, move down to the bar's edge and fade there, and are gone by the end;
 //   - the bar's height on <html> (--ovnav-real-h) is in force before navbar.js measures it, so its first write restyles
 //     nothing (a custom property that changes on <html> restyles every element that uses a var());
 //   - no sideways scroll.
+// Chrome's own count of style passes (RecalcStyleCount, what the 12-29 survey counted) is printed, from navigation and
+// while the leaves fall, but not held to a limit (12-30, main red at a509b63e). Whether Chrome runs the leaves on the
+// compositor or samples them on the main thread every frame is its own choice: the same code with the same random leaves
+// counted 7 to 16 passes while they fall in one run and 55 to 75 in the next (about 1 run in 3 at 390 px here with DejaVu
+// only; on CI both tries were over). Leaves with their own delay and length (a509b63e^) counted 46 to 48 every time;
+// the passes script forces (7 to 11) and those that restyle more than 20 elements (7 to 10) were the same before and
+// after. A limit on the count was a limit on that choice; the one-clock check above is what the page decides.
 // Skipped (exit 0) without Chrome or with OV_SKIP_BROWSER=1.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -22,14 +28,10 @@ const serveCss = require('./helpers/serve-css');
 
 if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('bar-style-passes-chrome: skipped (no Chrome; set CHROME_BIN)'); process.exit(0); }
 
-// 12-30, this page, twice each: before, 43 to 91 passes while seven leaves fall (24 to 57 with three) and 116 to 191 in
-// all; after, 14 to 16 while they fall and 94 to 100 in all.
-const ALL = 180, QUIET = 25;
 // The fall starts 0.9 s after the mark is first seen and its box goes 5.2 s later (ov-mark.js); the mark's intro is over
 // 1.7 s after it starts. Counted from the fall and the intro, not the clock: on a busy machine either can start late.
 const SETTLED = 900, INTRO = 1800, GONE = 5300, MS = 6500;
 const ROOT = path.join(__dirname, '..');
-const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 // A bar whose links do not fit in one row at 390 or at 1280 px until fitLinks sends some to the menu.
 const MANY = Array.from({ length: 14 }, (_, i) => ({ label: `Topic number ${i + 1}`, href: `/topics/${i + 1}` }));
 const CARD = '<article class="card"><h2>A story</h2><p>Something <b>new</b> with <i>a picture</i> and <a href="/x">a link</a>.</p></article>';
@@ -80,24 +82,6 @@ async function passes(p, url) {
     const t2 = await at();
     return { all: t2 - t0, settled: t2 - t1 };
 }
-// Only when a limit is broken: the same start again in Chrome's trace, its passes by what forced them.
-async function why(p, url) {
-    const events = [];
-    p.on('Tracing.dataCollected', (e) => { for (const x of e.value || []) if (x.name === 'UpdateLayoutTree' && x.ph === 'X') events.push(x); });
-    const done = new Promise((r) => p.on('Tracing.tracingComplete', r));
-    await p.send('Tracing.start', { traceConfig: { includedCategories: ['devtools.timeline', 'disabled-by-default-devtools.timeline.stack'] }, transferMode: 'ReportEvents' });
-    await p.send('Page.navigate', { url });
-    await wait(MS);
-    await p.send('Tracing.end');
-    await done;
-    const t0 = Math.min(...events.map((e) => e.ts)), by = {};
-    for (const e of events.filter((x) => x.ts - t0 >= 2000 * 1000)) {
-        const k = ((e.args.beginData && e.args.beginData.stackTrace) || []).slice(0, 1).map((f) => `${f.functionName || '?'}@${f.url.split('/').pop()}:${f.lineNumber}`).join('') || '(a frame)';
-        by[k] = (by[k] || 0) + 1;
-    }
-    return Object.entries(by).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k, n]) => `${n} ${k}`).join(', ');
-}
-
 // The bar's links fit in one row, read as fitLinks reads it, and the page does not scroll sideways.
 const FIT = `(() => { const nav = document.querySelector('.openvibe-navbar'), box = nav.querySelector('.openvibe-navbar-links');
     const shown = [...box.children].filter((k) => !k.classList.contains('ovnav-out') && k.offsetWidth > 0).length;
@@ -179,22 +163,26 @@ async function replaced(p, base, stale) {
                     assert.equal(v.inline, `${v.bar}px`, `${label}: navbar.js writes the bar's height on <html>`);
                     assert.equal(v.early, v.inline, `${label}: and that height is in force before it measures, so the write restyles nothing`);
                     assert.ok(!v.wide, `${label}: no sideways scroll`);
-                    const over = all > ALL || settled > QUIET;
-                    const who = over ? await why(p, url) : '';
-                    assert.ok(all <= ALL, `${label}: at most ${ALL} style passes until the leaves are gone (${all}); after 2 s: ${who}`);
-                    assert.ok(settled <= QUIET, `${label}: at most ${QUIET} style passes while the leaves fall (${settled}); after 2 s: ${who}`);
                 } finally { await p.close(); await ctx.dispose(); }
             }
-            // Watched: the leaves are seen moving down and fading out (reading their style restyles, so not counted).
+            // Watched: the leaves are seen moving down and fading out, and on one clock (reading them restyles, so not counted).
             {
                 const ctx = await browser.newContext();
                 const p = await h.openPage(browser, ctx, { width, height });
                 try {
                     await p.send('Page.navigate', { url });
-                    await p.evaluate(`new Promise((done) => { window.__look = []; const t0 = performance.now(); const tick = () => {
-                        for (const [i, el] of [...document.querySelectorAll('.ovm-fall i')].entries()) { const cs = getComputedStyle(el); __look.push([i, +cs.opacity, new DOMMatrix(cs.transform).m42]); }
+                    await p.evaluate(`new Promise((done) => { window.__look = []; window.__clock = null; const t0 = performance.now(); const tick = () => {
+                        const leaves = [...document.querySelectorAll('.ovm-fall i')];
+                        for (const [i, el] of leaves.entries()) { const cs = getComputedStyle(el); __look.push([i, +cs.opacity, new DOMMatrix(cs.transform).m42]); }
+                        // Each leaf's animations, once all have started: how many, whether CSS made them, their length and start.
+                        const runs = leaves.map((el) => el.getAnimations().map((a) => ({ css: typeof CSSAnimation === 'function' && a instanceof CSSAnimation,
+                            length: a.effect.getComputedTiming().activeDuration, delay: a.effect.getComputedTiming().delay, start: a.startTime })));
+                        if (leaves.length && runs.every((r) => r.every((a) => a.start != null))) __clock = runs;
                         if (performance.now() - t0 < ${MS - 500}) setTimeout(tick, 100); else done(); }; setTimeout(tick, 300); })`, MS + 5000);
-                    const look = await p.evaluate('__look');
+                    const look = await p.evaluate('__look'), clock = await p.evaluate('__clock');
+                    const one = (k) => clock && new Set(clock.map((r) => r[0] && Math.round(r[0][k]))).size === 1;
+                    assert.ok(clock && clock.length === (motion ? 3 : 7) && clock.every((r) => r.length === 1 && !r[0].css && r[0].delay === 0) && one('length') && one('start'),
+                        `${label}: the leaves share one clock: one animation each, none from CSS, the same length and start (${JSON.stringify(clock)})`);
                     const lit = look.filter(([, o]) => o > 0.9), low = look.filter(([, , y]) => y > 10);
                     assert.ok(lit.length > 0, `${label}: a leaf is seen in full`);
                     assert.ok(low.length > 0, `${label}: a leaf is seen far below where it starts`);
