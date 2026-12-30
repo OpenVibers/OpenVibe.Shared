@@ -77,17 +77,20 @@
     flex: none;
 }
 .ovcx-ready .ovcx-dot { background: var(--success, #22c55e); }
-.ovcx-live .ovcx-dot { background: var(--live-red, var(--danger, #ef4444)); animation: ovcx-pulse 1.6s ease-out infinite; }
+.ovcx-live .ovcx-dot { background: var(--live-red, var(--danger, #ef4444)); }
 .ovcx-live .ovcx-state { color: var(--text-primary); font-weight: 600; }
-.ovcx-busy .ovcx-dot { background: var(--warning, #e0a800); animation: ovcx-pulse 1s ease-out infinite; }
+.ovcx-busy .ovcx-dot { background: var(--warning, #e0a800); }
+/* The ripple is a disc drawn once under the dot that only grows and fades (openvibe-shared/endless-animations). */
+.ovcx-live .ovcx-st, .ovcx-busy .ovcx-st { isolation: isolate; }
+.ovcx-live .ovcx-dot, .ovcx-busy .ovcx-dot { position: relative; }
+.ovcx-live .ovcx-dot::after, .ovcx-busy .ovcx-dot::after { content: ""; position: absolute; z-index: -1; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0;
+    background: color-mix(in srgb, currentColor 0%, var(--live-red, #ef4444) 55%); animation: ovcx-pulse 1.6s ease-out infinite; }
+.ovcx-busy .ovcx-dot::after { animation-duration: 1s; }
 .ovcx-bad .ovcx-dot { background: var(--warning, #e0a800); }
 /* the warning hue moved halfway to the text colour: 4.5:1 or more on the card even under its brand tint, in every
    built-in theme (12-21 review: Paper's own warning text read 4.26:1 on YouTube's tinted card) */
 .ovcx-bad .ovcx-state { color: color-mix(in srgb, var(--warning-text, var(--warning, #e0a800)) 50%, var(--text-primary)); }
-@keyframes ovcx-pulse {
-    0% { box-shadow: 0 0 0 0 color-mix(in srgb, currentColor 0%, var(--live-red, #ef4444) 55%); }
-    100% { box-shadow: 0 0 0 7px transparent; }
-}
+@keyframes ovcx-pulse { from { opacity: 1; } to { opacity: 0; transform: scale(2.75); } }
 .ovcx-chip {
     display: inline-flex;
     align-items: center;
@@ -257,8 +260,8 @@
 }
 html[data-ov-motion="off"] .ovcx-card,
 html[data-ov-motion="off"] .ovcx-menu,
-html[data-ov-motion="off"] .ovcx-live .ovcx-dot,
-html[data-ov-motion="off"] .ovcx-busy .ovcx-dot { animation: none; }
+html[data-ov-motion="off"] .ovcx-live .ovcx-dot::after,
+html[data-ov-motion="off"] .ovcx-busy .ovcx-dot::after { animation: none; }
 html[data-ov-motion="off"] .ovcx-switch span::after,
 html[data-ov-motion="off"] .ovcx-add { transition: none; }
 

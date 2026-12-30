@@ -13,7 +13,6 @@
 .ovsb-field > input { position: relative; z-index: 1; background: transparent; color: inherit; outline: none; -webkit-appearance: none; appearance: none; }
 .ovsb-field > input::-webkit-search-cancel-button, .ovsb-field > input::-webkit-search-decoration { -webkit-appearance: none; }
 .ovsb-field > input::placeholder { color: var(--text-muted, #93a0b4); opacity: 1; transition: opacity .22s ease, transform .22s ease; }
-.ovsb.is-swap .ovsb-field > input::placeholder { opacity: 0; }
 .ovsb-ghost { pointer-events: none; overflow: hidden; white-space: pre; color: transparent; }
 .ovsb-ghost i { font-style: normal; color: var(--text-muted, #93a0b4); opacity: .7; }
 .ovsb-clear, .ovsb-key { flex: none; display: grid; place-items: center; }

@@ -27,6 +27,41 @@
  */
 (function (root) {
     'use strict';
+    // BEGIN network origin policy (scripts/build-network-origin.js)
+    function ovNetworkQuiet(scope = globalThis) {
+        return scope.OV_LOCAL_QUIET === true || scope.window?.OV_LOCAL_QUIET === true;
+    }
+    function ovNetworkNamed(scope) {
+        return (scope.document || scope.window?.document)?.documentElement?.getAttribute?.('data-ov-network') || scope.OV_NETWORK_ORIGIN;
+    }
+    function ovNetworkBase(value, scope) {
+        const here = scope.location || scope.window?.location;
+        try {
+            const base = new URL(value, here?.href || here?.origin);
+            return /^https?:$/.test(base.protocol) && !base.username && !base.password && !/(^|\.)openvibe\.network$/i.test(base.hostname) ? base : null;
+        } catch { return null; }
+    }
+    function ovNetworkUrl(input, scope = globalThis) {
+        if (!ovNetworkQuiet(scope)) return input;
+        const raw = typeof input === 'string' ? input : input?.url || input?.href;
+        if (typeof raw !== 'string' || !/^(?:https?:)?\/\/openvibe\.network(?::\d+)?(?:[/?#]|$)/i.test(raw)) return input;
+        const named = ovNetworkNamed(scope);
+        const base = typeof named === 'string' && named.trim() && ovNetworkBase(named.trim(), scope);
+        if (!base) return null;
+        try {
+            const asked = new URL(raw, 'https://openvibe.network');
+            const next = base.origin + base.pathname.replace(/\/+$/, '') + asked.pathname + asked.search + asked.hash;
+            if (typeof input === 'string') return next;
+            if (typeof Request === 'function' && input instanceof Request) return new Request(next, input);
+            return new URL(next);
+        } catch { return null; }
+    }
+    function ovNetworkFetch(fetcher, input, ...args) {
+        const url = ovNetworkUrl(input);
+        return url === null ? Promise.reject(new TypeError('Network unavailable on this quiet page')) : fetcher(url, ...args);
+    }
+    function ovFetch(...args) { return ovNetworkFetch((...xs) => fetch(...xs), ...args); }
+    // END network origin policy
     if (!root || !root.document || root.OVLocker) return;
     const doc = root.document;
     const cfg = () => Object.assign({ network: 'https://openvibe.network' }, root.OpenVibeLockerConfig || {});
@@ -63,7 +98,7 @@
         return (me && me.src ? me.src : '/shared/ov-locker.js').replace(/ov-locker\.js(\?[^#]*)?.*$/, `${name}$1`);
     }
     function stylesheet() {
-        if (doc.querySelector('link[href*="ov-locker.css"]')) return;
+        if (doc.querySelector('link[rel="stylesheet"][href*="ov-locker.css"]')) return;
         doc.head.appendChild(el('link', null, { rel: 'stylesheet', href: beside('ov-locker.css') }));
     }
     stylesheet();
@@ -82,7 +117,7 @@
         return coreLoad;
     }
     async function network(method, path, body) {
-        const r = await fetch(cfg().network.replace(/\/+$/, '') + path, {
+        const r = await ovFetch(cfg().network.replace(/\/+$/, '') + path, {
             method, credentials: 'include',
             headers: Object.assign({ accept: 'application/json', 'x-requested-with': 'ov-locker' }, body ? { 'content-type': 'application/json' } : {}),
             body: body ? JSON.stringify(body) : undefined,
@@ -525,7 +560,7 @@
         try {
             c = await core();
             if (!bytes && o.url) {
-                const r = await fetch(o.url, { credentials: 'include' });
+                const r = await ovFetch(o.url, { credentials: 'include' });
                 if (!r.ok) throw Object.assign(new Error(`The locked item answered ${r.status}`), { status: r.status });
                 bytes = new Uint8Array(await r.arrayBuffer());
             }

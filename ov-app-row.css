@@ -39,7 +39,7 @@
     display: flex;
     direction: ltr;
     width: max-content;
-    padding: 38px 0 4px;
+    padding: 46px 0 4px;
 }
 .ov-app-row[data-mounted] .ov-row-track { will-change: transform }
 .ov-row-app {
@@ -92,17 +92,17 @@
 .ov-app-row .ov-row-mark .ov-appicon { width: 100%; height: 100%; box-shadow: none; background: none }
 .ov-app-row .ov-row-mark .ov-appicon > .ov-icon { --ovi-glyph: var(--row-ink); color: var(--row-ink) }
 .ov-row-app[data-near] .ov-row-tile { will-change: transform, opacity }
-.ov-row-app[data-near] .ov-row-name { will-change: opacity }
-.ov-app-row[data-mounted] .ov-row-tile { transform: scale(.92); opacity: .89 }
+.ov-row-app[data-near] .ov-row-name { will-change: transform, opacity }
+.ov-app-row[data-mounted] .ov-row-tile { transform: scale(.9); opacity: .72 }
 .ov-row-app[data-arriving] .ov-row-tile::after {
     content: '';
     position: absolute;
     inset: -50% -30%;
     pointer-events: none;
     background: linear-gradient(110deg, transparent 37%, color-mix(in srgb, var(--row-light) 32%, transparent) 50%, transparent 63%);
-    animation: ov-row-sheen .64s ease-out both;
+    animation: ov-row-sheen .64s ease-out var(--row-wait, 0ms) both;
 }
-.ov-row-app[data-arriving] .ov-row-mark { animation: ov-row-settle .55s both }
+.ov-row-app[data-arriving] .ov-row-mark { animation: ov-row-settle .55s var(--row-wait, 0ms) both }
 @keyframes ov-row-sheen {
     from { transform: translateX(-95%); opacity: 0 }
     28% { opacity: 1 }
@@ -188,8 +188,10 @@
 :root[data-ov-motion="off"] .ov-row-button > svg { transition: none }
 .ov-app-row[data-fade] .ov-row-copy { transition: opacity .11s ease-out }
 .ov-app-row[data-fade] .ov-row-copy[data-current] { transition: opacity .16s ease-in-out .04s }
+/* The apps beside the middle one brighten under a mouse: they stand back until then. */
+@media (hover: hover) and (pointer: fine) { .ov-row-app:hover .ov-row-tile { filter: brightness(1.12) } .ov-row-app:hover .ov-row-name { color: var(--text-primary) } }
 @media (min-width: 700px) {
-    .ov-app-row { --row-size: 76px; --row-step: 118px }
-    .ov-row-track { padding-top: 50px }
+    .ov-app-row { --row-size: 78px; --row-step: 124px }
+    .ov-row-track { padding-top: 58px }
     .ov-row-name, .ov-row-copy { font-size: .92rem }
 }

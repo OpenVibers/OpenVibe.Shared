@@ -1,0 +1,176 @@
+/* One opaque, mode-aware pair for shared controls that sit on somebody else's surface.
+ * Canvas and CanvasText are a pair from one colour scheme, not a card colour from one
+ * palette and ink from another. A site may supply no variables, only one, a translucent
+ * card, or a locally different surface: none can split these controls' colours.
+ * A row may opt in by setting BOTH --ov-row-paper and --ov-row-ink on the containing row
+ * (opaque, readable colours, at least 4.5:1). An optional --ov-row-line sets its normal border.
+ * With either colour missing, even with --ov-row-line, keep the system pair. Style queries
+ * check the inherited pair together; browsers without them keep the system pair too.
+ * The opt-in uses the exact pair, including inverse selection, so tinting cannot erode its contrast.
+ *
+ * The real widget classes also keep their own size, glyph and behaviour. The specificity
+ * beats their former colour-only state rules and the ordinary host button/link rules.
+ * Do not fade between opposing inks (the middle of a crossfade is unreadable).
+ *
+ * Each widget has its own selector, and a class or attribute is written as many times as it takes
+ * to keep the weight one :is() list of them used to give (0,3,0; 0,4,0 for the touch floor; the theme
+ * fade and forced-colours rules, 0,2,1 before, now 0,3,0 too),
+ * because Chrome cannot index a selector that ends in a multi-argument :is()
+ * (css-indexed-selectors.test.js). A feed card's own row (.ovfd-acts) is not here: it is part of the card, ov-home.css. */
+.ov-save.ov-save.ov-save:is(button,a,span,[role="button"]),
+[data-ov-share-sheet][data-ov-share-sheet][data-ov-share-sheet]:is(button,a,span,[role="button"]),
+.ov-view-count.ov-view-count.ov-view-count:is(button,a,span,[role="button"]),
+.ovu-more [data-ov-small-action][data-ov-small-action]:is(button,a,span,[role="button"]),
+.openvibe-usercard-actions [data-act="follow"][data-act="follow"]:where(button):is(button,a,span,[role="button"]) {
+    color-scheme: light dark;
+    --ov-action-paper: Canvas;
+    --ov-action-ink: CanvasText;
+    background: var(--ov-action-paper);
+    background: color-mix(in srgb, var(--ov-action-paper) var(--ov-action-weight, 94%), var(--ov-action-ink));
+    color: var(--ov-action-ink);
+    border: 1px solid var(--ov-action-ink);
+    border-color: color-mix(in srgb, var(--ov-action-paper) 76%, var(--ov-action-ink));
+    box-sizing: border-box;
+    opacity: 1;
+    filter: none;
+    box-shadow: none;
+    text-shadow: none;
+    transition: transform .12s ease;
+}
+/* A single style query gates the two colours and optional line, never individual fallbacks. */
+@container style(--ov-row-paper) and style(--ov-row-ink) {
+    .ov-save.ov-save.ov-save:is(button,a,span,[role="button"]),
+    [data-ov-share-sheet][data-ov-share-sheet][data-ov-share-sheet]:is(button,a,span,[role="button"]),
+    .ov-view-count.ov-view-count.ov-view-count:is(button,a,span,[role="button"]),
+    .ovu-more [data-ov-small-action][data-ov-small-action]:is(button,a,span,[role="button"]),
+    .openvibe-usercard-actions [data-act="follow"][data-act="follow"]:where(button):is(button,a,span,[role="button"]) {
+        --ov-action-paper: var(--ov-row-paper);
+        --ov-action-ink: var(--ov-row-ink);
+        --ov-action-weight: 100%;
+        border-color: var(--ov-row-line, color-mix(in srgb, var(--ov-action-paper) 76%, var(--ov-action-ink)));
+    }
+}
+/* The chosen theme wins over the device; with no named mode the system pair follows
+ * the device. These declarations affect only the shared actions, never bare inputs. */
+[data-theme-mode="light"] .ov-save.ov-save.ov-save:is(button,a,span,[role="button"]),
+[data-theme-mode="light"] [data-ov-share-sheet][data-ov-share-sheet][data-ov-share-sheet]:is(button,a,span,[role="button"]),
+[data-theme-mode="light"] .ov-view-count.ov-view-count.ov-view-count:is(button,a,span,[role="button"]),
+[data-theme-mode="light"] .ovu-more [data-ov-small-action][data-ov-small-action]:is(button,a,span,[role="button"]),
+[data-theme-mode="light"] .openvibe-usercard-actions [data-act="follow"][data-act="follow"]:where(button):is(button,a,span,[role="button"]) { color-scheme: light; }
+[data-theme-mode="dark"] .ov-save.ov-save.ov-save:is(button,a,span,[role="button"]),
+[data-theme-mode="dark"] [data-ov-share-sheet][data-ov-share-sheet][data-ov-share-sheet]:is(button,a,span,[role="button"]),
+[data-theme-mode="dark"] .ov-view-count.ov-view-count.ov-view-count:is(button,a,span,[role="button"]),
+[data-theme-mode="dark"] .ovu-more [data-ov-small-action][data-ov-small-action]:is(button,a,span,[role="button"]),
+[data-theme-mode="dark"] .openvibe-usercard-actions [data-act="follow"][data-act="follow"]:where(button):is(button,a,span,[role="button"]) { color-scheme: dark; }
+
+.ov-save.ov-save.ov-save:is(button,a,span,[role="button"]):hover:not(.is-static):not(:is([aria-pressed="true"],.is-on,.is-done,[data-ov-small-action="following"])),
+[data-ov-share-sheet][data-ov-share-sheet][data-ov-share-sheet]:is(button,a,span,[role="button"]):hover:not(.is-static):not(:is([aria-pressed="true"],.is-on,.is-done,[data-ov-small-action="following"])),
+.ov-view-count.ov-view-count.ov-view-count:is(button,a,span,[role="button"]):hover:not(.is-static):not(:is([aria-pressed="true"],.is-on,.is-done,[data-ov-small-action="following"])),
+.ovu-more [data-ov-small-action][data-ov-small-action]:is(button,a,span,[role="button"]):hover:not(.is-static):not(:is([aria-pressed="true"],.is-on,.is-done,[data-ov-small-action="following"])),
+.openvibe-usercard-actions [data-act="follow"][data-act="follow"]:where(button):is(button,a,span,[role="button"]):hover:not(.is-static):not(:is([aria-pressed="true"],.is-on,.is-done,[data-ov-small-action="following"])) {
+    background: var(--ov-action-paper);
+    background: color-mix(in srgb, var(--ov-action-paper) var(--ov-action-weight, 85%), var(--ov-action-ink));
+    color: var(--ov-action-ink);
+    border-color: var(--ov-action-ink);
+}
+.ov-save.ov-save.ov-save:is(button,a,span,[role="button"]):active:not(.is-static):not(:is([aria-pressed="true"],.is-on,.is-done,[data-ov-small-action="following"])),
+[data-ov-share-sheet][data-ov-share-sheet][data-ov-share-sheet]:is(button,a,span,[role="button"]):active:not(.is-static):not(:is([aria-pressed="true"],.is-on,.is-done,[data-ov-small-action="following"])),
+.ov-view-count.ov-view-count.ov-view-count:is(button,a,span,[role="button"]):active:not(.is-static):not(:is([aria-pressed="true"],.is-on,.is-done,[data-ov-small-action="following"])),
+.ovu-more [data-ov-small-action][data-ov-small-action]:is(button,a,span,[role="button"]):active:not(.is-static):not(:is([aria-pressed="true"],.is-on,.is-done,[data-ov-small-action="following"])),
+.openvibe-usercard-actions [data-act="follow"][data-act="follow"]:where(button):is(button,a,span,[role="button"]):active:not(.is-static):not(:is([aria-pressed="true"],.is-on,.is-done,[data-ov-small-action="following"])) {
+    background: color-mix(in srgb, var(--ov-action-paper) var(--ov-action-weight, 78%), var(--ov-action-ink));
+}
+.ov-save.ov-save.ov-save:is(button,a,span,[role="button"]):is([aria-pressed="true"],.is-on,.is-done,[data-ov-small-action="following"]),
+[data-ov-share-sheet][data-ov-share-sheet][data-ov-share-sheet]:is(button,a,span,[role="button"]):is([aria-pressed="true"],.is-on,.is-done,[data-ov-small-action="following"]),
+.ov-view-count.ov-view-count.ov-view-count:is(button,a,span,[role="button"]):is([aria-pressed="true"],.is-on,.is-done,[data-ov-small-action="following"]),
+.ovu-more [data-ov-small-action][data-ov-small-action]:is(button,a,span,[role="button"]):is([aria-pressed="true"],.is-on,.is-done,[data-ov-small-action="following"]),
+.openvibe-usercard-actions [data-act="follow"][data-act="follow"]:where(button):is(button,a,span,[role="button"]):is([aria-pressed="true"],.is-on,.is-done,[data-ov-small-action="following"]) {
+    background: var(--ov-action-ink);
+    background: color-mix(in srgb, var(--ov-action-ink) var(--ov-action-weight, 94%), var(--ov-action-paper));
+    color: var(--ov-action-paper);
+    border-color: var(--ov-action-paper);
+    /* An inverse selection also needs a boundary on the opposite-coloured page. */
+    box-shadow: 0 0 0 1px var(--ov-action-ink);
+}
+.ov-save.ov-save.ov-save:is(button,a,span,[role="button"]):is([aria-pressed="true"],.is-on,.is-done,[data-ov-small-action="following"]):hover,
+[data-ov-share-sheet][data-ov-share-sheet][data-ov-share-sheet]:is(button,a,span,[role="button"]):is([aria-pressed="true"],.is-on,.is-done,[data-ov-small-action="following"]):hover,
+.ov-view-count.ov-view-count.ov-view-count:is(button,a,span,[role="button"]):is([aria-pressed="true"],.is-on,.is-done,[data-ov-small-action="following"]):hover,
+.ovu-more [data-ov-small-action][data-ov-small-action]:is(button,a,span,[role="button"]):is([aria-pressed="true"],.is-on,.is-done,[data-ov-small-action="following"]):hover,
+.openvibe-usercard-actions [data-act="follow"][data-act="follow"]:where(button):is(button,a,span,[role="button"]):is([aria-pressed="true"],.is-on,.is-done,[data-ov-small-action="following"]):hover {
+    background: color-mix(in srgb, var(--ov-action-ink) var(--ov-action-weight, 85%), var(--ov-action-paper));
+}
+.ov-save.ov-save.ov-save:is(button,a,span,[role="button"]):is([aria-pressed="true"],.is-on,.is-done,[data-ov-small-action="following"]):active,
+[data-ov-share-sheet][data-ov-share-sheet][data-ov-share-sheet]:is(button,a,span,[role="button"]):is([aria-pressed="true"],.is-on,.is-done,[data-ov-small-action="following"]):active,
+.ov-view-count.ov-view-count.ov-view-count:is(button,a,span,[role="button"]):is([aria-pressed="true"],.is-on,.is-done,[data-ov-small-action="following"]):active,
+.ovu-more [data-ov-small-action][data-ov-small-action]:is(button,a,span,[role="button"]):is([aria-pressed="true"],.is-on,.is-done,[data-ov-small-action="following"]):active,
+.openvibe-usercard-actions [data-act="follow"][data-act="follow"]:where(button):is(button,a,span,[role="button"]):is([aria-pressed="true"],.is-on,.is-done,[data-ov-small-action="following"]):active {
+    background: color-mix(in srgb, var(--ov-action-ink) var(--ov-action-weight, 78%), var(--ov-action-paper));
+}
+.ov-save.ov-save.ov-save:is(button,a,span,[role="button"]):focus-visible,
+[data-ov-share-sheet][data-ov-share-sheet][data-ov-share-sheet]:is(button,a,span,[role="button"]):focus-visible,
+.ov-view-count.ov-view-count.ov-view-count:is(button,a,span,[role="button"]):focus-visible,
+.ovu-more [data-ov-small-action][data-ov-small-action]:is(button,a,span,[role="button"]):focus-visible,
+.openvibe-usercard-actions [data-act="follow"][data-act="follow"]:where(button):is(button,a,span,[role="button"]):focus-visible {
+    /* The inner ring survives a card's overflow clipping; the outer two tones
+     * also remain visible on a light or dark neighbouring surface. */
+    outline: 2px solid currentColor;
+    outline-offset: -4px;
+    box-shadow: 0 0 0 2px var(--ov-action-paper), 0 0 0 4px var(--ov-action-ink);
+}
+.ov-save.ov-save.ov-save:is(button,a,span,[role="button"]):is(:disabled,[aria-disabled="true"]),
+[data-ov-share-sheet][data-ov-share-sheet][data-ov-share-sheet]:is(button,a,span,[role="button"]):is(:disabled,[aria-disabled="true"]),
+.ov-view-count.ov-view-count.ov-view-count:is(button,a,span,[role="button"]):is(:disabled,[aria-disabled="true"]),
+.ovu-more [data-ov-small-action][data-ov-small-action]:is(button,a,span,[role="button"]):is(:disabled,[aria-disabled="true"]),
+.openvibe-usercard-actions [data-act="follow"][data-act="follow"]:where(button):is(button,a,span,[role="button"]):is(:disabled,[aria-disabled="true"]) { cursor: default; opacity: 1; filter: none; }
+.ov-save.ov-save.ov-save:is(button,a,span,[role="button"]):is([aria-busy="true"],[data-state="busy"]),
+[data-ov-share-sheet][data-ov-share-sheet][data-ov-share-sheet]:is(button,a,span,[role="button"]):is([aria-busy="true"],[data-state="busy"]),
+.ov-view-count.ov-view-count.ov-view-count:is(button,a,span,[role="button"]):is([aria-busy="true"],[data-state="busy"]),
+.ovu-more [data-ov-small-action][data-ov-small-action]:is(button,a,span,[role="button"]):is([aria-busy="true"],[data-state="busy"]),
+.openvibe-usercard-actions [data-act="follow"][data-act="follow"]:where(button):is(button,a,span,[role="button"]):is([aria-busy="true"],[data-state="busy"]) { cursor: progress; opacity: 1; filter: none; }
+html.ov-theme-fade .ov-save.ov-save.ov-save,
+html.ov-theme-fade [data-ov-share-sheet][data-ov-share-sheet][data-ov-share-sheet],
+html.ov-theme-fade .ov-view-count.ov-view-count.ov-view-count,
+html.ov-theme-fade .ovu-more [data-ov-small-action][data-ov-small-action],
+html.ov-theme-fade .openvibe-usercard-actions [data-act="follow"][data-act="follow"]:where(button),
+html.ov-theme-fade :is(.ov-save,[data-ov-share-sheet],.ov-view-count,.ovu-more [data-ov-small-action],.openvibe-usercard-actions button[data-act="follow"]) * { transition-property: transform !important; }
+
+/* The eye is an icon, not subdued decorative text; count text inherits the same ink
+ * on hover. A static count remains inline. Interactive targets use the touch floor. */
+.ov-view-count.ov-view-count .ov-view-eye { opacity: 1; }
+.ov-view-count.ov-view-count .ov-view-num, .ov-view-count.ov-view-count[role="button"]:hover .ov-view-num { color: inherit; }
+.ov-view-count.ov-view-count { border-radius: 6px; padding: 2px 5px; }
+@media (pointer: coarse) {
+    .ov-save.ov-save.ov-save.ov-save:is(button,a,span,[role="button"]),
+    [data-ov-share-sheet][data-ov-share-sheet][data-ov-share-sheet][data-ov-share-sheet]:is(button,a,span,[role="button"]),
+    .ov-view-count.ov-view-count.ov-view-count[role="button"]:is(button,a,span,[role="button"]),
+    .ovu-more [data-ov-small-action][data-ov-small-action][data-ov-small-action]:is(button,a,span,[role="button"]),
+    .openvibe-usercard-actions [data-act="follow"][data-act="follow"][data-act="follow"]:where(button):is(button,a,span,[role="button"]) {
+        min-height: 44px;
+        min-width: 44px;
+    }
+}
+html[data-ov-motion="off"] .ov-save.ov-save.ov-save:is(button,a,span,[role="button"]),
+html[data-ov-motion="off"] [data-ov-share-sheet][data-ov-share-sheet][data-ov-share-sheet]:is(button,a,span,[role="button"]),
+html[data-ov-motion="off"] .ov-view-count.ov-view-count.ov-view-count:is(button,a,span,[role="button"]),
+html[data-ov-motion="off"] .ovu-more [data-ov-small-action][data-ov-small-action]:is(button,a,span,[role="button"]),
+html[data-ov-motion="off"] .openvibe-usercard-actions [data-act="follow"][data-act="follow"]:where(button):is(button,a,span,[role="button"]) { transform: none; translate: none; transition: none; }
+html[data-ov-contrast="more"] .ov-save.ov-save.ov-save:focus-visible,
+html[data-ov-contrast="more"] [data-ov-share-sheet][data-ov-share-sheet][data-ov-share-sheet]:focus-visible,
+html[data-ov-contrast="more"] .ov-view-count.ov-view-count.ov-view-count:focus-visible,
+html[data-ov-contrast="more"] .ovu-more [data-ov-small-action][data-ov-small-action]:focus-visible,
+html[data-ov-contrast="more"] .openvibe-usercard-actions [data-act="follow"][data-act="follow"]:where(button):focus-visible { outline: 3px solid currentColor !important; outline-offset: -5px !important; }
+@media (forced-colors: active) {
+    .ov-save.ov-save.ov-save,
+    [data-ov-share-sheet][data-ov-share-sheet][data-ov-share-sheet],
+    .ov-view-count.ov-view-count.ov-view-count,
+    .ovu-more [data-ov-small-action][data-ov-small-action],
+    .openvibe-usercard-actions [data-act="follow"][data-act="follow"]:where(button) {
+        /* Use the user's forced system colours as a pair; a row palette cannot override them.
+         * Explicit inverse selection and the two-tone focus ring remain visible. */
+        forced-color-adjust: none;
+        --ov-action-paper: Canvas;
+        --ov-action-ink: CanvasText;
+        --ov-action-weight: 100%;
+        border-color: var(--ov-action-ink);
+    }
+}

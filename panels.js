@@ -26,7 +26,8 @@
     const panels = [];   // { el, openClass, close, id, unregister }
     const isOpen = (p) => p.el.isConnected && p.el.classList.contains(p.openClass);
     const anyOpen = () => panels.some(isOpen);
-    const syncBody = () => document.body && document.body.classList.toggle('ov-panel-open', anyOpen());
+    // Written only when it changes (12-29): a class on <body> restyles the whole page.
+    const syncBody = () => { const b = document.body, on = anyOpen(); if (b && b.classList.contains('ov-panel-open') !== on) b.classList.toggle('ov-panel-open', on); };
 
     function closeAll(except) {
         // A panel nested in another (a submenu inside the mobile drawer) never closes its container, or vice versa.

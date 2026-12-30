@@ -158,7 +158,7 @@ const key = (k, target = 'document.activeElement') => `(${target}).dispatchEvent
         await eventually(async () => assert.strictEqual(await phone.evaluate("!!document.querySelector('.ov-sel-sheet.is-open') && !!document.querySelector('.ov-sel-scrim.is-open')"), true, 'a phone gets a sheet over a scrim'));
         await eventually(async () => assert.strictEqual(await phone.evaluate("document.querySelector('.ov-sel-sheet-title').textContent"), 'Agent', 'titled with the select\'s label'));
         await eventually(async () => assert.strictEqual(await phone.evaluate("document.documentElement.classList.contains('ov-sel-locked')"), true, 'the page under it does not scroll'));
-        await eventually(async () => assert.strictEqual(await phone.evaluate('document.body.style.position'), 'fixed', 'the shared helper locks the page in place'));
+        await eventually(async () => assert.strictEqual(await phone.evaluate('document.documentElement.style.overflow'), 'hidden', 'the shared helper locks the page in place'));
         await eventually(async () => assert.ok(await phone.evaluate("document.querySelector('.ov-sel-sheet .ov-sel-opt').getBoundingClientRect().height") >= 44, 'rows are a finger tall'));
         await phone.evaluate("document.querySelectorAll('.ov-sel-sheet .ov-sel-opt')[1].click()");
         await wait(320);

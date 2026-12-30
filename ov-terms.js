@@ -13,6 +13,9 @@
  *   OVTerms.linkDom(fragment, { matcher: m, self, density, sectionTag })  → mentions (mutates existing DOM)
  *   OVTerms.linkText(text, { matcher: m })      → [{ text } | { text, term }]   (chat lines: the caller escapes)
  *   OVTerms.jsonLd(mentions)                    → [{ '@type': 'DefinedTerm', name, url, description?, sameAs? }]
+ *   OVTerms.installClickBeacon(document)        → uninstall fn (aggregate click counts, piece 7)
+ *   <script src="/shared/ov-terms.js" data-ov-term-clicks>   the same, from the page (off without the attribute)
+ *     (opt-in: nothing in Shared turns it on; a site calls it once, or sets the attribute on its script tag)
  *
  *   term: { id, label, aliases?: [string], url, summary?, site?, kind?, sameAs?, bareStart?: bool }
  *
@@ -33,9 +36,42 @@
  */
 (function (root, factory) {
     if (typeof module === 'object' && module.exports) module.exports = factory;
-    else root.OVTerms = factory(null, root.document);
+    else {
+        root.OVTerms = factory(null, root.document);
+        root.OVTerms.autoClicks(root.document);
+    }
 }(typeof self !== 'undefined' ? self : this, function (createParser, browserDocument) {
     'use strict';
+    // BEGIN network origin policy (scripts/build-network-origin.js)
+    function ovNetworkQuiet(scope = globalThis) {
+        return scope.OV_LOCAL_QUIET === true || scope.window?.OV_LOCAL_QUIET === true;
+    }
+    function ovNetworkNamed(scope) {
+        return (scope.document || scope.window?.document)?.documentElement?.getAttribute?.('data-ov-network') || scope.OV_NETWORK_ORIGIN;
+    }
+    function ovNetworkBase(value, scope) {
+        const here = scope.location || scope.window?.location;
+        try {
+            const base = new URL(value, here?.href || here?.origin);
+            return /^https?:$/.test(base.protocol) && !base.username && !base.password && !/(^|\.)openvibe\.network$/i.test(base.hostname) ? base : null;
+        } catch { return null; }
+    }
+    function ovNetworkUrl(input, scope = globalThis) {
+        if (!ovNetworkQuiet(scope)) return input;
+        const raw = typeof input === 'string' ? input : input?.url || input?.href;
+        if (typeof raw !== 'string' || !/^(?:https?:)?\/\/openvibe\.network(?::\d+)?(?:[/?#]|$)/i.test(raw)) return input;
+        const named = ovNetworkNamed(scope);
+        const base = typeof named === 'string' && named.trim() && ovNetworkBase(named.trim(), scope);
+        if (!base) return null;
+        try {
+            const asked = new URL(raw, 'https://openvibe.network');
+            const next = base.origin + base.pathname.replace(/\/+$/, '') + asked.pathname + asked.search + asked.hash;
+            if (typeof input === 'string') return next;
+            if (typeof Request === 'function' && input instanceof Request) return new Request(next, input);
+            return new URL(next);
+        } catch { return null; }
+    }
+    // END network origin policy
 
     const WORD = /[\p{L}\p{N}_]/u;
     const SKIP = new Set(['a', 'code', 'pre', 'kbd', 'samp', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'button', 'label',
@@ -367,5 +403,74 @@
         });
     }
 
-    return { compile, find, linkHtml, linkDom, linkText, jsonLd, SKIP, LIMITS };
+    // Privacy-safe click counts (link graph piece 7): following a term link counts one aggregate
+    // follow on the registry (Network POST /api/v1/terms/:id/click, per-day totals only). The count
+    // is fire-and-forget — a keepalive fetch survives navigation, and nothing here ever delays or
+    // prevents the click itself. One count per term per page load: re-clicks are the same reader, not signal.
+    // The request says nothing about the person: no body, no cookies (credentials: 'omit'), no referrer
+    // (sendBeacon would send cookies, so it is used only when a caller passes its own; the registry's click
+    // route reads no session either way).
+    // Every id family the registry serves (OpenVibe.Network server/terms): curated plain ids, `site:`, `tool:`,
+    // `concept:`, `product:<slug>` and `docs:<siteId>:<slug>-<10 hex>`, each at most the registry's own id limit
+    // (Network LIMITS.id, 120). Every shape stays one path segment: no `/`, `?`, `#` or `%`, and it starts with a letter or digit.
+    const CLICK_BASE = 'https://openvibe.network/api/v1/terms';
+    const CLICK_ID_MAX = 120;
+    const CLICK_ID = /^(?:(?:site|tool|concept|product):[a-z0-9][a-z0-9._-]*|docs:[a-z0-9][a-z0-9._-]*:[a-z0-9][a-z0-9-]*-[0-9a-f]{10}|[a-z0-9][a-z0-9_-]*)$/;
+    function clickBeaconUrl(termId, base = CLICK_BASE) {
+        const id = String(termId || '');
+        if (id.length > CLICK_ID_MAX || !CLICK_ID.test(id)) return null;
+        const b = String(base || CLICK_BASE).replace(/\/+$/, '');
+        if (!/^https:\/\//i.test(b)) return null;
+        return `${b}/${encodeURIComponent(id)}/click`;
+    }
+
+    /** Listen (delegated, passive) for clicks on term links and beacon each term once. Returns an uninstall fn. */
+    function installClickBeacon(doc, { base = CLICK_BASE, sendBeacon, fetchFn, navigator: navOption } = {}) {
+        const d = doc || browserDocument;
+        if (!d || typeof d.addEventListener !== 'function') return () => {};
+        const beacon = typeof sendBeacon === 'function' ? sendBeacon : null;
+        const seen = new Set();
+        const onClick = (event) => {
+            const a = event && event.target && typeof event.target.closest === 'function'
+                ? event.target.closest('a[data-ov-term]') : null;
+            if (!a || typeof a.getAttribute !== 'function') return;
+            const url = ovNetworkUrl(clickBeaconUrl(a.getAttribute('data-ov-term'), base));
+            const nav = navOption || (typeof navigator !== 'undefined' ? navigator : null);
+            if (nav && (nav.doNotTrack === '1' || nav.globalPrivacyControl === true)) return;
+            if (!url || seen.has(url)) return;
+            seen.add(url);
+            let queued = false;
+            if (beacon) {
+                try { queued = beacon(url) !== false; } catch { queued = false; }
+            }
+            if (!queued) {
+                const send = fetchFn || (typeof fetch === 'function' ? fetch : null);
+                if (send) {
+                    try {
+                        const pending = send(url, { method: 'POST', keepalive: true, mode: 'cors', credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store' });
+                        if (pending && typeof pending.catch === 'function') pending.catch(() => {});
+                    } catch { /* a failed count never breaks the click */ }
+                }
+            }
+        };
+        d.addEventListener('click', onClick, { passive: true });
+        return () => { if (typeof d.removeEventListener === 'function') d.removeEventListener('click', onClick); };
+    }
+
+    // The browser entry point (plan 330): a page opts in on the script tag, and nothing counts without it.
+    //   <script src="/shared/ov-terms.js" data-ov-term-clicks></script>           counts to the registry
+    //   <script src="/shared/ov-terms.js" data-ov-term-clicks="https://…/terms"></script>   another https base
+    // One listener per document however many times the file loads.
+    const INSTALLED = typeof Symbol === 'function' ? Symbol.for('openvibe.ov-terms.clicks') : '__ovTermClicks';
+    function autoClicks(doc) {
+        const script = doc && doc.currentScript;
+        if (!script || typeof script.hasAttribute !== 'function' || !script.hasAttribute('data-ov-term-clicks')) return false;
+        if (doc[INSTALLED]) return false;
+        const base = script.getAttribute('data-ov-term-clicks') || CLICK_BASE;
+        if (!clickBeaconUrl('x', base)) return false;
+        doc[INSTALLED] = installClickBeacon(doc, { base });
+        return true;
+    }
+
+    return { compile, find, linkHtml, linkDom, linkText, jsonLd, clickBeaconUrl, installClickBeacon, autoClicks, SKIP, LIMITS };
 }));

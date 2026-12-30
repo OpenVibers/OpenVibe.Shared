@@ -2,7 +2,7 @@
 /**
  * openvibe-shared/shell — compose a whole server-rendered page from the pieces every OpenVibe site
  * already ships: the SEO head (`seo.headTags` / `seo.pageSummary`), the OpenVibe Frame
- * (`frame.noscriptNav`, `frame.footer`), the theme-loader before the first paint, and the deferred
+ * (`frame.noscriptNav`, `frame.footer`), the look before the first paint (`firstPaint`), and the deferred
  * web runtime (`web-runtime.js`, `navbar.js`, `footer.js`) booted from an escaped JSON blob.
  *
  * The shell adds no markup of its own — it is the composition the hand-written `<!doctype html>`
@@ -18,8 +18,9 @@
  *   }));
  *
  *   page(o)      the whole document: doctype, <head>, <body>.
- *   scripts(o)   just the <head> scripts (theme-loader, the deferred runtime, the boot JSON and the
- *                inline boot call).
+ *   scripts(o)   just the <head> block (the look before first paint, theme-loader and the deferred runtime, the
+ *                boot JSON and the inline boot call).
+ *   firstPaint() the look before first paint alone: theme-season.css, the display styles and theme-first.js.
  *
  * Every value that reaches markup is escaped: `seo` escapes the head, this module escapes `lang` and
  * the body attributes, and the runtime boot is `JSON.stringify(…).replace(/</g, '\\u003c')` so a
@@ -53,9 +54,20 @@ function attrs(map) {
 }
 
 /**
- * The page's scripts, in order: `theme-loader.js` eagerly (it applies the theme before the first
- * paint), then `web-runtime.js`, `navbar.js` and `footer.js` deferred via `serve.url`, then one
- * inline script that waits for DOMContentLoaded, hands the escaped JSON boot to
+ * The look before the first paint, without a 14 KB script the page waits on (12-29): today's season or default in the
+ * first stylesheet (theme-season.css), the display styles, and theme-first.js for a person's own look (docs/first-paint.md).
+ */
+function firstPaint() {
+    return [
+        `<link rel="stylesheet" href="${esc(serve.url('theme-season.css'))}">`,
+        `<link rel="stylesheet" id="ov-display-css" href="${esc(serve.url('theme-loader.css'))}">`,
+        `<script src="${esc(serve.url('theme-first.js'))}"></script>`,
+    ].join('\n');
+}
+
+/**
+ * The page's scripts, in order: the look before the first paint (firstPaint), then `theme-loader.js`, `web-runtime.js`,
+ * `navbar.js` and `footer.js` deferred via `serve.url`, then one inline script that waits for DOMContentLoaded, hands the escaped JSON boot to
  * `OVWebRuntime.create(…).boot()` and initialises the navbar.
  *
  * o: name/service, navbar (OpenVibeNavbar.init options, `service` defaults to name),
@@ -68,7 +80,8 @@ function scripts(o = {}) {
     const boot = { features: o.features || {}, routes: o.routes || [] };
     if (o.versions) boot.versions = o.versions;
     return [
-        `<script src="${esc(serve.url('theme-loader.js'))}"></script>`,
+        firstPaint(),
+        `<script src="${esc(serve.url('theme-loader.js'))}" defer></script>`,
         `<script src="${esc(serve.url('web-runtime.js'))}" defer></script>`,
         `<script src="${esc(serve.url('navbar.js'))}" defer></script>`,
         `<script src="${esc(serve.url('footer.js'))}" defer></script>`,
@@ -82,7 +95,7 @@ function scripts(o = {}) {
  * Compose a whole page. Options:
  *   name / service      the site's service name (navbar init, noscript-nav brand, footer default)
  *   lang ('en')         `<html lang>`
- *   title, siteName, description, canonical, image, imageAlt, type, robots, keywords, author,
+ *   title, siteName, description, canonical, image, imageAlt, type, robots, train, keywords, author,
  *   themeColor, twitterSite, locale, titleSuffix, alternates, jsonLd      → `seo.headTags`
  *   summary             a one-line AI summary; when given, `seo.pageSummary`'s head goes in <head>
  *                       and its <noscript> block at the top of <body> (facts/url/updated feed it)
@@ -166,13 +179,21 @@ function page(o = {}) {
     const title = o.title || name;
     const summary = o.summary == null ? null
         : seo.pageSummary({ title, summary: o.summary, facts: o.facts, url: o.url || o.canonical, updated: o.updated });
-    const head = seo.headTags({
+    const tags = (more) => seo.headTags({
         title, siteName: o.siteName || name, description: o.description,
         canonical: o.canonical, image: o.image === undefined ? defaultImage(o) : o.image, imageAlt: o.imageAlt || (o.image === undefined && defaultImage(o) ? o.siteName || name : undefined), type: o.type,
         robots: o.robots, keywords: o.keywords, author: o.author, themeColor: o.themeColor,
         twitterSite: o.twitterSite, locale: o.locale, titleSuffix: o.titleSuffix,
         alternates: o.alternates, jsonLd: o.jsonLd,
+        ...(Object.prototype.hasOwnProperty.call(o, 'train') ? { train: o.train } : {}),
+        ...more,
     });
+    // OpenVibe and the site are named once: in the head when it can name both (a canonical address in the public
+    // directory, or the page's own JSON-LD), else by the footer alone, which knows the site by its service.
+    const namesBoth = (html) => html.includes(`"${seo.jsonLd.organization()['@id']}"`) && /"@type":"WebSite"/.test(html);
+    let head = tags({});
+    const inHead = namesBoth(head);
+    if (!inHead) head = tags({ siteNodes: false });
     const bodyAttributes = { ...(o.bodyClass ? { class: o.bodyClass } : {}), ...(o.bodyAttributes || {}) };
     return [
         '<!doctype html>',
@@ -193,11 +214,11 @@ function page(o = {}) {
         '</head>',
         `<body${attrs(bodyAttributes)}>`,
         summary ? summary.body : '',
-        ...oneMount(frame.serverNav({ name, service: navbar.service, home: o.home, links: navbar.links }), o.body || ''),
-        frame.footer({ ...(o.footer || { service: name, variant: 'compact' }), ...(/noindex/i.test(String(o.robots || '')) ? { structuredData: false } : {}) }),
+        ...oneMount(o.firstPaint ? frame.finishedNav({ name, service: navbar.service, home: o.home, links: navbar.links, navbar, url: o.canonical || o.url }) : frame.serverNav({ name, service: navbar.service, home: o.home, links: navbar.links }), o.firstPaint ? frame.inlineIcons(o.body || '') : o.body || ''),
+        frame.footer({ ...(o.footer || { service: name, variant: 'compact' }), ...(inHead || /noindex/i.test(String(o.robots || '')) ? { structuredData: false } : {}) }),
         '</body>',
         '</html>',
     ].filter((part) => part !== '').join('\n');
 }
 
-module.exports = { page, scripts };
+module.exports = { page, scripts, firstPaint };

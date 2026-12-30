@@ -31,6 +31,7 @@ const server = http.createServer((req, res) => {
     res.end(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/thread.css">
 <body style="margin:0;background:#0b1220;color:#e6edf7;font-family:sans-serif"><div class="ovt" data-ovt style="padding:200px 16px 40px">${form}</div>
 <script>window.sent = 0; document.getElementById('c1').addEventListener('submit', (e) => { e.preventDefault(); window.sent++; });</script>
+<script>window.OpenVibeNavbar = { token: () => null, viewer: () => ({ signedIn: true, id: 'usr_00000000000000000000000001' }) };   // a draft is a signed-in person's</script>
 <script src="/ov-composer.js"></script>`);
 });
 (async () => {

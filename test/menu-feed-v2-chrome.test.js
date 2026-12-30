@@ -115,13 +115,15 @@ const server = http.createServer((req, res) => {
         const beacon = await p.evaluate(`JSON.parse(window.__beacons.find((b) => b.u.endsWith('/api/v1/feed/views')).t)`);
         assert.ok(beacon.ids.length >= 1 && beacon.ids.length <= 20 && beacon.ids.every((id) => /^f:video:/.test(id)) && new Set(beacon.ids).size === beacon.ids.length, `card ids, each once (${beacon.ids})`);
         assert.ok(/^[A-Za-z0-9_-]{8,64}$/.test(beacon.session), 'with the page session');
-        // 4.259.0 (the owner, 11-15: "why is there no view count on everything on the feed?"): every card shows its views,
-        // 0 included (a live card shows who watched), and a card the person saw says one more in place.
+        // 4.259.0 (the owner, 11-15: "why is there no view count on everything on the feed?"): every card that has a known
+        // view count shows it (a live card shows who watched), and a card the person saw says one more in place. A card
+        // with no known count shows none (checked on the Rundown below); a known zero waits for the first look (see
+        // feed-recording-metrics-chrome.test.js).
         const views = await p.evaluate(`(() => { const cards = [...document.querySelectorAll('.ovfd-list > a, .ovfd-list > .ovfd-post')];
             const counted = [...document.querySelectorAll('.ovfd-views[data-bumped]')];
             return { cards: cards.length, bare: cards.filter((c) => !c.querySelector('.ovfd-views, [aria-label$="watched"]')).map((c) => c.className), bumped: counted.length,
                 bumpOk: counted.every((v) => v.getAttribute('aria-label') === Number(v.dataset.n).toLocaleString('en-US') + ' views') }; })()`);
-        assert.deepStrictEqual(views.bare, [], `every card shows its views (${views.cards} cards)`);
+        assert.deepStrictEqual(views.bare, [], `every card with a known count shows its views (${views.cards} cards, all counted 1,200 here)`);
         // 12-12 (the owner's phone: "use full width", "move views x comment share here"): a post's views, replies and share
         // are one row under the card, its full width, and the views are said once.
         const rows = await p.evaluate(`[...document.querySelectorAll('.ovfd-list > .ovfd-post')].slice(0, 6).map((post) => {
@@ -148,6 +150,12 @@ const server = http.createServer((req, res) => {
         assert.strictEqual(sheet.reply, true, 'signed out: the box says sign in');
         assert.ok(sheet.wide <= 390, 'nothing off the screen');
         assert.ok(await until(p, "getComputedStyle(document.querySelector('.ovfd-sheet')).transform === 'none'"), 'the comments sheet settles in place');
+        // 12-29: the sheet hangs on <body>, outside the feed, and its icons were black shapes on every site (close, open, send).
+        const icons = await p.evaluate(`[...document.querySelectorAll('.ovfd-sheet-wrap svg.ovfd-gl')].filter((s) => s.getBoundingClientRect().width).map((s) => { const cs = getComputedStyle(s), b = s.closest('button, a').getBoundingClientRect(), r = s.getBoundingClientRect();
+            return { of: s.closest('button, a').getAttribute('aria-label') || s.closest('button, a').className, fill: cs.fill, lines: cs.stroke !== 'none' && cs.stroke === cs.color && parseFloat(cs.strokeWidth) >= 2, w: Math.round(r.width), box: Math.round(b.width) }; })`);
+        assert.ok(icons.length >= 3, `the sheet has its icons: ${JSON.stringify(icons)}`);
+        icons.forEach((x) => assert.ok(x.fill === 'none' && x.lines && x.w >= 12 && x.w <= 24, `drawn in lines of the button's own colour: ${JSON.stringify(x)}`));
+        assert.ok(icons.filter((x) => /close/i.test(x.of)).every((x) => x.box >= 44), `Close keeps its 44 px beside a long title: ${JSON.stringify(icons)}`);
         const docked = await p.evaluate(`(() => { const r = document.querySelector('.ovfd-sheet').getBoundingClientRect(); const w = document.querySelector('.ovfd-sheet-wrap'); const wr = w.getBoundingClientRect(); const cs = getComputedStyle(w);
             return { bottom: Math.round(r.bottom), vh: innerHeight, left: Math.round(r.left), right: Math.round(r.right), vw: innerWidth, topLayer: w.matches(':popover-open'),
                 wrap: { top: Math.round(wr.top), bottom: Math.round(wr.bottom), h: Math.round(wr.height), pos: cs.position, display: cs.display, align: cs.alignItems, inset: cs.inset, margin: cs.margin, width: cs.width, height: cs.height, overflow: cs.overflow },
@@ -195,7 +203,7 @@ const server = http.createServer((req, res) => {
         assert.ok(await until(p, `document.querySelectorAll('.ovfd-act').length === 5`), 'every activity kind is one row');
         const acts = await p.evaluate(`({ titles: [...document.querySelectorAll('.ovfd-act-txt > b')].map((b) => b.textContent), days: [...document.querySelectorAll('.ovfd-day')].map((d) => d.textContent),
             plus: (document.querySelector('.ovfd-tile-num b') || {}).textContent, date: (document.querySelector('.ovfd-tile-date') || {}).textContent || '', eventMore: (document.querySelector('.ovfd-k-event .ovfd-act-more') || {}).textContent || '', badge: !!document.querySelector('.ovfd-badge svg'),
-            selfImages: [...document.querySelectorAll('.ovfd-list img')].filter((i) => !i.getAttribute('src') || i.src === location.href).length })`);
+            selfImages: [...document.querySelectorAll('.ovfd-list img')].filter((i) => (!i.getAttribute('src') && !i.dataset.ovfdSrc) || i.src === location.href).length })`);
         assert.deepStrictEqual(acts.titles, ['3 people joined today', '#general is busy', 'First Post', 'Launch party', 'Japanese old guy'], `rows say what happened (${acts.titles})`);
         assert.deepStrictEqual(acts.days, ['Today', 'Yesterday'], 'a day line where the day changes');
         assert.strictEqual(acts.plus, '+3', 'people joined: the count on the tile');
@@ -212,6 +220,10 @@ const server = http.createServer((req, res) => {
                 groupImgs: document.querySelectorAll('.ovfd-k-work .ovfd-group-i img').length, jobs: (q('.ovfd-k-work .ovfd-counts > span') || {}).textContent, voted: (q('.ovfd-k-poll .ovfd-counts > span') || {}).textContent,
                 about: (q('.ovfd-k-rundown .ovfd-who small') || {}).textContent || '' }; })()`);
         assert.deepStrictEqual([kinds.stat, kinds.trend, kinds.was, kinds.up], ['1,204', '▲ 12%', 'was 1,075', true], 'a report: its number, which way it moved, and from what');
+        // A card whose counts are unknown (the Rundown here sends counts {}) shows no views cell and no zero; its row stays.
+        const unknown = await p.evaluate(`(() => { const post = document.querySelector('.ovfd-k-rundown').closest('.ovfd-post');
+            return { metrics: post.querySelectorAll('.ovfd-views, .ovfd-act-metric').length, row: !!post.querySelector(':scope > .ovfd-acts') }; })()`);
+        assert.deepStrictEqual(unknown, { metrics: 0, row: true }, 'an unknown count is omitted, never shown as 0');
         assert.deepStrictEqual(kinds.group, ['GIS engineer', 'Product manager', 'Infra lead'], 'a folded run: its first three');
         assert.deepStrictEqual([kinds.more, kinds.groupImgs], ['and 11 more', 1], 'and how many more; a picture where there is one');
         assert.strictEqual(kinds.jobs, '14 jobs', 'what the count means for jobs');
@@ -221,14 +233,15 @@ const server = http.createServer((req, res) => {
         // 4.266.0: a first page that leaves the end in view loads the next one with no scrolling at all (an observer
         // speaks only on a change; the end never moved, so the next page never came).
         {
-            const tall = await h.openPage(browser, await browser.newContext(), { width: 390, height: 4000, block: ['*openvibe.tools*', '*jsdelivr*', '*openvibe.media*'] });
+            // Rich cards reserve their actual picture space and carry the excerpt. Give the tall-page fixture enough room for all twelve before testing pagination without scroll.
+            const tall = await h.openPage(browser, await browser.newContext(), { width: 390, height: 6000, block: ['*openvibe.tools*', '*jsdelivr*', '*openvibe.media*'] });
             await tall.goto(`${base}/`, { maxMs: 6000 });
             assert.ok(await until(tall, `!!document.getElementById('openvibe-burger')`), 'the navbar is up (tall)');
             await tall.evaluate(`document.getElementById('openvibe-burger').click(), true`);
             assert.ok(await until(tall, `!!document.querySelector('.ovs.is-open [data-tab="feed"]')`), 'the menu opened (tall)');
             // The first page answers slowly: the observer's first word comes while it loads (and is ignored then).
             await tall.evaluate(`window.__slowFirst = 1200, document.querySelector('.ovs [data-tab="feed"]').click(), true`);
-            assert.ok(await until(tall, `document.querySelectorAll('.ovfd-list > a, .ovfd-list > .ovfd-post > a').length >= 24`, 12000), 'the end in view at once: the next page comes with no scroll');
+            assert.ok(await until(tall, `document.querySelectorAll('.ovfd-list > a, .ovfd-list > .ovfd-post > a').length >= 24`, 12000), `the end in view at once: the next page comes with no scroll (${await tall.evaluate(`JSON.stringify({cards:document.querySelectorAll('.ovfd-list > a, .ovfd-list > .ovfd-post > a').length, viewport:innerHeight, end:document.querySelector('.ovfd-more')?.getBoundingClientRect().top})`)})`);
         }
         {
             const wide = await h.openPage(browser, await browser.newContext(), { width: 1280, height: 800, block: ['*openvibe.tools*', '*jsdelivr*', '*openvibe.media*'] });

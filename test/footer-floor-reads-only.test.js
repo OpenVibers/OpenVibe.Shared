@@ -13,12 +13,15 @@ const vm = require('node:vm');
 const footer = fs.readFileSync(path.join(__dirname, '..', 'footer.js'), 'utf8');
 const fit = footer.slice(footer.indexOf('function floor(el)'), footer.indexOf('function setVariant('));
 assert.ok(fit.length > 200, 'floor() is there');
-assert.match(fit, /if \(base === null\) \{\s*el\.style\.marginTop = '';\s*base = parseFloat\(getComputedStyle\(el\)\.marginTop\) \|\| 0;\s*\}/, 'the stylesheet margin is read once');
-assert.match(fit, /const added = Number\.isFinite\(set\) \? set - base : 0;/, 'what it added is known');
-assert.match(fit, /el\.getBoundingClientRect\(\)\.bottom - added/, 'the gap is measured without clearing the margin');
-assert.match(fit, /if \(el\.style\.marginTop !== want\) el\.style\.marginTop = want;/, 'a write only when the answer changes');
-assert.match(fit, /window\.addEventListener\('resize', \(\) => \{ base = null; soon\(\); \}/, 'a resize reads the stylesheet again');
-assert.equal((fit.match(/el\.style\.marginTop = '';/g) || []).length, 1, 'the margin is cleared only for the first read');
+// 12-29: a margin that is not there is not cleared (a write on the first look, before any was added).
+assert.match(fit, /if \(_floorBase === null\) \{\s*if \(cur\.style\.marginTop\) cur\.style\.marginTop = '';[^\n]*\s*_floorBase = parseFloat\(getComputedStyle\(cur\)\.marginTop\) \|\| 0;\s*\}/, 'the stylesheet margin is read once');
+assert.match(fit, /const added = Number\.isFinite\(set\) \? set - _floorBase : 0;/, 'what it added is known');
+assert.match(fit, /cur\.getBoundingClientRect\(\)\.bottom - added/, 'the gap is measured without clearing the margin');
+// 12-29: it reads in the Frame's read phase and answers its write for the write phase.
+assert.match(fit, /return cur\.style\.marginTop === want \? null : \(\) => \{ cur\.style\.marginTop = want; \};/, 'a write only when the answer changes');
+assert.match(fit, /frame\.measure\('footer-floor', fit\)/, 'in the Frame\'s read and write phases');
+assert.match(fit, /window\.addEventListener\('resize', \(\) => \{ _floorBase = null; soon\(\); \}/, 'a resize reads the stylesheet again');
+assert.equal((fit.match(/cur\.style\.marginTop = '';/g) || []).length, 1, 'the margin is cleared only for the first read');
 
 const soft = fs.readFileSync(path.join(__dirname, '..', 'soft.js'), 'utf8');
 const listeners = new Map();

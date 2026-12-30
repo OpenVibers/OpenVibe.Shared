@@ -149,9 +149,11 @@ const GENERIC = /([A-Za-z][A-Za-z0-9._-]{0,30}(?:bot|crawler|spider|scraper|fetc
 const BOTWORD = /bot\b|crawl|spider|scrap|fetch|slurp|archiver|preview/i;
 const BROWSER = /Mozilla\/5\.0|Opera\//;
 
+const MAX_UA_LENGTH = 512;
+
 /** A user agent → { who, agent, verify }. */
 function classify(ua) {
-    const s = String(ua || '').trim();
+    const s = String(ua || '').trim().slice(0, MAX_UA_LENGTH);
     if (!s || s === '-') return { who: 'script', agent: 'No user agent', verify: null };
     for (const [agent, who, re, verify] of ROWS) if (re.test(s)) return { who, agent, verify: verify || null };
     if (BOTWORD.test(s)) {

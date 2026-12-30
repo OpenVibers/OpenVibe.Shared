@@ -24,6 +24,41 @@
  */
 (function (root) {
     'use strict';
+    // BEGIN network origin policy (scripts/build-network-origin.js)
+    function ovNetworkQuiet(scope = globalThis) {
+        return scope.OV_LOCAL_QUIET === true || scope.window?.OV_LOCAL_QUIET === true;
+    }
+    function ovNetworkNamed(scope) {
+        return (scope.document || scope.window?.document)?.documentElement?.getAttribute?.('data-ov-network') || scope.OV_NETWORK_ORIGIN;
+    }
+    function ovNetworkBase(value, scope) {
+        const here = scope.location || scope.window?.location;
+        try {
+            const base = new URL(value, here?.href || here?.origin);
+            return /^https?:$/.test(base.protocol) && !base.username && !base.password && !/(^|\.)openvibe\.network$/i.test(base.hostname) ? base : null;
+        } catch { return null; }
+    }
+    function ovNetworkUrl(input, scope = globalThis) {
+        if (!ovNetworkQuiet(scope)) return input;
+        const raw = typeof input === 'string' ? input : input?.url || input?.href;
+        if (typeof raw !== 'string' || !/^(?:https?:)?\/\/openvibe\.network(?::\d+)?(?:[/?#]|$)/i.test(raw)) return input;
+        const named = ovNetworkNamed(scope);
+        const base = typeof named === 'string' && named.trim() && ovNetworkBase(named.trim(), scope);
+        if (!base) return null;
+        try {
+            const asked = new URL(raw, 'https://openvibe.network');
+            const next = base.origin + base.pathname.replace(/\/+$/, '') + asked.pathname + asked.search + asked.hash;
+            if (typeof input === 'string') return next;
+            if (typeof Request === 'function' && input instanceof Request) return new Request(next, input);
+            return new URL(next);
+        } catch { return null; }
+    }
+    function ovNetworkFetch(fetcher, input, ...args) {
+        const url = ovNetworkUrl(input);
+        return url === null ? Promise.reject(new TypeError('Network unavailable on this quiet page')) : fetcher(url, ...args);
+    }
+    function ovFetch(...args) { return ovNetworkFetch((...xs) => fetch(...xs), ...args); }
+    // END network origin policy
     const SUBJECT = /^usr_[0-9A-HJKMNP-TV-Z]{26}$/;
     const NAME_FX = /^name-fx-[a-z]{2,24}$/;
     const PX = /^px-[a-z]{2,24}$/;
@@ -34,7 +69,7 @@
     const USER_TTL_MS = 10 * 60 * 1000;
     const userCache = new Map();  // lower-case username → { at, subject | null }
     const TTL_MS = 60 * 1000;
-    const cache = new Map();      // subject → { at, slots }
+    const cache = new Map();      // subject → { at, slots, username, display_name }
     const waiting = new Map();    // subject → Promise
     let defsPromise = null;       // Map(definition id → { art, attributes })
     // Where the public reads come from. By default through Network's frame relay (4.246.0): every site's CSP allows
@@ -47,7 +82,7 @@
     const subjectsUrl = (q) => `${network()}/api/frame/people/subjects?${q}`;
     const definitionsUrl = (q) => (own() ? `${own()}/api/v1/definitions?${q}` : `${network()}/api/frame/items/definitions?${q}`);
     const getJson = async (url) => {
-        const r = await fetch(url, { credentials: 'omit', headers: { Accept: 'application/json' } });
+        const r = await ovFetch(url, { credentials: 'omit', headers: { Accept: 'application/json' } });
         if (!r.ok) throw new Error(`inventory answered ${r.status}`);
         return r.json();
     };
@@ -56,8 +91,11 @@
         const body = await getJson(equippedUrl(`subjects=${subjects.map(encodeURIComponent).join(',')}`));
         const now = Date.now();
         const got = new Map();
-        for (const set of (body && body.equipped) || []) if (set && SUBJECT.test(set.subject)) got.set(set.subject, set.slots || {});
-        for (const s of subjects) cache.set(s, { at: now, slots: got.get(s) || {} });
+        for (const set of (body && body.equipped) || []) if (set && SUBJECT.test(set.subject)) got.set(set.subject, set);
+        for (const s of subjects) {
+            const set = got.get(s) || {};
+            cache.set(s, { at: now, slots: set.slots || {}, username: set.username, display_name: set.display_name });
+        }
     }
 
     /** Equipped slots for each subject: Map(subject → { 'kind:slot': { token, definition_id, … } }). */
@@ -67,7 +105,11 @@
         const missing = want.filter((s) => { const h = cache.get(s); return (!h || now - h.at > TTL_MS) && !waiting.has(s); });
         for (let i = 0; i < missing.length; i += BATCH) {
             const chunk = missing.slice(i, i + BATCH);
-            const p = fetchSets(chunk).catch(() => { for (const s of chunk) if (!cache.has(s)) cache.set(s, { at: Date.now(), slots: {} }); });
+            // A failed read keeps whatever slots were there (or none) but never a spelling: an expired entry's old
+            // display name must not overwrite the page's current text, exactly as with no cache at all.
+            const p = fetchSets(chunk).catch(() => {
+                for (const s of chunk) { const h = cache.get(s); cache.set(s, h ? { at: h.at, slots: h.slots } : { at: Date.now(), slots: {} }); }
+            });
             for (const s of chunk) waiting.set(s, p);
             p.then(() => { for (const s of chunk) waiting.delete(s); });
         }
@@ -205,20 +247,74 @@
         for (const el of els) { const h = userCache.get(el.dataset.ovUser.toLowerCase()); if (h && h.subject && !el.dataset.ovSubject) el.dataset.ovSubject = h.subject; }
     }
 
+    // The equipped answer carries the public spelling too. Only case may change: a different display name,
+    // extra words or a length-changing Unicode fold never replaces the page's text. Keep its text nodes,
+    // markup, whitespace and attributes (especially href) intact. Typed/copyable handles opt out explicitly,
+    // on the name, an ancestor or a descendant: a protected child is never read or written, only the rest is.
+    const KEEP_SPELLING = '[data-ov-handle], input, textarea, select, code, pre, [contenteditable]:not([contenteditable="false"]), [data-clipboard-text], [data-copy]';
+    function spellName(el, person) {
+        if (!person || typeof person.display_name !== 'string' || !person.display_name) return;
+        if (el.closest(KEEP_SPELLING)) return;
+        const nodes = [];
+        (function collect(node) {
+            for (const child of node.childNodes) {
+                if (child.nodeType === 3) nodes.push(child);
+                else if (child.nodeType === 1 && !child.matches(KEEP_SPELLING)) collect(child);
+            }
+        })(el);
+        const text = nodes.map((node) => node.nodeValue).join('');
+        const match = /^(\s*)(@?)(.*?)(\s*)$/.exec(text);
+        if (!match || match[3].length !== person.display_name.length || match[3].toLowerCase() !== person.display_name.toLowerCase()) return;
+        const next = match[1] + match[2] + person.display_name + match[4];
+        if (next === text) return;
+        let offset = 0;
+        for (const node of nodes) {
+            const length = node.nodeValue.length;
+            const value = next.slice(offset, offset + length);
+            if (value !== node.nodeValue) node.nodeValue = value;
+            offset += length;
+        }
+    }
+
     async function decorate(node) {
         const scope = node || (root.document && root.document);
         if (!scope || !scope.querySelectorAll) return 0;
         try { await resolveUsers(scope); } catch { /* a name known only by its username stays plain */ }
         const els = [...scope.querySelectorAll('[data-ov-subject]')].filter((el) => !el.dataset.ovItems && SUBJECT.test(el.dataset.ovSubject || ''));
         if (!els.length) return 0;
+        const subjects = new Map(els.map((el) => [el, el.dataset.ovSubject]));
         for (const el of els) el.dataset.ovItems = '1';
         let sets;
         try { sets = await equipped(els.map((el) => el.dataset.ovSubject)); } catch { return 0; }
         const needsDefs = [...sets.values()].some((slots) => slotOf(slots, 'live.hat') || slotOf(slots, 'live.particle'));
         const defs = needsDefs ? await definitions() : new Map();
-        for (const el of els) apply(el, sets.get(el.dataset.ovSubject), defs);
+        for (const el of els) {
+            if (el.dataset.ovSubject !== subjects.get(el)) { delete el.dataset.ovItems; continue; }
+            spellName(el, cache.get(el.dataset.ovSubject));
+            apply(el, sets.get(el.dataset.ovSubject), defs);
+        }
         return els.length;
     }
 
     root.OpenVibeItems = { decorate, equipped, definitions, apply, burst, _cache: cache };
+
+    // 12-28: a name effect stands still until name-motion.js plays it (items.css). navbar.js loads it; a page with no
+    // navbar that draws its names with this file (Live's OBS chat, Chat's room embed) gets it from here, beside this file,
+    // the first time a name effect's run starts or for one drawn before. Once a page, whichever of the two asks first.
+    const doc = root.document;
+    const self = (doc && doc.currentScript && doc.currentScript.src) || '';
+    const FX_RUN = /^(nameFx|ovHatWarp$|openvibe-rainbow$)/;
+    const MOTION_REV = { 'name-motion.js': '6dd9c82ff77f' };
+    function nameMotion(e) {
+        if (e && !FX_RUN.test(e.animationName || '')) return;
+        doc.removeEventListener('animationstart', nameMotion, true);
+        if (root.__ovNameMotionAsked) return;
+        root.__ovNameMotionAsked = true;
+        try { const sc = doc.createElement('script'); sc.src = new URL('name-motion.js?v=' + MOTION_REV['name-motion.js'], self).href; sc.async = true; doc.head.appendChild(sc); } catch { /* they stand still */ }
+    }
+    if (self && doc && doc.addEventListener) {
+        doc.addEventListener('animationstart', nameMotion, true);
+        const drawn = () => { try { if (doc.querySelector('.ov-fx, .ov-hat-warp, .openvibe-name-fx-rainbow')) nameMotion(); } catch { /* they stand still */ } };
+        if (doc.readyState === 'loading') doc.addEventListener('DOMContentLoaded', drawn, { once: true }); else drawn();
+    }
 })(typeof window !== 'undefined' ? window : globalThis);

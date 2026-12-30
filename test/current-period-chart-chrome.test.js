@@ -124,8 +124,8 @@ const request = (req, res) => {
                     const labels = (values) => values.map((n) => 'Today so far: ' + n + '; on pace for ' + n * 4);
                     assert.deepEqual(got.bars, pace ? labels([12, 3, 20]) : [], where + ' bar titles');
                     assert.deepEqual(got.sparks.slice().sort(), pace ? labels([7, 12]).sort() : [], where + ' open stats spark titles');
-                    const counts = kind === 'unknown' ? [12, 3, 0] : kind === 'legacy' ? [12] : [12, 3, 20, 0];
-                    assert.deepEqual(got.counts, counts.map(String), where + ' Today tiles remain actual and hide unknowns');
+                    const counts = kind === 'unknown' ? [12, 3] : kind === 'legacy' ? [12] : [12, 3, 20];   // a zero is no news and has no tile (2026-12-26)
+                    assert.deepEqual(got.counts, counts.map(String), where + ' Today tiles remain actual and hide unknowns and zeros');
                     assert.deepEqual(got.today, pace && kind !== 'legacy' ? labels(counts) : [], where + ' Today forecast only with dated proof');
                     assert.equal(got.heading, kind === 'stale' ? 'OpenVibe on 2026-12-18' : 'Today on OpenVibe', where + ' correct day label');
                     assert.equal(got.currentDayRect, kind === 'stale' ? 3 : 0, where + ' yesterday still plots actuals after rollover');

@@ -18,4 +18,4 @@ contact details are at `/.well-known/security.txt` on each site.
 
 ## Supported versions
 
-Only the current `main` branch, which is what runs in production, receives fixes.
+Only the current `main` branch (from which tagged releases are cut for consuming services) receives fixes.

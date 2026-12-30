@@ -239,7 +239,7 @@
         // 4.69.0: an open book for fa-book-open (the closed one read as an empty square at 14 px).
         'book-open': '<path d="M12 6.3C10 4.8 7 4.3 3.5 4.9v13.2c3.5-0.6 6.5-0.1 8.5 1.4c2-1.5 5-2 8.5-1.4V4.9C17 4.3 14 4.8 12 6.3Z"/><path d="M12 6.3v13.2"/>',
         // A spinner is never drawn as one (the owner, 2026-10-31: nothing spins): three dots that take turns (ov-glyphs.js).
-        busy: '<path d="M4.7 12h0M12.1 12h0M19.4 12h0" stroke-width="4.2"/>',
+        busy: '<path d="M4.6 12h0" stroke-width="4.2"/><path d="M12 12h0" stroke-width="4.2"/><path d="M19.4 12h0" stroke-width="4.2"/>',
     };
     // ── Small sizes (4.69.0, plan L49; the owner, 2026-11-01: "really tiny icons… a solid colour rather than the border
     // lines… so all our icons look nice across sizes"). A solid drawing for the glyphs most often shown small: filled
@@ -353,7 +353,7 @@
         nodes: '<circle cx="12" cy="5.2" r="3"/><circle cx="5.6" cy="18" r="3"/><circle cx="18.4" cy="18" r="3"/><path class="ln" d="M10.9 7.6L6.8 15.5M13.1 7.6l4.1 7.9M8.4 18h7.1"/>',
         'book-open': '<path d="M10.9 5.8C8.8 4.4 6 3.8 2.5 4.5v14c3.5-0.6 6.3 0 8.4 1.5ZM13.1 5.8c2.1-1.5 5-2 8.4-1.4v14c-3.5-0.6-6.3 0-8.4 1.5Z"/>',
         book: '<path d="M4.3 5.2A2.4 2.4 0 0 1 6.8 2.7h12.2v14.6H6.8a2.4 2.4 0 0 0-2.4 2.4Z"/><path class="ln" d="M7.2 20.2h11.2"/>',
-        fire: '<path fill-rule="evenodd" d="M12.1 19.8a6.8 6.8 0 0 0 6.8-6.8c0-4.3-2.9-6.8-4.2-10.3c-2.1 2.3-2.6 4.6-2.6 4.6S10.8 5.1 9.6 3C7.1 5.9 5.2 9.2 5.2 12.9A6.8 6.8 0 0 0 12.1 21.4Zm0-2.8a2.8 2.8 0 0 0 2.8-2.8c0-1.6-1.2-2.7-1.7-4c-0.9 1-1.1 1.8-1.1 1.8s-0.5-0.9-1-1.6c-1 1.2-1.7 2.5-1.7 3.9a2.8 2.8 0 0 0 2.7 2.7Z"/>',
+        fire: '<path transform="translate(-1.44 -1.44) scale(1.12)" fill-rule="evenodd" d="M12 20.5a6.8 6.8 0 0 0 6.8-6.8c0-4.3-2.9-6.8-4.2-10.1c-2 2.3-2.6 4.5-2.6 4.5S10.7 5.8 9.5 3.8C7 6.6 5.2 10 5.2 13.7a6.8 6.8 0 0 0 6.8 6.8Zm.1-3.5a2.8 2.8 0 0 0 2.8-2.8c0-1.6-1.2-2.7-1.7-4c-0.9 1-1.1 1.8-1.1 1.8s-0.5-0.9-1-1.6c-1 1.2-1.7 2.5-1.7 3.9a2.8 2.8 0 0 0 2.7 2.7Z"/>',
         info: '<path fill-rule="evenodd" d="M12.9 2.6a9.4 9.4 0 1 0 0 18.7a9.4 9.4 0 0 0 0-18.7ZM11.7 10.5h2.5V16.9h-2.5ZM12.9 6.4a1.5 1.5 0 1 1 0 3a1.5 1.5 0 0 1 0-3Z"/>',
         'alert-circle': '<path fill-rule="evenodd" d="M12.9 2.7a9.4 9.4 0 1 0 0 18.7a9.4 9.4 0 0 0 0-18.7ZM11.7 6.9h2.5v7.1h-2.5ZM12.9 15.3a1.5 1.5 0 1 1 0 3a1.5 1.5 0 0 1 0-3Z"/>',
         alert: '<path fill-rule="evenodd" d="M10.5 4.1a1.7 1.7 0 0 1 3 0l7.7 13.3a1.7 1.7 0 0 1-1.5 2.6H4.3a1.7 1.7 0 0 1-1.5-2.6ZM11 8.8h2v5.2h-2ZM12 15.2a1.2 1.2 0 1 1 0 2.4a1.2 1.2 0 0 1 0-2.4Z"/>',
@@ -361,8 +361,8 @@
         star: '<path d="M12 2.98L14.81 9.08L21.48 9.87L16.55 14.43L17.86 21.02L12 17.74L6.14 21.02L7.45 14.43L2.52 9.87L9.19 9.08Z"/>',
         bell: '<path d="M12 2.5a1.5 1.5 0 0 1 1.5 1.5v0.37a5.9 5.9 0 0 1 4.59 5.71v3.28c0 0.75 0.28 1.5 0.84 2.06l0.84 0.94a1.03 1.03 0 0 1 -0.75 1.78H4.98a1.03 1.03 0 0 1 -0.75 -1.78l0.84 -0.94c0.56 -0.56 0.84 -1.31 0.84 -2.06v-3.28a5.9 5.9 0 0 1 4.59 -5.71v-0.37A1.5 1.5 0 0 1 12 2.5ZM9.47 18.97h5.05a2.53 2.53 0 0 1 -5.05 0Z"/>',
         user: '<circle cx="12" cy="6.7" r="4.5"/><path d="M3.5 21c0-4.7 3.8-7.8 8.5-7.8s8.5 3.2 8.5 7.8Z"/>',
-        members: '<circle cx="9.1" cy="7.1" r="3.5"/><path d="M2.6 19.6c0-3.7 2.9-6.3 6.4-6.3s6.4 2.6 6.4 6.3Z"/><circle cx="16.5" cy="6.6" r="2.8"/><path d="M16.7 12.4c2.8 0.4 4.7 2.7 4.7 6.2V19.6h-4.3c0-2.8-1-5.1-2.7-6.5Z"/>',
-        chat: '<path d="M2.7 4.7A1.8 1.8 0 0 1 4.5 3h15.2a1.8 1.8 0 0 1 1.8 1.8v10.9a1.8 1.8 0 0 1-1.8 1.8H8.3L2.7 21.8Z"/>',
+        members: '<circle cx="9.1" cy="7.5" r="3.5"/><path d="M2.6 20c0-3.7 2.9-6.3 6.4-6.3s6.4 2.6 6.4 6.3Z"/><circle cx="16.5" cy="7" r="2.8"/><path d="M16.7 12.8c2.8 0.4 4.7 2.7 4.7 6.2V20h-4.3c0-2.8-1-5.1-2.7-6.5Z"/>',
+        chat: '<path d="M2.7 4.3A1.8 1.8 0 0 1 4.5 2.6h15.2a1.8 1.8 0 0 1 1.8 1.8v10.9a1.8 1.8 0 0 1-1.8 1.8H8.3L2.7 21.4Z"/>',
         eye: '<path fill-rule="evenodd" d="M12 5.3C6.4 5.3 2.6 12 2.6 12s3.9 6.7 9.4 6.7S21.5 12 21.5 12S17.6 5.3 12 5.3Zm0 3.3a3.3 3.3 0 1 1 0 6.7a3.3 3.3 0 0 1 0-6.7Z"/><circle cx="12" cy="12" r="1.6"/>',
         clock: '<path fill-rule="evenodd" d="M12.9 2.7a9.4 9.4 0 1 0 0 18.7a9.4 9.4 0 0 0 0-18.7ZM11.9 6.6h2.3v5l3.3 2l-1.1 2l-4.3-2.7Z"/>',
         pin: '<path fill-rule="evenodd" d="M12 2.8a7.1 7.1 0 0 0-7.1 7.1c0 5.5 7.1 11.8 7.1 11.8s7.1-6.3 7.1-11.8A7.1 7.1 0 0 0 12 2.8Zm0 4.5a2.5 2.5 0 1 1 0 5.1a2.5 2.5 0 0 1 0-5.1Z"/>',
@@ -483,6 +483,9 @@
         joystick: '<path d="M3.8 21.2h16.4l-2.8-8.2H6.6Z"/><circle cx="12" cy="5.6" r="2.8"/><circle cx="8.3" cy="17.2" r="1.1"/><circle cx="15.7" cy="17.2" r="1.1"/><path class="ln" d="M12 13V8.4"/>',
         wand: '<path class="ln" d="M3.7 20.3L13.9 10.1M12.1 8.3l3.6 3.6"/><path d="M17.9 3.7l0.9 2.3l2.3 0.9l-2.3 0.9l-0.9 2.3l-0.9-2.3l-2.3-0.9l2.3-0.9Z"/>',
         'layers-plus': '<path d="M12 4.1l8.2 4.8l-8.2 4.8l-8.2-4.8Z"/><path class="ln" d="M3.8 14l8.2 4.8l4.8-2.8"/><path d="M17.6 13.9h1.6v2.2h2.2v1.6h-2.2v2.2h-1.6v-2.2h-2.2v-1.6h2.2Z"/>',
+        // Plan 148 (12-23): the scales, so Design's Rules tab is filled like the other tabs when it is the one you are
+        // on. The pans with their strings, the knob and the foot are filled; the post and the beam stay lines. Mirror-exact on x 12.
+        scale: '<circle cx="12" cy="4.5" r="1.8"/><rect x="7.4" y="18.5" width="9.2" height="2.4" rx="1.2"/><path d="M5.9 7.2L2.7 13.4a3.2 3.2 0 0 0 6.4 0ZM18.1 7.2L14.9 13.4a3.2 3.2 0 0 0 6.4 0Z"/><path class="ln" d="M12 5.6V18.6M5.5 7.4h13"/>',
     });
     const BY = { kit: 'the OpenVibe Kit', opus: 'drawn by Opus for the glyph set (2026-10-31)' };
     const ALL = { ...(kit && kit.PATHS ? kit.PATHS : {}), ...DRAWN };
@@ -630,6 +633,49 @@
         const n = Object.prototype.hasOwnProperty.call(EMOJI, k) ? EMOJI[k] : (Object.prototype.hasOwnProperty.call(EMOJI, k.replace(/\uFE0F/g, '')) ? EMOJI[k.replace(/\uFE0F/g, '')] : null);
         return n && path(n) ? n : null;
     };
+    // Native emoji have platform-specific bearings and unequal painted extents. Keep their
+    // optical normalization here with the other drawings, rather than offsets in a picker.
+    // The caller supplies its document; server imports never need a DOM or canvas package.
+    // Each emoji is drawn and scanned once per size (the picker draws about 90 every time it opens): later calls copy it.
+    function emojiCanvas(doc, value, size = 26) {
+        const memo = emojiCanvas.memo || (emojiCanvas.memo = new Map());
+        const key = size + ' ' + value, scale = 2;
+        const make = () => {
+            const canvas = doc.createElement('canvas');
+            canvas.width = canvas.height = size * scale;
+            canvas.style.width = canvas.style.height = size + 'px';
+            canvas.setAttribute('data-icon', 'emoji'); canvas.setAttribute('aria-hidden', 'true');
+            return canvas;
+        };
+        let drawn = memo.get(key);
+        if (!drawn) {
+            const source = doc.createElement('canvas');
+            source.width = source.height = 128;
+            const ctx = source.getContext('2d', { willReadFrequently: true });
+            if (!ctx) return doc.createTextNode(value);
+            ctx.font = '64px system-ui';
+            ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+            ctx.fillText(value, 64, 64);
+            const pixels = ctx.getImageData(0, 0, 128, 128).data;
+            let left = 128, top = 128, right = -1, bottom = -1;
+            for (let y = 0; y < 128; y++) for (let x = 0; x < 128; x++) {
+                if (pixels[(y * 128 + x) * 4 + 3] < 16) continue;
+                left = Math.min(left, x); right = Math.max(right, x);
+                top = Math.min(top, y); bottom = Math.max(bottom, y);
+            }
+            if (right < left) return doc.createTextNode(value);
+            drawn = make();
+            const w = right - left + 1, h = bottom - top + 1;
+            const factor = (size - 2) * scale / Math.max(w, h);
+            drawn.getContext('2d').drawImage(source, left, top, w, h,
+                (drawn.width - w * factor) / 2, (drawn.height - h * factor) / 2, w * factor, h * factor);
+            memo.set(key, drawn);
+        }
+        // The kept drawing stays out of the page; each button gets its own copy.
+        const canvas = make();
+        canvas.getContext('2d').drawImage(drawn, 0, 0);
+        return canvas;
+    }
     const fromFa = (fa) => { const n = String(fa || '').replace(/^fa-/, ''); return Object.prototype.hasOwnProperty.call(FA, n) && path(FA[n]) ? FA[n] : null; };
 
     const solid = (name) => (Object.prototype.hasOwnProperty.call(SOLID, name) ? SOLID[name] : '');
@@ -706,5 +752,5 @@
         return g && path(g) ? g : null;
     };
 
-    return { NAMES, META, FA, SOLID, EMOJI, fromEmoji, DRAWN: Object.freeze(Object.keys(DRAWN)), path, solid, inner, svg, fromFa, markup, fromFaClasses, FA_HOW, APP_GLYPH, forApp };
+    return { NAMES, META, FA, SOLID, EMOJI, fromEmoji, emojiCanvas, DRAWN: Object.freeze(Object.keys(DRAWN)), path, solid, inner, svg, fromFa, markup, fromFaClasses, FA_HOW, APP_GLYPH, forApp };
 });

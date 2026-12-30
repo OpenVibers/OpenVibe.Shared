@@ -12,10 +12,49 @@
 // `base` reaches Codes itself in a test. While a task runs the list is read again every 8 seconds, only while the part
 // is on screen. When Codes cannot be reached, the box still works: it opens openvibe.codes with what you wrote in it.
 // Everything is set as text, never markup; a task's address is used only when it is on openvibe.codes.
+// DESK-04 (plan card 24): a finished task (Done, Failed) also links its session report, by the same task id, at
+// openvibe.report/s/codes/<task id>. Report answers the same 404 to anyone the report is not for, so the link says nothing
+// a person could not already see; an id that is not a plain task id gets no link. A Stopped task gets none: Codes writes
+// no report for a task a person stopped (its afterEnd ends there), so that link would only ever open Not found.
 // ═══════════════════════════════════════════════════════════════
 (function (root) {
     'use strict';
-    const CSS_REV = { 'dock-code.css': '67490cd24b21' };
+    // BEGIN network origin policy (scripts/build-network-origin.js)
+    function ovNetworkQuiet(scope = globalThis) {
+        return scope.OV_LOCAL_QUIET === true || scope.window?.OV_LOCAL_QUIET === true;
+    }
+    function ovNetworkNamed(scope) {
+        return (scope.document || scope.window?.document)?.documentElement?.getAttribute?.('data-ov-network') || scope.OV_NETWORK_ORIGIN;
+    }
+    function ovNetworkBase(value, scope) {
+        const here = scope.location || scope.window?.location;
+        try {
+            const base = new URL(value, here?.href || here?.origin);
+            return /^https?:$/.test(base.protocol) && !base.username && !base.password && !/(^|\.)openvibe\.network$/i.test(base.hostname) ? base : null;
+        } catch { return null; }
+    }
+    function ovNetworkUrl(input, scope = globalThis) {
+        if (!ovNetworkQuiet(scope)) return input;
+        const raw = typeof input === 'string' ? input : input?.url || input?.href;
+        if (typeof raw !== 'string' || !/^(?:https?:)?\/\/openvibe\.network(?::\d+)?(?:[/?#]|$)/i.test(raw)) return input;
+        const named = ovNetworkNamed(scope);
+        const base = typeof named === 'string' && named.trim() && ovNetworkBase(named.trim(), scope);
+        if (!base) return null;
+        try {
+            const asked = new URL(raw, 'https://openvibe.network');
+            const next = base.origin + base.pathname.replace(/\/+$/, '') + asked.pathname + asked.search + asked.hash;
+            if (typeof input === 'string') return next;
+            if (typeof Request === 'function' && input instanceof Request) return new Request(next, input);
+            return new URL(next);
+        } catch { return null; }
+    }
+    function ovNetworkFetch(fetcher, input, ...args) {
+        const url = ovNetworkUrl(input);
+        return url === null ? Promise.reject(new TypeError('Network unavailable on this quiet page')) : fetcher(url, ...args);
+    }
+    function ovFetch(...args) { return ovNetworkFetch((...xs) => fetch(...xs), ...args); }
+    // END network origin policy
+    const CSS_REV = { 'dock-code.css': 'de9cd51efc0f' };
     // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function cssLink(id, file, rev, d) {
@@ -33,6 +72,8 @@
     if (typeof document === 'undefined' || root.OpenVibeDockCode) return;
 
     const CODES = 'https://openvibe.codes';
+    const REPORT = 'https://openvibe.report';
+    const FINISHED = new Set(['done', 'failed']);   // the states Codes writes a session report for; never 'stopped'
     const SCRIPT_BASE = document.currentScript && document.currentScript.src ? new URL('.', document.currentScript.src).href : '/shared/';
     const POLL_MS = 8000;
     // 4.238.0 (the owner, 11-13: "combine … create and my code … infer that information based on the prompt"): two ways.
@@ -47,6 +88,7 @@
         stop: 'M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18zM9.5 9.5h5v5h-5z',
         open: 'M14 4h6v6M20 4l-9 9M19 14v5a1.5 1.5 0 0 1-1.5 1.5h-12A1.5 1.5 0 0 1 4 19V7a1.5 1.5 0 0 1 1.5-1.5H10',
         code: 'M8 7l-5 5 5 5M16 7l5 5-5 5',
+        report: 'M5 20V12M12 20V5M19 20v-5M3 20h18',
     };
 
     function styles(d) { cssLink('ovdc-styles', 'dock-code.css', CSS_REV['dock-code.css'], d); }
@@ -57,6 +99,7 @@
         return s < 60 ? 'just now' : s < 3600 ? `${Math.floor(s / 60)} min ago` : s < 86400 ? `${Math.floor(s / 3600)} h ago` : `${Math.floor(s / 86400)} d ago`;
     };
     const onCodes = (u) => { try { const x = new URL(u); return x.protocol === 'https:' && (x.hostname === 'openvibe.codes' || x.hostname.endsWith('.openvibe.codes')) ? x.href : null; } catch { return null; } };
+    const reportUrl = (base, id) => (/^[A-Za-z0-9_-]{1,80}$/.test(String(id || '')) ? `${base}/s/codes/${id}` : null);
     const repoName = (r) => String(r || '').replace(/^https?:\/\/[^/]+\//, '').replace(/\.git$/, '');
 
     function mount(container, opts = {}) {
@@ -65,6 +108,7 @@
         const o = { ...opts };
         const tok = () => (typeof o.token === 'function' ? o.token() : o.token) || null;
         const codes = String(o.codes || CODES).replace(/\/+$/, '');
+        const report = String(o.report || REPORT).replace(/\/+$/, '');
         const direct = o.base ? String(o.base).replace(/\/+$/, '') : '';
         const relay = String(o.frameBase || 'https://openvibe.network/api/frame').replace(/\/+$/, '');
         const url = (what, id) => (direct
@@ -101,7 +145,7 @@
             body.appendChild(h('p', 'ovdc-none', 'Loading the run…'));
             const headers = () => ({ Authorization: `Bearer ${tok()}`, Accept: 'application/json' });
             try {
-                const res = await fetch(runUrl(task.id), { headers: headers(), credentials: 'omit' });
+                const res = await ovFetch(runUrl(task.id), { headers: headers(), credentials: 'omit' });
                 if (!res.ok) throw new Error('The run could not be read.');
                 const run = await res.json();
                 if (stopped) return;
@@ -111,7 +155,7 @@
                 let last = 0;
                 while (!stopped) {
                     controller = new AbortController();
-                    const events = await fetch(runUrl(task.id) + '/events', { credentials: 'omit',
+                    const events = await ovFetch(runUrl(task.id) + '/events', { credentials: 'omit',
                         headers: { ...headers(), Accept: 'text/event-stream', 'Last-Event-ID': String(last) }, signal: controller.signal });
                     if (!events.ok || !events.body) break;
                     const reader = events.body.getReader();
@@ -181,7 +225,7 @@
         const fallback = () => `${codes}/?${new URLSearchParams({ prompt: text.value.trim(), mode })}`;
         async function call(what, id, body) {
             const t = tok(); if (!t) throw new Error('signed out');
-            const r = await fetch(url(what, id), { method: body || what === 'stop' ? 'POST' : 'GET', headers: { authorization: `Bearer ${t}`, accept: 'application/json', ...(body ? { 'content-type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined, credentials: 'omit' });
+            const r = await ovFetch(url(what, id), { method: body || what === 'stop' ? 'POST' : 'GET', headers: { authorization: `Bearer ${t}`, accept: 'application/json', ...(body ? { 'content-type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined, credentials: 'omit' });
             if (!r.ok) { const e = new Error(`HTTP ${r.status}`); e.status = r.status; try { e.body = await r.json(); } catch { /* */ } throw e; }
             return r.json().catch(() => ({}));
         }
@@ -238,6 +282,12 @@
                     const x = h('button', 'ovdc-stop'); x.type = 'button'; x.innerHTML = svg(G.stop); x.setAttribute('aria-label', `Stop: ${t.title || 'this task'}`); x.title = 'Stop';
                     x.addEventListener('click', async () => { x.disabled = true; try { await call('stop', t.id); } catch { /* the next read says */ } read(); });
                     li.appendChild(x);
+                }
+                const rep = FINISHED.has(t.status) ? reportUrl(report, t.id) : null;
+                if (rep) {
+                    const r = h('a', 'ovdc-report'); r.href = rep; r.innerHTML = svg(G.report);
+                    r.setAttribute('aria-label', `Report: ${t.title || 'this task'}`); r.title = 'Report';
+                    li.appendChild(r);
                 }
                 list.appendChild(li);
             }

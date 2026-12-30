@@ -11,54 +11,74 @@ const { BOOT, tag, KEYS } = require('../look-boot');
 const ROOT = path.join(__dirname, '..');
 const NOW = new Date(2026, 10, 5, 12).getTime();
 
-function boot({ store = {}, search = '', referrer = '' } = {}) {
+function boot({ store = {}, search = '', referrer = '', season = false } = {}) {
     const attrs = {}; const props = {}; const style = { setProperty: (k, v) => { props[k] = v; } };
     const html = { style, setAttribute: (k, v) => { attrs[k] = String(v); } };
+    const links = [], reveal = [];
+    const head = { appendChild: (l) => links.push(l) };
     const sandbox = {
-        document: { documentElement: html, referrer },
+        document: { documentElement: html, referrer, head, currentScript: null, getElementById: () => null,
+            querySelector: (q) => (season && q.includes('theme-season.css') ? {} : null),
+            createElement: () => ({ setAttribute(k, v) { this[k] = v; } }) },
         location: { search },
         localStorage: { getItem: (k) => (k in store ? store[k] : null) },
         atob: (s) => Buffer.from(s, 'base64').toString('binary'),
         URL, JSON, Date: { now: () => NOW }, String,
+        window: {}, addEventListener: (type) => { reveal.push(type); },
     };
     vm.runInNewContext(BOOT, sandbox);
-    return { attrs, props, style };
+    return { attrs, props, style, links, reveal };
 }
 const paint = (k, a = {}, extra = {}) => JSON.stringify({ k, a, ts: '', at: NOW - 1000, ...extra });
 const nord = ['#2e3440', '#3b4252', '#434c5e', '#4c566a', '#3b4252', '#2e3440', '#eceff4', '#d8dee9', '#a3acbd', '#88c0d0', '#8fbcbb', '#5e81ac'];
 const token = (p) => Buffer.from(JSON.stringify({ v: 1, d: {}, da: 0, t: 'nord', ta: NOW, p }), 'binary').toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 
+// OpenVibe.Chat's layout reads the colour test out of BOOT by this shape.
+assert.ok(/,ok=(\/\^[^\n]*?\$\/i),m=/.test(BOOT), 'BOOT keeps ",ok=/…/i,m="');
 // ── The order is theme-loader's own ──
 const loader = fs.readFileSync(path.join(ROOT, 'theme-loader.js'), 'utf8');
 assert.ok(KEYS.length > 20 && KEYS[0] === '--bg-primary', 'the token order comes from theme-loader.js');
 assert.ok(loader.includes(`const THEME_KEYS = ${JSON.stringify(KEYS).replace(/"/g, "'").replace(/,/g, ', ')}`) || KEYS.every((k) => loader.includes(`'${k}'`)), 'every key is the loader\'s');
-assert.ok(BOOT.length < 2200, `small enough to inline (${BOOT.length} chars)`);
+// 12-29: 2,850, it is theme-first.js's own code (the canvas as the loader writes it, the display styles, the season's sheet,
+// theme-loader.js's view-transition guard); 3,030 with the system's reduced motion in the first frame; 3,470 when what the
+// system decided is asked again (motion on Auto, Light or Dark on Auto; test/theme-first-motion.test.js).
+assert.ok(BOOT.length < 3550, `small enough to inline (${BOOT.length} chars)`);
 
 // ── Paints what this browser last painted here ──
-let r = boot({ store: { ov_paint: paint(nord, { 'data-theme': 'nord', 'data-theme-mode': 'dark', 'data-ov-motion': 'reduced' }) } });
+let r = boot({ store: { ov_paint: paint(nord, { 'data-theme': 'nord', 'data-theme-mode': 'dark', 'data-ov-motion': 'reduced' }), ov_display: JSON.stringify({ motion: 'reduced' }) } });
 assert.strictEqual(r.props['--bg-primary'], '#2e3440');
 assert.strictEqual(r.props[KEYS[9]], '#88c0d0');
 assert.strictEqual(r.attrs['data-theme'], 'nord');
-assert.strictEqual(r.attrs['data-ov-motion'], 'reduced', 'Calm before first paint');
-assert.strictEqual(r.style.background, '#2e3440', 'the page background, so nothing flashes');
-assert.strictEqual(r.style.colorScheme, 'dark');
+assert.strictEqual(r.attrs['data-ov-motion'], 'reduced', 'a chosen Calm before first paint');
+assert.strictEqual(r.props.background, 'var(--bg-primary, #2e3440)', 'the page background as theme-loader writes it, so nothing flashes and nothing is written again');
+assert.strictEqual(r.props['color-scheme'], 'dark');
+assert.strictEqual(r.links.length, 1, 'Calm brings the display styles in');
+assert.deepStrictEqual([r.links[0].id, r.links[0].rel, r.links[0].blocking, /^\/shared\/theme-loader\.css(\?v=[0-9a-f]{12})?$/.test(r.links[0].href)], ['ov-display-css', 'stylesheet', 'render', true], 'as a stylesheet that holds the first paint');
 
-// ── Nothing kept: nothing painted, nothing thrown ──
+// ── A look made from no choice is the season sheet's, where the page links it ──
+r = boot({ store: { ov_paint: paint(nord, { 'data-theme': 'vibe' }, { f: 0 }) }, season: true });
+assert.deepStrictEqual([Object.keys(r.props).length, Object.keys(r.attrs).length], [0, 0], 'theme-season.css says it');
+r = boot({ store: { ov_paint: paint(nord, { 'data-theme': 'vibe' }, { f: 0 }) } });
+assert.strictEqual(r.props['--bg-primary'], '#2e3440', 'a page without the sheet still paints it');
+
+// ── Nothing kept: nothing painted, nothing thrown; a view transition's promises are still handled ──
 r = boot();
+assert.deepStrictEqual(r.reveal, ['pagereveal'], 'theme-loader.js\'s guard, before it loads');
 assert.deepStrictEqual([Object.keys(r.props).length, Object.keys(r.attrs).length], [0, 0]);
 r = boot({ store: { ov_paint: '{not json' } });
 assert.strictEqual(Object.keys(r.props).length, 0, 'a broken record is ignored');
 
 // ── A season whose dates are over is left for the loader ──
-r = boot({ store: { ov_paint: paint(nord, { 'data-ov-season': 'halloween' }, { u: NOW - 1 }) } });
-assert.strictEqual(Object.keys(r.props).length, 0);
+r = boot({ store: { ov_paint: paint(nord, { 'data-ov-season': 'halloween', 'data-theme': 'halloween', 'data-ov-text': '125' }, { u: NOW - 1, ts: '1.25' }) } });
+assert.deepStrictEqual(Object.keys(r.props), ['--ov-text-scale'], 'its colours are left; the text size stays, so nothing moves');
+assert.deepStrictEqual(r.attrs, { 'data-ov-text': '125' });
 r = boot({ store: { ov_paint: paint(nord, { 'data-ov-season': 'halloween' }, { u: NOW + 86400000 }) } });
 assert.strictEqual(r.attrs['data-ov-season'], 'halloween', 'a running season paints');
 
 // ── Only colours and known attributes pass ──
 const bad = nord.slice(); bad[0] = 'url(https://evil.example/x.png)'; bad[6] = 'expression(alert(1))';
 r = boot({ store: { ov_paint: paint(bad, { 'data-theme': 'x"><script>', onload: 'alert(1)', 'data-ov-text': 'lg' }) } });
-assert.ok(!('--bg-primary' in r.props) && !r.style.background && !r.style.color, 'url() and expression() never reach the page');
+assert.ok(!('--bg-primary' in r.props) && !r.props.background && !r.props.color, 'url() and expression() never reach the page');
 assert.strictEqual(r.props['--bg-secondary'], '#3b4252', 'the colours beside them do');
 assert.ok(!('data-theme' in r.attrs) && !('onload' in r.attrs), 'odd attributes and odd values are dropped');
 assert.strictEqual(r.attrs['data-ov-text'], 'lg');
@@ -73,7 +93,7 @@ r = boot({ store: {}, search: `?ov_look=${arriving}`, referrer: 'https://openvib
 assert.strictEqual(Object.keys(r.props).length, 0, 'a look-alike host is elsewhere');
 
 // ── The tag ──
-assert.ok(tag().startsWith('<script>(function(){') && tag().endsWith('</script>'));
+assert.ok(tag().startsWith('<script>(function () {') && tag().endsWith('</script>'));
 assert.ok(tag({ nonce: 'abc123' }).startsWith('<script nonce="abc123">'));
 assert.ok(!tag({ nonce: '"><x' }).includes('"><x'), 'a nonce cannot break out of its attribute');
 

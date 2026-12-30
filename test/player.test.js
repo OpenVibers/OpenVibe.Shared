@@ -86,6 +86,17 @@ key('j'); key('j'); assert.strictEqual(media.currentTime, 55, 'j: -10 s');
 key('ArrowRight'); assert.strictEqual(media.currentTime, 60, '→: +5 s');
 key('5'); assert.strictEqual(media.currentTime, 377, '5: half way');
 key('ArrowDown'); assert.ok(Math.abs(media.volume - 0.95) < 1e-9, '↓: quieter');
+// TV mode (ov-tv.js, :root.ov-tv): up and down move the remote's focus out of the player, as from a native <video>;
+// left and right still seek. They were the volume, so no arrow left the player.
+document.documentElement.classList.add('ov-tv');
+for (const k of ['ArrowUp', 'ArrowDown']) {
+    key(k, $('.ov-player-play'));
+    assert.ok(Math.abs(media.volume - 0.95) < 1e-9, `TV mode: ${k} leaves the volume to the remote`);
+}
+key('ArrowRight', $('.ov-player-play')); assert.strictEqual(media.currentTime, 382, 'TV mode: → still seeks');
+key('ArrowLeft', $('.ov-player-play')); assert.strictEqual(media.currentTime, 377, 'TV mode: ← still seeks');
+document.documentElement.classList.remove('ov-tv');
+key('ArrowUp'); key('ArrowDown'); assert.ok(Math.abs(media.volume - 0.95) < 1e-9, 'out of TV mode ↑ and ↓ are the volume again');
 key('m'); assert.strictEqual(media.muted, true, 'm mutes');
 assert.match($('.ov-player-mute').getAttribute('aria-label'), /^Unmute/);
 assert.deepStrictEqual(JSON.parse(store['ov-player-volume']), { volume: 0.95, muted: true }, 'volume remembered');
@@ -278,7 +289,7 @@ assert.match(css, /\.ov-player-unmute \{/);
 assert.match(css, /@media \(hover: none\) \{\s*\.ov-player-volume-slider \{ display: none; \}\s*\.ov-player\.can-volume \.ov-player-volume-slider \{ display: block; width: 84px; height: 36px;/, 'on touch screens the slider shows, finger-sized, where the volume can be set');
 assert.match(css, /\.ov-player\.is-silent \.ov-player-volume-slider \{ display: none; \}/);
 assert.match(css, /\.ov-player\.has-frame \.ov-player-video/);
-assert.match(src, /Material Icons Round/);
+assert.ok(src.includes(require('../glyphs').svg('mute')), 'the mute control uses the shared glyph drawing');
 // ── 4.90: an audio-only recording shows the streamer's face, not a black box (plan R4, 2026-11-01) ──
 {
     const make = (attrs, width) => {

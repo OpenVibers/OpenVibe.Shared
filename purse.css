@@ -7,7 +7,7 @@
 [data-purse="channel-points"] { --pc: color-mix(in oklab, #e899fb 85%, var(--text-primary, #e6edf7)); }
 .ovp-ic { display: block; flex: none; overflow: visible; }
 .openvibe-navbar .ovnav-chip.ovnav-chip--all.is-purse { height: 32px; padding: 0 3px 0 2px; border-radius: 999px; overflow: hidden; font-size: 13.5px; font-weight: 750; letter-spacing: -.1px; transition: background-color .2s, border-color .3s, box-shadow .3s, transform .15s; }
-.openvibe-navbar .ovnav-chip--all.is-purse:active { transform: scale(.95); }
+.openvibe-navbar .ovnav-chip--all.is-purse:active { filter: brightness(.9); }
 .is-purse .ovnav-chip-mini { gap: 6px; padding: 0 8px 0 5px; font-variant-numeric: tabular-nums; transform: translateY(calc(85% * var(--ov-move, 1))); transition: transform .5s cubic-bezier(.3, 1.35, .45, 1), opacity .28s; }
 .is-purse .ovnav-chip-mini.is-on { transform: none; }
 .is-purse .ovnav-chip-mini.is-out { transform: translateY(calc(-85% * var(--ov-move, 1))); }

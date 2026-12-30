@@ -76,7 +76,7 @@ function page(body, title, extra = []) {
 <script src="theme-loader.js"></script>
 <link rel="stylesheet" href="kit.css">
 <link rel="stylesheet" href="kit-data.css">
-${extra.map((x) => `<link rel="stylesheet" href="${x}">`).join('\n')}
+${extra.map((x) => `<link${x === 'ov-find.css' ? ' id="ov-find-css"' : ''} rel="stylesheet" href="${x}">`).join('\n')}
 <style>body { margin: 0; background: var(--bg-primary, #0b0f17); color: var(--text-primary, #e8ecf3); font-family: 'Inter', system-ui, sans-serif; }</style>
 </head><body>
 <div id="navbar-mount"></div>
@@ -132,9 +132,47 @@ ${k.section({ title: 'Your quota', body: `<div class="ovk-set-row"><span class="
     return page(body, 'OpenVibe Kit 2');
 }
 
+/** The find bar, using the same descriptor/rendering helper for models, deals and video. These counts are gallery data. */
+function galleryFind() {
+    const Find = require('../ov-find').OpenVibeFind;
+    const choices = (...names) => names.map((label, i) => ({ label, value: label.toLowerCase(), count: [14, 9, 19][i] || 4 }));
+    const examples = [
+        { title: 'Models', resultLabel: 'models', count: 42, label: 'Search models', placeholder: 'Model, maker, or capability', action: '/find',
+            fields: [
+                { id: 'price', label: 'Price', kind: 'range', icon: 'coin', min: 0, max: 20, step: .25, unit: '$', group: 'Cost' },
+                { id: 'maker', label: 'Maker', kind: 'many', icon: 'cpu', options: choices('Google', 'OpenAI', 'Anthropic', 'DeepSeek', 'Mistral', 'Cohere', 'Meta', 'Qwen', 'Other') },
+                { id: 'speed', label: 'Speed', kind: 'max', icon: 'clock', min: 0, max: 2000, step: 10, unit: 'ms' },
+                { id: 'vision', label: 'Can see pictures', kind: 'switch', icon: 'eye' },
+                { id: 'sort', label: 'Sort', kind: 'sort', icon: 'sort', options: choices('Cheapest', 'Fastest'), group: 'Order' }],
+            views: [{ label: 'Cheapest', icon: 'coin', values: { sort: 'cheapest' } }, { label: 'Fastest', icon: 'clock', values: { sort: 'fastest' } }, { label: 'Free', values: { price: { max: 0 } } }] },
+        { title: 'Deals', resultLabel: 'offers', count: 31, label: 'Search deals', placeholder: 'Find a deal', action: '/find',
+            fields: [{ id: 'price', label: 'Price', kind: 'range', icon: 'tag', min: 0, max: 500, step: 5, unit: '$' },
+                { id: 'shop', label: 'Shop', kind: 'many', options: choices('Local', 'Outlet', 'Online') },
+                { id: 'discount', label: 'Discount', kind: 'min', min: 0, max: 100, step: 5, unit: '%' },
+                { id: 'until', label: 'Ends after', kind: 'date', icon: 'calendar' }],
+            views: [{ label: 'Under $25', icon: 'coin', values: { price: { max: 25 } } }] },
+        { title: 'Videos', resultLabel: 'videos', count: 62, label: 'Search videos', placeholder: 'Title or creator', action: '/find', layout: 'side',
+            fields: [{ id: 'kind', label: 'Kind', kind: 'choice', icon: 'film', options: choices('Live', 'Clips', 'Uploads') },
+                { id: 'creator', label: 'Creator', kind: 'text' }, { id: 'captions', label: 'Has captions', kind: 'switch' },
+                { id: 'sort', label: 'Sort', kind: 'sort', icon: 'sort', options: choices('Newest', 'Popular') }] },
+    ];
+    const body = `<h1 class="ovk-title">Search and filter · OpenVibe Find</h1><p class="ovk-muted">Three examples, one descriptor; sample results only. Apply a filter, save a view, or try the small-screen sheet.</p>
+${examples.map((e, i) => `<section class="ovk-section" id="find-example-${i}"><h2>${e.title}</h2>${Find.form(e)}<p class="find-example-result" aria-live="polite">${e.count} sample ${e.resultLabel}</p></section>`).join('')}
+<script src="surfaces.js"></script><script src="ov-find.js"></script>
+<script>document.querySelectorAll('[id^="find-example-"]').forEach(section => {
+    const node = section.querySelector('form'), spec = JSON.parse(node.dataset.ovFind);
+    OpenVibeFind.mount(node, { history:false, storageKey:'gallery-' + section.id, onChange(values) {
+        const result = section.querySelector('.find-example-result'), n = Math.max(0, spec.count - 4 * Object.keys(values).length);
+        result.textContent = n + ' sample ' + spec.resultLabel; return n;
+    }, suggest: spec.resultLabel === 'models' ? q => /cheap|vision/i.test(q) ? [
+        { label: 'Cheap', values: { price: { max: 2 } } }, { label: 'Can see pictures', values: { vision:true } }] : [] : undefined });
+});</script>`;
+    return page(body, 'OpenVibe Kit: Find', ['ov-find.css']);
+}
+
 async function shots(dir, chromePath) {
     const root = path.join(__dirname, '..');
-    const pages = { kit: gallery(), kit2: gallery2(), rooms: galleryRooms() };
+    const pages = { kit: gallery(), kit2: gallery2(), rooms: galleryRooms(), find: galleryFind() };
     const server = http.createServer((req, res) => {
         const name = decodeURIComponent(new URL(req.url, 'http://x').pathname.slice(1));
         if (!name || pages[name]) { res.writeHead(200, { 'content-type': 'text/html' }); return res.end(pages[name || 'kit']); }
@@ -148,7 +186,7 @@ async function shots(dir, chromePath) {
     const { chromium } = require(require.resolve('playwright', { paths: [process.cwd(), '/home/workstation/openvibe/work/OpenVibe.Games'] }));
     const browser = await chromium.launch(chromePath ? { executablePath: chromePath } : {});
     fs.mkdirSync(dir, { recursive: true });
-    const only = process.argv.includes('--kit2') ? ['kit2'] : process.argv.includes('--rooms') ? ['rooms'] : ['kit', 'kit2', 'rooms'];
+    const only = process.argv.includes('--kit2') ? ['kit2'] : process.argv.includes('--rooms') ? ['rooms'] : process.argv.includes('--find') ? ['find'] : ['kit', 'kit2', 'rooms', 'find'];
     for (const name of only) for (const scheme of ['dark', 'light']) for (const [w, h, mobile] of [[320, 700, true], [390, 844, true], [768, 1024, true], [1280, 900, false]]) {
         if (name === 'kit' && (scheme === 'light' || w === 320)) continue;
         const ctx = await browser.newContext({ viewport: { width: w, height: h }, isMobile: mobile, hasTouch: mobile, colorScheme: scheme });
@@ -174,6 +212,6 @@ if (require.main === module) {
     const a = process.argv.slice(2);
     const i = a.indexOf('--shots');
     if (i >= 0) shots(a[i + 1] || 'kit-shots', a.includes('--chrome') ? a[a.indexOf('--chrome') + 1] : null).catch((e) => { console.error(e); process.exit(1); });
-    else process.stdout.write(a.includes('--kit2') ? gallery2() : a.includes('--rooms') ? galleryRooms() : gallery());
+    else process.stdout.write(a.includes('--kit2') ? gallery2() : a.includes('--rooms') ? galleryRooms() : a.includes('--find') ? galleryFind() : gallery());
 }
-module.exports = { gallery, gallery2, galleryRooms };
+module.exports = { gallery, gallery2, galleryRooms, galleryFind };

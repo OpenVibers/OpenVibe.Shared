@@ -13,6 +13,9 @@
  *   tabs           a sideways-scrolling tab strip keeps the open tab in view, and fades the edge that hides more
  *                  ([data-ovk-strip] on any other sideways strip: the same fade)
  *   rails          .ovk-rail: ‹ › scroll a page of cards on devices with a pointer, hidden at either end
+ *   scrollbars     [data-ov-scroll] lists and .ov-scroll-x/.ov-rail/.ovk-tabs strips: ov-scroll.js loads itself
+ *                  beside this file (once) and attaches, also to the first one drawn later; without it the native
+ *                  bars stay. kit.rail()'s .ovk-rail keeps the rail controls above (‹ ›, edge fades, position bar)
  *   share          [data-ovk-share]: the network's Share sheet (ov-share.js, beside this file); without it, the system
  *                  share sheet, else the link copied (the menu item says "Link copied")
  *   sidebars       kit.sidebar on a phone: [data-ovk-sidebar-open] opens the drawer; the scrim, its close button, Escape
@@ -20,8 +23,8 @@
  *   pages          a[data-ovk-next="#list"] (4.419.0): the list's next page loads in place as the link nears the screen:
  *                  the same list on that page (by its id) brings its items and its own next link. Without JavaScript,
  *                  or when a load fails, the link is the plain way on (same site only).
- *   card previews  .ovk-card video[data-src]: a muted loop while the card is hovered or focused (pointers only, never
- *                  under reduced motion; the file loads only then)
+ *   card previews  kit.card({ video }) marks the card with data-ov-preview: the shared ov-card-preview.js (navbar.js
+ *                  loads it) plays it on hover, focus or a 350 ms hold of the picture (docs/card-preview.md)
  *   hold           .ovk-btn[data-hold="1200"]: press and hold to confirm (the fill runs; letting go early cancels; Enter or
  *                  Space held works the same); the click goes through only after the hold
  *   busy(button, work)   shows the work on the button: busy (the words stay, the wait beside them, aria-busy), then a
@@ -35,6 +38,69 @@
     if (root.OpenVibeKitWeb) return;
     // ov-share.js beside this file (its query, so a release's copy goes with this one's), for [data-ovk-share].
     const SHARE_SRC = (() => { try { const me = document.currentScript; return me && me.src ? me.src.replace(/kit-web\.js(\?[^#]*)?.*$/, 'ov-share.js$1') : ''; } catch (_) { return ''; } })();
+    // ov-scroll.js beside this file, the same way: the kit loads it itself when a page has a scroller (below).
+    // The scroll asset's own revision (review #918 (1), r3): kit-injected copies carry ov-scroll.js's
+    // content hash (KITWEB_REV, kept current by scripts/sibling-revs.js), never kit-web's — stamping
+    // this file's revision on it lied to caches. A site's pinned /shared/ copy ignores the query.
+    const KITWEB_REV = { 'ov-scroll.js': '2a69b251fdf9' };
+    const SCROLL_SRC = (SHARE_SRC ? SHARE_SRC.replace(/ov-share\.js(\?.*)?$/, 'ov-scroll.js') : '/shared/ov-scroll.js') + '?v=' + KITWEB_REV['ov-scroll.js'];
+    let scrollLoadTried = false;
+    let scrollWatch = null;
+    // A classed strip that opted out ([data-ov-scroll="off"]) must not trigger the load either (review #918 r3).
+    const WANTED_SCROLL = '[data-ov-scroll]:not([data-ov-scroll="off"]), .ov-scroll-x:not([data-ov-scroll="off"]), .ov-rail:not([data-ov-scroll="off"]), .ovk-tabs:not([data-ov-scroll="off"])';
+    // The scope a late scan must use (review #918 r3): a captured enhance() root an SPA swap detached is
+    // dead — scanning it enhances nothing on screen. Fall back to the live document.
+    function activeScope(s) {
+        try { return !s || s === document || document.contains(s) ? (s || document) : document; } catch (_) { return document; }
+    }
+    function hasWanted(s) {
+        try { return !!((s !== document && s.matches && s.matches(WANTED_SCROLL)) || (s.querySelector && s.querySelector(WANTED_SCROLL))); } catch (_) { return false; }
+    }
+    // No scroller at enhance time (an empty startup page, rails generated later): watch for one arriving
+    // instead of never loading (review #918 r3). Stops the moment the one load is spoken for. The watch
+    // listens on the document, never on the scope itself: an SPA that swaps its enhanced root out would
+    // otherwise leave the watch on a dead element, and every later enhance() of the new root finds the
+    // watch already armed (review #918 (2)). Each empty scope is remembered and read as it is now.
+    const watchScopes = new Set();
+    function watchForScroll(scope) {
+        try {
+            if (scrollLoadTried || root.OpenVibeScroll || typeof MutationObserver === 'undefined') return;
+            watchScopes.forEach((w) => { if (activeScope(w) !== w) watchScopes.delete(w); });
+            watchScopes.add(activeScope(scope));
+            if (scrollWatch) return;
+            scrollWatch = new MutationObserver(() => {
+                let hit = null;
+                watchScopes.forEach((w) => { const a = activeScope(w); if (!hit && hasWanted(a)) hit = a; });
+                if (!hit) return;
+                if (scrollWatch) { scrollWatch.disconnect(); scrollWatch = null; }
+                watchScopes.clear();
+                loadScroll(hit);
+            });
+            scrollWatch.observe(document.documentElement, { childList: true, subtree: true });
+        } catch { /* late strips stay native */ }
+    }
+    function loadScroll(scope) {
+        try {
+            const s = activeScope(scope || document);
+            if (root.OpenVibeScroll) { root.OpenVibeScroll.scan(s, { strips: true }); return; }
+            if (scrollLoadTried) return;
+            if (!hasWanted(s)) { watchForScroll(s); return; }
+            if (scrollWatch) { scrollWatch.disconnect(); scrollWatch = null; }
+            watchScopes.clear();
+            scrollLoadTried = true;
+            const pending = document.getElementById('ov-scroll-loader') || document.querySelector('script[src*="ov-scroll.js"]');
+            if (pending) {
+                // The one load is already in flight (navbar's or a page's own tag): when it lands, scan
+                // strips from here too — ov-scroll's own arrival scan only takes [data-ov-scroll] — from
+                // the scope that is alive then, not the one captured now (review #918 (1), r3).
+                pending.addEventListener('load', () => { if (root.OpenVibeScroll) root.OpenVibeScroll.scan(activeScope(s), { strips: true }); });
+                return;
+            }
+            const sc = document.createElement('script'); sc.id = 'ov-scroll-loader'; sc.src = SCROLL_SRC; sc.async = true;
+            sc.onload = () => { if (root.OpenVibeScroll) root.OpenVibeScroll.scan(activeScope(s), { strips: true }); };
+            document.head.appendChild(sc);
+        } catch { /* scrollers stay native */ }
+    }
     const CHECK = '<svg class="ovk-i" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
 
     /**
@@ -109,6 +175,7 @@
         nav.lead({ icon: 'sidebar', label: btn.getAttribute('aria-label') || 'Menu', sidebar: btn.getAttribute('aria-controls') || '', phoneOnly: true });
         leadOn = true;
         document.documentElement.classList.add('ovk-nav-lead');
+        loadScroll(document);   // the lead may be this page's first scroller, drawn after enhance ran (review #918 (2))
     }
 
     // A row's "12 min ago" stays true while the page is open, and on a page a cache kept (kit.when's last-day words).
@@ -135,6 +202,11 @@
         if (scope.querySelector && scope.querySelector('dialog.ovk-sheet, details.ovk-more') && !root.OVSurfaces && !document.getElementById('ov-surfaces-loader')) {
             const sc = document.createElement('script'); sc.id = 'ov-surfaces-loader'; sc.src = SHARE_SRC ? SHARE_SRC.replace('ov-share.js', 'surfaces.js') : '/shared/surfaces.js'; sc.async = true; document.head.appendChild(sc);
         }
+        // Scrollbars by default (the owner's chat-overhaul ask, 12-16, §4: "Applied by default through
+        // kit.css/kit-web.js so every site gets it with the next pin round"): loadScroll() fetches
+        // ov-scroll once (or scans with it) when this pass sees a scroller; a failed load leaves the
+        // native bars.
+        loadScroll(scope);
         // Marks an element as wired. The mark has its own name (…Wired): `data-ovk-copy="#id"` is dataset.ovkCopy, so a mark
         // under that same name was already set by the markup, and copy, sheets, confirms and titled shares never wired.
         const once = (el, key) => { const k = `${key}Wired`; if (el.dataset[k]) return false; el.dataset[k] = '1'; return true; };
@@ -412,36 +484,73 @@
             const againEdges = whenNear(track, edges);
             if (typeof ResizeObserver === 'function') new ResizeObserver(againEdges).observe(track);
             if (still() || typeof IntersectionObserver !== 'function') return;
+            // data-ovk-scroll="drift" says the strip scrolls on its own; every other strip only nudges on a phone.
+            // Either way it is one short peek, the first time the strip is mostly in view, then still for good
+            // (heroes-hold-still): the endless per-frame scroller restyled idle pages every frame. A touch, wheel,
+            // focus or pointer press stops the peek at once, where it is, even mid-glide; so does the strip leaving the
+            // view (a glide nobody sees is not run on, nor its way back). Off never peeks (the return above, and again
+            // when the peek is due: motion can be turned off in between).
             const drift = track.getAttribute('data-ovk-scroll') === 'drift';
-            let touched = false, inView = false, raf = 0, dir = 1, last = 0, pos = -1;
-            const stop = () => { touched = true; cancelAnimationFrame(raf); raf = 0; };
-            ['pointerdown', 'wheel', 'focusin', 'touchstart'].forEach((ev) => track.addEventListener(ev, stop, { passive: true, once: true }));
-            const step = (t) => {
-                raf = 0;
-                if (touched || !inView || document.hidden) return;
-                const dt = last ? Math.min(64, t - last) : 16; last = t;
-                const max = track.scrollWidth - track.clientWidth;
-                if (max <= 4) return;
-                // A float of its own: a browser rounds scrollLeft, and under a pixel a frame would never move.
-                if (pos < 0 || Math.abs(pos - track.scrollLeft) > 2) pos = track.scrollLeft;
-                pos = Math.max(0, Math.min(max, pos + dir * dt * 0.028 * gentle()));
-                track.scrollLeft = pos;
-                if (pos >= max - 1) dir = -1; else if (pos <= 0) dir = 1;
+            let touched = false, peeked = false, inView = false, due = 0, raf = 0, snap = null;
+            // The glide is the kit's own few frames, not the browser's smooth scroll: that one runs a frame ahead off the
+            // page's thread, so a stop from the view's observer landed where the glide already was (3 px seen, 21 px kept)
+            // and could not be undone without a second jump. A frame not yet drawn is simply not drawn. Snapping is off
+            // while the strip glides (a snapping strip would pull every step back to its card) and back on at the end or
+            // at the first touch; a strip stopped out of view keeps it off until then, so it does not jump unseen.
+            const halt = () => { cancelAnimationFrame(raf); raf = 0; };
+            const resnap = () => { if (snap === null) return; track.style.scrollSnapType = snap; snap = null; };
+            const glide = (to, ms, then) => {
+                const from = track.scrollLeft;
+                let t0 = 0;
+                const step = (t) => {
+                    raf = 0;
+                    if (!t0) t0 = t;
+                    const k = Math.min(1, (t - t0) / ms);
+                    track.scrollLeft = from + (to - from) * (k < 0.5 ? 2 * k * k : 1 - 2 * (1 - k) * (1 - k));
+                    if (k < 1) raf = requestAnimationFrame(step); else then();
+                };
                 raf = requestAnimationFrame(step);
             };
-            let nudged = false;
+            // The document hears about this strip only while its peek waits for a hidden tab to be shown (seen, due, and
+            // the tab hidden): a listener made for every strip outlived a Boost swap, which keeps the document, and held
+            // each detached strip and its cards, more with every page (review of e2a470e8). It goes when it is heard,
+            // when the strip leaves the view, is touched or has peeked.
+            let waiting = false;
+            const unwait = () => { if (!waiting) return; waiting = false; document.removeEventListener('visibilitychange', shown); };
+            const shown = () => { if (document.hidden) return; unwait(); arm(); };
+            const stop = () => { touched = true; clearTimeout(due); due = 0; unwait(); halt(); resnap(); };
+            ['pointerdown', 'wheel', 'focusin', 'touchstart'].forEach((ev) => track.addEventListener(ev, stop, { passive: true, once: true }));
+            // Whether the peek may run now: read again when it is due, since the strip can leave the view, the tab can be
+            // hidden, the strip can be removed or motion turned off in the 350 ms between. A peek nobody saw is not spent.
+            const kind = () => drift || (!fine && typeof matchMedia === 'function' && matchMedia('(any-pointer: coarse)').matches);
+            const may = () => {
+                if (!inView || peeked || touched || still() || document.hidden || !track.isConnected) return false;
+                const max = track.scrollWidth - track.clientWidth;
+                if (max <= 4 || track.scrollLeft >= 4) return false;
+                return kind();
+            };
+            const peek = () => {
+                due = 0;
+                if (!may()) { arm(); return; }
+                peeked = true; unwait();
+                // The peek: out along the strip and back, 48 px on a phone, 96 where a strip drifts by itself
+                // (half as far under Calm), then never again. A hidden tab draws no frames, so it waits there too.
+                const far = (drift ? 96 : 48) * gentle();
+                snap = track.style.scrollSnapType; track.style.scrollSnapType = 'none';
+                glide(far, 500, () => {
+                    if (!still()) { glide(0, 700, resnap); return; }
+                    track.scrollLeft = 0; resnap();
+                });
+            };
+            const arm = () => {
+                if (due) return;
+                if (may()) { due = setTimeout(peek, 350); return; }
+                if (document.hidden && inView && !peeked && !touched && track.isConnected && !waiting && kind()) { waiting = true; document.addEventListener('visibilitychange', shown); }
+            };
             new IntersectionObserver((entries) => {
                 for (const e of entries) {
                     inView = e.isIntersecting && e.intersectionRatio >= 0.6;
-                    if (!inView || touched) continue;
-                    const max = track.scrollWidth - track.clientWidth;
-                    if (max <= 4) continue;
-                    if (drift) { last = 0; if (!raf) raf = requestAnimationFrame(step); continue; }
-                    // One nudge, phones only (a computer has the ‹ › buttons): 48 px along and back (24 under Calm).
-                    if (!nudged && !fine && typeof matchMedia === 'function' && matchMedia('(any-pointer: coarse)').matches && track.scrollLeft < 4) {
-                        nudged = true;
-                        setTimeout(() => { if (touched) return; const far = 48 * gentle(); track.scrollBy({ left: far, behavior: 'smooth' }); setTimeout(() => { if (!touched) track.scrollBy({ left: -far, behavior: 'smooth' }); }, 420); }, 350);
-                    }
+                    if (inView) arm(); else { clearTimeout(due); due = 0; unwait(); if (!e.isIntersecting) halt(); }
                 }
             }, { threshold: [0, 0.6] }).observe(track);
         });
@@ -459,7 +568,7 @@
                 if (root.OVShare) { sheet(); return; }
                 if (SHARE_SRC && !a.dataset.ovkShareTried) {
                     a.dataset.ovkShareTried = '1';
-                    if (!document.querySelector('link[href*="ov-share.css"]')) { const ln = document.createElement('link'); ln.rel = 'stylesheet'; ln.href = SHARE_SRC.replace('ov-share.js', 'ov-share.css'); document.head.appendChild(ln); }
+                    if (!document.querySelector('link[rel="stylesheet"][href*="ov-share.css"]')) { const ln = document.createElement('link'); ln.rel = 'stylesheet'; ln.href = SHARE_SRC.replace('ov-share.js', 'ov-share.css'); document.head.appendChild(ln); }
                     const sc = document.createElement('script'); sc.src = SHARE_SRC; sc.async = true;
                     sc.onload = () => { if (root.OVShare) sheet(); else a.click(); };
                     sc.onerror = () => a.click();
@@ -475,15 +584,6 @@
                     setTimeout(() => { if (span) span.textContent = was; done(); }, 1200);
                 }, () => {});
             });
-        });
-        // Card previews: a muted loop while hovered or focused, on computers only, never under reduced motion.
-        if (fine) all('.ovk-card').forEach((c) => {
-            const v = c.querySelector('video.ovk-card-video[data-src]');
-            if (!v || !once(c, 'ovkPeek')) return;
-            const on = () => { if (still()) return; if (!v.src) v.src = v.getAttribute('data-src'); c.classList.add('is-playing'); const p = v.play(); if (p && p.catch) p.catch(() => {}); };
-            const off = () => { c.classList.remove('is-playing'); try { v.pause(); } catch (e) { /* not started */ } };
-            c.addEventListener('mouseenter', on); c.addEventListener('mouseleave', off);
-            c.addEventListener('focusin', on); c.addEventListener('focusout', off);
         });
     }
 

@@ -33,8 +33,13 @@
 
     if (typeof document === 'undefined' || root.OVTip) return;
     let tip = null, on = null, timer = 0, warmUntil = 0;
+    const rich = new WeakMap();
 
-    function style() { cssLink('ov-tip-style', 'ov-tip.css', CSS_REV['ov-tip.css']); }
+    function style() {
+        const l = cssLink('ov-tip-style', 'ov-tip.css', CSS_REV['ov-tip.css']);
+        // The first one of a page is measured before it is dressed (a box as wide as the page): it takes its place again once its look is here.
+        if (l && !l.sheet && !l.__ovTip && l.addEventListener) { l.__ovTip = 1; l.addEventListener('load', () => { if (on && tip && on.isConnected) place(on); }, { once: true }); }
+    }
 
     function place(el) {
         const r = el.getBoundingClientRect(), vw = root.innerWidth, vh = root.innerHeight;
@@ -60,15 +65,24 @@
         style();
         if (!tip) { tip = document.createElement('div'); tip.className = 'ovtip'; tip.setAttribute('aria-hidden', 'true'); document.body.appendChild(tip); }
         tip.classList.remove('is-on');
-        content(text, el.getAttribute('data-ov-tip-sub'));
+        content(text, el.getAttribute('data-ov-tip-sub'), el);
         on = el;
         place(el);
         // The next frame, so the card is seen to grow out of what it names.
         (root.requestAnimationFrame || setTimeout)(() => { if (on === el && tip) tip.classList.add('is-on'); });
     }
 
-    function content(text, sub) {
+    function content(text, sub, el) {
         tip.textContent = text;
+        const draw = rich.get(el);
+        tip.classList.toggle('ovtip-preview', !!draw);
+        // A rich drawing that throws leaves the plain tip (its text and second line), never an empty or a stale card.
+        if (draw) {
+            try { tip.textContent = ''; draw(tip); return; } catch (err) {
+                tip.classList.remove('ovtip-preview'); tip.textContent = text;
+                if (typeof root.reportError === 'function') root.reportError(err);
+            }
+        }
         if (sub) { const s = document.createElement('span'); s.className = 'ovtip-sub'; s.textContent = sub; tip.appendChild(s); }
     }
 
@@ -77,8 +91,8 @@
         const text = on.getAttribute('data-ov-tip');
         if (!on.isConnected || !text || on.getAttribute('aria-expanded') === 'true') return hide();
         const sub = on.getAttribute('data-ov-tip-sub') || '';
-        if (tip.firstChild?.nodeValue === text && (tip.querySelector('.ovtip-sub')?.textContent || '') === sub) return;
-        content(text, sub);
+        if (!rich.has(on) && tip.firstChild?.nodeValue === text && (tip.querySelector('.ovtip-sub')?.textContent || '') === sub) return;
+        content(text, sub, on);
         place(on);
     }
 
@@ -105,7 +119,13 @@
     root.addEventListener('scroll', hide, { passive: true, capture: true });
     root.addEventListener('resize', hide, { passive: true });
 
-    root.OVTip = { show, hide, refresh };
+    // A rich caller supplies DOM nodes inside this same tooltip. It remains mouse/focus only.
+    function register(el, draw) {
+        if (!el || typeof draw !== 'function') return;
+        rich.set(el, draw);
+        if (on === el) refresh('[data-ov-tip]');
+    }
+    root.OVTip = { show, hide, refresh, register };
     // Fetched by the first pointer over the bar: what that pointer is resting on gets its tooltip.
     try { const now = document.querySelector('[data-ov-tip]:hover'); if (now) timer = setTimeout(() => show(now), 240); } catch { /* an old engine without :hover here */ }
 }(typeof window !== 'undefined' ? window : globalThis));

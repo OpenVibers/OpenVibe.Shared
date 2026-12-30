@@ -1,5 +1,522 @@
 # Changelog
 
+## 4.581.0 — 2026-12-29
+
+- Loading shimmers move a light band instead of repainting, and always end (#1360)
+- Data: Saver also holds kit card previews and open players (#1307)
+
+## 4.580.0 — 2026-12-29
+
+- Rewind bar: the preview is never an empty box, and never under a finger (#1414)
+
+## 4.579.0 — 2026-12-29
+
+- Shared: the printed bar fits a phone before any script, and folded blocks are left alone (#1413)
+
+## 4.578.0 — 2026-12-29
+
+- Shared: what is far below the first screen is drawn when you get near it (#1410)
+
+## 4.577.0 — 2026-12-29
+
+- Stream closed without end: followRun re-reads the run once (#910)
+- Shared theme: the first frame follows the system's motion and light or dark setting of today (#1405)
+- Bigger main buttons on phones, and update lists without switched-off work (#1408)
+
+## 4.576.0 — 2026-12-29
+
+- Moving previews: a card that comes back to the page plays again (#1403)
+- Shared theme: reduced motion from the first frame, and the legal and numbers pages in the right colours (#1402)
+
+## 4.575.0 — 2026-12-29
+
+- Shared theme: the first paint is already in the right colours, for a season and for a chosen theme (#1398)
+- Shared player: the slim row works with a site's own timeline box, with one More (#1399)
+
+## 4.574.0 — 2026-12-29
+
+- Frame: the last restyles its own scripts forced at start, and a class on <html> no longer restyles the page (#1392)
+- Shared player: a recording or clip on a phone has one slim row of controls (#1393)
+- Theme loader's size check counts what a visitor gets, not the source with its notes (#1395)
+- Frame: a short page with the bottom bar has no empty scroll, and its footer ends at the bar (#1396)
+
+## 4.573.0 — 2026-12-29
+
+- One WebSite a page by its own name, items.js once, devblog tags readable (#1382)
+- Shared player: a host's own rewind feeds the bar, and an in-place live player leaves the picture to its host (#1383)
+- Captions: the named captions box is a group (#1380)
+- The comment sheet's icons are drawn, not black shapes (#1387)
+- Shared player: the bar over a phone-wide picture fits, and taps above the track reach the picture (#1386)
+- Player row: rules Chrome finds by class, not by trying every element (#1389)
+- Frame: reads together, then writes together, so a starting page is not restyled whole again and again (#1388)
+
+## 4.572.0 — 2026-12-29
+
+- Wallet: a purchase sent again after payments closed says it went through (#1308)
+
+## 4.571.0 — 2026-12-29
+
+- The shared player can dress a live player without moving its picture (#1375)
+
+## 4.570.0 — 2026-12-28
+
+- One player: a live host can keep its own picture and take the bar and the speed (#1372)
+- Navbar: a link that does not fit leaves the bar, never lies under the buttons (#1377)
+- The dock's test looks when the sheet is in (#1376)
+
+## 4.569.0 — 2026-12-28
+
+- Feed: one stream shows its whole picture (#1373)
+
+## 4.568.0 — 2026-12-28
+
+- One player keeps volume and mute, shows its seek bar early, and loads less before the first press (#1358)
+
+## 4.567.0 — 2026-12-28
+
+- Navbar: a press on a link goes to its page, not to the logo's menu (#1367)
+
+## 4.566.0 — 2026-12-28
+
+- Kit cards: holding a card on a phone plays its preview, as hovering does with a mouse (#1346)
+- Bottom bar measures only when something moved; the not-found page rests (#1345)
+- Live dots, rings and glows look the same and leave the browser alone (#1348)
+- Animated names move while somebody looks at them, and stand still on a good frame otherwise (#1349)
+- Shipped rows on the server: a restore drill asks the network nothing (#1353)
+- One moving preview for every video card, on a computer and on a phone (#1350)
+- items.js asks for name-motion.js by its content hash (#1355)
+- Test: names-decorated expects name-motion.js by its content hash (#1357)
+- Test: a Windows shell ends its line with CR LF (#1361)
+- Link cards: a video shows its numbers, plays in the card, and opens its description and comments (#1362)
+- Seek bar: a quick tap seeks (#1365)
+
+## 4.565.0 — 2026-12-28
+
+- One player for every site: OVPlayer.create with presets, built from the parts we have (#1343)
+
+## 4.564.0 — 2026-12-28
+
+- Player: the hover picture is never covered or cut off (#1336)
+- Feed: a paste card shows three whole lines, never half of a fourth (#1337)
+- Player: the hover picture's rules are quick for the browser to find (#1341)
+- App row: steps on while someone is there, rests on one app when nobody is (#1340)
+
+## 4.563.0 — 2026-12-28
+
+- Read aloud: your own computer as a voice, beside this device and OpenVibe voices (#1169)
+
+## 4.562.0 — 2026-12-28
+
+- Test cache tracer: promisify(execFile) gives { stdout, stderr } again (#1332)
+- Every llms.txt names every site; relatives in the HTML; a crawler check (#1317)
+- Feed: one person's streams show one picture, the others as chips (#1333)
+
+## 4.561.0 — 2026-12-28
+
+- Footer: the live dots rest while the footer is off the screen (#1330)
+- Not-found page: whole letters on its buttons, the search field in the middle (#1331)
+
+## 4.560.0 — 2026-12-28
+
+- First paint: the bar shows its menu button once (#1327)
+- Keep Feed updates quiet and cards stable (#1315)
+
+## 4.559.0 — 2026-12-28
+
+- Shared: a repeated send or upload is the same send (#1320)
+- Mark read in Edit keeps the bell right; composer settings and drafts stay with their person (#1296)
+- Idle homes hold still: gate ambient loops, peek drift once, stop polling the invisible (#1318)
+
+## 4.558.0 — 2026-12-28
+
+- Main is red: the menu offers its box's suggestion on every opening (#1316)
+- Menu: drawn once and then only changed, places edge to edge, any size on a computer (#1314)
+- Send again starts one run; uploads that may be saved are not re-sent; recent searches stay with their person (#1298)
+- Menu: whoever goes to the search box right after opening keeps the cursor there (#1324)
+
+## 4.557.0 — 2026-12-28
+
+- Feed runs: no fourth picture or preview from a child whose visibility is unknown (#1301)
+- Test runner: pass stops on to the tests' groups, and reap them if the runner dies (#1303)
+- TV mode: follow boosted page moves, and let up and down leave the player (#1304)
+- Person card alerts offer: readable button, focus kept in the card (#1306)
+- Menu button: an optional badge for your newest unread session report (#1305)
+- Make the AI work and daily metrics feed cards plain and steady (#1299)
+- Add shared rich paste preview renderer (#1313)
+
+## 4.556.0 — 2026-12-27
+
+- Menu: My's Display and theme row stands in line with the rows above it (#1293)
+- Actor session controls keep clicks and retain agent choices (#1246)
+- Every page lists all OpenVibe sites in its footer, short on a phone and steady when the script starts (#1294)
+- Keep noindex pages out of Markdown copies, back off analytics flushes, make settings saves on the checked revision (#1295)
+
+## 4.555.0 — 2026-12-27
+
+- ov-emotes: My emotes set for the composer panel (chat-overhaul §3) (#913)
+
+## 4.554.0 — 2026-12-27
+
+- Let shared actions use a paired row palette and hide Jump before its look (#1290)
+
+## 4.553.0 — 2026-12-27
+
+- Keep Find's own words and result count separate from filters (#1287)
+- Keep shared icons centred through hover, press and open states (#1253)
+- Compact quest achievement cards and use square emblems (#1289)
+
+## 4.552.0 — 2026-12-27
+
+- Unfold repeated agent failures and keep Clear persistent (#1243)
+
+## 4.551.0 — 2026-12-27
+
+- Analytics clean-up keeps to one service, and refuses a wrong number of days (#1267)
+- Error texts cover names like api_key and access_token too (#1268)
+- Settings: a failed check answers instead of hanging, and a bad address is a plain 400 (#1269)
+- Sign-in requests end after ten seconds, and Bearer is read in any case (#1270)
+- Outgoing requests know two more private IPv6 ranges; traces reach OpenVibe.Events (#1271)
+- Unchanged files answer 304 to every kind of cache check (#1273)
+- Bots are named the same way everywhere in the numbers (#1274)
+- Page changes clean up after themselves when a newer one overtakes them (#1275)
+- Live updates take their listeners with them when they stop (#1276)
+- The footer keeps to the bottom after it is drawn again; a date in a file name is no fingerprint (#1278)
+- The first menu finds its font under a site's own path (#1279)
+- The library's papers and checks say what is true today (#1280)
+
+## 4.550.0 — 2026-12-27
+
+- Render named achievements with inline replies and live counts (#1231)
+
+## 4.549.0 — 2026-12-27
+
+- Somebody who is not signed in is an anon, in every word people read (#1238)
+- Feed cards show the thing itself: the page, the picture, the post, right in the card (#1229)
+- Build the accessible phone deck with Mute always visible, using the layouts API (#1240)
+- One search-and-filter bar for every site: ov-find (#1225)
+- The Vibe panel: one clear start, straight rows, and pickers that fit their place (#1228)
+- Keep the footer status strip in three phone rows (#1277)
+- Recently shipped shows real changes, never version lines (#1281)
+
+## 4.548.0 — 2026-12-27
+
+- Render finished navbar on the first paint (#1242)
+
+## 4.547.0 — 2026-12-27
+
+- Main is red: package.test.js knows footer.js is a browser file now (#1250)
+- Preserve display-name case centrally and guard visible names (#1230)
+- The footer costs a page 3 KB: links in the HTML, the look and the marks from the cache (#1248)
+
+## 4.546.0 — 2026-12-27
+
+- In OpenVibe.Shared, have kit.share refuse to pass kind and id when the page says (#1234)
+- Show AI work figures and results with shared interactive charts (#1235)
+
+## 4.545.0 — 2026-12-27
+
+- Make footer.js keep the menu fields (cards, next, discover_ids, menu) the way navbar.js (#1241)
+- The footer: one calm piece that shows the network and leads into it (#1226)
+
+## 4.544.0 — 2026-12-27
+
+- Link profile pictures and other feed cards to their OpenVibe sites (#1227)
+- The menu opens at once on one arrangement, the bar is never seen without its look, the row of apps rests on one (#1233)
+
+## 4.543.0 — 2026-12-26
+
+- Show recording views beside live audience in feed cards (#1224)
+
+## 4.542.0 — 2026-12-26
+
+- Save, Follow and share buttons can be read on every site and theme (#1217)
+
+## 4.541.0 — 2026-12-26
+
+- A page on this computer's own address does not call the real network (#1215)
+- Capture: a page says whether it wants the room or a voice (#1219)
+
+## 4.540.0 — 2026-12-26
+
+- Phone: the bar at the bottom never covers the end of a page (#1214)
+
+## 4.539.0 — 2026-12-26
+
+- Main is red: menu-feed-stream-chat times its items from yesterday's noon (#1216)
+
+## 4.538.0 — 2026-12-26
+
+- Title by hand: names keep their own letters (ø, æ, å, é, ü …) (#1212)
+
+## 4.537.0 — 2026-12-26
+
+- Analytics: the top pages list only pages people were shown (#1208)
+- How OpenVibe works: the names on the fixes (#1210)
+
+## 4.536.0 — 2026-12-26
+
+- Feed: a card of several items shows its views and counts all of them (#1206)
+
+## 4.535.0 — 2026-12-26
+
+- Analytics: a page that failed is an error, not a page view (#1205)
+
+## 4.534.0 — 2026-12-26
+
+- Shared polish: 44px navbar/footer/shipped targets, bigger glyphs, centred mark geometry (#935)
+
+## 4.533.0 — 2026-12-26
+
+- Main is red: soft.js opts in to view transitions at once, not when soft.css lands (#1199)
+
+## 4.532.0 — 2026-12-26
+
+- A page says what it shows, and its view counts on every way in (#1196)
+
+## 4.531.0 — 2026-12-26
+
+- A card that asks for its views gets them: the eye and the number, on any site (#1191)
+
+## 4.530.0 — 2026-12-26
+
+- Footer who's-here card: say what people are doing and where (#925)
+- Vibe voice: leaving ends the recording, and nothing is sent (#1085)
+- footer/dock touch targets: brand, account pills, dock inputs at 44px (M4-1220-A) (#930)
+
+## 4.529.0 — 2026-12-25
+
+- seo-types: question pages carry their words (accept question/answer qa shapes) (#905)
+
+## 4.528.0 — 2026-12-25
+
+- Nothing flashes unstyled any more: a piece is seen once its look has arrived (#1187)
+- The first tooltip of a page takes its place once it is dressed (#1188)
+
+## 4.527.0 — 2026-12-25
+
+- Agent sheet: edit and forget Memory notes, take back Access (#1080)
+
+## 4.526.0 — 2026-12-25
+
+- text-policy: the live profile rates a child with a sex act as minor_sexual (owner's policy call) (#1055)
+
+## 4.525.0 — 2026-12-25
+
+- mini.js: a public video may go on to another OpenVibe site (pilot, off by default) (#1004)
+
+## 4.524.0 — 2026-12-25
+
+- feed-source: say when a list is whole (#992)
+
+## 4.523.0 — 2026-12-25
+
+- Run views: show a sub-agent's own state from agents.step@1 child (#1096)
+
+## 4.522.0 — 2026-12-25
+
+- Main is red: menu-places-chrome gives both tabs one changelog (#1173)
+
+## 4.521.0 — 2026-12-25
+
+- Alerts: Delete all in Unread, a tab or a search removes only that view's notices (#1170)
+
+## 4.520.0 — 2026-12-24
+
+- Shared: a Data setting (Auto, Full, Saver) for low bandwidth (#1003)
+- Menu: the Feed count follows a signed-in person across sites and devices (#1000)
+- Dock Actor: say "Your history is paused" when the agent history read is refused for a pause (#1167)
+- Composer Tools: find, run and make your own and public made tools (off by default) (#1168)
+
+## 4.519.0 — 2026-12-24
+
+- Glyphs: a solid twin for the scales, so Design's Rules tab fills like the others (#1097)
+- Player: keep the saved captions on/off choice on the next video (#1022)
+
+## 4.518.0 — 2026-12-24
+
+- ov-payments-note: one notice while payments are closed, and the wallet sheet shows it (#1012)
+- Link names: OVLinkNames.prose cases OpenVibe in generated and help copy (#1010)
+- Keep focused fallback navigation visible with Motion Off (#978)
+
+## 4.517.0 — 2026-12-24
+
+- agent-session: a busy picture is a calm loading spot, not a skipped tile (#1042)
+- Ask your agent keeps the agent you picked: a Chrome test (plan card 122) (#1041)
+- Test ring icons on a touch screen after sticky hover and a finger scroll (#1045)
+- Menu: a look at the Feed on another device clears an open menu's count live (#1036)
+- Share sheet: a service can give its own words for a choice (Wiki's private pages) (#1049)
+
+## 4.516.0 — 2026-12-24
+
+- config: contracts' problem titles and request/trace ids on admin errors (#1057)
+
+## 4.515.0 — 2026-12-24
+
+- Pricing block: optional section on self-hosting, the licence, and download or delete (#1060)
+- Kit: the fold's arrow carries its own 20 px size (#1078)
+- Offer card: the offer's own terms and its source, each on its own line (#1079)
+- Size budgets: one table and a release preflight that says "raise by N" (#1090)
+- Ghost cursor: play only while seen, once under Calm, never under Off (#1058)
+- Dock: show your one unread session report and drop it once you follow it (#1077)
+- Dock Code tab: a finished task links its session report (#1063)
+
+## 4.514.0 — 2026-12-24
+
+- Menu: a tap while the phone menu opens reaches the tab under it (#1094)
+- Link picker: show places the site offers, such as a shared node with its free minutes left (#1107)
+- Ghost cursor: "Show me" plays a still demo on request, and says why it is still (#1129)
+- Frame names: one record of the Frame's names and its old aliases, held by a test (#1083)
+- Run every script CI fetches from Shared through stdin, not only two (plan 360) (#1089)
+- Ask your agent: an unsent question keeps the agent and page it named (plan 122) (#1095)
+- Menu search: this site's own suggestions and results first (#1084)
+
+## 4.513.0 — 2026-12-24
+
+- Menu: Saved in the menu's own You list (#1037)
+- Action Center: one stage order across Actor, Codes and AI (plan 61) (#1105)
+- Player: store captions on/off and language through OVPlayerPrefs (#1091)
+
+## 4.512.0 — 2026-12-24
+
+- ov-terms: count term link clicks from the page's script tag, off by default (#1066)
+- Dock agent: a failed control says so on the panel, not only in a tooltip (#1071)
+- Shared feed composer: one compact row that expands when tapped (polish F1) (#931)
+- Legal: carry over what only OpenVibe.Live's own pages still said (#1154)
+
+## 4.511.0 — 2026-12-24
+
+- Home: make and name your own app groups by drag or keys (#1005)
+- ov-find: the one find box and result card for every site (plan-find-1221 step 7) (#1088)
+- Privacy (streaming): carry over the three facts only Live's own page said (#1151)
+- Capture: Firefox screen recordings reach review (no sound codec for a soundless video) (#999)
+
+## 4.510.0 — 2026-12-24
+
+- ov-terms: click beacon for aggregate term counts (link graph piece 7) (#916)
+
+## 4.509.0 — 2026-12-24
+
+- Privacy: the Server logs row says how long production keeps them (#1142)
+- Agent layer: a site sets its own Content-Signal per page (#1145)
+
+## 4.508.0 — 2026-12-24
+
+- llms-full and agent search: honour a page's train: false (#1143)
+- Agent layer: the no-training signals for a page's authors, from the SDK reader (#1144)
+- Shared: the hover/focus term card for the shared linker's links (#921)
+- Keep Auto on model-picker save instead of pinning its catalog estimate (#805)
+
+## 4.507.0 — 2026-12-24
+
+- Terms: what's generally fine, and the AI training switch (#1147)
+
+## 4.506.0 — 2026-12-24
+
+- Legal: a ticket on OpenVibe.Help needs no account (#1133)
+- Agent layer: a page sets the no-training signals per person (#1134)
+- Dock: a DM that comes while the page is hidden is read only once it is shown (#1074)
+- How it works: the AI companies, from OpenVibe.AI's one list (#1135)
+- Terms linker: one shared server-side registry linker for all sites (#993)
+- Guest ask: carry Network's quota receipt, and tell a refusal and an empty reply from an answer (#1062)
+- Chat embed: focus never strands behind the frame and returns to its opener (#990)
+- Shared mini-player: chat opens Chat's channel embed, never Live's page (M8-PIPCHAT) (#933)
+
+## 4.505.0 — 2026-12-23
+
+- Titles made by hand come alive on a post's own page (#1120)
+- Test: the closing link is measured in its own card (#1137)
+
+## 4.504.0 — 2026-12-23
+
+- How it works: our toughest reader, what was said and what came back (#1131)
+- Legal: the owner's 12-23 words on every site's terms, privacy and DMCA (#1127)
+
+## 4.503.0 — 2026-12-23
+
+- How it works: "Why it's open" and "Found something? Say so" cards (#1126)
+
+## 4.502.0 — 2026-12-23
+
+- Agent check: stop flagging good estate homes (recheck of #940) (#1073)
+- Chat embed: the button beside Global chat can open the site's own menu (#1112)
+- How OpenVibe works: where things run, and who it is for (Ask 41) (#1115)
+- Sound player with a drawn waveform (OVAudio) (#1050)
+- Person card: after a Follow, offer alerts on this device (#1044)
+
+## 4.501.0 — 2026-12-23
+
+- Feed: a blog post is set apart, and the posts after it come in under it (#1106)
+- text-policy: the live profile counts preteens as children (owner's policy call) (#1109)
+- Show canonical coupon links and material terms in the shared feed (#975)
+- Person card: a site item closes the card however it opened; 44 px touch targets (#1061)
+- Feed cards: one header order, short names beside the mark, 12 px of air (#1113)
+- Search boxes: never blank without a word (#1114)
+- Stamped blog titles are inked, not dusted (#1117)
+- Glass for menus, sheets and pickers: one shared floating tier, readable over any picture, solid when asked (#1111)
+- Credentials: no false "check failed" on a genuine signed poster (#1068)
+- Ransom titles: a gold plate that stays, crown on (#1122)
+
+## 4.500.0 — 2026-12-23
+
+- OVConnectors: Retry and the add tile run once per tap (#1067)
+- Agent layer: Vary: Accept on every page, the same refusal in Markdown, /docs/agents (Ask 39) (#1108)
+- Shared: move the small player onto OVFloat and the shared chrome (#981)
+- Blog titles made by hand: ransom notes, graded homework, cassettes, chalkboards (#1118)
+
+## 4.499.0 — 2026-12-23
+
+- Footer online list: link and mark members by their subject (#987)
+- Look panel: a pick stays when the account's answer arrives late (#1098)
+- Read aloud: a volume next to voice and speed (#1054)
+- Feed: a card's picture fills the card edge to edge (#1102)
+- Link names: an address printed outside a link reads as its brand (link cards first) (#1104)
+- TV mode: bring OpenVibe.Live's focus fixes into ov-tv.js (plan 178) (#1100)
+- Feed post: say who wrote each picture's description (alt_source) (#1039)
+- seo-types: follow names the person on their own page (derive username from /@handle) (#906)
+- Readiness: a synthetic check never turns a service green (#997)
+- Brands: RobotStreamer's own mark (#1103)
+
+## 4.498.0 — 2026-12-23
+
+- thread: render one content thread as channel, forum, media grid and feed (#912)
+- Lazy siblings by content hash: footer devblog card, Dock's Chat look/picker/composer, and a closure test (#1082)
+- ov-analytics.js: browser analytics for routes, time, vitals, errors and cross-site clicks (#914)
+- Shared: the shared feed's AI at work highlight card (#920)
+
+## 4.497.0 — 2026-12-23
+
+- ov-related: suggest shared terms alongside related cards (#915)
+
+## 4.496.0 — 2026-12-23
+
+- Shared: prefer stable subject in home and Dock profile links (ID-02 slice) (#989)
+
+## 4.495.0 — 2026-12-23
+
+- Run views: draw a sub-agent's own steps in the task session and the run thread (#1046)
+
+## 4.494.0 — 2026-12-23
+
+- TV mode for every site: ov-tv.js, loaded only when a site and a browser opt in (plan 178) (#1043)
+
+## 4.493.0 — 2026-12-23
+
+- devblog: a post's parts follow a light theme (#1029)
+- Dock: show a Vibe question's side-by-side model answers, as Chat does (#1035)
+- Menu: Feed closes by Close, Escape and Back from the menu and from #ov-menu=feed (#1038)
+- ov-timeline: measure where a seek's first shown frame lands (MEDIA-04) (#996)
+- Test runner: a test's children end with it (#1052)
+- Sibling hashes: made once by the release, not in every pull request (#1056)
+- ov-scroll: thin and hidden modes (chat-overhaul section 4) (#917)
+- Shared: name Report on the New on OpenVibe member row and pin the pulse link (#1008)
+- View switcher: pressing the current view again is not a second change (#1069)
+- View switcher: keep the chosen view while the whole switch is disabled (#1070)
+- Feed search: a failed search says so and offers Retry (#1072)
+- Shared: beat only while a live player is playing (#1027)
+- OVFloat.ui: a click on sound acts even while the time ticks (#1075)
+- Feed: a run of go-lives says its time once, not "now · now" (#1076)
+- kit-web: load ov-scroll by default when a page has a scroller (chat-overhaul section 4) (#918)
+
 ## 4.492.0 — 2026-12-22
 
 - Skip to content reads in every theme, also before the bar's styles arrive (#991)

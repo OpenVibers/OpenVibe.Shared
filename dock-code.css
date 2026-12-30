@@ -33,6 +33,10 @@
             .ovdc-stop { display: grid; place-items: center; width: 36px; height: 36px; margin-right: 4px; border: 0; border-radius: 10px; background: none; color: var(--text-secondary, #a8b3c4); cursor: pointer; }
             .ovdc-stop:hover, .ovdc-stop:focus-visible { background: color-mix(in srgb, var(--live-red, #ef4444) 14%, transparent); color: var(--live-red, #f87171); }
             .ovdc-stop svg { width: 19px; height: 19px; }
+            .ovdc-report { display: grid; place-items: center; width: 36px; height: 36px; margin-right: 4px; border-radius: 10px; color: var(--text-secondary, #a8b3c4); text-decoration: none; }
+            .ovdc-report:hover, .ovdc-report:focus-visible { background: var(--bg-hover, rgba(255,255,255,.06)); color: var(--accent-light, #93c5fd); }
+            .ovdc-report svg { width: 19px; height: 19px; }
+            @media (pointer: coarse) { .ovdc-stop, .ovdc-report { width: 44px; height: 44px; } }
             .ovdc-none { padding: 18px 12px; text-align: center; color: var(--text-muted, #8b8b96); font-size: 13.5px; line-height: 1.45; }
             .ovdc-none a { color: var(--accent-light, #93c5fd); }
             @keyframes ovdc-beat { 50% { opacity: .35; } }

@@ -4,8 +4,9 @@ const serveCss = require('./helpers/serve-css');
 // between"). In a real headless Chrome at 390 px, a chat preset composer:
 //   - Emoji opens a panel on the box's left edge, as wide as the box, its emoji and OpenVibe's emotes in the same even
 //     columns (it sat 9 px in, 70 px short of the right edge, 7 columns of 38 px);
-//   - the tools beside the words (+ and Emoji on Chat's pages) sit closer: their glyphs at most 36 px apart (they were
-//     44), each button still its whole target;
+//   - the tools beside the words (+ and Emoji on Chat's pages) sit close, each button still its whole target: 4.420.0
+//     leant their glyphs 5 px towards each other (34 px apart); since PR #1253 each glyph is in the middle of its own
+//     44 px target (the icon cell's rule: no drawing moves inside its control), so the two targets touch, no gap between;
 //   - a failed file takes the row and its whole reason wraps (it was cut at "The file did not upload. The").
 // Skipped without Chrome.
 const assert = require('node:assert/strict');
@@ -41,10 +42,11 @@ window.box = OpenVibeComposer.mount(document.getElementById('d'), { preset: 'cha
         const tools = await page.evaluate(`(() => {
             const [plus, emo] = [...document.querySelectorAll('#d .ovt-c-tools > .ovt-btn')].filter((b) => b.getBoundingClientRect().width > 0);
             // The glyph's centre (what the eye measures), the button's size (the target).
-            const c = (e) => { const r = e.getBoundingClientRect(), g = (e.querySelector('svg, .ovt-ic') || e).getBoundingClientRect(); return { x: g.left + g.width / 2, w: r.width, h: r.height }; };
+            const c = (e) => { const r = e.getBoundingClientRect(), g = (e.querySelector('svg, .ovt-ic') || e).getBoundingClientRect(); return { x: g.left + g.width / 2, bx: r.left + r.width / 2, w: r.width, h: r.height }; };
             return { plus: c(plus), emo: c(emo) };
         })()`);
-        assert.ok(tools.emo.x - tools.plus.x <= 36, `+ and Emoji at most 36 px apart (${JSON.stringify(tools)})`);
+        assert.ok(Math.abs(tools.plus.x - tools.plus.bx) <= 0.5 && Math.abs(tools.emo.x - tools.emo.bx) <= 0.5, `each glyph in the middle of its own target (${JSON.stringify(tools)})`);
+        assert.ok(tools.emo.x - tools.plus.x <= Math.max(tools.plus.w, tools.emo.w) + 0.5, `+ and Emoji touch, no gap between their targets (${JSON.stringify(tools)})`);
         assert.ok(tools.plus.w >= 40 && tools.emo.w >= 40 && tools.emo.h >= 40, `each keeps its whole target (${JSON.stringify(tools)})`);
         await page.evaluate(`document.querySelector('#d .ovt-c-tools > .ovc-t-emoji').click(); 1`);
         assert.ok(await until(`!!document.querySelector('.ovc-emoji:not([hidden])')`), 'the emoji panel opens');

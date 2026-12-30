@@ -146,9 +146,8 @@ const invoke = fn => '(' + fn.toString() + ')()';
                 await h.eventually(async () => assert.ok(await p.evaluate('window.pulses >= ' + load),
                     detail + ': the requested Pulse body was received'));
                 if (!f.meta) {
-                    // The fixture has consumed the whole response; cross two paint boundaries for the menu to apply it.
-                    await p.evaluate('new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))');
-                    assert.equal(await p.evaluate(invoke(measure)), null, detail + ': no chip');
+                    // The menu applies an answer once its panel has landed (0.3 s, 2026-12-26), so nothing is drawn anew while it moves.
+                    await h.eventually(async () => assert.equal(await p.evaluate(invoke(measure)), null, detail + ': no chip'), { timeout: 3500 });
                     assert.equal(await p.evaluate('!!document.querySelector(".ovs.is-open .ovs-tabdot")'), false, detail + ': no live dot');
                 } else {
                     await h.eventually(async () => {

@@ -3,7 +3,6 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { brotliCompressSync } = require('node:zlib');
 const h = require('../browser-harness');
 const { appRow } = require('../showcase');
 const { menuSites } = require('../search');
@@ -40,9 +39,12 @@ for (const nav of [menuSites(), sites]) {
         assert.ok(Math.min(gap, 360 - gap) >= 25, rendered[i].textContent + ' has a distinct neighbour');
     }
 }
-for (const [file, budget] of [['ov-app-row.js', 6000], ['ov-app-row.css', 3000]]) {
-    const bytes = brotliCompressSync(fs.readFileSync(path.join(__dirname, '..', file))).length;
-    assert.ok(bytes < budget, file + ' Brotli bytes ' + bytes);
+// Brotli budgets from the one table (6000 and 3000 bytes), so `npm run size -- --budgets` checks them too.
+const { BUDGETS } = require('../scripts/size-budgets');
+const { brotli } = require('../scripts/size-report');
+for (const file of ['ov-app-row.js', 'ov-app-row.css']) {
+    const bytes = brotli(fs.readFileSync(path.join(__dirname, '..', file)));
+    assert.ok(bytes <= BUDGETS[file], file + ' Brotli bytes ' + bytes + ', budget ' + BUDGETS[file]);
 }
 if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) {
     console.log('ov-app-row-chrome: skipped (no Chrome)');
@@ -86,8 +88,8 @@ if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) {
         // Auto follows the device (Calm: a smaller center app); Full and Calm chosen by the person stay what they are.
         const centerScale = () => evalPage(`(() => { const near = [...track.children].sort((a, b) => Math.abs(x(a) - center()) - Math.abs(x(b) - center()))[0];
             const d = (x(near) - center()) / near.offsetWidth;
-            return (near.querySelector('.ov-row-tile').getBoundingClientRect().width / 64 - .92) / Math.exp(-d * d); })()`);
-        for (const [level, grown] of [['', .21], ['full', .42], ['reduced', .21]]) {
+            return (near.querySelector('.ov-row-tile').getBoundingClientRect().width / 64 - .9) / Math.exp(-d * d * 1.5); })()`);
+        for (const [level, grown] of [['', .4], ['full', .64], ['reduced', .4]]) {
             await evalPage(level ? `mode('${level}')` : `delete document.documentElement.dataset.ovMotion; frames(3)`);
             assert.ok(Math.abs(await centerScale() - grown) < .015, (level || 'auto') + ' on a device that prefers less motion');
         }
@@ -113,16 +115,16 @@ if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) {
         assert.equal(await evalPage('pitch()'), 'Clips and past streams');
         assert.deepEqual(await evalPage('box()'), bounds);
         const size = await evalPage("links[0].querySelector('.ov-row-tile').getBoundingClientRect().width");
-        assert.ok(Math.abs(size / 64 - 1.34) < .01);
+        assert.ok(Math.abs(size / 64 - 1.54) < .01);
         const neighbours = await evalPage("links.slice(1,3).map(a => a.firstElementChild.getBoundingClientRect().width / 64)");
-        assert.ok(Math.abs(neighbours[0] - 1.08) < .015 && Math.abs(neighbours[1] - .92) < .015);
+        assert.ok(Math.abs(neighbours[0] - 1.04) < .015 && Math.abs(neighbours[1] - .9) < .015);
         assert.equal(await evalPage(`[...track.querySelectorAll('.ov-row-tile')].filter(tile => {
             const r = tile.getBoundingClientRect(); return r.right > 0 && r.left < innerWidth;
         }).length`), 5);
         assert.ok(await evalPage("getComputedStyle(links[0].lastElementChild).opacity === '0'"));
         assert.equal(await evalPage("line.querySelector('[data-current] b').textContent"), 'Video');
         await evalPage("mode('reduced')");
-        assert.ok(await evalPage("Math.abs(links[0].querySelector('.ov-row-tile').getBoundingClientRect().width / 64 - 1.13) < .01"));
+        assert.ok(await evalPage("Math.abs(links[0].querySelector('.ov-row-tile').getBoundingClientRect().width / 64 - 1.3) < .01"));
         await evalPage("mode('full')");
         const glide = await evalPage(`(async () => {
             const visibleLast = () => [...track.children].filter(a => a.textContent === links.at(-1).textContent)
@@ -150,36 +152,35 @@ if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) {
         await keys('ArrowLeft');
         await h.eventually(async () => assert.ok(await evalPage('Math.abs(x(links.at(-1))-center()) < .01')));
 
-        // Follow the same visible app through the automatic handoff from the tail copy to the original.
+        // By itself (2026-12-26): it rests, glides to the next app across the seam without a step back, and rests again with
+        // that one app in the middle, larger than every other and apart from its neighbours; never between two.
         const seam = await page.evaluate(`(async () => {
             document.activeElement.blur();
-            let previous, previousTrack, previousTime, jump = 0, sizeError = 0;
-            const step = links[0].offsetWidth;
+            const video = () => [...track.children].filter(a => a.textContent === 'Video').map(a => x(a) - center()).sort((a, b) => Math.abs(a) - Math.abs(b))[0];
+            const tiles = () => [...track.querySelectorAll('.ov-row-tile')].map(t => t.getBoundingClientRect()).filter(r => r.right > 0 && r.left < innerWidth).sort((a, b) => b.width - a.width);
+            let previous = video(), back = 0;
             const start = performance.now();
             while (performance.now() - start < 14000) {
                 await frames(1);
-                const tiles = [...track.children].filter(a => a.textContent === 'Video');
-                const nearest = tiles.sort((a,b) => Math.abs(x(a)-center()) - Math.abs(x(b)-center()))[0];
-                const here = x(nearest), w = nearest.querySelector('.ov-row-tile').getBoundingClientRect().width;
-                const tx = track.getBoundingClientRect().x;
-                const time = document.timeline.currentTime;
-                const distance = (here - center()) / step;
-                const expectedWidth = 64 * (.92 + .42 * Math.exp(-distance * distance));
-                sizeError = Math.max(sizeError, Math.abs(w - expectedWidth));
-                if (previous !== undefined) {
-                    // A dropped sample covers more ground. A seam jump exceeds the distance
-                    // possible at 24 px/s, or moves the visible app backwards.
-                    const moved = previous - here;
-                    jump = Math.max(jump, -moved, moved - (time - previousTime) * .024);
-                    if (tx - previousTrack > 500) return { jump, sizeError, elapsed:performance.now()-start, name:pitch() };
-                }
-                previous = here; previousTime = time; previousTrack = tx;
+                const here = video();
+                if (Math.abs(here) < 200 && Math.abs(previous) < 200) back = Math.max(back, here - previous);
+                previous = here;
+                if (Math.abs(here) > .5) continue;
+                const elapsed = performance.now() - start;
+                await new Promise(ok => setTimeout(ok, 700));
+                const [mid, ...rest] = tiles();
+                return { back, elapsed, still: Math.abs(video()) < .5, name: pitch(), times: mid.width / rest[0].width, gap: Math.min(...rest.map(r => Math.max(r.left - mid.right, mid.left - r.right))) };
             }
-            throw Error('drift never crossed its seam');
+            throw Error('the row never came to the next app');
         })()`, 17000);
-        assert.ok(seam.jump < 1 && seam.sizeError < .5, JSON.stringify(seam));
-        assert.ok(seam.elapsed > 7200, 'four seconds of rest followed by a full tile of drift');
+        assert.ok(seam.back < 1 && seam.still && seam.elapsed > 3800, JSON.stringify(seam));
+        assert.ok(seam.times > 1.4 && seam.gap >= 14, 'one app in focus, with room around it: ' + JSON.stringify(seam));
         assert.equal(seam.name, 'Clips and past streams');
+        // Under a mouse it stands still.
+        await mouse('mouseMoved', 180, 100);
+        const under = await evalPage('position()');
+        assert.equal(await page.evaluate(`new Promise(ok => setTimeout(() => ok(position()), 3400))`, 6000), under, 'what one is about to press does not walk away');
+        await mouse('mouseMoved', 180, 480);
 
         await evalPage("mode('off')");
         // A vertical gesture over the row belongs to the page, including a diagonal with mostly vertical travel.

@@ -13,6 +13,8 @@ async function waitFor(promise, ms) {
     finally { clearTimeout(timer); }
 }
 const WINDOWS = process.platform === 'win32';
+// The keeper's exit says what was left (12-29: the macOS leg ended 13 to 17 files a run on a bare "(1)").
+const LEFT = { 2: 'Chrome still running', 3: 'its profile not removed' };
 
 async function start(exe, args, tmpDir) {
     const keeper = fork(__filename, [], {
@@ -31,7 +33,7 @@ async function start(exe, args, tmpDir) {
             keeper.ref();
             if (keeper.connected) keeper.disconnect();
             closing = done.then(({ code, signal, error }) => {
-                if (error || code || signal) throw error || new Error(`Chrome watchdog cleanup failed (${signal || code})`);
+                if (error || code || signal) throw error || new Error(`Chrome watchdog cleanup failed (${signal || code}${LEFT[code] ? ': ' + LEFT[code] : ''})`);
             });
         }
         return closing;
@@ -104,14 +106,14 @@ function keep() {
                         killGroup(browser, 'SIGKILL');
                     }
                     await waitFor(exited, 1000);
-                    if (browser.exitCode == null && browser.signalCode == null) process.exitCode = 1;
+                    if (browser.exitCode == null && browser.signalCode == null) process.exitCode = 2;
                 }
             } catch {
                 process.exitCode = 1;
             } finally {
                 if (profile) {
                     try { await fs.promises.rm(profile, { recursive: true, force: true, maxRetries: 4, retryDelay: 90 }); }
-                    catch { process.exitCode = 1; }
+                    catch { process.exitCode ||= 3; }
                 }
                 if (process.connected) process.disconnect();
             }

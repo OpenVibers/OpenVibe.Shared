@@ -95,8 +95,8 @@
             l.rel = 'stylesheet';
             l.href = url(p);
             const pr = styles[k] = new Promise((resolve) => {
-                let done = false;
-                const finish = () => { if (!done) { done = true; resolve(); } };
+                let done = false, t;
+                const finish = () => { if (!done) { done = true; root.clearTimeout(t); resolve(); } };
                 l.onload = () => { delete d.failed[k]; finish(); };
                 l.onerror = () => {
                     if (styles[k] === pr) { delete styles[k]; delete styleEls[k]; }
@@ -104,7 +104,7 @@
                     failed('style', k, 'error');
                     finish();
                 };
-                root.setTimeout(finish, styleTimeout);
+                t = root.setTimeout(finish, styleTimeout);
             });
             // o.styleSlot(p) → the node it goes before (a site's cascade order), or nothing: last in <head>.
             const before = o.styleSlot ? o.styleSlot(p) : null;
@@ -237,7 +237,7 @@
             section.classList.add('ov-rt-loading');
             let h = null;
             if (!first && fxSrc) (root.OVRouteFx ? p.constructor.resolve() : loadScript(fxSrc)).then(() => { if (section.hasAttribute(attr)) fx = h = root.OVRouteFx.start(section, { label: opts.label, prefix }); }, () => {});
-            const done = () => { section.removeAttribute(attr); section.classList.remove('ov-rt-loading'); if (h) h.done(); };
+            const done = () => { section.removeAttribute(attr); section.classList.remove('ov-rt-loading'); if (h) { h.done(); if (fx === h) fx = null; h = null; } };
             return p.then((v) => { done(); return v; }, (e) => { done(); throw e; });
         }
 

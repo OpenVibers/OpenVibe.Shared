@@ -10,7 +10,35 @@ const h = require('../browser-harness');
 const { BUILTIN_THEMES } = require('../builtin-themes');
 
 const root = process.env.OV_FIRST_PAINT_ROOT || path.join(__dirname, '..');
-const frame = require(path.join(root, 'frame'));
+// navbar.js and frame.js as a release writes them. The hashes they load and preload navbar.css and ov-mark.css by
+// (navbar.js's SIBLING_REV, frame.js's FRAME_CSS_REV) are written by the release (node scripts/sibling-revs.js), never by
+// a pull request (#1056), so between two releases both name the last tag's sheets while serve.url names the current
+// ones. Only a tag is ever served: here both files carry the lines that tag would, so the preload and the loader are
+// checked against the sheets under test.
+const siblingRevs = require(path.join(root, 'scripts', 'sibling-revs'));
+function released(file) {
+    const src = fs.readFileSync(path.join(root, file), 'utf8');
+    if (file === 'navbar.js') {
+        const want = siblingRevs.line(siblingRevs.revs());
+        const out = src.replace(/^ {4}const SIBLING_REV = \{[^\n]*\};$/m, want);
+        assert.ok(out.includes(want), 'navbar.js has the SIBLING_REV line a release rewrites');
+        return out;
+    }
+    const own = siblingRevs.OWN[file];
+    if (!own) return src;
+    const want = siblingRevs.table(own.name, own.files).trimStart();
+    const out = src.replace(new RegExp(`^( *)const ${own.name} = \\{[^\\n]*\\};$`, 'm'), (m, indent) => indent + want);
+    assert.ok(out.includes(want), `${file} has the ${own.name} line a release rewrites`);
+    return out;
+}
+const frame = (() => {
+    const Module = require('node:module');
+    const file = path.join(root, 'frame.js');
+    const m = new Module(file, module);
+    m.filename = file; m.paths = Module._nodeModulePaths(root);
+    m._compile(released('frame.js'), file);
+    return m.exports;
+})();
 const appIcon = require(path.join(root, 'app-icon'));
 const serve = require(path.join(root, 'serve'));
 const cssNames = ['navbar.css', 'ov-mark.css', 'ov-glyphs.css', 'bottom.css', 'appbar.css'];
@@ -79,6 +107,8 @@ ${gated ? '' : `document.addEventListener('DOMContentLoaded', ${mode === 'film' 
 function serverForFixture(delay) {
     const requests = [];
     const compressed = new Map();
+    // Scripts as a release serves them (released(), above); everything else as it is on disk.
+    const body = (file) => (/\.js$/.test(file) ? Buffer.from(released(file)) : fs.readFileSync(path.join(root, file)));
     let cssGate = null;
     const resourceGates = new Map();
     const server = http.createServer((req, res) => {
@@ -109,11 +139,11 @@ function serverForFixture(delay) {
             res.setHeader('content-type', { css: 'text/css', js: 'text/javascript', woff2: 'font/woff2' }[ext]);
             res.setHeader('cache-control', 'public, max-age=3600');
             if (ext !== 'woff2' && req.headers['accept-encoding']?.includes('gzip')) {
-                if (!compressed.has(file)) compressed.set(file, gzipSync(fs.readFileSync(path.join(root, file))));
+                if (!compressed.has(file)) compressed.set(file, gzipSync(body(file)));
                 res.setHeader('content-encoding', 'gzip');
                 return res.end(compressed.get(file));
             }
-            res.end(fs.readFileSync(path.join(root, file)));
+            res.end(body(file));
         };
         requests.push({ file, search: u.search });
         const style = cssNames.includes(file);
@@ -193,17 +223,25 @@ function contrast(foreground, background) {
     return (high + 0.05) / (low + 0.05);
 }
 
-async function checkFallback(browser, base, hold, mode, { id, variables }, chat = true, width = 390) {
-    const label = `${width}px ${id} ${mode}${chat ? ' Chat' : ' Codes'}`;
+async function checkFallback(browser, base, hold, mode, { id, variables }, chat = true, width = 390, motionOff = false) {
+    const label = `${width}px ${id} ${mode}${chat ? ' Chat' : ' Codes'}${motionOff ? ' Motion Off' : ''}`;
     const gate = mode === 'no-preload' ? mode + '-' + id + (chat ? '-chat' : '-codes') : '';
     const release = gate ? hold(gate) : () => {};
     const context = await browser.newContext();
     const page = await h.openPage(browser, context, { width, height: 844, js: mode !== 'no-js' });
     try {
+        if (motionOff) {
+            await page.send('Page.addScriptToEvaluateOnNewDocument', {
+                source: `localStorage.setItem('ov_display', JSON.stringify({ motion: 'off' }))`,
+            });
+        }
         if (gate) await page.send('Network.setCacheDisabled', { cacheDisabled: true });
         await page.send('Page.navigate', { url: `${base}/${mode}?ov-try=${id}${chat ? '&chat=1' : '&long=1'}${gate ? '&gate=' + gate : ''}` });
         if (gate) await startNavbar(page);
         await until(page, gate ? 'document.querySelector("#openvibe-navbar-styles")' : 'document.readyState === "complete"');
+        if (motionOff) {
+            await until(page, `document.documentElement.dataset.ovMotion === 'off' && document.querySelector('#ov-display-css')?.sheet`);
+        }
         const pending = await page.evaluate(`(() => ({
             server: !!document.querySelector('[data-ov-server-nav]'),
             clientCss: !!document.querySelector('#openvibe-navbar-styles')?.sheet
@@ -248,12 +286,19 @@ async function checkFallback(browser, base, hold, mode, { id, variables }, chat 
                         scrollLeft: nav.scrollLeft, maxScroll: nav.scrollWidth - nav.clientWidth,
                         focusVisible: focused.matches(':focus-visible'), snap: getComputedStyle(nav).scrollSnapType,
                         align: getComputedStyle(focused).scrollSnapAlign,
+                        revealSeconds: parseFloat(getComputedStyle(focused).animationDuration),
+                        revealDelay: getComputedStyle(focused).animationDelay,
                         labelOverflow: Math.max(focused.scrollWidth - focused.clientWidth, focused.scrollHeight - focused.clientHeight),
                         visible: Math.min(rect.right, area.left + nav.clientWidth, innerWidth) - Math.max(rect.left, area.left),
                         color: getComputedStyle(focused).color, background: 'rgb(' + [r, g, b].join(',') + ')' };
                 })()`);
                 assert.ok(link, label + ': the fallback remains mounted during Tab');
                 assert.equal(link.href, href, label + ': Tab reaches ' + href);
+                if (motionOff) {
+                    assert.ok(link.revealSeconds <= 0.000001, label + ': focus reveal uses Motion Off timing');
+                    // The fix itself: Motion Off holds the initial snap point for 120ms with backwards fill.
+                    assert.equal(link.revealDelay, '0.12s', label + ': Motion Off holds the focus reveal snap point');
+                }
                 assert.equal(link.labelOverflow, 0, label + ': ' + href + ' shows its complete label');
                 assert.ok(link.width >= 44 && link.height >= 44 && link.visible >= link.width - 1,
                     label + ': focused ' + href + ' is fully visible ' + JSON.stringify(link));
@@ -330,9 +375,12 @@ async function checkFallback(browser, base, hold, mode, { id, variables }, chat 
     }
 }
 
-async function run() {
+async function run({ motionOff = false, fallbackTheme = null, fallbackScripts = false } = {}) {
+    const testName = motionOff ? 'frame-motion-off-chrome'
+        : fallbackTheme ? 'frame-fallback-' + fallbackTheme + (fallbackScripts ? '-scripts' : '') + '-chrome'
+            : 'frame-first-paint-chrome';
     if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) {
-        console.log('frame-first-paint-chrome: skipped (no Chrome; set CHROME_BIN)');
+        console.log(testName + ': skipped (no Chrome; set CHROME_BIN)');
         return;
     }
     const { server, requests, hold } = serverForFixture(3000);
@@ -341,12 +389,28 @@ async function run() {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ov-frame-first-paint-'));
     const browser = await h.launch({ tmpDir });
     try {
-        for (const theme of BUILTIN_THEMES.filter(({ id }) => ['paper', 'vibe'].includes(id))) {
-            for (const mode of ['no-js', 'no-preload']) await checkFallback(browser, base, hold, mode, theme, true, 540);
-            for (const mode of ['no-script', 'no-boot', 'broken', 'no-preload', 'no-js', 'css-disabled']) {
+        const themes = BUILTIN_THEMES.filter(({ id }) => ['paper', 'vibe'].includes(id));
+        if (motionOff) {
+            for (const theme of themes) await checkFallback(browser, base, hold, 'broken', theme, true, 540, true);
+            console.log('frame-motion-off-chrome: keyboard focus and touch scrolling at 540px in Paper and Vibe');
+            return;
+        }
+        if (fallbackTheme) {
+            const theme = themes.find(({ id }) => id === fallbackTheme);
+            if (fallbackScripts) {
+                for (const mode of ['no-script', 'no-boot', 'broken', 'css-disabled']) {
+                    await checkFallback(browser, base, hold, mode, theme);
+                }
+                console.log(testName + ': Chat fallback navigation at 390px with incomplete scripts or CSS');
+                return;
+            }
+            for (const mode of ['no-preload', 'no-js']) {
                 await checkFallback(browser, base, hold, mode, theme);
+                await checkFallback(browser, base, hold, mode, theme, true, 540);
             }
             for (const mode of ['broken', 'no-preload', 'no-js']) await checkFallback(browser, base, hold, mode, theme, false);
+            console.log(testName + ': Chat and Codes fallback navigation at 390px and 540px');
+            return;
         }
 
         for (const width of [390, 1280]) {
@@ -368,8 +432,9 @@ async function run() {
                 assert.ok(before.widestSvg <= 64, `${label}: before CSS the widest SVG was ${before.widestSvg}px`);
                 assert.equal(before.overflow, 0, `${label}: no early horizontal overflow`);
                 assert.equal(before.markStyles || before.glyphStyles, false, `${label}: captured before CSS`);
-                assert.equal(before.navHeight, 52, `${label}: server nav height`);
-                assert.equal(before.mountHeight, 52, `${label}: reserved mount height`);
+                // 12-29: as tall as navbar.js's bar, 52 px and its 1 px line, so nothing below moves when it takes over.
+                assert.equal(before.navHeight, 53, `${label}: server nav height`);
+                assert.equal(before.mountHeight, 53, `${label}: reserved mount height`);
                 assert.equal(before.oneRow, true, `${label}: server nav links stay inside a single row`);
                 assert.ok(before.targetSize >= 44, `${label}: server nav targets are at least 44px`);
                 assert.equal(before.desktopLinkVisible, true, `${label}: phone links are reachable during first paint`);
@@ -491,11 +556,13 @@ async function run() {
     }
 }
 
-if (process.argv.includes('--serve')) {
+module.exports = { run };
+
+if (require.main === module && process.argv.includes('--serve')) {
     const { server } = serverForFixture(Number(process.env.OV_FIRST_PAINT_DELAY) || 1700);
     server.listen(Number(process.env.OV_FIRST_PAINT_PORT) || 0, '127.0.0.1', () => {
         console.log(`http://127.0.0.1:${server.address().port}/film`);
     });
-} else {
+} else if (require.main === module) {
     run().catch((error) => { console.error(error); process.exitCode = 1; });
 }

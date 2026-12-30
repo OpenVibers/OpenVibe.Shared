@@ -16,7 +16,7 @@ function memoryStorage() {
     return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => { m.set(k, String(v)); }, removeItem: (k) => { m.delete(k); } };
 }
 
-function setup({ reduce = false, session = memoryStorage(), start = 1000000, rootAttrs = '', html = '<a href="/" class="brand"><span class="ov-mark" data-size="28"></span></a><span class="ov-mark" id="foot" data-static="1"></span>' } = {}) {
+function setup({ reduce = false, frame = null, session = memoryStorage(), start = 1000000, rootAttrs = '', html = '<a href="/" class="brand"><span class="ov-mark" data-size="28"></span></a><span class="ov-mark" id="foot" data-static="1"></span>' } = {}) {
     const { window, document, MutationObserver, Event } = parseHTML(`<!doctype html><html${rootAttrs}><head></head><body>${html}</body></html>`);
     let now = start, timers = [];
     const clock = {
@@ -60,7 +60,10 @@ function setup({ reduce = false, session = memoryStorage(), start = 1000000, roo
         for (const m of document.querySelectorAll('.ov-mark')) m.getBoundingClientRect = rect([20, 12, 28, 28]);
         for (const b of document.querySelectorAll('.openvibe-navbar')) b.getBoundingClientRect = rect([0, 0, 390, 53]);
     }
-    window.getComputedStyle = () => ({ getPropertyValue: (name) => name === '--ovm-styles-ready' ? '1' : '' });
+    let styleReads = 0;
+    window.getComputedStyle = () => { styleReads++; return { getPropertyValue: (name) => name === '--ovm-styles-ready' ? '1' : '' }; };
+    // The Frame's one beat of reads, then writes (navbar.js OpenVibeFrame.measure): `frame` collects what is asked for.
+    window.OpenVibeFrame = frame ? { measure: (key, read) => frame.set(key, read) } : undefined;
     const run = new Function('window', 'document', 'IntersectionObserver', 'MutationObserver', 'setTimeout', 'clearTimeout', 'Date', 'sessionStorage', SRC);
     run(window, document, IO, MutationObserver, setT, clearT, FakeDate, session);
     const io = observers[0];
@@ -68,6 +71,7 @@ function setup({ reduce = false, session = memoryStorage(), start = 1000000, roo
     return {
         window, document, Event, clock, io, mq, mark,
         running: (el = mark) => el.hasAttribute('data-ovm-run'),
+        styleReads: () => styleReads,
         smilPaused: (el = mark) => (smil.get(el.querySelector('svg')) || {}).paused,
         smilTime: (el = mark) => (smil.get(el.querySelector('svg')) || {}).t,
         setHidden(v) { hidden = v; document.dispatchEvent(new Event('visibilitychange')); },
@@ -139,6 +143,23 @@ function setup({ reduce = false, session = memoryStorage(), start = 1000000, roo
         // Scrolling away and back does not replay the intro.
         t.io.fire(t.mark, false); t.io.fire(t.mark, true);
         assert.strictEqual(t.running(), false, 'no second intro');
+    }
+
+    // ── 12-29: beside the Frame, the stylesheet is read in its read phase, never while the navbar draws the mark (that read
+    // restyled the whole page once per signed-out start); the intro waits for the answer ─────────────
+    {
+        const jobs = new Map();
+        const t = setup({ frame: jobs });
+        assert.strictEqual(t.styleReads(), 0, 'nothing is read while the mark is drawn');
+        t.io.fire(t.mark, true);
+        assert.strictEqual(t.running(), false, 'on screen before the read phase: it waits');
+        const write = jobs.get('ov-mark')();
+        assert.strictEqual(t.styleReads(), 1, 'read once, in the read phase');
+        assert.strictEqual(t.running(), false, 'and nothing written there');
+        write();
+        assert.ok(t.running() && t.mark.hasAttribute('data-ovm-intro'), 'then the intro runs');
+        t.clock.advance(8100);
+        assert.strictEqual(t.running(), false, 'and ends by itself');
     }
 
     // ── OVMark.intro(el) replays the intro on one mark, later in the visit, and it ends by itself ─────────────
@@ -351,7 +372,31 @@ function setup({ reduce = false, session = memoryStorage(), start = 1000000, roo
         assert.match(m.querySelector('.o').getAttribute('style') || '', /stroke:url\(#[^)]+go\)/, 'the O is drawn with its gradient');
         assert.match(m.querySelector('.va').getAttribute('style') || '', /stroke:url\(#[^)]+gv\)/, 'and the V with its own');
         for (const g of svg.querySelectorAll('linearGradient')) if (!/gg$/.test(g.getAttribute('id'))) assert.strictEqual(g.getAttribute('gradientUnits'), 'userSpaceOnUse', 'in user space, so a straight "!" still paints');
-        assert.ok(svg.querySelector('mask .ma') && svg.querySelector('mask .mb') && svg.querySelector('.gr'), 'the glint is masked by the mark\'s own shape');
+        assert.ok(svg.querySelector('mask .ma') && svg.querySelector('mask .mb'), 'the glint is masked by the mark own shape');
+        const decor = m.querySelector('.ovm-decor');
+        assert.ok(decor && decor.nodeName.toLowerCase() === 'svg', 'decor rides its own svg layer, beside the glyph svg');
+        assert.strictEqual(decor.getAttribute('viewBox'), svg.getAttribute('viewBox'), 'the decor layer shares the glyph viewBox, so it paints in register');
+        assert.ok(decor.querySelector('.gr') && decor.querySelector('.rp'), 'the glint and ripples are in the decor layer');
+        assert.ok(!svg.querySelector('.gr') && !svg.querySelector('.rp') && !svg.querySelector('.nd'), 'no decor in the glyph svg: its geometry is the drawn mark only, centred in its box');
+        // Before ov-mark.css arrives (#959): the glyph svg keeps its own size and the decor layer takes no room and shows nothing.
+        assert.ok(Number(svg.getAttribute('width')) > 0 && svg.getAttribute('width') === svg.getAttribute('height'), 'the glyph svg is sized before styles load');
+        assert.strictEqual(decor.getAttribute('width'), '0', 'the decor layer takes no width before styles load');
+        assert.strictEqual(decor.getAttribute('height'), '0', 'nor height');
+        assert.ok([...decor.querySelectorAll('.rp, .nd')].every((e) => e.getAttribute('opacity') === '0'), 'ripples and the dot start unseen');
+        assert.ok([...decor.querySelectorAll('.gr, .sh, .sw2')].every((e) => e.getAttribute('display') === 'none'), 'the glint and the season start hidden');
+        // PR #935's review (2): the winter caps move with their letter. The O's cap rides an .og group and the V's caps a
+        // .vg group with the glyph's own transform-origin, so ovmRise/ovmDrop, a hover and the sleep state's
+        // scaleY(.14) / translateY(4px) carry the snow too; the O's cap keeps the V's halo mask, as on the O itself.
+        {
+            const cap = decor.querySelector('.sc'), og = cap && cap.closest('.og'), glyphOg = svg.querySelector('.og');
+            assert.ok(og && og.getAttribute('style') === glyphOg.getAttribute('style'), "the O's snow cap moves with the O (an .og group, the O's origin)");
+            assert.strictEqual(og.parentNode.getAttribute('mask'), glyphOg.parentNode.getAttribute('mask'), "and is cut by the V's halo like the O");
+            const glyphVg = svg.querySelector(':scope > .m > .vg');
+            const vCaps = [...decor.querySelectorAll('.sd')].filter((d) => d.closest('.vg'));
+            assert.strictEqual(vCaps.length, 2, "both of the V's snow caps move with the V");
+            assert.ok(vCaps.every((d) => d.closest('.vg').getAttribute('style') === glyphVg.getAttribute('style')), "with the V's origin");
+            assert.deepStrictEqual(vCaps.map((d) => d.getAttribute('cx')), [...svg.querySelectorAll('.va, .vb')].map((v) => v.getAttribute('d').match(/L([\d.-]+)/)[1]), 'one on each top of the V');
+        }
         assert.ok(!/\.ov-mark stop\{/.test(css), 'only the strokes\' stops take the colour: the glint stays white');
         assert.match(css, /@supports \(color:color-mix\(in srgb,red 50%,blue\)\)/, 'the light and deep tones only where color-mix exists; flat strokes elsewhere');
         assert.match(css, /\.ov-mark\[data-tone\] \.g1,\.ov-mark\[data-tone\] \.g2\{stop-color:var\(--ovm-o\)\}/, 'tones stay flat');

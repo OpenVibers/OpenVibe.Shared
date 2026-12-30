@@ -14,10 +14,14 @@ const h = require('../browser-harness');
 const { BUILTIN_THEMES } = require('../builtin-themes');
 if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('menu-feed-stream-chat-chrome: skipped (no Chrome; set CHROME_BIN)'); process.exit(0); }
 
-const at = (m) => new Date(Date.now() - m * 60000).toISOString();
+// Every item is timed from yesterday's noon (local, as the page's day lines are), never from now: a day line ends a run
+// of ended streams, so Bo (70 min) and Cy (80 min) fold only on one day; from now, a run at 01:10-01:20 split them at
+// midnight and the folded card never came (main was red at 177f89bb, run at 01:10 UTC).
+const NOON = (() => { const d = new Date(); d.setDate(d.getDate() - 1); d.setHours(12, 0, 0, 0); return d.getTime(); })();
+const at = (m) => new Date(NOON - m * 60000).toISOString();
 const up = (i, site = 'design', media = {}) => ({ id: `f:${site}:release:${i}`, kind: 'update', url: `https://openvibe.${site}/changes/4.4${i}.0`, title: `Every site, 4.4${i}.0: Change number ${i}`,
     text: 'What changed.', at: at(i), site, site_name: site.charAt(0).toUpperCase() + site.slice(1), actor: null, media, counts: { views: 10 + i } });
-const AT = (min) => new Date(Date.now() - min * 60000).toISOString();
+const AT = at;
 const POST = (n, min) => ({ id: `f:community:post:${n}`, kind: 'post', url: `https://openvibe.community/p/${n}`, title: `A post ${n}`, text: 'words', at: AT(min), site: 'community', site_name: 'Community', actor: { name: 'Cleo', avatar: null }, media: null, counts: { views: 3 } });
 const STREAM = (id, name, min, counts) => ({ id: `f:live:stream:${id}`, kind: 'stream', live_now: false, url: `https://openvibe.live/replay/${id}`, title: `${name} went live: a stream`, text: '', at: AT(min), site: 'live', site_name: 'Live', actor: { name, avatar: null }, media: null, counts });
 const ITEMS = [

@@ -34,11 +34,55 @@
  * Content-Security-Policy lets the navbar reach openvibe.network. History is GET /api/history (the person's own token,
  * read once a panel opening, kept two minutes). Text is always set with textContent; links are https or same-site paths
  * only. Recent searches (4.252.0) are kept on the account when signed in (Network's history, kind `search`: the same on
- * every site) and in localStorage (ov_search_recent, eight at most) for this browser; the first tab shows them under the
+ * every site), and signed out in localStorage (ov_search_recent, eight at most) for this browser; the first tab shows them under the
  * site's pages, and Clear empties both.
  */
 (function (root) {
     'use strict';
+    // BEGIN network origin policy (scripts/build-network-origin.js)
+    function ovNetworkQuiet(scope = globalThis) {
+        return scope.OV_LOCAL_QUIET === true || scope.window?.OV_LOCAL_QUIET === true;
+    }
+    function ovNetworkNamed(scope) {
+        return (scope.document || scope.window?.document)?.documentElement?.getAttribute?.('data-ov-network') || scope.OV_NETWORK_ORIGIN;
+    }
+    function ovNetworkBase(value, scope) {
+        const here = scope.location || scope.window?.location;
+        try {
+            const base = new URL(value, here?.href || here?.origin);
+            return /^https?:$/.test(base.protocol) && !base.username && !base.password && !/(^|\.)openvibe\.network$/i.test(base.hostname) ? base : null;
+        } catch { return null; }
+    }
+    function ovNetworkUrl(input, scope = globalThis) {
+        if (!ovNetworkQuiet(scope)) return input;
+        const raw = typeof input === 'string' ? input : input?.url || input?.href;
+        if (typeof raw !== 'string' || !/^(?:https?:)?\/\/openvibe\.network(?::\d+)?(?:[/?#]|$)/i.test(raw)) return input;
+        const named = ovNetworkNamed(scope);
+        const base = typeof named === 'string' && named.trim() && ovNetworkBase(named.trim(), scope);
+        if (!base) return null;
+        try {
+            const asked = new URL(raw, 'https://openvibe.network');
+            const next = base.origin + base.pathname.replace(/\/+$/, '') + asked.pathname + asked.search + asked.hash;
+            if (typeof input === 'string') return next;
+            if (typeof Request === 'function' && input instanceof Request) return new Request(next, input);
+            return new URL(next);
+        } catch { return null; }
+    }
+    function ovNetworkFetch(fetcher, input, ...args) {
+        const url = ovNetworkUrl(input);
+        return url === null ? Promise.reject(new TypeError('Network unavailable on this quiet page')) : fetcher(url, ...args);
+    }
+    function ovNetworkBeacon(input, ...args) {
+        const url = ovNetworkUrl(input);
+        return url !== null && typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function'
+            ? navigator.sendBeacon(url, ...args) : false;
+    }
+    function ovNetworkAsset(input) {
+        return ovNetworkQuiet() && typeof input === 'string' && input.startsWith('https://openvibe.network/shared/')
+            ? input.slice('https://openvibe.network'.length) : input;
+    }
+    function ovFetch(...args) { return ovNetworkFetch((...xs) => fetch(...xs), ...args); }
+    // END network origin policy
     // BEGIN username helpers (scripts/build-usernames.js)
     function ovAccountLabel(p) {
         const u = p?.username, d = p?.display_name;
@@ -48,7 +92,7 @@
     }
     // END username helpers
 
-    const CSS_REV = { 'search.css': '83388fb0dcaa' };
+    const CSS_REV = { 'search.css': '0f8739b2bf33' };
     // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function cssLink(id, file, rev, d) {
@@ -102,7 +146,23 @@
     // since last time you've looked… a badge").
     const FEED_SEEN = 'ovs-feed-seen';
     const FEED_COUNT = 'ovs-feed-count';
-    const feedSeen = () => { try { return Number(localStorage.getItem(FEED_SEEN)) || 0; } catch { return 0; } };
+    // The signed-in person's own seen time from Network ({ who, at }), apart from this browser's looks (FEED_SEEN): it
+    // counts only while that person is the one signed in, so a visitor or another person here never has their Feed counted
+    // from someone else's account, and it is dropped when the menu opens for anyone else.
+    const FEED_SEEN_ACCOUNT = 'ovs-feed-seen-account';
+    const feedSeenHere = () => { try { return Number(localStorage.getItem(FEED_SEEN)) || 0; } catch { return 0; } };
+    function feedSeenOf(who) {
+        if (!who) return 0;
+        try { const a = JSON.parse(localStorage.getItem(FEED_SEEN_ACCOUNT) || 'null'); return a && a.who === who ? Number(a.at) || 0 : 0; } catch { return 0; }
+    }
+    // Network stamps a look with its own clock when it is saved (PUT /api/v1/me/feed-seen takes no time from the page), while
+    // the changelog the looking device was shown can be behind that clock: Network keeps it 60 s and says max-age=60, and a
+    // look's save leaves up to a minute after its read (FEED_SAVE_MAX). So the account's time counts as covering only the
+    // changes deployed three minutes before it: one deployed just before a look elsewhere, which that device may never have
+    // shown, still counts here. This browser's own mark needs no allowance: it is the newest change it showed.
+    const FEED_ACCOUNT_SLACK = 180000;
+    const feedSeenAccount = (who) => { const at = feedSeenOf(who); return at > FEED_ACCOUNT_SLACK ? at - FEED_ACCOUNT_SLACK : 0; };
+    const feedSeen = () => Math.max(feedSeenHere(), feedSeenAccount(feedAccount()));
     function paintFeedDot(count) {
         const orb = document.getElementById('openvibe-burger'); if (!orb) return;
         let dot = orb.querySelector('.ovs-feed-dot');
@@ -114,17 +174,160 @@
         const b = tabsEl.querySelector('[data-tab="feed"]'); if (!b) return;
         const old = b.querySelector('.ovs-tabnew'); if (old) old.remove();
         const n = Number(count) || 0;
-        if (n) { const badge = document.createElement('b'); badge.className = 'ovs-tabnew'; badge.textContent = n > 9 ? '9+' : String(n); badge.setAttribute('aria-label', `${n} new since you last looked`); (b.querySelector('.ovs-tab-ic') || b).appendChild(badge); }
+        // As paintTabs draws it: while something is live the Feed tab wears the live dot, never a count beside it.
+        if (n && !b.querySelector('.ovs-tabdot')) { const badge = document.createElement('b'); badge.className = 'ovs-tabnew'; badge.textContent = n > 9 ? '9+' : String(n); badge.setAttribute('aria-label', `${n} new since you last looked`); (b.querySelector('.ovs-tab-ic') || b).appendChild(badge); }
     }
     let feedChannel;
-    try { if (typeof BroadcastChannel === 'function') { feedChannel = new BroadcastChannel('openvibe-feed-seen'); feedChannel.onmessage = (e) => { const n = Number(e.data && e.data.count) || 0; paintFeedDot(n); paintFeedTabCount(n); }; } } catch { feedChannel = null; }
-    if (typeof window !== 'undefined') window.addEventListener('storage', (e) => { if (e.key === FEED_COUNT) { paintFeedDot(e.newValue); paintFeedTabCount(e.newValue); } if (e.key === FEED_SEEN) { paintFeedDot(0); paintFeedTabCount(0); } });
+    try { if (typeof BroadcastChannel === 'function') { feedChannel = new BroadcastChannel('openvibe-feed-seen'); feedChannel.onmessage = (e) => { const n = feedTold(e.data && e.data.count); paintFeedDot(n); paintFeedTabCount(n); }; } } catch { feedChannel = null; }
+    // The count here: none while the Feed tab is open, else the changes this page has read since the last look.
+    const feedHere = () => (el && el.classList.contains('is-open') && tab === 'feed' ? 0 : feedNew());
+    // A count another tab told (its message or its stored count), which another tab's copy of the changes made: a page
+    // without the changes shows it; one with them shows none while its Feed tab is open, and never fewer than its own
+    // changes the last look did not show (#1000), so the tab whose message lands last does not decide the count here.
+    const feedTold = (count) => {
+        const n = Number(count) || 0;
+        if (!Array.isArray(changesData)) return n;
+        const own = feedHere();
+        return el && el.classList.contains('is-open') && tab === 'feed' ? 0 : Math.max(n, own);
+    };
+    // Another tab's look (its time, which a look on another device sets earlier than now): a page with the changes
+    // counts again and tells the tabs without them, which keep what they show until a count arrives (a look here sends
+    // its 0 itself; without the changes a past look's count is unknown, never none).
+    if (typeof window !== 'undefined') window.addEventListener('storage', (e) => {
+        if (e.key === FEED_COUNT) { const n = feedTold(e.newValue); paintFeedDot(n); paintFeedTabCount(n); }
+        if (e.key !== FEED_SEEN || !Array.isArray(changesData)) return;
+        const n = feedHere(); paintFeedDot(n); paintFeedTabCount(n);
+        try { localStorage.setItem(FEED_COUNT, String(n)); } catch { /* */ }
+        try { feedChannel?.postMessage({ type: 'count', count: n }); } catch { /* */ }
+    });
+    // A look at the Feed on another device: Network's network.feed.seen, which the bell's live stream passes on as
+    // openvibe-feed-seen { seen_at } (notification-ui.js, realtime on). A later time than this browser's is kept, and the
+    // dot and an open menu's Feed count redraw at once; an older one, or one a day ahead of this clock, changes nothing.
+    // The count is told to other tabs only from the changes themselves: a page whose menu never read them reads them
+    // first, and says nothing when that read fails (a 0 from no data would clear another tab's open menu).
+    if (typeof document !== 'undefined') document.addEventListener('openvibe-feed-seen', (e) => {
+        const at = Date.parse(String((e && e.detail && e.detail.seen_at) || ''));
+        if (!Number.isFinite(at) || at <= feedSeen() || at > Date.now() + 864e5) return;
+        try { localStorage.setItem(FEED_SEEN, String(at)); } catch { return; }
+        const recount = () => {
+            if (!Array.isArray(changesData) || feedSeen() !== at) return;   // no changes to count, or a later look since
+            const n = feedHere();
+            try { localStorage.setItem(FEED_COUNT, String(n)); } catch { /* */ }
+            paintFeedDot(n); paintFeedTabCount(n);
+            try { feedChannel?.postMessage({ type: 'count', count: n }); } catch { /* */ }
+        };
+        if (Array.isArray(changesData)) recount(); else loadChanges().then(recount, () => {});
+    });
+    /** The newest real change in the changes the Feed was drawn from (0 when there are none). */
+    function newestChange() {
+        let n = 0;
+        if (Array.isArray(changesData)) for (const e of changesData) { const t = Date.parse(e && (e.deployed_at || e.committed_at) || ''); if (t > n && !hideChange(e)) n = t; }
+        return n;
+    }
     const markFeedSeen = () => {
-        try { localStorage.setItem(FEED_SEEN, String(Date.now())); } catch { /* signed out private window */ }
+        // Seen is what the Feed showed: the newest change in it, never the clock, so a change deployed after those changes
+        // were read still counts. The mark only moves forward (1: looked, with nothing to show), and the account's own time
+        // stands beside it (feedSeenAccount).
+        try { localStorage.setItem(FEED_SEEN, String(Math.max(newestChange(), feedSeenHere(), 1))); } catch { /* signed out private window */ }
         try { localStorage.setItem(FEED_COUNT, '0'); } catch { /* */ }
         paintFeedDot(0); paintFeedTabCount(0);
         try { feedChannel?.postMessage({ type: 'seen', count: 0, at: feedSeen() }); } catch { /* */ }
+        saveFeedLook(changesAt);
     };
+    /**
+     * A look at the Feed: its tab pressed, or the menu opened on it (feedLookPending). It counts only when the Feed's own
+     * list is drawn in front of the person (render → feedShown: the menu open on the Feed, nothing typed, no results, no
+     * door over it) and drawn from changes read in the last FEED_FRESH ms. Changes kept from earlier (the five-minute
+     * session copy, or the read when the menu opened) are read again first and the Feed drawn with them; a read that fails
+     * marks nothing, here or on the account.
+     */
+    const FEED_FRESH = 15000;
+    let feedLookPending = false;
+    const feedInView = (q) => !!(el && el.classList.contains('is-open') && tab === 'feed' && shownTab === 'feed' && !door && view !== 'results' && !q && !(input && input.value.trim()));
+    function feedShown(q) {
+        if (!feedLookPending || !feedInView(q)) return;
+        if (Array.isArray(changesData) && Date.now() - changesAt <= FEED_FRESH) { feedLookPending = false; markFeedSeen(); return; }
+        loadChanges(true).then((d) => {
+            if (!d) { feedLookPending = false; return; }
+            if (feedLookPending && Date.now() - changesAt <= FEED_FRESH && feedInView('')) render('');
+        });
+    }
+    /**
+     * The Feed's seen time follows a signed-in person to every site and device (the plan's "sync a signed-in person's Feed
+     * badge across sites and devices via authoritative seen time"): Network keeps it (GET/PUT /api/v1/me/feed-seen,
+     * Network #790), the later of the account's and this browser's wins, and a look at the Feed is saved there. Signed
+     * out, or with Network away, this browser's own time stands, as before. Only the person's own time goes, with their
+     * token and no cookie. Every call belongs to the account that made it (historyKey): a reply that comes back after
+     * another person signed in is dropped, and each account has its own read and save timing.
+     */
+    let feedSeenRead = null, feedSave = null;
+    const feedSeenUrl = () => `${(ctx && ctx.apiBase) || 'https://openvibe.network'}/api/v1/me/feed-seen`;
+    const feedAccount = () => (signedIn() ? historyKey() : null);
+    async function feedSeenCall(method, who, retried) {
+        if (typeof fetch !== 'function' || !who || feedAccount() !== who) return null;
+        // A call Network never answers ends after ten seconds: a save left waiting would hold back every later look's save.
+        const stop = typeof AbortController === 'function' ? new AbortController() : null;
+        const timer = stop ? setTimeout(() => stop.abort(), 10000) : 0;
+        try {
+            const r = await ovFetch(feedSeenUrl(), { method, credentials: 'omit', signal: stop ? stop.signal : undefined, headers: { Authorization: `Bearer ${ctx.token}`, accept: 'application/json' } });
+            if (feedAccount() !== who) return null;
+            if (r.status === 401 && !retried && await freshToken()) return feedSeenCall(method, who, true);
+            const j = r.ok ? await r.json() : null;
+            return j && feedAccount() === who ? j : null;
+        } catch { return null; } finally { clearTimeout(timer); }
+    }
+    /** Keeps the account's seen time for that account (who) when it is later than its last; → whether the Feed's mark moved. */
+    function adoptFeedSeen(at, who) {
+        const t = Date.parse(typeof at === 'string' ? at : '');
+        if (!Number.isFinite(t) || !who || feedAccount() !== who || t <= feedSeenOf(who)) return false;
+        const moved = t - FEED_ACCOUNT_SLACK > feedSeen();
+        try { localStorage.setItem(FEED_SEEN_ACCOUNT, JSON.stringify({ who, at: t })); } catch { return false; }
+        return moved;
+    }
+    /**
+     * Saves a look on the account: at once, or, within five seconds of the last save (Network allows 60 a minute), once
+     * when those five seconds end, so the latest look is never lost and looks close together make one save. Network
+     * stamps the save with its own clock, so a save whose changes were read more than FEED_SAVE_MAX ago (a save held up
+     * behind one that hangs) is dropped: this browser keeps the look, other devices keep counting.
+     */
+    const FEED_SAVE_MAX = 60000;
+    function saveFeedLook(readAt) {
+        const who = feedAccount();
+        if (!who) return;
+        if (!feedSave || feedSave.who !== who) { if (feedSave) clearTimeout(feedSave.timer); feedSave = { who, last: 0, timer: 0, busy: false, want: false, readAt: 0 }; }
+        feedSave.want = true; feedSave.readAt = readAt;
+        flushFeedSave(feedSave);
+    }
+    function flushFeedSave(s) {
+        if (s !== feedSave || !s.want || s.busy || s.timer) return;
+        if (feedAccount() !== s.who) return;
+        if (Date.now() - s.readAt > FEED_SAVE_MAX) { s.want = false; return; }
+        const wait = Math.min(5000, s.last + 5000 - Date.now());
+        if (wait > 0) { s.timer = setTimeout(() => { s.timer = 0; flushFeedSave(s); }, wait); return; }
+        s.want = false; s.busy = true; s.last = Date.now();
+        feedSeenCall('PUT', s.who).then((j) => {
+            s.busy = false;
+            if (s !== feedSave) return;
+            if (j) adoptFeedSeen(j.seen_at, s.who);
+            flushFeedSave(s);
+        });
+    }
+    /** Asks Network once a minute per person (as the menu opens) and redraws the dot and the Feed tab's count. */
+    function syncFeedSeen() {
+        const who = feedAccount();
+        try { const a = JSON.parse(localStorage.getItem(FEED_SEEN_ACCOUNT) || 'null'); if (a && a.who !== who) localStorage.removeItem(FEED_SEEN_ACCOUNT); } catch { /* */ }
+        if (!who) return;
+        const since = feedSeenRead && feedSeenRead.who === who ? Date.now() - feedSeenRead.at : -1;
+        if (since >= 0 && since < 60000) return;
+        feedSeenRead = { who, at: Date.now() };
+        feedSeenCall('GET', who).then((j) => {
+            if (!j || !adoptFeedSeen(j.seen_at, who) || !Array.isArray(changesData)) return;
+            const n = tab === 'feed' && el && el.classList.contains('is-open') ? 0 : feedNew();
+            try { localStorage.setItem(FEED_COUNT, String(n)); } catch { /* */ }
+            paintFeedDot(n); paintFeedTabCount(n);
+            try { feedChannel?.postMessage({ type: 'count', count: n }); } catch { /* */ }
+        });
+    }
     let el = null, input = null, ghost = null, listEl = null, gansEl = null, tabsEl = null, ctx = {}, items = [], active = -1, inflight = null, timer = null, lastFocus = null;
     let tab = 'here', mine = null, catalog = null, completion = '';
     let repaintRecent = null;   // the list of recent searches under the field (4.262.0), once the account's arrive
@@ -152,7 +355,8 @@
     /**
      * Recent searches (4.252.0, plan §AB.34: "search history … across all sites"): signed in, they are kept on the account
      * (Network's history, kind `search`) and the same on every site; this browser's own list (localStorage, per site) is
-     * kept beside them for anonymous use. Clear empties both.
+     * kept beside them for anonymous use only: a signed-in search is never written to it (the owner, audit 12-24), and
+     * signing out or switching accounts removes it (navbar.js, account-switcher.js). Clear empties both.
      */
     const signedIn = () => !!(ctx && ctx.token && ctx.user && !ctx.user.is_anon);
     const historyApi = (path) => `${(ctx && ctx.apiBase) || 'https://openvibe.network'}/api/history${path || ''}`;
@@ -165,12 +369,14 @@
             return out.slice(0, 8);
         },
         add(q) {
-            try { const list = [q, ...recent.local().filter((x) => !sameText(x, q))].slice(0, 8); localStorage.setItem(RECENT_KEY, JSON.stringify(list)); } catch { /* private mode */ }
-            if (!signedIn()) return;
+            if (!signedIn()) {
+                try { const list = [q, ...recent.local().filter((x) => !sameText(x, q))].slice(0, 8); localStorage.setItem(RECENT_KEY, JSON.stringify(list)); } catch { /* private mode */ }
+                return;
+            }
             if (mine && Array.isArray(mine.searches)) mine.searches = [q, ...mine.searches.filter((x) => !sameText(x, q))].slice(0, 8);
             try { if (historyKey()) sessionStorage.removeItem(historyKey()); } catch { /* */ }
             try {
-                fetch(historyApi(), { method: 'POST', credentials: 'omit', keepalive: true, headers: { Authorization: `Bearer ${ctx.token}`, 'Content-Type': 'application/json' },
+                ovFetch(historyApi(), { method: 'POST', credentials: 'omit', keepalive: true, headers: { Authorization: `Bearer ${ctx.token}`, 'Content-Type': 'application/json' },
                     body: JSON.stringify({ type: 'search', service: 'search', title: String(q).slice(0, 200), url: `${API}/?q=${encodeURIComponent(String(q).slice(0, 200))}` }) }).catch(() => {});
             } catch { /* kept in this browser only */ }
         },
@@ -179,19 +385,31 @@
             if (!signedIn()) return;
             if (mine) mine.searches = [];
             try { if (historyKey()) sessionStorage.removeItem(historyKey()); } catch { /* */ }
-            try { fetch(historyApi('/type/search'), { method: 'DELETE', credentials: 'omit', headers: { Authorization: `Bearer ${ctx.token}` } }).catch(() => {}); } catch { /* */ }
+            try { ovFetch(historyApi('/type/search'), { method: 'DELETE', credentials: 'omit', headers: { Authorization: `Bearer ${ctx.token}` } }).catch(() => {}); } catch { /* */ }
         },
     };
 
-    async function suggest(q, { owner = null, limit = 8, signal, url = SUGGEST } = {}) {
+    async function suggest(q, { owner = null, limit = 8, signal, url = SUGGEST, strict = false } = {}) {
         const u = new URL(url || SUGGEST);
         u.searchParams.set('q', String(q).slice(0, 100));
         if (owner) u.searchParams.set('owner', owner);
         u.searchParams.set('limit', String(limit));
-        const res = await fetch(u, { signal, credentials: 'omit', headers: { accept: 'application/json' } });
-        if (!res.ok) return [];
+        const res = await ovFetch(u, { signal, credentials: 'omit', headers: { accept: 'application/json' } });
+        if (!res.ok) { if (strict) throw new Error(`suggest ${res.status}`); return []; }
         const d = await res.json();
         return (d.suggestions || []).map((s) => ({ owner: s.owner, type: s.type, id: s.id, title: String(s.title || '').slice(0, 160), url: safeUrl(s.canonical_url), site: siteOf(s.canonical_url) })).filter((s) => s.url && s.title);
+    }
+
+    /**
+     * This site's own answers first, then the network's without the same address twice (12-23, plan card 84). Only rows
+     * the site owns count as its own, whatever the scoped question sent back; a failed question (null) adds nothing.
+     */
+    function ownedFirst(mineHere, all, owner, key = (x) => x.url) {
+        const out = [], seen = new Set();
+        const add = (x) => { const k = key(x); if (!k || seen.has(k)) return; seen.add(k); out.push(x); };
+        if (owner && Array.isArray(mineHere)) mineHere.filter((x) => x && x.owner === owner).forEach(add);
+        if (Array.isArray(all)) all.filter(Boolean).forEach(add);
+        return out;
     }
 
     // ── What the panel knows ─────────────────────────────────
@@ -251,7 +469,7 @@
         if (!signedIn() || !mine || !mine.cursor) return Promise.resolve([]);
         const account = historyKey(), page = mine;
         historyMore = (async () => {
-            const read = () => fetch(historyApi(`?limit=40&cursor=${encodeURIComponent(mine.cursor)}`), { headers: { Authorization: `Bearer ${ctx.token}` }, credentials: 'omit' });
+            const read = () => ovFetch(historyApi(`?limit=40&cursor=${encodeURIComponent(mine.cursor)}`), { headers: { Authorization: `Bearer ${ctx.token}` }, credentials: 'omit' });
             let r = await read();
             if (r.status === 401 && await freshToken()) r = await read();
             if (!r.ok) return [];
@@ -276,7 +494,7 @@
             // The places, and the account's own recent searches (4.252.0), side by side.
             const read = () => {
                 const auth = { headers: { Authorization: `Bearer ${ctx.token}` }, credentials: 'omit' };
-                return Promise.all([fetch(historyApi('?limit=60'), auth), fetch(historyApi('?type=search&limit=8'), auth).catch(() => null)]);
+                return Promise.all([ovFetch(historyApi('?limit=60'), auth), ovFetch(historyApi('?type=search&limit=8'), auth).catch(() => null)]);
             };
             let [r, s] = await read();
             if (r.status === 401 && await freshToken()) [r, s] = await read();
@@ -301,14 +519,14 @@
     function historyArrived() {
         render(input.value);
         const kept = homeViews && homeViews.home;
-        if (kept && kept.api && typeof kept.api.update === 'function') { try { kept.api.update(homeOpts()); } catch { /* keep what shows */ } }
+        if (kept && kept.api && typeof kept.api.update === 'function') { try { kept.api.update(youOpts()); } catch { /* keep what shows */ } }   // You's own: with the first door's options your card left and the Apps came
         if (repaintRecent) repaintRecent();
     }
     /** OpenVibe.Tools' catalog (families and tools), kept 30 minutes; the same copy the navbar used to keep. */
     async function loadCatalog() {
         try { const c = JSON.parse(sessionStorage.getItem('ov_catalog2') || 'null'); if (c && Date.now() - c.at < 30 * 60000) return c.data; } catch { /* */ }
         try {
-            const r = await fetch(CATALOG_URL, { credentials: 'omit' }); if (!r.ok) return null;
+            const r = await ovFetch(CATALOG_URL, { credentials: 'omit' }); if (!r.ok) return null;
             const j = await r.json();
             const ok = (u) => { try { const x = new URL(u); return x.protocol === 'https:' ? x.href : null; } catch { return null; } };
             const data = {
@@ -365,11 +583,13 @@
     // the close button when it's open … a cool effect as it goes in and out").
     const orbSvg = () => (root.OpenVibeOrb ? root.OpenVibeOrb.svg(24) : '');
     let orbEl = null, closeEl = null, closing = 0;
-    // html says the menu is open (and hangs from the bar), so that the bar's rules need no body:has(): see navbar.css.
+    // The bar itself says the menu is open (and hangs from it), so that its rules need no body:has(): see navbar.css. Never a
+    // class on html (2026-12-26, the owner: "laggy to open sometimes"): it made the browser restyle the whole page, twice an
+    // opening, 2,600 elements on Live's home, a third of a second each on a slow computer.
     const openMark = () => {
-        const de = typeof document !== 'undefined' && document.documentElement, on = !!(el && el.classList.contains('is-open'));
-        if (!de || !de.classList) return;
-        de.classList.toggle('ovs-on', on); de.classList.toggle('ovs-on-anchored', on && el.classList.contains('ovs-anchored'));
+        if (typeof document === 'undefined' || typeof document.querySelectorAll !== 'function') return;
+        const on = !!(el && el.classList.contains('is-open')), hung = on && el.classList.contains('ovs-anchored');
+        document.querySelectorAll('.openvibe-navbar, #navbar-mount').forEach((bar) => { bar.classList.toggle('ovs-on', on); bar.classList.toggle('ovs-on-anchored', hung); });
     };
     const phoneSheet = () => { try { return !!(el && el.classList.contains('ovs-anchored') && root.matchMedia('(max-width: 640px)').matches); } catch { return false; } };
     // Motion off (html[data-ov-motion=off], theme-loader.js) is the only setting that skips an effect; Calm plays it.
@@ -412,7 +632,18 @@
         actsEl = el.querySelector('.ovs-acts');
         rtabsEl = el.querySelector('.ovs-rtabs');
         rtabsEl.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('[data-rtab]'); if (b) { showResults(rq, b.getAttribute('data-rtab')); input.focus(); } });
-        el.addEventListener('mousedown', (e) => { if (e.target === el) close(); });
+        // Plan card 83: while the menu opens, its sheet is clipped to a circle growing from the button and its tabs slide in.
+        // A clip or a transform moves where a tap lands, not only what shows: a tap on Feed outside the circle reached the
+        // background and closed the menu. So a press inside the panel's settled box is never the background, and its
+        // click goes to what will be under the finger once the menu has settled.
+        el.addEventListener('mousedown', (e) => {
+            if (e.target !== el) return;
+            const panel = el.querySelector('.ovs-panel');
+            const r = panel && settled(() => panel.getBoundingClientRect());
+            if (r && e.clientX >= r.left && e.clientX < r.right && e.clientY >= r.top && e.clientY < r.bottom) return;
+            close();
+        });
+        el.addEventListener('click', settledTap, true);
         closeEl = el.querySelector('.ovs-x');
         closeEl.addEventListener('click', close);
         wireTop();
@@ -427,7 +658,7 @@
         tabsEl.addEventListener('click', (e) => {
             const b = e.target.closest && e.target.closest('[data-tab]'); if (!b) return;
             leaveDoor();
-            const was = tab; tab = b.getAttribute('data-tab'); if (tab !== was) shownTab = null; if (tab === 'feed') markFeedSeen(); input.value = ''; render(''); listEl.scrollTop = 0;
+            const was = tab; tab = b.getAttribute('data-tab'); if (tab !== was) shownTab = null; feedLookPending = tab === 'feed'; input.value = ''; render(''); listEl.scrollTop = 0;
             // 12-12 (ui-note #635: You opened with the box focused and its recent searches unfolded above the profile and
             // Alerts): a tab is a place to look at, as the menu itself is since 4.391.0; focus stays on the tab, and the box
             // waits for a tap or a key.
@@ -449,7 +680,10 @@
             let sug = null;
             try { sug = root.OVTrending && root.OVTrending.current ? root.OVTrending.current(input) : null; } catch { sug = null; }
             if (sug && list.some((q) => q.toLowerCase() === String(sug.query).toLowerCase())) sug = null;
-            const show = document.activeElement === input && !input.value && (list.length > 0 || !!sug);
+            // On All apps the box finds an app: old searches have no place over the apps (2026-12-26).
+            const views = [tab === 'here' ? homeViews.appshome : null, tab === 'you' ? homeViews.home : null];
+            const finder = views.some((v) => v && v.api && v.api.view === 'drawer');
+            const show = !finder && document.activeElement === input && !input.value && (list.length > 0 || !!sug);
             recentEl.hidden = !show;
             if (!show) return;
             recentEl.textContent = '';
@@ -478,8 +712,12 @@
             });
         };
         repaintRecent = paintRecent;
-        input.addEventListener('focus', paintRecent);
-        input.addEventListener('input', paintRecent);
+        // ov-trending attaches after this, so its own focus and input listeners put its line back only after these have
+        // looked: a menu just opened (the line hidden while it was closed) showed "Suggested" on one opening and not the
+        // next, and an emptied box never (12-28). Look again in the next frame, before it is drawn.
+        const paintRecentNow = () => { paintRecent(); try { requestAnimationFrame(paintRecent); } catch { /* no frames */ } };
+        input.addEventListener('focus', paintRecentNow);
+        input.addEventListener('input', paintRecentNow);
         input.addEventListener('blur', () => { recentEl.hidden = true; });
         // Back closes the search first (12-11): the box in use is a layer of the menu (layerOpen below).
         // The box the menu opened on (a shortcut, a query) is the menu itself: one Back closes it. Only a box the person
@@ -673,13 +911,43 @@
         b.insertAdjacentHTML('beforeend', ICON.go); const t = document.createElement('span'); t.textContent = f.label; b.appendChild(t);
         li.appendChild(b); return li;
     }
+    /**
+     * The list's parts put on screen, keeping every part that says what it said before (12-27, the owner: "less
+     * flashing/loading of shit multiple times and blinking stuff, update stuff in better ways"). Opening the menu drew the
+     * whole list four or five times: once, then again for the Apps, the tools, the live numbers and the news, each time
+     * emptied and built anew, so its pictures, entrances and scroll began again. A part is a row or a block; what it said
+     * is its markup when it was built, without its place in the list. A kept row is only given its new number.
+     */
+    const saysOf = (n) => n.outerHTML.replace(/ (?:id="ovs-o\d+"|data-i="\d+")/g, '');
+    function settle(parts) {
+        const had = new Map();
+        for (const n of listEl.children) if (n.__ovsSays) { const l = had.get(n.__ovsSays); if (l) l.push(n); else had.set(n.__ovsSays, [n]); }
+        const now = parts.map((n) => {
+            // The Apps, the home screen, the feed: each its own keeper. A part that fills itself for one person (the notices)
+            // is never taken for an older one: it says the same before its answer comes, whoever is signed in.
+            if (n.__ovsView || n.parentNode === listEl) return n;
+            // Only within one opening: a card may hold what somebody typed into it, and somebody else may open the menu next.
+            const says = `${openSeq}\n${saysOf(n)}`, same = (had.get(says) || []).shift();
+            if (!same) { n.__ovsSays = says; return n; }
+            const was = same.querySelectorAll('.ovs-opt');
+            n.querySelectorAll('.ovs-opt').forEach((o, i) => { if (was[i]) { was[i].id = o.id; was[i].setAttribute('data-i', o.getAttribute('data-i')); } });
+            // What a box holds is not in its markup.
+            const boxes = same.querySelectorAll('input');
+            n.querySelectorAll('input').forEach((o, i) => { if (boxes[i] && boxes[i].checked !== o.checked) boxes[i].checked = o.checked; });
+            return same;
+        });
+        const keep = new Set(now);
+        for (const n of [...listEl.children]) if (!keep.has(n)) n.remove();
+        let at = listEl.firstChild;
+        for (const n of now) { if (n === at) at = at.nextSibling; else listEl.insertBefore(n, at); }
+    }
     function paint(groups, note) {
         items = [];
-        listEl.textContent = '';
+        const parts = [];
         if (doorMount && !door) { try { doorMount.destroy(); } catch { /* */ } doorMount = null; }
         groups.filter((g) => (g.items && g.items.length) || ['note', 'loading', 'route', 'fold', 'card', 'signin', 'display', 'feeds', 'home', 'appshome', 'walltop', 'wall', 'dock-activity', 'notifications'].includes(g.as)).forEach((g) => {
             if (g.as === 'notifications') {
-                const li = document.createElement('li'); li.className = 'ovs-notifications'; li.setAttribute('role', 'presentation'); li.setAttribute('data-sec', 'notifications');
+                const li = document.createElement('li'); li.className = 'ovs-notifications'; li.__ovsView = true; li.setAttribute('role', 'presentation'); li.setAttribute('data-sec', 'notifications');
                 const host = document.createElement('div'); host.className = 'ovs-notifications-host'; li.appendChild(host);
                 const N = root.OpenVibeNotifications;
                 // 4.201.0's look: the section's head says what it is and how many wait, and Show all sits in it.
@@ -693,38 +961,38 @@
                 let compact = null;
                 try { compact = N.renderMenuNotifications(host, (total) => { if (total > 3) { more.textContent = `Show all ${total}`; more.hidden = false; } }); } catch { host.textContent = 'Notifications are unavailable right now.'; }
                 more.addEventListener('click', () => { if (compact) compact.showAll(); more.hidden = true; });
-                listEl.appendChild(li); return;
+                parts.push(li); return;
             }
             if (g.as === 'appshome') {
                 const H = root.OpenVibeHome; if (!H) return;
                 const optsA = () => Object.assign({}, homeOpts(), { only: 'apps', startTab: 'apps' });
                 const keptA = homeViews.appshome;
-                if (keptA) { if (keptA.api && keptA.api.update) { try { keptA.api.update(optsA()); } catch { /* keep what shows */ } } listEl.appendChild(keptA.li); drawerIfAsked(keptA.api); return; }
+                if (keptA) { if (keptA.api && keptA.api.update) { try { keptA.api.update(optsA()); } catch { /* keep what shows */ } } parts.push(keptA.li); drawerIfAsked(keptA.api); return; }
                 const li = document.createElement('li'); li.setAttribute('role', 'presentation'); li.className = 'ovs-appshome';
                 let apiA = null;
                 try { apiA = H.home(li, optsA()); } catch { return; }
-                homeViews.appshome = { li, api: apiA };
-                listEl.appendChild(li);
+                homeViews.appshome = { li, api: apiA }; li.__ovsView = true;
+                parts.push(li);
                 drawerIfAsked(apiA);
                 return;
             }
             if (g.as === 'home' || g.as === 'walltop' || g.as === 'wall') {
                 const H = root.OpenVibeHome; if (!H) return;
                 const kept = homeViews[g.as];
-                if (kept) { if (kept.api && kept.api.update) { try { kept.api.update(g.as === 'home' ? youOpts() : homeOpts()); } catch { /* keep what shows */ } } listEl.appendChild(kept.li); if (g.as === 'home') drawerIfAsked(kept.api); return; }
+                if (kept) { if (kept.api && kept.api.update) { try { kept.api.update(g.as === 'home' ? youOpts() : homeOpts()); } catch { /* keep what shows */ } } parts.push(kept.li); if (g.as === 'home') drawerIfAsked(kept.api); return; }
                 const li = document.createElement('li'); li.setAttribute('role', 'presentation');
                 let api = null;
                 try { api = (g.as === 'home' ? H.home : g.as === 'walltop' ? H.wallTop : (H.feed || H.timeline))(li, g.as === 'home' ? youOpts() : homeOpts()); } catch { return; }
-                homeViews[g.as] = { li, api };
-                listEl.appendChild(li);
+                homeViews[g.as] = { li, api }; li.__ovsView = true;
+                parts.push(li);
                 if (g.as === 'home') drawerIfAsked(api);
                 return;
             }
             if (g.as === 'route') {
-                const r = document.createElement('li'); r.className = 'ovs-route'; r.setAttribute('role', 'presentation'); r.textContent = g.text; listEl.appendChild(r);
+                const r = document.createElement('li'); r.className = 'ovs-route'; r.setAttribute('role', 'presentation'); r.textContent = g.text; parts.push(r);
                 return;
             }
-            if (g.as === 'fold') { listEl.appendChild(foldButton(g.fold, g.section)); return; }
+            if (g.as === 'fold') { parts.push(foldButton(g.fold, g.section)); return; }
             if (g.as === 'feeds') {
                 const li = document.createElement('li'); li.className = 'ovs-feeds'; li.setAttribute('role', 'presentation'); li.setAttribute('data-sec', 'feeds');
                 const onCount = g.items.filter((x) => x.on).length;
@@ -741,7 +1009,7 @@
                     li.appendChild(row);
                 });
                 const note = document.createElement('p'); note.className = 'ovs-feeds-note'; note.textContent = 'Every feed shows unless you turn it off; the arrows set the order.'; li.appendChild(note);
-                listEl.appendChild(li);
+                parts.push(li);
                 return;
             }
             if (g.as === 'signin') {
@@ -754,13 +1022,13 @@
                 const line = document.createElement('p'); line.className = 'ovs-guest-line'; line.textContent = 'Free, and one account for every OpenVibe site.';
                 const go = document.createElement('a'); go.className = 'ovs-guest-go'; go.href = href; go.textContent = 'Sign in';
                 go.addEventListener('click', () => close());
-                body.append(head, line, go); li.appendChild(body); listEl.appendChild(li);
+                body.append(head, line, go); li.appendChild(body); parts.push(li);
                 return;
             }
             if (g.as === 'display') {
                 const li = document.createElement('li'); li.className = 'ovs-displayrow'; li.setAttribute('role', 'presentation'); li.setAttribute('data-sec', 'display');
                 try { ctx.display(li); } catch { return; }
-                listEl.appendChild(li);
+                parts.push(li);
                 return;
             }
             if (g.as === 'card') {
@@ -769,9 +1037,9 @@
                     g.card.render(body, { close, here: here(), user: ctx.user || null, signedIn: !!(ctx.user && !ctx.user.is_anon) });
                 } catch { return; }
                 if (!body.childNodes.length) return;
-                if (g.title) { const h = document.createElement('li'); h.className = 'ovs-group'; h.setAttribute('role', 'presentation'); h.setAttribute('data-sec', g.section); h.textContent = g.title; listEl.appendChild(h); }
+                if (g.title) { const h = document.createElement('li'); h.className = 'ovs-group'; h.setAttribute('role', 'presentation'); h.setAttribute('data-sec', g.section); h.textContent = g.title; parts.push(h); }
                 const li = document.createElement('li'); li.className = 'ovs-card'; li.setAttribute('role', 'presentation'); li.setAttribute('data-sec', g.section);
-                li.appendChild(body); listEl.appendChild(li);
+                li.appendChild(body); parts.push(li);
                 return;
             }
             const h = document.createElement('li');
@@ -785,13 +1053,13 @@
             if (g.clear) { const b = document.createElement('button'); b.type = 'button'; b.textContent = 'Clear'; b.setAttribute('data-ovs-clear', ''); h.appendChild(b); }
             if (g.more && g.more.href) { const m = document.createElement('a'); m.className = 'ovs-more'; m.href = safeUrl(g.more.href) || '#'; m.textContent = g.more.label; h.appendChild(m); }
             else if (g.more) { const b = document.createElement('button'); b.type = 'button'; b.textContent = g.more.label; b.setAttribute('data-ovs-tab', g.more.tab); h.appendChild(b); }
-            if (g.title) listEl.appendChild(h);
+            if (g.title) parts.push(h);
             const as = g.as || 'rows';
             if (as === 'note' || as === 'loading') {
                 const n = document.createElement('li'); n.setAttribute('role', 'presentation');
                 if (as === 'loading') { n.className = 'ovs-skels'; n.setAttribute('aria-label', g.text || 'Looking'); for (let k = 0; k < (g.rows || 3); k++) { const sk = document.createElement('span'); sk.className = 'ovs-skel'; n.appendChild(sk); } }
                 else { n.className = 'ovs-note'; n.textContent = g.text; }
-                listEl.appendChild(n);
+                parts.push(n);
                 return;
             }
             if (as === 'rows') {
@@ -820,7 +1088,7 @@
                     if (it.locked) { const lk = document.createElement('span'); lk.className = 'ovs-lock'; lk.innerHTML = ICON.lock; a.appendChild(lk); a.setAttribute('aria-label', `${it.title}: ${it.meta}. Sign in to open it`); }
                     const q = input.value.trim();
                     if (q && view !== 'results' && (it.kind === 'results' || (items.length === 1 && exact(it, q)))) { const k = document.createElement('span'); k.className = 'ovs-key'; k.textContent = 'Enter'; a.appendChild(k); }
-                    li.appendChild(a); listEl.appendChild(li);
+                    li.appendChild(a); parts.push(li);
                 });
                 return;
             }
@@ -888,10 +1156,11 @@
                 a.append(ic, txt);
                 box.appendChild(a);
             });
-            listEl.appendChild(box);
-            if (g.fold) listEl.appendChild(foldButton(g.fold, g.section));
+            parts.push(box);
+            if (g.fold) parts.push(foldButton(g.fold, g.section));
         });
-        if (note) { const n = document.createElement('li'); n.className = 'ovs-note'; n.setAttribute('role', 'presentation'); n.textContent = note; listEl.appendChild(n); }
+        if (note) { const n = document.createElement('li'); n.className = 'ovs-note'; n.setAttribute('role', 'presentation'); n.textContent = note; parts.push(n); }
+        settle(parts);
         active = items.length && input.value.trim() && view !== 'results' ? 0 : -1;
         paintActive();
         if (typeof ctx.icons === 'function') { try { ctx.icons(listEl); } catch { /* the icons are optional */ } }
@@ -1096,14 +1365,14 @@
     function pushFeeds(on) {
         if (!signedInCtx() || typeof fetch !== 'function') return;
         clearTimeout(feedsPut);
-        feedsPut = setTimeout(() => { fetch(feedsUrl(), { method: 'PUT', headers: { Authorization: `Bearer ${ctx.token}`, 'Content-Type': 'application/json' }, credentials: 'omit', body: JSON.stringify({ on: on.slice(0, FEEDS_SYNC) }) }).catch(() => {}); }, 800);
+        feedsPut = setTimeout(() => { ovFetch(feedsUrl(), { method: 'PUT', headers: { Authorization: `Bearer ${ctx.token}`, 'Content-Type': 'application/json' }, credentials: 'omit', body: JSON.stringify({ on: on.slice(0, FEEDS_SYNC) }) }).catch(() => {}); }, 800);
     }
     const saveFeeds = (on) => { saveFeedsLocal(on); pushFeeds(on); };
     async function syncFeeds() {
         if (feedsSynced || !signedInCtx() || typeof fetch !== 'function') return;
         feedsSynced = true;
         try {
-            const r = await fetch(feedsUrl(), { headers: { Authorization: `Bearer ${ctx.token}` }, credentials: 'omit' });
+            const r = await ovFetch(feedsUrl(), { headers: { Authorization: `Bearer ${ctx.token}` }, credentials: 'omit' });
             if (!r.ok) return;
             const j = await r.json();
             const local = feedPref();
@@ -1121,7 +1390,7 @@
     function loadPulse() {
         try { const c = JSON.parse(sessionStorage.getItem('ov_pulse') || 'null'); if (c && Date.now() - c.at < 30000) { pulseData = c.data; return Promise.resolve(c.data); } } catch { /* */ }
         if (pulseInflight) return pulseInflight;
-        pulseInflight = fetch('https://openvibe.network/api/frame/pulse', { credentials: 'omit' })
+        pulseInflight = ovFetch('https://openvibe.network/api/frame/pulse', { credentials: 'omit' })
             .then((r) => (r.ok ? r.json() : null)).catch(() => null).then((d) => {
                 pulseData = d;
                 try {
@@ -1134,14 +1403,38 @@
     }
     /** What shipped lately, every site (Network's GET /api/v1/changelog, the feed OpenVibe.Blog keeps; kept 5 minutes):
      *  the newest real change per site, library bumps left out (the same rule as shipped.js). */
-    let changesData = null;
+    // changesAt: when the changes in hand were asked of Network (this clock); a look marks only from a recent read (feedShown).
+    let changesData = null, changesAt = 0, changesLoading = null;
     const HOUSEKEEPING = /^(?:openvibe-(?:shared|sdk|contracts|publishing)|openvibe-codes-cli)\s+v?\d|^(?:bump|pin)\b|\(was v\d/i;
-    function loadChanges() {
-        try { const c = JSON.parse(sessionStorage.getItem('ov_changes') || 'null'); if (c && Date.now() - c.at < 300000) { changesData = c.data; return Promise.resolve(c.data); } } catch { /* */ }
-        return fetch('https://openvibe.network/api/v1/changelog?limit=100', { credentials: 'omit', headers: { accept: 'application/json' } }).then((r) => (r.ok ? r.json() : null)).then((d) => {
-            if (d && Array.isArray(d.entries)) { changesData = d.entries; try { sessionStorage.setItem('ov_changes', JSON.stringify({ at: Date.now(), data: d.entries })); } catch { /* */ } }
+    // Same pure fallback when the footer has not yet loaded shipped.js; parity is checked in the title test.
+    // BEGIN switched-off title rule
+    // A feature behind an operator's switch is not visitor news yet. Lettered media-plane steps count too.
+    function isSwitchedOff(entry) {
+        const titles = typeof entry === 'string' ? [entry] : [entry?.subject, entry?.plain];
+        return titles.some((title) => {
+            const s = String(title || '').trim();
+            return /\bbehind\s+(?:the\s+)?(?:switch\s+)?[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+\b|\((?:still|switched)\s+off(?:\s+for\s+now)?\)/.test(s)
+                || /^(?:(?:OpenVibe[. ])?[A-Z][\w.-]*:\s+)?Media plane step \d+[a-z]?\b/.test(s);
+        });
+    }
+    // END switched-off title rule
+    function hideChange(e) {
+        const switchedOff = root.OpenVibeShipped?.isSwitchedOff || isSwitchedOff;
+        return HOUSEKEEPING.test(String(e?.subject || '')) || switchedOff(e);
+    }
+    /** fresh: past the session's copy and the browser's cache, for a look (feedShown). → the changes, or null on a failure. */
+    function loadChanges(fresh) {
+        if (!fresh) { try { const c = JSON.parse(sessionStorage.getItem('ov_changes') || 'null'); if (c && Array.isArray(c.data) && Date.now() - c.at < 300000) { changesData = c.data; changesAt = Number(c.at) || 0; return Promise.resolve(c.data); } } catch { /* */ } }
+        // A read already on its way is as new as a fresh one.
+        if (changesLoading) return changesLoading;
+        const asked = Date.now();
+        changesLoading = ovFetch('https://openvibe.network/api/v1/changelog?limit=100', { credentials: 'omit', cache: 'no-store', headers: { accept: 'application/json' } }).then((r) => (r.ok ? r.json() : null)).then((d) => {
+            if (!d || !Array.isArray(d.entries)) return null;
+            changesData = d.entries; changesAt = asked;
+            try { sessionStorage.setItem('ov_changes', JSON.stringify({ at: asked, data: d.entries })); } catch { /* */ }
             return changesData;
-        }).catch(() => null);
+        }).catch(() => null).finally(() => { changesLoading = null; });
+        return changesLoading;
     }
     /** A commit subject in plain words: no PR number, no stage tag ("A6: "), no trailing period. */
     const plainChange = (t) => String(t || '').replace(/\s*\(#\d+\)\s*$/, '').replace(/^[A-Z]{1,3}\d{0,3}(?:-\d+)?:\s+/, '').replace(/\.$/, '').slice(0, 110);
@@ -1211,6 +1504,16 @@
             { title: 'Themes', url: 'https://openvibe.network/themes', site: 'theme', kind: 'you' },
         ];
     }
+    // Saved (plan 83): what you kept on any site (ov-save.js). ov-home's You has it at the head of History and in your
+    // account menu; this list is You when ov-home is not there, so it carries Saved too, after Files (once, if the
+    // frame's own list already has it). Only ever called for a signed-in person.
+    const SAVED_URL = 'https://openvibe.network/saved';
+    function withSaved(list) {
+        if (list.some((y) => String(y.url).split(/[?#]/)[0].replace(/\/$/, '') === SAVED_URL)) return list;
+        const saved = { title: 'Saved', url: SAVED_URL, site: 'star', kind: 'you' };
+        const at = list.findIndex((y) => y.title === 'Files');
+        return at < 0 ? list.concat(saved) : list.slice(0, at + 1).concat(saved, list.slice(at + 1));
+    }
     // ── Site cards: a site's own live piece of the menu (the owner, 11-07: "content aware … on Download, a little
     // download thing … or create custom elements"). A page pushes { id, title, render(el, api) } onto
     // window.OpenVibeMenuCards (a queue, so it works before search.js loads) or calls OpenVibeSearch.registerCard().
@@ -1237,7 +1540,7 @@
         const seen = feedSeen();
         if (!seen || !Array.isArray(changesData)) return 0;
         let n = 0;
-        for (const e of changesData) { const t = Date.parse(e.deployed_at || e.committed_at || ''); if (t > seen && !HOUSEKEEPING.test(String(e.subject || ''))) n++; }
+        for (const e of changesData) { const t = Date.parse(e.deployed_at || e.committed_at || ''); if (t > seen && !hideChange(e)) n++; }
         return n;
     }
     /** A steady hue per app, the same sum as the home screen's (ov-home.js hueOf), so a place's tile matches its app. */
@@ -1513,7 +1816,7 @@
     function guestLib() {
         if (root.OpenVibeGuestAsk) return Promise.resolve(root.OpenVibeGuestAsk);
         if (guestLoading) return guestLoading;
-        const src = typeof ctx.sibling === 'function' ? ctx.sibling('ov-guest-ask.js') : 'https://openvibe.network/shared/ov-guest-ask.js';
+        const src = typeof ctx.sibling === 'function' ? ctx.sibling('ov-guest-ask.js') : ovNetworkAsset('https://openvibe.network/shared/ov-guest-ask.js');
         guestLoading = new Promise((resolve, reject) => {
             const sc = document.createElement('script'); sc.src = src; sc.async = true;
             sc.onload = () => (root.OpenVibeGuestAsk ? resolve(root.OpenVibeGuestAsk) : reject(new Error('ov-guest-ask.js')));
@@ -1573,13 +1876,25 @@
                     foot.before(w);
                 }
                 const left = d.left;
-                foot.append(note(left != null ? (left > 0 ? `${left} more today as a guest` : 'Your last guest question today') : 'Answered as a guest'), signIn('Sign in for 100 a day'));
+                foot.append(note(left != null ? (left > 0 ? `${left} more today as an anon` : 'Your last question as an anon today') : 'Answered as an anon'), signIn('Sign in for 100 a day'));
             } catch (err) {
                 if (!current() || (err && err.code === 'guest.cancelled')) return;
-                show((err && err.message) || 'Vibe could not answer right now. Try again in a moment.');
-                const limited = !!err && (err.status === 429 || err.status === 503 || err.code === 'guest.check_unsupported');
-                if (limited) foot.append(signIn('Sign in (free)'));
-                else foot.append(again(), signIn('Sign in'));
+                // Old Network quota messages still use the old label. Change only that UI phrase, not the error code or receipt.
+                const message = String((err && err.message) || 'Vibe could not answer right now. Try again in a moment.');
+                show(/^guest\./.test(err?.code || '') ? message.replace(/\bguest (?=questions?\b)/gi, 'anon ') : message);
+                // Plan #329 (12-22): a refusal or an empty reply is not an answer, and Network's words say whether it counted.
+                // A refusal counted, and the same words would count again for the same refusal: no Try again. An empty
+                // reply goes back to the box to be asked another way. Nothing left today: only the sign-in.
+                const G = root.OpenVibeGuestAsk;
+                // Beside an older ov-guest-ask.js (no kind()), its .code still tells a refusal and an empty reply.
+                const kind = G && typeof G.kind === 'function' ? G.kind(err)
+                    : !!err && (err.status === 429 || err.status === 503 || err.code === 'guest.check_unsupported') ? 'limited'
+                        : err && err.code === 'guest.answer_refused' ? 'refused' : err && err.code === 'guest.answer_empty' ? 'empty' : 'failed';
+                if (kind !== 'failed') body.classList.add('is-none');
+                if (kind === 'empty' && input && !input.value) { input.value = words; paintGhost(); syncTools(); schedule(words); }
+                if (kind === 'limited') foot.append(signIn('Sign in (free)'));
+                else if (kind === 'failed') foot.append(again(), signIn('Sign in'));
+                else foot.append(signIn('Sign in'));
             }
             foot.hidden = false;
         })();
@@ -1593,13 +1908,26 @@
         if (!words && !(files && files.length)) return;
         if (!signedInTop() && words && !(files && files.length) && !agent && gansEl && el && el.classList.contains('is-open')) { guestAsk(words); return; }
         if (!canDoor() || !signedInTop()) { location.href = `https://openvibe.chat/vibe${words ? `?ask=${encodeURIComponent(words)}` : ''}`; return; }
+        // Words that wait for the person (approve first, files to add) from a page's button with the menu closed: it opens on
+        // Vibe the way the Dock's ask opens it, so the box is seen.
+        if ((how.prefill || (files && files.length)) && !(el && el.classList.contains('is-open')) && typeof root.OpenVibeDock.open === 'function') { try { root.OpenVibeDock.open({ tab: 'vibe' }); } catch { /* */ } }
         if (input) { input.value = ''; paintGhost(); syncTools(); }
         toggleYou(false);
         openDoor('vibe');
+        // Who it names, the model and the page it was asked on: they go with the send, or wait in the box with the words
+        // for the person to send (approve first, files to add, a start that failed).
+        const choice = {};
+        if (agent) choice.agent = agent;
+        if (how.model) choice.model = how.model;
+        if (how.context) choice.context = how.context;
+        const held = Object.keys(choice).length ? choice : undefined;
+        const seq = doorSeq;
         const go = (n = 0) => {
+            // Closed before Vibe loaded: the person walked away, so nothing is filled in or sent later.
+            if (seq !== doorSeq) return;
             if (!runView) { if (n < 80) setTimeout(() => go(n + 1), 50); return; }
             if (files && files.length) {
-                try { runView.prefill(words); } catch { /* */ }
+                askBox(words, held);
                 const put = (k = 0) => {
                     const f = doorHost && doorHost.querySelector('.ovr-compose form');
                     if (f && f.__ovc && typeof f.__ovc.add === 'function') { f.__ovc.add(files); return; }
@@ -1608,12 +1936,8 @@
                 put();
                 return;
             }
-            if (how.prefill) { try { runView.prefill(words); } catch { /* */ } return; }
-            const choice = {};
-            if (agent) choice.agent = agent;
-            if (how.model) choice.model = how.model;
-            if (how.context) choice.context = how.context;
-            Promise.resolve(runView.start(words, null, Object.keys(choice).length ? choice : undefined)).catch(() => { try { runView.prefill(words); } catch { /* */ } });
+            if (how.prefill) { askBox(words, held); return; }
+            Promise.resolve(runView.start(words, null, held)).catch(() => { try { runView.prefill(words, held); } catch { /* */ } });
         };
         go();
     }
@@ -1623,7 +1947,7 @@
         try {
             // 4.242.0: through the Frame (every site's connect-src allows openvibe.network, most refuse openvibe.actor).
             const url = ctx.actorBase ? `${String(ctx.actorBase).replace(/\/+$/, '')}/api/v1/me/actor` : `${ctx.runsBase || ctx.apiBase || 'https://openvibe.network'}/api/frame/actor`;
-            const r = await fetch(url, { credentials: 'omit', headers: { Accept: 'application/json', Authorization: `Bearer ${ctx.token}` } });
+            const r = await ovFetch(url, { credentials: 'omit', headers: { Accept: 'application/json', Authorization: `Bearer ${ctx.token}` } });
             actorInfo = r.ok ? await r.json() : null;
         } catch { actorInfo = null; }
         actorAt = Date.now();
@@ -1647,10 +1971,10 @@
         const net = ctx.runsBase || ctx.apiBase || 'https://openvibe.network';
         const [a, runs, faces] = await Promise.all([
             loadActor(),
-            fetch(`${net}/api/frame/runs?limit=20`, { credentials: 'omit', headers: { Accept: 'application/json', Authorization: `Bearer ${ctx.token}` } })
+            ovFetch(`${net}/api/frame/runs?limit=20`, { credentials: 'omit', headers: { Accept: 'application/json', Authorization: `Bearer ${ctx.token}` } })
                 .then((r) => (r.ok ? r.json() : { runs: [] })).then((d) => (Array.isArray(d.runs) ? d.runs : [])).catch(() => []),
             // 4.242.0: your agents (Experts) with their faces, while they work or ask you something.
-            fetch(`${net}/api/frame/actor/faces`, { credentials: 'omit', headers: { Accept: 'application/json', Authorization: `Bearer ${ctx.token}` } })
+            ovFetch(`${net}/api/frame/actor/faces`, { credentials: 'omit', headers: { Accept: 'application/json', Authorization: `Bearer ${ctx.token}` } })
                 .then((r) => (r.ok ? r.json() : { agents: [] })).then((d) => (Array.isArray(d.agents) ? d.agents : [])).catch(() => []),
         ]);
         agentFaces = faces;
@@ -1914,6 +2238,14 @@
         ['search', 'What is new on OpenVibe this week?'],
     ];
     let pendingAsk = null;
+    let doorSeq = 0;
+    let closedAt = -Infinity;   // when the menu last closed (an Ask from before it is dropped: prefill)   // one more each time the person leaves the menu's place (an Ask waiting for Vibe is dropped)
+    /** A question from the page, in a NEW session's box, unsent: an open session is not where it goes (it would be sent
+     *  to that session's agent, not the one the person picked for a new session). */
+    function askBox(words, choice) {
+        // The choice (who a page's button named, its model and page) is held by prefill for the new session's send.
+        try { const st = runView.state; if (st && st.ref) runView.blank(); runView.prefill(words, choice); } catch { /* */ }
+    }
     /** One of the Dock's panels in a slot of the run view (the Dock lends one at a time). */
     function lend(slot, how) {
         try { return root.OpenVibeDock && root.OpenVibeDock.mountInto ? root.OpenVibeDock.mountInto(slot, how) : null; } catch { return null; }
@@ -1963,6 +2295,7 @@
     function openDoor(id) {
         shownTab = null;
         if (!doorEl || !canDoor()) return;
+        if (id !== 'vibe') pendingAsk = null;
         if (door && door !== id) closeDoorBody();
         door = id;
         pushLayer('door', () => { leaveDoor(); paintTabs(); }, () => !!door);
@@ -1987,7 +2320,9 @@
     }
     /** Back to the menu's own list (a tab, typing, or closing). The Dock's panels go home with their state. */
     function leaveDoor() {
+        pendingAsk = null;
         if (!door) return;
+        doorSeq++;
         door = null; shownTab = null;
         dropLayer('door');
         closeDoorBody();
@@ -2032,6 +2367,32 @@
         if (bar) { bar.classList.remove('is-revealed'); void bar.offsetWidth; bar.classList.add('is-revealed'); }
         try { input.focus(); } catch { /* */ }
     }
+    /**
+     * What changes on the places while the menu is open: which one is chosen, the live dot after Feed's word, Feed's count
+     * and your unread on the icon's corner (4.237.0). Only what differs is touched; the row was built anew for each.
+     */
+    function markTabs(live, fresh) {
+        const red = ctx.token && root.OpenVibeNotifications && root.OpenVibeNotifications.unread ? Number(root.OpenVibeNotifications.unread()) || 0 : 0;
+        for (const b of tabsEl.children) {
+            const id = b.getAttribute('data-tab');
+            const on = String(b.hasAttribute('data-dock') ? door === id : !door && tab === id);
+            if (b.getAttribute('aria-selected') !== on) b.setAttribute('aria-selected', on);
+            const want = id === 'feed' && live ? ['i', 'ovs-tabdot', '', 'live now']
+                : id === 'feed' && fresh ? ['b', 'ovs-tabnew', fresh > 9 ? '9+' : String(fresh), `${fresh} new since you last looked`]
+                    : id === 'you' && red ? ['b', 'ovs-tabnew ovs-tabnew-red', red > 99 ? '99+' : String(red), `${red} unread notifications`] : null;
+            const was = b.querySelector('.ovs-tabdot, .ovs-tabnew');
+            if (was && want && was.className === want[1]) {
+                if (was.textContent !== want[2]) was.textContent = want[2];
+                if (was.getAttribute('aria-label') !== want[3]) was.setAttribute('aria-label', want[3]);
+                continue;
+            }
+            if (was) was.remove();
+            if (!want) continue;
+            const n = document.createElement(want[0]); n.className = want[1]; n.textContent = want[2]; n.setAttribute('aria-label', want[3]);
+            const at = want[0] === 'i' ? b.querySelector(':scope > span:not(.ovs-tab-ic)') : b.querySelector('.ovs-tab-ic');
+            (at || b).appendChild(n);
+        }
+    }
     function paintTabs() {
         hintsMoved();
         syncBarTuck();
@@ -2040,7 +2401,6 @@
         tabsEl.hidden = false;
         tabsEl.setAttribute('role', 'tablist');
         tabsEl.setAttribute('aria-label', 'Menu');
-        tabsEl.textContent = '';
         const live = pulseLiveCount(pulseData) > 0;
         const fresh = tab === 'feed' ? 0 : feedNew();
         try { localStorage.setItem(FEED_COUNT, String(fresh)); } catch { /* */ }
@@ -2058,6 +2418,10 @@
         const doors = typeof ctx.dock === 'function' ? [['chats', 'Chat'], ['vibe', 'Vibe']] : [];
         const row = [TABS[0], TABS[1], ...doors.map(([id, label]) => [id, label, true]), TABS[2]];
         tabsEl.classList.toggle('has-doors', doors.length > 0);
+        const says = JSON.stringify([row.map(([id, label]) => [id, label]), siteId, ctx.service || '', here(), me && me.avatar_url || '', typeof ctx.icons === 'function']);
+        if (tabsEl.__ovsSays === says && tabsEl.children.length === row.length) { markTabs(live, fresh); rollSchedule(); return; }
+        tabsEl.__ovsSays = says;
+        tabsEl.textContent = '';
         for (const [id, label, isDoor] of row) {
             const b = document.createElement('button');
             b.type = 'button'; b.className = 'ovs-tab'; b.setAttribute('role', 'tab');
@@ -2087,16 +2451,10 @@
             else if (TAB_SVG[id]) ic.innerHTML = TAB_SVG[id];
             if (ic.firstChild) b.appendChild(ic);
             const t = document.createElement('span'); t.textContent = id === 'here' ? (ctx.service === 'chat' && doors.length ? 'Rooms' : here()) : label; b.appendChild(t);
-            // 4.237.0 (the owner, 11-13): the live dot after the word, a count on the icon's corner, never a third line.
-            if (id === 'feed' && live) { const d = document.createElement('i'); d.className = 'ovs-tabdot'; d.setAttribute('aria-label', 'live now'); t.appendChild(d); }
-            else if (id === 'feed' && fresh) { const n = document.createElement('b'); n.className = 'ovs-tabnew'; n.textContent = fresh > 9 ? '9+' : String(fresh); n.setAttribute('aria-label', `${fresh} new since you last looked`); (b.querySelector('.ovs-tab-ic') || b).appendChild(n); }
-            if (id === 'you' && ctx.token && root.OpenVibeNotifications) {
-                const count = Number(root.OpenVibeNotifications.unread ? root.OpenVibeNotifications.unread() : 0) || 0;
-                if (count) { const n = document.createElement('b'); n.className = 'ovs-tabnew ovs-tabnew-red'; n.textContent = count > 99 ? '99+' : String(count); n.setAttribute('aria-label', `${count} unread notifications`); (b.querySelector('.ovs-tab-ic') || b).appendChild(n); }
-            }
             tabsEl.appendChild(b);
         }
         if (typeof ctx.icons === 'function') { try { ctx.icons(tabsEl); } catch { /* the glyphs come with ov-icons.js */ } }
+        markTabs(live, fresh);
         if (!tabsEl.__ovsRollWired) { tabsEl.__ovsRollWired = true; tabsEl.addEventListener('pointerdown', rollStop, true); tabsEl.addEventListener('keydown', rollStop, true); }
         rollSchedule();
     }
@@ -2107,7 +2465,7 @@
      * opens, then every 40 s while it is open and nobody is typing or pointing at the tabs. Calm rolls once an opening;
      * Off never. Its accessible name stays its own, and a press stops it at once.
      */
-    let rollTimer = 0, rollRun = 0, rolledOpen = false;
+    let rollTimer = 0, rollRun = 0, rolledOpen = false, calmRolled = -1;
     function rollSteps() {
         try {
             const b0 = basis();
@@ -2184,14 +2542,16 @@
         try { requestAnimationFrame(() => fitDoor(tabsEl && tabsEl.querySelector('.ovs-tab[data-tab="here"]'))); } catch { /* */ }
         if (rolledOpen) return;
         rolledOpen = true;
-        setTimeout(() => { if (el && el.classList.contains('is-open') && !input.value) rollHere(); }, 1400);
+        // Not as the menu opens (12-27: "less flashing … and blinking stuff"): the first one comes once it has stood open for twelve seconds.
         clearInterval(rollTimer);
-        rollTimer = setInterval(() => {
+        const turn = () => {
             if (!el || !el.classList.contains('is-open')) { clearInterval(rollTimer); rolledOpen = false; return; }
             if (document.hidden || input.value || tabsEl.matches(':hover, :focus-within')) return;
-            if (document.documentElement.getAttribute('data-ov-motion') === 'reduced') return;
+            // Calm sees it once an opening (it came as the menu opened, until 12-27).
+            if (document.documentElement.getAttribute('data-ov-motion') === 'reduced') { if (calmRolled === openSeq) return; calmRolled = openSeq; }
             rollHere();
-        }, 40000);
+        };
+        rollTimer = setTimeout(() => { rollTimer = setInterval(turn, 40000); turn(); }, 12000);
     }
     const bsvg = (d) => `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
     /** The app each door of the tab row is (its glyph and hue in the grid): Chat, Vibe. */
@@ -2406,7 +2766,7 @@
         if (Array.isArray(changesData) && changesData.length) {
             const newest = new Map();
             for (const e of changesData) {
-                if (!e || !e.service || HOUSEKEEPING.test(String(e.subject || '')) || newest.has(e.service)) continue;
+                if (!e || !e.service || hideChange(e) || newest.has(e.service)) continue;
                 const site = byId.get(e.service) || (e.service === 'media' ? byId.get('media-hub') : null);
                 if (!site || (site.group === 'build' && !useOf(site.id))) continue;
                 newest.set(e.service, { e, site });
@@ -2422,7 +2782,7 @@
                     url: safeUrl(`${site.url.replace(/\/$/, '')}/updates`), site: site.icon || site.id, kind: 'update', tag: fresh ? 'New' : '' };
             }).filter((x) => x.url && x.snippet);
             const dayAgo = Date.now() - 86400000;
-            const today = changesData.filter((e) => e && e.service && !HOUSEKEEPING.test(String(e.subject || '')) && Date.parse(at(e) || 0) > dayAgo).length;
+            const today = changesData.filter((e) => e && e.service && !hideChange(e) && Date.parse(at(e) || 0) > dayAgo).length;
             if (rows.length) groups.push({ title: today ? `What's new (${today} today)` : "What's new", items: rows, section: 'news', more: { label: 'All updates', href: 'https://openvibe.network/updates' } });
         }
         groups.push(...later);
@@ -2479,7 +2839,7 @@
             if (!(ctx.user && !ctx.user.is_anon) && typeof ctx.display === 'function') groups.push({ title: '', as: 'display', items: [], section: 'display' });
             return groups;
         }
-        if (ctx.user && !ctx.user.is_anon) groups.push({ title: 'Your workspace', as: 'apps', items: youItems(), section: 'you' });
+        if (ctx.user && !ctx.user.is_anon) groups.push({ title: 'Your workspace', as: 'apps', items: withSaved(youItems()), section: 'you' });
         const yours = mine && mine.services.some((x) => x.count > 0);
         // Without their own history, developer services are not places to visit: they come up here once used.
         const dockPool = yours ? ranked : ranked.filter((x) => x.group !== 'build' || useOf(x.id));
@@ -2509,10 +2869,12 @@
         if (homeLoading || typeof ctx.sibling !== 'function') return null;
         homeLoading = true;
         try {
-            const sc = document.createElement('script'); sc.src = ctx.sibling('ov-home.js'); sc.async = true;
+            let sc = document.getElementById('ov-home-loader'); const mine0 = !sc;
+            if (mine0) { sc = document.createElement('script'); sc.id = 'ov-home-loader'; sc.src = ctx.sibling('ov-home.js'); sc.async = true; }
             // The first door only redraws its list (the Apps arrive): the doors stay as they are, a roll in them too.
-            sc.onload = () => { if (el && el.classList.contains('is-open') && !input.value) { if (tab === 'you' || tab === 'feed') render(''); else if (tab === 'here' && !door) { try { renderTab(); } catch { render(''); } } } };
-            document.head.appendChild(sc);
+            sc.addEventListener('load', () => { if (el && el.classList.contains('is-open') && !input.value) { if (tab === 'you' || tab === 'feed') render(''); else if (tab === 'here' && !door) { try { renderTab(); } catch { render(''); } } } });
+            sc.addEventListener('error', () => { sc.remove(); homeLoading = false; });
+            if (mine0) document.head.appendChild(sc);
         } catch { /* the old tabs stand */ }
         return null;
     }
@@ -2526,7 +2888,7 @@
         for (let i = 0; i < list.length; i += 6) {
             await Promise.all(list.slice(i, i + 6).map(async (id) => {
                 try {
-                    const r = await fetch(historyApi(`/${encodeURIComponent(id)}`), { method: 'DELETE', headers: { Authorization: `Bearer ${ctx.token}` }, credentials: 'omit' });
+                    const r = await ovFetch(historyApi(`/${encodeURIComponent(id)}`), { method: 'DELETE', headers: { Authorization: `Bearer ${ctx.token}` }, credentials: 'omit' });
                     if (r.ok || r.status === 404) gone.push(id);
                 } catch { /* kept: it says so */ }
             }));
@@ -2692,7 +3054,7 @@
         if (tab === 'feed' && homeLib()) {
             tabsEl.hidden = false;
             input.placeholder = 'Search the feed';
-            paintTabs(); renderTab();
+            paintTabs(); renderTab(); feedShown(q);
             const feed = homeViews.wall && homeViews.wall.api;
             if (feed && feed.search && (q || feed.query)) feed.search(q);
             return;
@@ -2700,7 +3062,7 @@
         input.placeholder = askHint();
         if (q) leaveDoor();
         tabsEl.hidden = !!q;
-        if (!q) { if (inflight) { inflight.abort(); inflight = null; } el.classList.remove('ovs-busy'); paintTabs(); renderTab(); return; }
+        if (!q) { if (inflight) { inflight.abort(); inflight = null; } el.classList.remove('ovs-busy'); paintTabs(); renderTab(); feedShown(q); return; }
         const n = q.toLowerCase();
         const recentHits = recent.get().filter((x) => x.toLowerCase().startsWith(n) && x.toLowerCase() !== n).slice(0, 3).map((x) => ({ title: x, meta: 'Search again', url: `${API}/?q=${encodeURIComponent(x)}`, icon: 'clock', kind: 'recent' }));
         const history = mine ? mine.items.filter((h) => h.title.toLowerCase().includes(n)).slice(0, 4).map((h) => ({ title: h.title, meta: [h.site, ago(h.at)].filter(Boolean).join(' · '), url: h.url, icon: 'back', kind: 'history' })) : [];
@@ -2729,24 +3091,32 @@
         const ac = new AbortController();
         inflight = ac;
         el.classList.add('ovs-busy');
-        suggest(q, { limit: 10, signal: ac.signal, url: ctx.suggestUrl }).then((found) => {
-            if (ac.signal.aborted) return;
-            paint(first(found), found.length || goTo(q).length ? '' : 'Nothing starts with that yet: search everywhere, or ask Vibe.');
-        }).catch(() => { if (!ac.signal.aborted) paint(first([]), ''); })
-            .finally(() => { if (inflight === ac) { inflight = null; if (el) el.classList.remove('ovs-busy'); } });
+        // 12-23 (plan card 84: "suggestions belong to the current site … not generic network trending"): the network's
+        // ten alone left "On <site>" empty whenever this site's own matches ranked lower. This site's own suggestions are
+        // asked beside them (owner=, the same cancel), and the list is drawn once both answered, so the rows never move
+        // under the person's arrows. A failed question is said as failed, never as "nothing starts with that".
+        const owner = ctx.scope && ctx.scope.owner;
+        const wide = suggest(q, { limit: 10, signal: ac.signal, url: ctx.suggestUrl, strict: true }).catch(() => null);
+        const own = owner ? suggest(q, { owner, limit: 6, signal: ac.signal, url: ctx.suggestUrl, strict: true }).catch(() => null) : Promise.resolve([]);
+        Promise.all([wide, own]).then(([all, mineHere]) => {
+            if (ac.signal.aborted || inflight !== ac) return;
+            const found = ownedFirst(mineHere, all, owner);
+            paint(first(found), found.length || goTo(q).length ? '' : all === null ? 'Search did not answer. Try again, or ask Vibe.' : 'Nothing starts with that yet: search everywhere, or ask Vibe.');
+        }).finally(() => { if (inflight === ac) { inflight = null; if (el) el.classList.remove('ovs-busy'); } });
     }
     function schedule(q) { clearTimeout(timer); timer = setTimeout(() => render(q), String(q).trim() ? 140 : 0); }
 
     // ── Results: OpenVibe.Search's fabric through Network's /api/frame/query (the same connect-src as suggestions) ──
     /** One fabric question; the person's token goes along (their own results, the paid web providers). null on failure. */
-    function query(q, scopes, { depth = 'standard', limit = 10, signal } = {}) {
+    function query(q, scopes, { depth = 'standard', limit = 10, signal, owner = null } = {}) {
         const base = ctx.suggestUrl && /\/suggest$/.test(ctx.suggestUrl) ? ctx.suggestUrl.replace(/\/suggest$/, '/query') : SUGGEST.replace(/\/suggest$/, '/query');
         const u = new URL(base);
         u.searchParams.set('q', q);
         u.searchParams.set('scopes', scopes.join(','));
+        if (owner) u.searchParams.set('owner', owner);
         u.searchParams.set('depth', depth);
         u.searchParams.set('limit', String(limit));
-        return fetch(u.href, { headers: ctx.token ? { Authorization: `Bearer ${ctx.token}` } : {}, credentials: 'omit', signal })
+        return ovFetch(u.href, { headers: ctx.token ? { Authorization: `Bearer ${ctx.token}` } : {}, credentials: 'omit', signal })
             .then((r) => (r.ok ? r.json() : null)).catch(() => null);
     }
     const SCOPES_OF = { all: ['network'], openvibe: ['network'], video: ['video'], news: ['news'], products: ['products'], mine: ['mine'], web: [] };
@@ -2776,9 +3146,13 @@
         const done = () => { if (st.fastDone && st.webDone && rflight === ac) { rflight = null; el.classList.remove('ovs-busy'); } };
         el.classList.add('ovs-busy');
         paintResults(st);
-        if (fast.length) query(q, fast, { depth: 'quick', limit: rtab === 'all' ? 8 : 20, signal: ac.signal }).then((d) => {
-            if (ac.signal.aborted) return;
-            st.fast = d; st.fastDone = true; st.fastMs = Date.now() - st.t0; paintResults(st); done();
+        // This site's own results are asked beside OpenVibe's (12-23, plan card 84), as the suggestions are: "On <site>"
+        // holds what this site has, not only what made the network's first eight.
+        const owner = ctx.scope && ctx.scope.owner;
+        const ownQ = owner && (rtab === 'all' || rtab === 'openvibe') ? query(q, ['network'], { depth: 'quick', limit: 6, signal: ac.signal, owner }) : Promise.resolve(null);
+        if (fast.length) Promise.all([query(q, fast, { depth: 'quick', limit: rtab === 'all' ? 8 : 20, signal: ac.signal }), ownQ]).then(([d, h]) => {
+            if (ac.signal.aborted || rflight !== ac) return;
+            st.fast = d; st.here = h; st.fastDone = true; st.fastMs = Date.now() - st.t0; paintResults(st); done();
         });
         if (web) query(q, ['web'], { depth: rtab === 'web' ? 'deep' : 'standard', limit: rtab === 'web' ? 15 : 6, signal: ac.signal }).then((d) => {
             if (ac.signal.aborted) return;
@@ -2787,7 +3161,8 @@
     }
     function leaveResults() {
         view = 'suggest';
-        if (rflight) { rflight.abort(); rflight = null; }
+        // A question let go takes its light with it: an aborted one never answers, so nothing else would (12-28).
+        if (rflight) { rflight.abort(); rflight = null; el.classList.remove('ovs-busy'); }
         el.classList.remove('ovs-results-on');
         rtabsEl.hidden = true;
     }
@@ -2806,7 +3181,7 @@
         const all = (d) => (d && Array.isArray(d.results) ? d.results : []);
         const docs = all(st.fast).filter((r) => r.scope !== 'mine');
         const yours = all(st.fast).filter((r) => r.scope === 'mine').map(resultRow).filter(Boolean);
-        const hereRows = owner ? docs.filter((r) => r.owner === owner).map(resultRow).filter(Boolean) : [];
+        const hereRows = owner ? ownedFirst(all(st.here).filter((r) => r.scope !== 'mine'), docs.filter((r) => r.owner === owner), owner).map(resultRow).filter(Boolean) : [];
         const rest = docs.filter((r) => !owner || r.owner !== owner).map(resultRow).filter(Boolean);
         const webRows = all(st.web).map(resultRow).filter(Boolean);
         const label = (RTABS.find(([id]) => id === rtab) || [])[1];
@@ -2851,7 +3226,7 @@
         const li = a.closest('[data-sec]');
         const sec = li ? li.getAttribute('data-sec') : '';
         const peers = li ? Array.prototype.indexOf.call(li.querySelectorAll('a[data-i]'), a) : -1;
-        try { navigator.sendBeacon(b, new Blob([JSON.stringify({ host: location.hostname, section: sec, pos: peers, to: hostOf(it.url), kind: it.kind })], { type: 'text/plain' })); } catch { /* */ }
+        try { ovNetworkBeacon(b, new Blob([JSON.stringify({ host: location.hostname, section: sec, pos: peers, to: hostOf(it.url), kind: it.kind })], { type: 'text/plain' })); } catch { /* */ }
     }
 
     // ── The button becomes its tab (ask 334; the owner, 11-10: "when you click this button, I want it to animate into the
@@ -2987,12 +3362,98 @@
         document.addEventListener('pointerdown', () => { lastPointerAt = Date.now(); }, true);
     } catch { /* no document */ }
 
+    /**
+     * The menu's own size on a computer (12-27, the owner: "make this whole interface resizable on desktop"). Its free side,
+     * its foot and the corner between them are dragged; the corner also takes the arrow keys, and a double press gives the
+     * size it came with back. Kept in this browser. The side at the button stays where it is.
+     */
+    const SIZE_KEY = 'ov-menu-size', SIZE_MIN = { w: 380, h: 340 };
+    // The edge at the button stands still for the whole opening (is-right: its right edge, --ovs-fix from the window's), so the
+    // other one has the room up to 8 px from its side of the window. Before a side is known (it is opening): the whole window.
+    const sizeRoom = (opening) => {
+        const n = (k) => parseFloat(el.style.getPropertyValue(k)) || 0, right = el.classList.contains('is-right');
+        return { w: innerWidth - 8 - (opening ? 8 : Math.max(8, right ? n('--ovs-fix') : n('--ovs-left'))), h: innerHeight - n('--ovs-top') - 24 };
+    };
+    function setSize(size, keep, opening) {
+        const room = sizeRoom(opening);
+        const fit = (v, lo, hi) => Math.round(Math.max(Math.min(lo, hi), Math.min(hi, v)));
+        el.classList.toggle('has-size', !!size);
+        if (!size) { el.style.removeProperty('--ovs-w'); el.style.removeProperty('--ovs-h'); if (keep) try { localStorage.removeItem(SIZE_KEY); } catch { /* */ } return; }
+        // As wide as it stands is always allowed: a pull at its height never narrows it.
+        const w = fit(size.w, SIZE_MIN.w, Math.max(room.w, el.querySelector('.ovs-panel').offsetWidth)), h = fit(size.h, SIZE_MIN.h, room.h);
+        el.style.setProperty('--ovs-w', `${w}px`); el.style.setProperty('--ovs-h', `${h}px`);
+        if (keep) try { localStorage.setItem(SIZE_KEY, JSON.stringify({ w, h })); } catch { /* a private window */ }
+    }
+    /** Which side can move, once an opening: the panel starts at its button unless the window's right edge stops it; then its right edge is the fixed one. */
+    function freeSide() {
+        el.classList.remove('is-right');   // measured where it would stand by itself
+        const panel = el.querySelector('.ovs-panel'), left = parseFloat(el.style.getPropertyValue('--ovs-left'));
+        const right = (Number.isFinite(left) ? left : 12) + panel.offsetWidth + 8 >= innerWidth - 1;
+        el.style.setProperty('--ovs-fix', `${Math.max(8, innerWidth - (panel.offsetLeft + panel.offsetWidth))}px`);   // offsets: the opening move's transform is not in them
+        el.classList.toggle('is-right', right);
+    }
+    function sizeMenu() {
+        const panel = el.querySelector('.ovs-panel');
+        if (!panel) return;
+        el.classList.remove('is-right');   // asked again for this opening's button
+        let saved = null;
+        try { saved = JSON.parse(localStorage.getItem(SIZE_KEY)); } catch { /* */ }
+        setSize(saved && Number.isFinite(saved.w) && Number.isFinite(saved.h) ? saved : null, false, true);
+        // Its free side is the one away from the button: known once it stands where it opens.
+        requestAnimationFrame(() => { if (el.classList.contains('is-open')) freeSide(); });
+        if (panel.querySelector('.ovs-size')) return;
+        let wide = innerWidth;   // the listener is made once, as the grips are; only another width can move a side
+        window.addEventListener('resize', () => { if (innerWidth === wide) return; wide = innerWidth; if (el.classList.contains('is-open')) freeSide(); });
+        for (const way of ['x', 'y', 'xy']) {
+            const grip = document.createElement(way === 'xy' ? 'button' : 'div');
+            grip.className = `ovs-size ovs-size--${way}`; grip.setAttribute('data-ovs-size', way);
+            if (way === 'xy') { grip.type = 'button'; grip.setAttribute('aria-label', 'Resize the menu: drag, or use the arrow keys'); } else grip.setAttribute('aria-hidden', 'true');
+            grip.addEventListener('pointerdown', (e) => {
+                if (e.button !== 0) return;
+                e.preventDefault(); e.stopPropagation();
+                const r = panel.getBoundingClientRect(), right = el.classList.contains('is-right');   // the side the grip is drawn on, also at full width
+                const from = { x: e.clientX, y: e.clientY, w: r.width, h: r.height };
+                let next = null, frame = 0;
+                try { grip.setPointerCapture(e.pointerId); } catch { /* */ }
+                el.classList.add('is-sizing');
+                const move = (m) => {
+                    next = { w: way === 'y' ? from.w : from.w + (right ? from.x - m.clientX : m.clientX - from.x), h: way === 'x' ? from.h : from.h + (m.clientY - from.y) };
+                    if (!frame) frame = requestAnimationFrame(() => { frame = 0; if (next) setSize(next); });
+                };
+                const done = () => {
+                    grip.removeEventListener('pointermove', move); grip.removeEventListener('pointerup', done); grip.removeEventListener('pointercancel', done);
+                    el.classList.remove('is-sizing');
+                    if (next) setSize(next, true);
+                };
+                grip.addEventListener('pointermove', move); grip.addEventListener('pointerup', done); grip.addEventListener('pointercancel', done);
+            });
+            grip.addEventListener('dblclick', () => { setSize(null, true); freeSide(); });
+            if (way === 'xy') grip.addEventListener('keydown', (e) => {
+                const out = el.classList.contains('is-right') ? -24 : 24;   // the free edge goes where the arrow points
+                const step = { ArrowLeft: [-out, 0], ArrowRight: [out, 0], ArrowUp: [0, -24], ArrowDown: [0, 24] }[e.key];
+                if (!step) return;
+                e.preventDefault(); e.stopPropagation();
+                const r = panel.getBoundingClientRect();
+                setSize({ w: r.width + step[0], h: r.height + step[1] }, true);
+            });
+            panel.appendChild(grip);
+        }
+    }
     function open(opts = {}) {
         homeViews = {}; pulseReady = null;   // a fresh home screen and wall each time the menu opens
         if (typeof document === 'undefined') return;
         ctx = opts || {};
         ctx.from = opts.from || null;
         if (!el) build();
+        // The page is held still first, while nothing on it has changed yet: its size is read without laying it out again.
+        const opener = ctx.from && ctx.from.isConnected && ctx.from.tabIndex >= 0 ? ctx.from : document.activeElement;
+        if (!surface) {
+            if (root.OVSurfaces) {
+                surface = root.OVSurfaces.sheet({ el: el.querySelector('.ovs-panel'), opener,
+                    header: el.querySelector('.ovs-bar'), body: listEl, close, promote: false });
+                surface.open();
+            } else document.documentElement.style.overflow = 'hidden';
+        }
         flyFrom = opts.from && opts.from.getBoundingClientRect ? opts.from : null;
         // Its look now, before the press turns it bright and into an x: what flies (and what it flies back to). Only a
         // button-sized opener is copied.
@@ -3000,12 +3461,12 @@
         flyIdle = fr && fr.width && Math.max(fr.width, fr.height) <= 160 ? faceOf(flyFrom) : null;
         // Some touch browsers do not focus a button when it is tapped. Keep the
         // actual opener, rather than whatever happened to have focus beforehand.
-        lastFocus = ctx.from && ctx.from.isConnected && ctx.from.tabIndex >= 0 ? ctx.from : document.activeElement;
+        lastFocus = opener;
         // The tab the person last chose wins; else the one the opener asked for (old names kept: "sites" is this site's
         // tab, whose second half is every site; "tools" is You); else this site.
         // "sites" is a request for the list of every site (the legacy drawer's All sites): it opens this site's tab.
-        // 4.411.0: "sites" (the legacy drawer's All sites) is All apps now: every site, in the first door.
-        if (opts.tab === 'sites' && !opts.section) opts = Object.assign({}, opts, { section: 'apps' });
+        // The menu starts at its first view (2026-12-26, the owner: "always start them in 1st menu"): All apps opens from its
+        // own button there, or where somebody asked for it by name (you/apps).
         const asked = { here: 'here', sites: 'here', feed: 'feed', you: 'you', tools: 'you' }[opts.tab];
         // The menu opens on this site's tab unless a tab was asked (the picture asks You): no tab is remembered (4.189.0).
         tab = asked || 'here';
@@ -3015,6 +3476,7 @@
         allOpen = false; hereOpen = true; leadHere = false; discoverPick = null;
         drainCards();
         syncFeeds();
+        syncFeedSeen();
         el.classList.add('is-open');
         openMark();
         // 4.316.0: Vibe is one press away once the menu is open; its script is read now (from the cache the navbar warmed),
@@ -3044,6 +3506,7 @@
             const put = () => { if (listEl && listEl.scrollTop < want) listEl.scrollTop = want; };
             requestAnimationFrame(put); setTimeout(put, 250); setTimeout(put, 700);
         }
+        sizeMenu();
         // Opened from the navbar's orb: the menu drops from it, under the bar; otherwise centred.
         const at = opts.anchor;
         el.classList.toggle('ovs-anchored', !!at);
@@ -3082,16 +3545,13 @@
                 }
             }
         }
-        if (root.OVSurfaces) {
-            surface = root.OVSurfaces.sheet({ el: el.querySelector('.ovs-panel'), opener: lastFocus,
-                header: el.querySelector('.ovs-bar'), body: listEl, close, promote: false });
-            surface.open();
-        } else document.documentElement.style.overflow = 'hidden';
         input.placeholder = askHint();
         input.value = opts.q || '';
         try { syncTools(); } catch { /* */ }
         hintBox();
         paintGhost();
+        // Opened on the Feed (the second way to it) is a look, unless a query or a door is put over it at once.
+        feedLookPending = tab === 'feed' && !input.value.trim() && !opts.door;
         render(input.value);
         if (flyFrom && !input.value) requestAnimationFrame(flyIn);
         // All apps is a view of You's home screen: it opens as the home screen arrives (4.229.0, you/apps).
@@ -3108,10 +3568,13 @@
         // A phone keeps its 11-08 rule whatever opened it: the orb, never the keyboard, unless there is something to type.
         setTimeout(() => {
             if (!el.classList.contains('is-open') || closing) return;
-            const li = root.__ovLastInput;
-            const byKeys = li && li.at ? li.by === 'key' : lastKeyAt > lastPointerAt;
             const tucked = el.classList.contains('ovs-bar-tucked');
-            if (opts.q || opts.search || (byKeys && !phoneSheet() && !tucked)) { openFocus = true; try { input.focus(); } finally { openFocus = false; } return; }
+            // 12-27 (the owner: "dont start focus in search bar cause this recent search shit gets in the way"): only a search
+            // shortcut (/ or Ctrl+K, opts.keys; never on a phone) or a query puts the cursor in the box; Enter on the button
+            // opens the menu.
+            if (opts.q || opts.search || (opts.keys && !phoneSheet() && !tucked)) { openFocus = true; try { input.focus(); } finally { openFocus = false; } return; }
+            // Somebody was quicker (a click into the box right after opening): what they went to keeps the cursor.
+            if (document.activeElement !== el && el.contains(document.activeElement)) return;
             // When looking at a tucked Feed, focus the same Close a person can see and tap.
             const dismiss = phoneSheet() ? orbEl : tucked ? closeEl : null;
             if (dismiss && dismiss.isConnected && dismiss.getClientRects().length) { dismiss.focus({ preventScroll: true }); return; }
@@ -3119,16 +3582,23 @@
             if (panel) { if (!panel.hasAttribute('tabindex')) panel.setAttribute('tabindex', '-1'); panel.focus({ preventScroll: true }); }
         }, 0);
         // What makes it the person's own arrives after the first paint: their history, and the tools catalog.
+        // It is drawn when the panel has landed, and once for all that came together: from the browser's caches it used to
+        // arrive in the opening's first frames and drew the list again up to four times over the movement.
         mine = null;
-        loadHistory().then((h) => { if (h && el.classList.contains('is-open')) { mine = h; paintGhost(); historyArrived(); } });
-        if (!catalog) loadCatalog().then((c) => { if (c) { catalog = c; if (el.classList.contains('is-open')) render(input.value); } });
+        const seq = openSeq, still = () => openSeq === seq && el.classList.contains('is-open');
+        const landed = new Promise((ok) => setTimeout(ok, calm() ? 0 : LANDS_MS));
+        let drawn = 0;
+        const redraw = (always) => { landed.then(() => { if (drawn || !still() || (!always && (input.value.trim() || view === 'results'))) return; drawn = 1; queueMicrotask(() => { drawn = 0; if (still()) render(input.value); }); }); };
+        loadHistory().then((h) => { if (h) landed.then(() => { if (still()) { mine = h; paintGhost(); historyArrived(); } }); });
+        if (!catalog) loadCatalog().then((c) => { if (c) { catalog = c; redraw(true); } });
         const beforePulse = pulseData;
-        loadPulse().then((d) => { if (d !== beforePulse && el.classList.contains('is-open') && !input.value.trim() && view !== 'results') render(''); });
-        loadChanges().then((d) => { if (d && el.classList.contains('is-open') && !input.value.trim() && view !== 'results') render(''); });
+        loadPulse().then((d) => { if (d !== beforePulse) redraw(false); });
+        loadChanges().then((d) => { if (d) redraw(false); });
         if (opts.door) showDoor(opts.door);
         const jump = opts.tab === 'tools' || opts.tab === 'sites' ? opts.tab : '';
         if (jump) setTimeout(() => { const t = listEl.querySelector(`[data-sec="${jump === 'tools' ? 'tools' : 'all'}"]`); if (t && t.scrollIntoView) t.scrollIntoView({ block: 'start' }); }, 60);
     }
+    const LANDS_MS = 300;   // the panel's own movement (search.css ovs-drop, ovs-reveal)
     // ownBack: the history.back() a close made itself. Its popstate arrives later, and must not close a menu opened
     // again in between (a quick close-and-reopen on the picture lost the second open, 2026-11-10).
     let pushed = false, popping = false, surface = null, ownBack = false, wantDrawer = false;
@@ -3222,6 +3692,42 @@
         return null;
     }
     /**
+     * fn() read as the menu will be once its opening has played: every finite animation in it is moved to its end, fn
+     * runs, and each is put back where it was, in the same task (nothing is drawn in between, nothing restarts).
+     * Undefined when nothing in the menu is moving: what is there now is what is there.
+     */
+    function settled(fn) {
+        let list = [];
+        try { list = typeof el.getAnimations === 'function' ? el.getAnimations({ subtree: true }) : []; } catch { list = []; }
+        const back = [];
+        for (const a of list) {
+            let end = NaN;
+            try { end = a.effect ? a.effect.getComputedTiming().endTime : NaN; } catch { end = NaN; }
+            if (!Number.isFinite(end) || a.currentTime == null || a.currentTime >= end) continue;
+            back.push([a, a.currentTime]);
+            try { a.currentTime = end; } catch { /* */ }
+        }
+        if (!back.length) return undefined;
+        try { return fn(); } finally { for (const [a, t] of back) { try { a.currentTime = t; } catch { /* */ } } }
+    }
+    const PRESSABLE = 'a[href], button, input, select, textarea, summary, label, [role="tab"], [role="button"], [role="option"], [role="menuitem"]';
+    // A tap's click, taken while the menu is still moving (see the mousedown above): when the tap hit no control (the
+    // background, the panel between sliding tabs) and a control will be under the finger once the menu has settled, that
+    // control gets the tap instead. A tap that hit a control is that control's: the person sees it under the finger (a
+    // pointer hovers it), so a row still rising into place is not traded for the row that will be there (a click on
+    // Network while the Feed door's rows rose opened Live). A key's click (detail 0) and a script's click (not trusted)
+    // are left alone.
+    function settledTap(e) {
+        if (!e.isTrusted || !e.detail || !el.classList.contains('is-open') || el.classList.contains('is-closing')) return;
+        if (e.target && e.target.closest && e.target.closest(PRESSABLE)) return;
+        const panel = el.querySelector('.ovs-panel');
+        const hit = panel && settled(() => document.elementFromPoint(e.clientX, e.clientY));
+        const want = hit && hit.closest ? hit.closest(PRESSABLE) : null;
+        if (!want || !panel.contains(want)) return;
+        e.preventDefault(); e.stopPropagation();
+        if (want.matches('input, select, textarea')) want.focus(); else want.click();
+    }
+    /**
      * The untransformed layout box of the row the close sits on: the doors row's first tab (or the bar without
      * doors). getBoundingClientRect on the tab carries the ovs-door-in animation's translate -10 px / scale .94
      * while the menu opens, which made placeOrb put the orb 1 px above the viewport on a slower (macOS) runner.
@@ -3276,6 +3782,7 @@
         }
     }
     function close({ navigating = false } = {}) {
+        closedAt = Date.now();
         // The layers' entries go with the menu's (taken back below, or kept when the page is leaving).
         const extra = layers.length;
         layers.length = 0;
@@ -3324,6 +3831,7 @@
         if (surface) { surface.destroy(); surface = null; }
         else document.documentElement.style.overflow = '';
         if (inflight) { inflight.abort(); inflight = null; }
+        el.classList.remove('ovs-busy');
         if (ctx && typeof ctx.onClose === 'function') { try { ctx.onClose(); } catch { /* */ } }
         try { document.dispatchEvent(new CustomEvent('openvibe-menu', { detail: { open: false } })); } catch { /* */ }
         if (lastFocus && lastFocus.focus) { try { lastFocus.focus({ preventScroll: true }); } catch { /* */ } }
@@ -3350,11 +3858,16 @@
     document.addEventListener('ov:boost:load', () => { if (el && el.classList.contains('is-open') && !input.value) render(''); });
 
     /** Ask your agent: Vibe, with the words in its box, unsent (the Dock's ask() comes here when the bar wires it). */
-    function prefill(text) {
+    function prefill(text, o) {
         const t = String(text || '').slice(0, 4000);
-        if (door === 'vibe' && runView) { runView.prefill(t); return true; }
+        // The menu closed after the question was asked (the Dock tries again while Vibe loads): it is dropped, not
+        // filled into Vibe the next time it opens.
+        if (o && Number.isFinite(o.since) && closedAt >= o.since) return true;
+        if (door === 'vibe' && runView) { askBox(t); return true; }
+        if (!el || !el.classList.contains('is-open')) return false;   // not open yet: the Dock asks again
         pendingAsk = t; runFilter = 'all';
-        return showDoor('vibe');
+        if (showDoor('vibe')) return true;
+        pendingAsk = null; return false;
     }
     const api = { menuSites, open, close, door: (id) => showDoor(id), prefill, suggest, siteOf, registerCard, mode, _state: () => ({ tab, door, from: ctx.from, place: ctxKey() }) };
     api.provide = provide;

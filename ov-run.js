@@ -53,7 +53,42 @@
  */
 (function (root) {
     'use strict';
-    const CSS_REV = { 'ov-run.css': '311f27712c46' };
+    // BEGIN network origin policy (scripts/build-network-origin.js)
+    function ovNetworkQuiet(scope = globalThis) {
+        return scope.OV_LOCAL_QUIET === true || scope.window?.OV_LOCAL_QUIET === true;
+    }
+    function ovNetworkNamed(scope) {
+        return (scope.document || scope.window?.document)?.documentElement?.getAttribute?.('data-ov-network') || scope.OV_NETWORK_ORIGIN;
+    }
+    function ovNetworkBase(value, scope) {
+        const here = scope.location || scope.window?.location;
+        try {
+            const base = new URL(value, here?.href || here?.origin);
+            return /^https?:$/.test(base.protocol) && !base.username && !base.password && !/(^|\.)openvibe\.network$/i.test(base.hostname) ? base : null;
+        } catch { return null; }
+    }
+    function ovNetworkUrl(input, scope = globalThis) {
+        if (!ovNetworkQuiet(scope)) return input;
+        const raw = typeof input === 'string' ? input : input?.url || input?.href;
+        if (typeof raw !== 'string' || !/^(?:https?:)?\/\/openvibe\.network(?::\d+)?(?:[/?#]|$)/i.test(raw)) return input;
+        const named = ovNetworkNamed(scope);
+        const base = typeof named === 'string' && named.trim() && ovNetworkBase(named.trim(), scope);
+        if (!base) return null;
+        try {
+            const asked = new URL(raw, 'https://openvibe.network');
+            const next = base.origin + base.pathname.replace(/\/+$/, '') + asked.pathname + asked.search + asked.hash;
+            if (typeof input === 'string') return next;
+            if (typeof Request === 'function' && input instanceof Request) return new Request(next, input);
+            return new URL(next);
+        } catch { return null; }
+    }
+    function ovNetworkFetch(fetcher, input, ...args) {
+        const url = ovNetworkUrl(input);
+        return url === null ? Promise.reject(new TypeError('Network unavailable on this quiet page')) : fetcher(url, ...args);
+    }
+    function ovFetch(...args) { return ovNetworkFetch((...xs) => fetch(...xs), ...args); }
+    // END network origin policy
+    const CSS_REV = { 'ov-run.css': '1ed11ef61ac8' };
     // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function cssLink(id, file, rev, d) {
@@ -126,6 +161,27 @@
     };
     const needsPerson = (r) => !!r && r.status === 'waiting' && !!r.waiting && r.waiting.for !== 'message';
     const isEnd = (r) => !!r && ['done', 'failed', 'stopped'].includes(r.status);
+    // agents.step@1 1.4.0 (plan 126, Q9): a child step's CHILD in words; ov-session.js reads it the same way. Null when the
+    // step has none, or a status agents.run@1 does not have.
+    const CHILD = { planning: ['Starting', 'run'], running: ['Working', 'run'], waiting: ['Waiting for you', 'wait'], done: ['Done', 'ok'], failed: ['Did not finish', 'bad'], stopped: ['Stopped', 'off'] };
+    const CHILD_WAIT = { approval: 'Needs your approval', message: 'Waits for your answer', takeover: 'Needs you to take over a step', payment: 'Needs a payment to go on' };
+    const oneLine = (v, max) => (typeof v === 'string' && v.trim() ? v.split(/\s+/).join(' ').trim().slice(0, max) : '');
+    function childOf(s) {
+        const c = s && s.kind === 'child' && s.child && typeof s.child === 'object' ? s.child : null;
+        if (!c || !Object.prototype.hasOwnProperty.call(CHILD, c.status) || !oneLine(c.run_id, 160)) return null;
+        const ended = ['done', 'failed', 'stopped'].includes(c.status);
+        const w = c.status === 'waiting' && c.waiting && typeof c.waiting === 'object' ? c.waiting : null;
+        const wait = w ? [CHILD_WAIT[w.for] || 'Waits for you', oneLine(w.what, 200)].filter(Boolean).join(': ') + (w.for === 'approval' ? '. Open it to answer.' : '') : '';
+        const k = c.cost && typeof c.cost === 'object' ? c.cost : {};
+        const usd = Number(k.usd), steps = Number(k.steps), tokens = Number(k.tokens);
+        const money = Number.isFinite(usd) && usd > 0 ? (usd < 0.01 ? 'under 1¢' : `$${usd < 10 ? usd.toFixed(2) : usd.toFixed(0)}`) : '';
+        const meta = [c.agent && oneLine(c.agent.name, 60), Number.isInteger(steps) && steps > 0 ? `${steps} step${steps === 1 ? '' : 's'}` : '',
+            money || (Number.isInteger(tokens) && tokens > 0 ? `${tokens} tokens` : '')].filter(Boolean).join(' · ');
+        return { run_id: oneLine(c.run_id, 160), ref: oneLine(c.ref, 200), title: oneLine(c.title, 200), status: c.status, word: CHILD[c.status][0], tone: CHILD[c.status][1],
+            live: c.status === 'planning' || c.status === 'running', ended, doing: ended ? '' : oneLine(c.doing && c.doing.text, 200), wait, answer: oneLine(c.result_summary, 2000), meta };
+    }
+    // An ended child is final: a copy of the same step that does not end it the same way came late, and is dropped.
+    const lateChild = (held, next) => { if (!held || !held.childEnd) return false; const c = childOf(next); return !c || (c.run_id === held.childRun && c.status !== held.childEnd); };
 
     // ── rich cards ──
     const CARDS = new Map();
@@ -269,7 +325,7 @@
     }
 
     // ── the stream: a fetch reader over server-sent events (EventSource cannot send a bearer) ──
-    function follow({ url, headers, after, onEvent, signal }) {
+    function follow({ url, headers, after, onEvent, signal, onClose }) {
         let last = String(after || 0);
         let stopped = false;
         let activeReader = null, timer = null, wake = null;
@@ -281,7 +337,7 @@
         };
         if (signal) signal.addEventListener('abort', stop, { once: true });
         const once = async () => {
-            const r = await fetch(url, { headers: { ...headers, Accept: 'text/event-stream', 'Last-Event-ID': last }, signal, credentials: 'omit' });
+            const r = await ovFetch(url, { headers: { ...headers, Accept: 'text/event-stream', 'Last-Event-ID': last }, signal, credentials: 'omit' });
             if (!r.ok || !r.body) throw new Error(`stream ${r.status}`);
             const reader = r.body.getReader(); activeReader = reader;
             const dec = new TextDecoder(); let buf = '', skipLF = false;
@@ -326,7 +382,11 @@
             let failures = 0;
             try {
                 while (!stopped && !(signal && signal.aborted)) {
-                    try { const how = await once(); failures = 0; if (how === 'end') return; }
+                    try { const how = await once(); failures = 0; if (how === 'end') return;
+                        // Server closed without an end event: same hang as ov-session's (12-11). Let the
+                        // caller re-read the run; our own stop/abort never counts as such a close.
+                        if (how === 'closed' && !stopped && !(signal && signal.aborted) && onClose) { try { onClose(); } catch { /* a failed re-read retries on the next close */ } }
+                    }
                     catch { if (stopped || (signal && signal.aborted)) return; failures++; }
                     if (stopped || (signal && signal.aborted)) return;
                     await new Promise((resolve) => { wake = resolve; timer = setTimeout(resolve, Math.min(30000, 800 * 2 ** Math.min(failures, 5))); });
@@ -335,6 +395,20 @@
             } finally { stop(); if (signal) signal.removeEventListener('abort', stop); }
         })();
         return stop;
+    }
+
+    // One Idempotency-Key for one composed message (the owner, audit 12-24). When the answer to a start is lost (a
+    // dropped connection, a 502 on the way back) and the same person sends the same words, files and choice again, the
+    // same key goes with the files already stored, so the service answers with the run it started instead of starting
+    // (and billing) a second one. A run that comes back, a plain refusal (4xx), or any change to what is sent makes a
+    // new key. The person is the token's account (sub) when it reads as one, so a refreshed token keeps the key and
+    // another account never gets it.
+    const whoOf = (t) => { try { const p = JSON.parse(atob(String(t).split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))); if (p && (p.sub || p.id)) return `u:${p.sub || p.id}`; } catch { /* not a JWT */ } return String(t || ''); };
+    const filesSig = (files) => [...(files || [])].map((f) => (f ? [f.name, f.size, f.type, f.lastModified] : null));
+    const refused = (err) => !!(err && err.status >= 400 && err.status < 500 && ![408, 409, 425, 429].includes(err.status));
+    function sendOnce(slot, sig, prefix) {
+        if (!slot.once || slot.once.sig !== sig) slot.once = { sig, key: `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`, attachments: null };
+        return slot.once;
     }
 
     const FILTERS = [['all', 'All', 'spark'], ['chat', 'Chats', 'chat'], ['task', 'Tasks', 'robot'], ['code', 'Code', 'code']];
@@ -348,7 +422,7 @@
         const tokenOf = () => (typeof o.token === 'function' ? o.token() : o.token) || '';
         const headers = () => { const t = tokenOf(); return t ? { Authorization: `Bearer ${t}` } : {}; };
         const api = async (path, init = {}) => {
-            const r = await fetch(`${base}/runs${path}`, { ...init, credentials: 'omit', headers: { Accept: 'application/json', ...(init.body ? { 'Content-Type': 'application/json' } : {}), ...headers(), ...(init.headers || {}) } });
+            const r = await ovFetch(`${base}/runs${path}`, { ...init, credentials: 'omit', headers: { Accept: 'application/json', ...(init.body ? { 'Content-Type': 'application/json' } : {}), ...headers(), ...(init.headers || {}) } });
             const j = await r.json().catch(() => ({}));
             if (!r.ok) { const e = new Error(j.error || `The runs did not answer (${r.status})`); e.status = r.status; e.code = j.code; throw e; }
             return j;
@@ -362,7 +436,7 @@
             for (const f of (Array.isArray(files) ? files : []).slice(0, 10)) {
                 if (!f || typeof f.size !== 'number') continue;
                 if (f.size > 10 * 1024 * 1024) throw new Error(`${f.name || 'That file'} is over 10 MB`);
-                const r = await fetch(`${base}/runs/files`, { method: 'POST', credentials: 'omit', body: f,
+                const r = await ovFetch(`${base}/runs/files`, { method: 'POST', credentials: 'omit', body: f,
                     headers: { Accept: 'application/json', 'Content-Type': f.type || 'application/octet-stream', 'X-Filename': encodeURIComponent(String(f.name || 'file').slice(0, 200)), ...headers() } });
                 const j = await r.json().catch(() => ({}));
                 if (!r.ok || !j.file) { const e = new Error(j.error || `${f.name || 'A file'} did not upload`); e.status = r.status; throw e; }
@@ -394,7 +468,7 @@
         async function actionRows(runs) {
             if (!actionsBase || !['all', 'task'].includes(state.filter)) return [];
             try {
-                const r = await fetch(`${actionsBase}/api/v1/me/actions`, { headers: { Accept: 'application/json', ...headers() }, credentials: 'omit' });
+                const r = await ovFetch(`${actionsBase}/api/v1/me/actions`, { headers: { Accept: 'application/json', ...headers() }, credentials: 'omit' });
                 if (!r.ok) return [];
                 const doc = await r.json();
                 const shown = new Set(runs.map((x) => x.ref));
@@ -433,7 +507,7 @@
         async function loadAgent() {
             if (!o.agent || !tokenOf()) return null;
             if (agentAt && Date.now() - agentAt < 20000) return agent;
-            try { const r = await fetch(`${base}/actor`, { credentials: 'omit', headers: { Accept: 'application/json', ...headers() } }); agent = r.ok ? await r.json() : null; }
+            try { const r = await ovFetch(`${base}/actor`, { credentials: 'omit', headers: { Accept: 'application/json', ...headers() } }); agent = r.ok ? await r.json() : null; }
             catch { agent = null; }
             agentAt = Date.now();
             return agent;
@@ -478,7 +552,7 @@
                 go.innerHTML = paused ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/></svg>' : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 5.5v13M15.5 5.5v13"/></svg>';
                 go.addEventListener('click', async () => {
                     go.disabled = true;
-                    try { const r = await fetch(`${base}/actor/${paused ? 'resume' : 'pause'}`, { method: 'POST', credentials: 'omit', headers: { Accept: 'application/json', 'Content-Type': 'application/json', ...headers() }, body: '{}' }); if (r.ok) { agentAt = 0; await loadAgent(); } }
+                    try { const r = await ovFetch(`${base}/actor/${paused ? 'resume' : 'pause'}`, { method: 'POST', credentials: 'omit', headers: { Accept: 'application/json', 'Content-Type': 'application/json', ...headers() }, body: '{}' }); if (r.ok) { agentAt = 0; await loadAgent(); } }
                     catch { /* the row stays as it was */ }
                     if (slot.isConnected) paintAgent(slot);
                 });
@@ -531,8 +605,10 @@
             const words = String(text || '').slice(0, 16000);
             const gen0 = pending(words, files);
             let run;
-            try { const attachments = files && files.length ? await uploadFiles(files) : []; run = await api('', { method: 'POST', headers: { 'Idempotency-Key': `ovr-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}` }, body: JSON.stringify({ ...(o.start || {}), ...how, ...(attachments.length ? { attachments } : {}), text: words }) }); }
+            const once = sendOnce(state, JSON.stringify([whoOf(tokenOf()), o.start || {}, how, words, filesSig(Array.isArray(files) ? files : [])]), 'ovr');
+            try { const attachments = once.attachments || (once.attachments = files && files.length ? await uploadFiles(files) : []); run = await api('', { method: 'POST', headers: { 'Idempotency-Key': once.key }, body: JSON.stringify({ ...(o.start || {}), ...how, ...(attachments.length ? { attachments } : {}), text: words }) }); }
             catch (err) {
+                if (refused(err) && state.once === once) state.once = null;
                 // It did not start: back to the list, the words back in the box, and why, in plain words.
                 if (gen0 !== state.gen) return null;
                 await list();
@@ -540,6 +616,7 @@
                 const ta = box.querySelector('.ovr-compose textarea'); if (ta && !ta.value) { ta.value = words; ta.dispatchEvent(new Event('input', { bubbles: true })); ta.focus(); }
                 return null;
             }
+            if (state.once === once) state.once = null;
             if (gen0 !== state.gen) return run;   // the person went elsewhere while it started
             open(run.ref || run.id, run, { said: words, files });
             return run;
@@ -663,7 +740,7 @@
             save.addEventListener('click', async () => {
                 save.disabled = true; note.textContent = 'Saving…';
                 try {
-                    const r = await fetch(`${base}/actor`, { method: 'PATCH', credentials: 'omit', headers: { Accept: 'application/json', 'Content-Type': 'application/json', ...headers() }, body: JSON.stringify({ name: nameIn.value.trim().slice(0, 80), ...(touched || !wornUrl() ? { avatar: { blob: { hue: pick.hue, shape: pick.shape } } } : {}) }) });
+                    const r = await ovFetch(`${base}/actor`, { method: 'PATCH', credentials: 'omit', headers: { Accept: 'application/json', 'Content-Type': 'application/json', ...headers() }, body: JSON.stringify({ name: nameIn.value.trim().slice(0, 80), ...(touched || !wornUrl() ? { avatar: { blob: { hue: pick.hue, shape: pick.shape } } } : {}) }) });
                     if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j.detail || j.error || 'That did not save.'); }
                     agentAt = 0; await loadAgent();
                     sheet.remove();
@@ -677,7 +754,7 @@
                 const go = el('button', 'ovr-sheet-btn'); go.type = 'button'; go.append(svg(paused ? 'play' : 'pause'), el('span', '', paused ? 'Resume' : 'Pause'));
                 go.addEventListener('click', async () => {
                     go.disabled = true;
-                    try { await fetch(`${base}/actor/${paused ? 'resume' : 'pause'}`, { method: 'POST', credentials: 'omit', headers: { Accept: 'application/json', 'Content-Type': 'application/json', ...headers() }, body: '{}' }); agentAt = 0; await loadAgent(); }
+                    try { await ovFetch(`${base}/actor/${paused ? 'resume' : 'pause'}`, { method: 'POST', credentials: 'omit', headers: { Accept: 'application/json', 'Content-Type': 'application/json', ...headers() }, body: '{}' }); agentAt = 0; await loadAgent(); }
                     catch { /* it stays as it was */ }
                     sheet.remove(); const strip = box.querySelector('.ovr-people'); if (strip) paintPeople(strip);
                 });
@@ -724,7 +801,7 @@
                 if (!nm) { note.textContent = 'Give it a name.'; name.focus(); return; }
                 go.disabled = true; note.textContent = 'Making it…';
                 try {
-                    const r = await fetch(`${base}/actor/agents`, { method: 'POST', credentials: 'omit', headers: { Accept: 'application/json', 'Content-Type': 'application/json', ...headers() }, body: JSON.stringify({ name: nm, instructions }) });
+                    const r = await ovFetch(`${base}/actor/agents`, { method: 'POST', credentials: 'omit', headers: { Accept: 'application/json', 'Content-Type': 'application/json', ...headers() }, body: JSON.stringify({ name: nm, instructions }) });
                     const j = await r.json().catch(() => ({}));
                     if (!r.ok) throw new Error(j.detail || j.error || (r.status === 404 ? 'Make it on OpenVibe.Actor for now.' : 'It was not made.'));
                     sheet.remove();
@@ -779,7 +856,7 @@
                 if (id === worn()) return;
                 note.textContent = 'Putting it on…';
                 try {
-                    const r = await fetch(`${base}/actor/face`, { method: 'POST', credentials: 'omit', headers: json(), body: JSON.stringify({ face: id }) });
+                    const r = await ovFetch(`${base}/actor/face`, { method: 'POST', credentials: 'omit', headers: json(), body: JSON.stringify({ face: id }) });
                     if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j.detail || j.error || 'That picture did not go on.'); }
                     agentAt = 0; await loadAgent();
                     note.textContent = ''; paint(); repaint();
@@ -792,7 +869,7 @@
                 go.disabled = true; note.textContent = 'Drawing three pictures…';
                 const mark = root.OVMark && typeof root.OVMark.busy === 'function' ? (() => { try { return root.OVMark.busy(go); } catch { return null; } })() : null;
                 try {
-                    const r = await fetch(`${base}/actor/pictures/generate`, { method: 'POST', credentials: 'omit', headers: json(),
+                    const r = await ovFetch(`${base}/actor/pictures/generate`, { method: 'POST', credentials: 'omit', headers: json(),
                         body: JSON.stringify({ name: agentName(), description: words.value.trim().slice(0, 200) || undefined, style, n: 3 }) });
                     const j = await r.json().catch(() => ({}));
                     if (!r.ok) throw new Error(j.detail || j.error || 'The pictures did not come. Try again in a moment.');
@@ -805,7 +882,7 @@
                     if (mark && mark.fail) mark.fail();
                 } finally { go.disabled = false; }
             });
-            fetch(`${base}/actor/pictures`, { credentials: 'omit', headers: { Accept: 'application/json', ...headers() } })
+            ovFetch(`${base}/actor/pictures`, { credentials: 'omit', headers: { Accept: 'application/json', ...headers() } })
                 .then((r) => (r.ok ? r.json() : null)).then((j) => {
                     if (!j || !sec.isConnected) return;
                     list = Array.isArray(j.faces) ? j.faces.filter((p) => p && httpsUrl(p.url)) : [];
@@ -985,7 +1062,7 @@
                     [...box2.querySelectorAll('button')].forEach((x) => { x.disabled = true; });
                     try {
                         if (it) {
-                            const res = await fetch(`${actionsBase}/api/v1/me/actions/${encodeURIComponent(it.service)}/${encodeURIComponent(it.id)}/${id}`, { method: 'POST', credentials: 'omit', headers: { Accept: 'application/json', 'Content-Type': 'application/json', ...headers() }, body: '{}' });
+                            const res = await ovFetch(`${actionsBase}/api/v1/me/actions/${encodeURIComponent(it.service)}/${encodeURIComponent(it.id)}/${id}`, { method: 'POST', credentials: 'omit', headers: { Accept: 'application/json', 'Content-Type': 'application/json', ...headers() }, body: '{}' });
                             if (!res.ok) { const j = await res.json().catch(() => ({})); throw new Error(j.detail || j.error || j.title || `That did not go through (${res.status})`); }
                         } else await api(`/${encodeURIComponent(r.ref || r.id)}/approvals/${encodeURIComponent(w.approval)}`, { method: 'POST', body: JSON.stringify({ answer: id }) });
                         say(id === 'approve' ? 'Approved' : 'Declined');
@@ -1124,6 +1201,7 @@
                 // Your words came back as a step: the stand-in goes. Your agent's first words: the typing goes.
                 if (s.kind === 'message' && (s.from === 'person') && how.said) { const said = thread.querySelector(':scope > .is-said'); if (said) said.remove(); }
                 if (wait && !(s.kind === 'message' && s.from === 'person')) { wait.remove(); wait = null; }
+                if (state.steps.has(s.seq) && lateChild(state.steps.get(s.seq).dataset, s)) return;
                 if (state.steps.has(s.seq)) { const old = state.steps.get(s.seq); const n = stepNode(s); const g = old.closest('.ovr-tools'); old.replaceWith(n); state.steps.set(s.seq, n); paintGroup(g); return; }
                 const wasNear = thread.scrollHeight - thread.scrollTop - thread.clientHeight < 160;
                 const none = thread.querySelector(':scope > .ovr-none'); if (none) none.remove();
@@ -1148,15 +1226,80 @@
             if (isEnd(state.run)) return;
             const last = Math.max(0, ...state.steps.keys());
             state.abort = new AbortController();
+            let rereading = false;
+            let ended = false;
             state.stopStream = follow({ url: `${base}/runs/${encodeURIComponent(ref)}/events`, headers: headers(), after: last, signal: state.abort.signal,
+                onClose() {
+                    // Stream closed without an end: re-read the run and its stored steps (the open() read
+                    // above), replaying any tail the stream missed before the one terminal transition;
+                    // finished runs take the end event's path, running ones leave the reconnect loop alone.
+                    if (gen !== state.gen || rereading || ended) return;
+                    rereading = true;
+                    Promise.all([api(`/${encodeURIComponent(ref)}`), api(`/${encodeURIComponent(ref)}/steps?limit=200`)]).then(([r, page]) => {
+                        rereading = false;
+                        if (gen !== state.gen || ended || !r || !isEnd(r)) return;
+                        ended = true;
+                        (page.steps || []).forEach(add);
+                        paintHead(r); flushQueue();
+                        const stop = state.stopStream; state.stopStream = null; if (stop) stop();
+                    }).catch(() => { rereading = false; });
+                },
                 onEvent(event, d) {
                     if (gen !== state.gen) return 'end';
                     if (event === 'step' && d && d.step) add(d.step);
                     else if (event === 'delta' && d && state.steps.has(d.seq)) { const w = state.steps.get(d.seq).querySelector('.ovr-words'); if (w) w.append(document.createTextNode(String(d.text || ''))); }
                     else if (event === 'run' && d && d.run) { paintHead(d.run); flushQueue(); }
-                    else if (event === 'end') { if (state.run) paintHead({ ...state.run, status: (d && d.status) || 'done' }); flushQueue(); return 'end'; }
+                    else if (event === 'end') { if (ended) return 'end'; ended = true; if (state.run) paintHead({ ...state.run, status: (d && d.status) || 'done' }); flushQueue(); return 'end'; }
                     return null;
                 } });
+        }
+
+        // A sub-agent's own steps (plan 126): structured sub_steps on a step's result or itself, one nested row
+        // each with its title and state (Done., Failed., or no result recorded: never a success it did not report).
+        function subStepsOf(value) {
+            if (!value || typeof value !== 'object' || !Array.isArray(value.list)) return null;
+            const list = value.list.slice(0, 12).filter((st) => st && typeof st === 'object' && typeof st.title === 'string' && st.title.trim()).map((st) => {
+                const title = String(st.title).replace(/\s+/g, ' ').trim().slice(0, 160);
+                const full = typeof st.full === 'string' && st.full.trim() ? String(st.full).replace(/\s+/g, ' ').trim().slice(0, 1200) : title;
+                return { title, full, ok: st.ok === true ? true : st.ok === false ? false : null };
+            });
+            const more = Number.isInteger(value.more) && value.more > 0 ? value.more : 0;
+            return list.length || more ? { list, more } : null;
+        }
+        function paintSubSteps(n, s) {
+            const raw = s && (s.sub_steps || (s.result && typeof s.result === 'object' ? s.result.sub_steps : null));
+            const sub = subStepsOf(raw);
+            if (!sub) return;
+            const box = el('div', 'ovr-substeps');
+            box.setAttribute('role', 'group'); box.setAttribute('aria-label', 'Sub-agent steps');
+            for (const st of sub.list) {
+                const state = st.ok === true ? 'ok' : st.ok === false ? 'fail' : 'none';
+                const word = st.ok === true ? 'Done.' : st.ok === false ? 'Failed.' : 'No result was recorded for this step.';
+                const row = el('details', `ovr-step is-row is-substep is-${state}`);
+                const sm = el('summary', 'ovr-row-step');
+                sm.append(svg('child'), el('span', 'ovr-substep-t', st.title));
+                row.appendChild(sm);
+                const body = el('p', 'ovr-substep-body');
+                body.append(el('b', '', word), document.createTextNode(` ${st.full}`));
+                row.appendChild(body);
+                box.appendChild(row);
+            }
+            if (sub.more) box.appendChild(el('p', 'ovr-substep-more', `And ${sub.more} more step${sub.more === 1 ? '' : 's'} by the sub-agent`));
+            n.appendChild(box);
+        }
+
+        // agents.step@1 1.4.0 (plan 126, Q9): the child run's state under its row, from CHILD and never from TEXT: where it
+        // is, what it does or waits for (an approval says to open it), its answer, and who ran it, its steps and spend.
+        function paintChild(n, line, c) {
+            n.classList.add(`is-child-${c.status}`);
+            n.dataset.childRun = c.run_id; n.dataset.childEnd = c.ended ? c.status : '';
+            line.append(el('i', `ovr-child-st is-${c.tone}`, c.word));
+            const box = el('div', 'ovr-child');
+            if (c.doing) box.append(el('p', 'ovr-child-doing', c.doing));
+            if (c.wait) box.append(el('p', 'ovr-child-wait', c.wait));
+            if (c.answer) box.append(el('p', 'ovr-child-answer', c.answer));
+            if (c.meta) box.append(el('small', 'ovr-child-meta', c.meta));
+            if (box.childNodes.length) n.append(box);
         }
 
         function stepNode(s) {
@@ -1200,15 +1343,25 @@
                 return n;
             }
             // tool, child, file: one quiet row
-            const n = el(s.text && s.kind === 'tool' ? 'details' : 'div', `ovr-step is-row is-${s.kind}${s.status === 'running' ? ' is-running' : s.status === 'failed' ? ' is-failed' : ''}`);
+            const kid = childOf(s);
+            const st = kid ? (kid.live ? 'running' : kid.status) : s.status;
+            const n = el(s.text && s.kind === 'tool' ? 'details' : 'div', `ovr-step is-row is-${s.kind}${st === 'running' ? ' is-running' : st === 'failed' ? ' is-failed' : ''}`);
             const line = el(s.text && s.kind === 'tool' ? 'summary' : 'div', 'ovr-row-step');
             const glyph = G[s.glyph] ? s.glyph : s.kind === 'child' ? 'child' : s.kind === 'file' ? 'file' : 'tool';
-            line.append(svg(glyph), el('span', '', s.title || (s.tool_call && s.tool_call.name) || (s.kind === 'file' ? s.text : s.kind === 'child' ? 'A helper took part of the work' : 'A step')));
-            if (s.status === 'running') line.append(el('i', 'ovr-pulse'));
-            if (s.status === 'failed') line.append(svg('x', 'ovr-fail'));
+            line.append(svg(glyph), el('span', '', s.title || (kid && kid.title) || (s.tool_call && s.tool_call.name) || (s.kind === 'file' ? s.text : s.kind === 'child' ? 'A helper took part of the work' : 'A step')));
+            if (kid ? kid.live : s.status === 'running') line.append(el('i', 'ovr-pulse'));
+            if (!kid && s.status === 'failed') line.append(svg('x', 'ovr-fail'));
             n.append(line);
             if (s.text && s.kind === 'tool') n.append(words(s.text));
-            if (s.kind === 'child' && s.child_run) { n.classList.add('is-link'); n.addEventListener('click', () => open(s.child_run)); }
+            if (kid) paintChild(n, line, kid);
+            const to = (kid && kid.ref) || (s.kind === 'child' && s.child_run);
+            if (to) {
+                n.classList.add('is-link'); n.setAttribute('role', 'button'); n.tabIndex = 0;
+                // A sub-agent's own steps inside the row (paintSubSteps) open in place: a tap or a key on one is not the row's.
+                n.addEventListener('click', (e) => { if (e.target instanceof Element && e.target.closest('.ovr-substeps')) return; open(to); });
+                n.addEventListener('keydown', (e) => { if (e.target !== n) return; if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(to); } });
+            }
+            paintSubSteps(n, s);
             return n;
         }
         function cardFor(n, s) {

@@ -52,18 +52,21 @@
             if (len < 2 || i + 2 + len > bytes.length) break;
             if (marker === 0xEB) {                                          // APP11
                 const seg = bytes.subarray(i + 4, i + 2 + len);
-                // 'JP' + APP11 id + CI(2) + En(2) + LBox(4) = 12-byte header, then the box stream.
+                // CI 'JP'(2) + En(2) + Z(4), then every segment repeats the superbox's LBox(4) + TBox(4) (+ XLBox(8)
+                // when LBox is 1). The first segment keeps that box header; a later one continues the payload,
+                // so its repeated header is dropped (kept, it would put 8 stray bytes inside whatever box crosses).
                 if (seg.length > 16 && seg[0] === 0x4A && seg[1] === 0x50 && seg[2] === 0x02 && seg[3] === 0x11) {
-                    parts.push(seg.subarray(12));
+                    parts.push({ z: be32(seg, 4), box: seg.subarray(8), body: seg.subarray(be32(seg, 8) === 1 ? 24 : 16) });
                 }
             }
             i += 2 + len;
         }
         if (!parts.length) return null;
-        const total = parts.reduce((n, p) => n + p.length, 0);
-        const stream = new Uint8Array(total);
+        // In sequence order (Z); the first segment brings the box header, the others only their payload.
+        const pieces = parts.sort((a, b) => a.z - b.z).map((p, k) => (k ? p.body : p.box));
+        const stream = new Uint8Array(pieces.reduce((n, p) => n + p.length, 0));
         let off = 0;
-        for (const p of parts) { stream.set(p, off); off += p.length; }
+        for (const p of pieces) { stream.set(p, off); off += p.length; }
         return stream;
     }
 
@@ -108,13 +111,13 @@
             }
             // The bytes the claim's assertion hash covers: the parent jumb box's payload (this jumd box plus
             // its data boxes — verified against c2patool output), falling back to jumd box + sibling cbor box.
-            let data = null;
+            let data = null, inJumb = false;
             if (i >= 8 && ascii(stream, i - 4, 4) === 'jumb') {
                 const pLen = be32(stream, i - 8);
-                if (pLen >= 8 + boxLen && i - 8 + pLen <= stream.length) data = stream.subarray(i, i - 8 + pLen);
+                if (pLen >= 8 + boxLen && i - 8 + pLen <= stream.length) { data = stream.subarray(i, i - 8 + pLen); inJumb = true; }
             }
             if (!data && cbor) data = stream.subarray(i, j + cbor.length + 8);
-            found.push({ label, ctype, hashLabel, cbor, data });
+            found.push({ label, ctype, hashLabel, cbor, data, at: i, end: inJumb ? i + data.length : null });
         }
         return found;
     }
@@ -215,7 +218,12 @@
         const stream = jumbfStream(bytes);
         if (!stream) return base;
         const invalid = (reason, extra = {}) => ({ ...base, status: 'invalid', reason, ...extra });
-        const boxes = collectAssertions(stream);
+        const all = collectAssertions(stream);
+        // The store also carries the manifests of the picture's ingredients (c2patool adds a signed source as the
+        // parent); the active manifest is the last one, and only its own boxes describe this file.
+        const manifests = all.filter((b) => (b.ctype === 'c2ma' || b.ctype === 'c2um') && b.end != null);
+        const active = manifests[manifests.length - 1];
+        const boxes = active ? all.filter((b) => b.at > active.at && b.at < active.end) : all;
         const byLabel = new Map();
         for (const b of boxes) if (!byLabel.has(b.label)) byLabel.set(b.label, b);
         const claimBox = boxes.find((b) => b.ctype === 'c2cl' && b.cbor) || byLabel.get('c2pa.claim.v2');
@@ -228,11 +236,7 @@
         let assertionsOk = true;
         const named = [...(claim.created_assertions || []), ...(claim.gathered_assertions || [])];
         for (const entry of named) {
-            // c2pa.thumbnail.* are c2patool's embedded-thumbnail bookkeeping; its thumbnail.claim hash covers
-            // bytes that are not the embedded box span (checked against real c2patool output: no span of the
-            // embedded box matches), so they are not part of the binding this verifier requires. Every other
-            // assertion the claim names must hash to the claim's hash.
-            if (assertionName(entry.url).startsWith('c2pa.thumbnail.')) continue;
+            // Every assertion the claim names, thumbnails included, must hash to the claim's hash.
             const box = byLabel.get(assertionName(entry.url));
             if (!box || !box.data) { assertionsOk = false; break; }
             const digest = await sha256(box.data);

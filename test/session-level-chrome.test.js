@@ -65,6 +65,22 @@ async function until(p, expr, ms = 8000) { const end = Date.now() + ms; while (D
             const tops = kids.map((x) => Math.round(x.getBoundingClientRect().top)); return Math.max(...tops) - Math.min(...tops); })()`);
         assert.ok(row <= 6, `the row stays one line (${row})`);
 
+        // The running-session context is the flexible chip, not the fixed approval or mode controls.
+        // Give its mounted label a long synthetic name without changing the picker or the approval state.
+        const long = await p.evaluate(`(() => {
+            const row = document.querySelector('.ovse-ctxrow');
+            const chip = row.querySelector('.ovse-ctx');
+            const name = chip.hidden ? row.querySelector('.ovse-ctxinfo') : chip.querySelector('span');
+            const previous = name.textContent; name.textContent = 'N'.repeat(60);
+            const visible = [...row.children].filter(x => !x.hidden && x.getBoundingClientRect().width > 0);
+            const r = row.getBoundingClientRect(), boxes = visible.map(x => x.getBoundingClientRect());
+            const style = getComputedStyle(name), tops = boxes.map(x => Math.round(x.top));
+            const result = { delta: Math.max(...tops) - Math.min(...tops), inside: boxes.every(x => x.left >= r.left - 1 && x.right <= r.right + 1),
+                ellipsis: style.textOverflow === 'ellipsis' && style.whiteSpace === 'nowrap' && name.scrollWidth > name.clientWidth && name.clientWidth > 0 };
+            name.textContent = previous; return result;
+        })()`);
+        assert.ok(long.delta <= 6 && long.inside && long.ellipsis, `long context stays on one line and ellipsizes: ${JSON.stringify(long)}`);
+
         await p.evaluate("document.querySelector('.ovse-level').click()");
         const sheet = await until(p, "(() => { const s = document.querySelector('.ovp.is-in'); return s && s.querySelectorAll('.ovp-row').length === 4 && { rows: [...s.querySelectorAll('.ovp-row b')].map((b) => b.textContent), intro: s.querySelector('.ovp-intro').textContent }; })()");
         assert.deepStrictEqual(sheet.rows, ['Asks first', 'Edits on its own', 'A reviewer approves', 'Full']);

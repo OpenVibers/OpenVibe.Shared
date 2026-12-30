@@ -204,7 +204,7 @@ ${L ? `<section class="ovst-sec" aria-labelledby="h-live"><h2 id="h-live">${mark
 ${A ? `<section class="ovst-sec" aria-labelledby="h-acc"><h2 id="h-acc">New accounts a day</h2>${bars(A.daily, 'New accounts', '', chart)}</section>` : ''}
 ${C ? `<section class="ovst-sec" aria-labelledby="h-coins"><h2 id="h-coins">OpenCoins</h2><p class="ovst-fine">The coin people earn across every OpenVibe site, for watching, chatting and using the tools.</p><div class="ovst-minis">${[['Earned', fmt(C.earned)], ['Spent', fmt(C.spent)], ['Wallets holding coins', fmt(C.holders)], ['Transactions', fmt(C.transactions)]].map(([l, v]) => `<div class="ovst-mini"><b>${v}</b><span>${esc(l)}</span></div>`).join('')}</div>${bars(C.daily, 'OpenCoins earned', '', chart)}</section>` : ''}
 ${busy ? `<section class="ovst-sec" aria-labelledby="h-busy"><h2 id="h-busy">Busiest routes, 24 hours</h2><p class="ovst-fine">Pages and API routes, by their template (never a real address), with plumbing left out.</p><div class="ovst-scroll"><table class="ovst-busy"><thead><tr><th>Route</th><th>Service</th><th>Requests</th></tr></thead><tbody>${busy}</tbody></table></div></section>` : ''}
-<section class="ovst-sec ovst-how" aria-labelledby="h-how"><h2 id="h-how">How these are counted</h2><p class="ovst-fine">${esc(d.note || '')} Accounts leave out guests and banned accounts. Nothing here names or follows anyone. Reuse anything: <a href="${API}/api/v1/stats?days=${days}"><code>/api/v1/stats</code></a> answers the same numbers as JSON, open to every site and agent.</p></section>
+<section class="ovst-sec ovst-how" aria-labelledby="h-how"><h2 id="h-how">How these are counted</h2><p class="ovst-fine">${esc(d.note || '')} Accounts leave out anons and banned accounts. Nothing here names or follows anyone. Reuse anything: <a href="${API}/api/v1/stats?days=${days}"><code>/api/v1/stats</code></a> answers the same numbers as JSON, open to every site and agent.</p></section>
 </main>`;
 }
 
@@ -305,11 +305,12 @@ ${head}
 <meta name="robots" content="index, follow"><link rel="alternate" type="application/json" href="${API}/api/v1/stats?days=${days}" title="These numbers as JSON">
 ${appIcon}
 <meta name="color-scheme" content="dark light"><script type="application/ld+json">${ld}</script>
+${require('./shell').firstPaint()}
 <script src="/shared/theme-loader.js" defer></script><style>*,*::before,*::after{box-sizing:border-box}body{margin:0;background:var(--bg-primary,#0a0f1c);color:var(--text-primary,#e6edf7);font-family:Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif}a{color:var(--accent,#3b82f6)}
 ${icons.CSS}
 ${CSS}</style></head><body>
 ${require('./frame').noscriptNav({ name: site.name || 'OpenVibe' })}
-${article(data, days, { now })}${require('./footer').ssr({ service: id, variant: 'compact' })}
+${article(data, days, { now })}${require('./footer-server').ssr({ service: id, variant: 'compact' })}
 <script src="/shared/navbar.js" defer></script><script src="/shared/footer.js" defer></script>
 <script>addEventListener('DOMContentLoaded',function(){var t=null;try{t=(document.cookie.match(/(?:^|; )ov_token=([^;]*)/)||[])[1]||localStorage.getItem('ov_token')}catch(e){}
 try{OpenVibeNavbar.init({service:${JSON.stringify(id)},apiBase:'https://openvibe.network',token:t?decodeURIComponent(t):null})}catch(e){}

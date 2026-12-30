@@ -22,6 +22,36 @@
  */
 (function (root) {
     'use strict';
+    // BEGIN network origin policy (scripts/build-network-origin.js)
+    function ovNetworkQuiet(scope = globalThis) {
+        return scope.OV_LOCAL_QUIET === true || scope.window?.OV_LOCAL_QUIET === true;
+    }
+    function ovNetworkNamed(scope) {
+        return (scope.document || scope.window?.document)?.documentElement?.getAttribute?.('data-ov-network') || scope.OV_NETWORK_ORIGIN;
+    }
+    function ovNetworkBase(value, scope) {
+        const here = scope.location || scope.window?.location;
+        try {
+            const base = new URL(value, here?.href || here?.origin);
+            return /^https?:$/.test(base.protocol) && !base.username && !base.password && !/(^|\.)openvibe\.network$/i.test(base.hostname) ? base : null;
+        } catch { return null; }
+    }
+    function ovNetworkUrl(input, scope = globalThis) {
+        if (!ovNetworkQuiet(scope)) return input;
+        const raw = typeof input === 'string' ? input : input?.url || input?.href;
+        if (typeof raw !== 'string' || !/^(?:https?:)?\/\/openvibe\.network(?::\d+)?(?:[/?#]|$)/i.test(raw)) return input;
+        const named = ovNetworkNamed(scope);
+        const base = typeof named === 'string' && named.trim() && ovNetworkBase(named.trim(), scope);
+        if (!base) return null;
+        try {
+            const asked = new URL(raw, 'https://openvibe.network');
+            const next = base.origin + base.pathname.replace(/\/+$/, '') + asked.pathname + asked.search + asked.hash;
+            if (typeof input === 'string') return next;
+            if (typeof Request === 'function' && input instanceof Request) return new Request(next, input);
+            return new URL(next);
+        } catch { return null; }
+    }
+    // END network origin policy
     // BEGIN username helpers (scripts/build-usernames.js)
     function ovAccountLabel(p) {
         const u = p?.username, d = p?.display_name;
@@ -31,7 +61,7 @@
     }
     // END username helpers
 
-    const CSS_REV = { 'ov-chat-cards.css': '6d5fd552ed1c' };
+    const CSS_REV = { 'ov-chat-cards.css': '22f0795f09cd' };
     // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function cssLink(id, file, rev, d) {
@@ -50,6 +80,23 @@
     const LIVE_RE = /^\s*\u{1F534}\s*(.+?) is live\. Share the stream:\s*(https?:\/\/\S+)\s*$/u;
     const RUNDOWN_RE = /^\s*\u{1F4F0}\s*(.+?):\s*[“"](.+)[”"]\s+(?:→|at)\s+(https?:\/\/\S+)\s*$/u;
     const SHIPPED_RE = /^\s*\u{1F680}\s*(\d+)\s+updates?\s+shipped:?\s*(.*)$/su;
+    // The same visitor-title rule; chat cards may precede the footer.
+    // BEGIN switched-off title rule
+    // A feature behind an operator's switch is not visitor news yet. Lettered media-plane steps count too.
+    function isSwitchedOff(entry) {
+        const titles = typeof entry === 'string' ? [entry] : [entry?.subject, entry?.plain];
+        return titles.some((title) => {
+            const s = String(title || '').trim();
+            return /\bbehind\s+(?:the\s+)?(?:switch\s+)?[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+\b|\((?:still|switched)\s+off(?:\s+for\s+now)?\)/.test(s)
+                || /^(?:(?:OpenVibe[. ])?[A-Z][\w.-]*:\s+)?Media plane step \d+[a-z]?\b/.test(s);
+        });
+    }
+    // END switched-off title rule
+    function visibleShipped(c) {
+        const switchedOff = root.OpenVibeShipped?.isSwitchedOff || isSwitchedOff;
+        const items = c.items.filter((title) => !switchedOff(title));
+        return { ...c, count: Math.max(items.length, c.count - (c.items.length - items.length)), items };
+    }
     const FOLD_MS = 15 * 60 * 1000;
     const kinds = new Map();   // kind → { match, render }
 
@@ -103,7 +150,7 @@
         const sh = text.match(SHIPPED_RE);
         if (sh) {
             const items = sh[2].split(/\s+·\s+/).map((x) => x.trim()).filter(Boolean).slice(0, 40);
-            return { kind: 'shipped', id: m.id, at, count: Number(sh[1]) || items.length, items, key: 'shipped' };
+            return visibleShipped({ kind: 'shipped', id: m.id, at, count: Number(sh[1]) || items.length, items, key: 'shipped' });
         }
         return null;
     }
@@ -142,13 +189,15 @@
         const body = h('div', 'ovcc-b');
         const line = h('div', 'ovcc-l');
         if (c.kind === 'live') {
-            if (c.subject) { const img = h('img'); img.alt = ''; img.loading = 'lazy'; img.decoding = 'async'; img.src = `https://openvibe.network/avatar/u/${c.subject}?s=64`; img.onerror = () => img.remove(); ic.append(img); }
-            else if (c.username && /^[A-Za-z0-9_]{2,32}$/.test(String(c.username))) { const img = h('img'); img.alt = ''; img.loading = 'lazy'; img.decoding = 'async'; img.src = `https://openvibe.network/avatar/${encodeURIComponent(c.username)}?s=64`; img.onerror = () => img.remove(); ic.append(img); }
+            if (c.subject) { const img = h('img'); img.alt = ''; img.loading = 'lazy'; img.decoding = 'async'; const src = ovNetworkUrl(`https://openvibe.network/avatar/u/${c.subject}?s=64`); if (src) img.src = src; img.onerror = () => img.remove(); ic.append(img); }
+            else if (c.username && /^[A-Za-z0-9_]{2,32}$/.test(String(c.username))) { const img = h('img'); img.alt = ''; img.loading = 'lazy'; img.decoding = 'async'; const src = ovNetworkUrl(`https://openvibe.network/avatar/${encodeURIComponent(c.username)}?s=64`); if (src) img.src = src; img.onerror = () => img.remove(); ic.append(img); }
             line.append(h('b', '', c.name), h('span', '', opts.here ? 'went live' : 'is live'));
         } else if (c.kind === 'rundown') {
             ic.innerHTML = SVG.news;
             line.append(h('b', '', c.name), h('span', '', 'on The Rundown'));
         } else if (c.kind === 'shipped') {
+            c = visibleShipped(c);
+            if (!c.count) { card.hidden = true; card.style.display = 'none'; }
             ic.innerHTML = SVG.rocket;
             const d = h('details'); const sum = h('summary');
             sum.append(h('span', 'ovcc-n', `${c.count} update${c.count === 1 ? '' : 's'} shipped`)); if (time) sum.append(h('span', 'ovcc-t', time));
@@ -183,7 +232,9 @@
         const p = prev.__ovcc;
         const t = new Date(c.at || Date.now()).getTime(), pt = Number(prev.dataset.ovccAt) || 0;
         if (c.kind === 'shipped' && p.kind === 'shipped' && Math.abs(t - pt) < 6 * 3600e3) {
+            c = visibleShipped(c);
             p.count += c.count; p.items = p.items.concat(c.items).slice(0, 80);
+            prev.hidden = !p.count; prev.style.display = p.count ? '' : 'none';
             const n = prev.querySelector('.ovcc-n'); if (n) n.textContent = `${p.count} update${p.count === 1 ? '' : 's'} shipped`;
             const ul = prev.querySelector('ul'); if (ul) c.items.forEach((x) => ul.append(h('li', '', x)));
             const pv = prev.querySelector('.ovcc-pv'); if (pv) pv.textContent = p.items.slice(0, 3).join(' · ');
@@ -196,7 +247,7 @@
             const who = prev.querySelector('.ovcc-l b'); if (who) who.textContent = c.name;
             const go = prev.querySelector('.ovcc-go'); if (go) { go.href = c.url; go.setAttribute('aria-label', `Watch ${c.name}`); }
             const face = prev.querySelector('.ovcc-ic img');
-            if (face && (c.subject || c.username)) face.src = c.subject ? `https://openvibe.network/avatar/u/${c.subject}?s=64` : `https://openvibe.network/avatar/${encodeURIComponent(c.username)}?s=64`;
+            if (face && (c.subject || c.username)) { const src = ovNetworkUrl(c.subject ? `https://openvibe.network/avatar/u/${c.subject}?s=64` : `https://openvibe.network/avatar/${encodeURIComponent(c.username)}?s=64`); if (src) face.src = src; else face.removeAttribute('src'); }
             p.name = c.name; p.url = c.url; p.username = c.username; p.subject = c.subject;
             prev.dataset.ovccAt = String(t); return true;
         }

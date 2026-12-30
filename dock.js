@@ -15,6 +15,45 @@
  */
 (function (root) {
     'use strict';
+    // BEGIN network origin policy (scripts/build-network-origin.js)
+    function ovNetworkQuiet(scope = globalThis) {
+        return scope.OV_LOCAL_QUIET === true || scope.window?.OV_LOCAL_QUIET === true;
+    }
+    function ovNetworkNamed(scope) {
+        return (scope.document || scope.window?.document)?.documentElement?.getAttribute?.('data-ov-network') || scope.OV_NETWORK_ORIGIN;
+    }
+    function ovNetworkBase(value, scope) {
+        const here = scope.location || scope.window?.location;
+        try {
+            const base = new URL(value, here?.href || here?.origin);
+            return /^https?:$/.test(base.protocol) && !base.username && !base.password && !/(^|\.)openvibe\.network$/i.test(base.hostname) ? base : null;
+        } catch { return null; }
+    }
+    function ovNetworkUrl(input, scope = globalThis) {
+        if (!ovNetworkQuiet(scope)) return input;
+        const raw = typeof input === 'string' ? input : input?.url || input?.href;
+        if (typeof raw !== 'string' || !/^(?:https?:)?\/\/openvibe\.network(?::\d+)?(?:[/?#]|$)/i.test(raw)) return input;
+        const named = ovNetworkNamed(scope);
+        const base = typeof named === 'string' && named.trim() && ovNetworkBase(named.trim(), scope);
+        if (!base) return null;
+        try {
+            const asked = new URL(raw, 'https://openvibe.network');
+            const next = base.origin + base.pathname.replace(/\/+$/, '') + asked.pathname + asked.search + asked.hash;
+            if (typeof input === 'string') return next;
+            if (typeof Request === 'function' && input instanceof Request) return new Request(next, input);
+            return new URL(next);
+        } catch { return null; }
+    }
+    function ovNetworkFetch(fetcher, input, ...args) {
+        const url = ovNetworkUrl(input);
+        return url === null ? Promise.reject(new TypeError('Network unavailable on this quiet page')) : fetcher(url, ...args);
+    }
+    function ovNetworkAsset(input) {
+        return ovNetworkQuiet() && typeof input === 'string' && input.startsWith('https://openvibe.network/shared/')
+            ? input.slice('https://openvibe.network'.length) : input;
+    }
+    function ovFetch(...args) { return ovNetworkFetch((...xs) => fetch(...xs), ...args); }
+    // END network origin policy
     // BEGIN username helpers (scripts/build-usernames.js)
     function ovAccountLabel(p) {
         const u = p?.username, d = p?.display_name;
@@ -88,6 +127,7 @@
         send: '<path d="M12 20.7V4.2M3.7 12.4l8.3-8.3l8.3 8.3"/>',   // 4.220.0: the registry's (openvibe-shared/glyphs), as Vibe's box
         vibe: '<path d="M12 4.5a7.5 7.5 0 0 1 6.4 11.4L19.5 19.5l-3.6-1.1A7.5 7.5 0 1 1 12 4.5z"/><path d="M9 11.5h.01M12 11.5h.01M15 11.5h.01"/>',
         clock: '<circle cx="12" cy="13" r="7.5"/><path d="M12 9.5V13l2.5 1.5M9.5 3h5"/>',
+        report: '<path d="M7 3.5h7l4 4v13H7z"/><path d="M14 3.5v4h4M9.5 12.5h6M9.5 16h6"/>',
         // 4.220.0: the registry's pencil (openvibe-shared/glyphs), for a message's Edit.
         pencil: '<path d="M11.9 19.6h8.4M16.1 4.2a2 2 0 0 1 2.8 2.8L7.2 18.7l-3.7 0.9l0.9-3.7Z"/>',
     };
@@ -103,7 +143,10 @@
 
     const state = () => (doc && doc.state) || DEFAULT_STATE;
     const counts = () => (doc && doc.counts) || {};
-    const sibling = (name) => (typeof o.sibling === 'function' ? o.sibling(name) : `https://openvibe.network/shared/${name}`);
+    const sibling = (name) => (typeof o.sibling === 'function' ? o.sibling(name) : ovNetworkAsset(`https://openvibe.network/shared/${name}`));
+    // 12-23 (plan 46): every file the Dock fetches from beside itself goes by its content hash (DOCK_REV), the Chat look,
+    // the picker and the composer too; without it a release reached a phone from a day-old edge copy.
+    const siblingRev = (name) => sibling(name) + (DOCK_REV[name] ? `?v=${DOCK_REV[name]}` : '');
     // K-D3: the agent stream is OpenVibe.Codes' (it mints the view ticket with the person's own token) and the one
     // timeline behind the Dock is OpenVibe.Actor's (design 2026-11-07). On a site both go through Network's frame
     // relay: every site's connect-src allows openvibe.network and refuses openvibe.codes and openvibe.actor. A test
@@ -117,7 +160,7 @@
         const base = String(o.apiBase || 'https://openvibe.network').replace(/\/+$/, '');
         const t = await tokenOf();
         const headers = { accept: 'application/json', ...(init.body ? { 'content-type': 'application/json' } : {}), ...(t ? { authorization: `Bearer ${t}` } : {}) };
-        const r = await fetch(base + path, { ...init, headers, credentials: 'omit' });
+        const r = await ovFetch(base + path, { ...init, headers, credentials: 'omit' });
         return r.ok ? r.json() : null;
     }
     /** A token may be a string, a sync function or an async function (the extension refreshes it). */
@@ -144,7 +187,7 @@
     }
 
     // Each sibling's content hash (scripts/sibling-revs.js writes it), so a release gives each a new URL.
-    const DOCK_REV = { 'ov-chat-cards.js': '2c29cbdd785b', 'ov-tabs.js': 'bbf1fe8ebd07', 'dock-vibe.js': 'e0e041cd1897', 'dock-code.js': 'ba1b159899ae', 'dock-mount.js': 'c5fca805030f', 'dock-runs.js': '3ff0c3bcaa8f', 'ai-marks-client.js': 'f4a880a9f206', 'action-center.js': '7406b2140772', 'dock-timeline.js': '4ffacf69e9df', 'dock-actor.js': 'b9c4f7453144', 'dock-agent.js': 'b63cd2cdbfab', 'dock-timer.js': 'ad50f65c80e6', 'dock-share.js': 'b4a37eaf16c0', 'dock-card.js': '40e27865adb6', 'dock-chat-edits.js': '6cf8c6b6daa5', 'ov-linkcard.js': '5559062fcb6a', 'dock.css': '7df3cc10c4d5' };
+    const DOCK_REV = { 'ov-chat-cards.js': '3e5da6ed4354', 'ov-tabs.js': 'bbf1fe8ebd07', 'dock-vibe.js': '90e809164b9d', 'dock-code.js': 'e94e0f7579a7', 'dock-mount.js': 'c5fca805030f', 'dock-runs.js': 'ef15ae7335d0', 'ai-marks-client.js': 'f4a880a9f206', 'action-center.js': 'db16a8e9672a', 'dock-timeline.js': 'e51bb55c87c7', 'dock-actor.js': 'a97482f290e5', 'dock-agent.js': '5a3b26ae33b8', 'dock-timer.js': 'ad50f65c80e6', 'dock-share.js': 'b4a37eaf16c0', 'dock-card.js': '40e27865adb6', 'dock-chat-edits.js': '6cf8c6b6daa5', 'ov-linkcard.js': 'd1b1a744bc75', 'dock.css': '879bb0a18af9', 'ov-chat-embed.js': '543fc055b615', 'ov-picker.js': '38d9abc082e4', 'ov-composer.js': 'ff06fbe6f325' };
     function load(src, test) {
         return new Promise((ok) => {
             if (test()) return ok(true);
@@ -205,14 +248,14 @@
         }
         if (id === 'chats') { chats.panel = panel; mounts.chats = mounts.chats || { refresh: null }; if (chats.draft) return chatList(); if (chatAppOk()) { leaveChat(); return chatApp(panel); } const thread = state().chat || chats.view?.id; return thread ? openChat(thread, false) : chatList(); }
         // The Agent panel reads the step.
-        if (mounts[id]) { if (mounts[id].refresh) mounts[id].refresh(); if (mounts[id + 'Timeline']) mounts[id + 'Timeline'].refresh(); return; }
+        if (mounts[id]) { if (mounts[id].refresh) mounts[id].refresh(); if (mounts[id + 'Timeline']) mounts[id + 'Timeline'].refresh(); if (mounts[id + 'Report']) mounts[id + 'Report'].refresh(); return; }
         mounts[id] = { refresh: null };
         panel.innerHTML = '<div class="ovdk-wait"><span></span></div>';
         if (id === 'agent' && (part === 'top' || part === 'live')) {
             // 4.225.0: only the top is lent (the menu's Vibe draws the runs and the Action Center's work itself). 4.240.0,
             // part 'live': Now (timers, what is on) and the live view of an agent at work, without the Actor card (the
             // menu's Vibe draws your agent itself).
-            panel.innerHTML = part === 'live' ? '<div class="ovdk-timeline"></div><div class="ovdk-agent"></div>' : '<div class="ovdk-actor"></div><div class="ovdk-timeline"></div><div class="ovdk-agent"></div>';
+            panel.innerHTML = part === 'live' ? '<div class="ovdk-timeline"></div><div class="ovdk-report" hidden></div><div class="ovdk-agent"></div>' : '<div class="ovdk-actor"></div><div class="ovdk-timeline"></div><div class="ovdk-report" hidden></div><div class="ovdk-agent"></div>';
             agentTop(id, panel, epoch);
             mounts[id] = { refresh() { ['Timeline', 'Actor', 'View'].forEach((k) => { const m = mounts[id + k]; if (m && m.refresh) m.refresh(); }); } };
             return;
@@ -229,7 +272,7 @@
             if (epoch !== panelEpoch || !panelActive(id)) { delete mounts[id]; return; }
             if (!ok) return failed(panel, id);
             // K-D3: the person's own agent stream above the list; it hides itself when there is none.
-            panel.innerHTML = '<div class="ovdk-actor"></div><div class="ovdk-timeline"></div><div class="ovdk-agent"></div><div class="ovdk-scroll"></div><div class="ovdk-runs-foot ovdk-foot"></div>';
+            panel.innerHTML = '<div class="ovdk-actor"></div><div class="ovdk-timeline"></div><div class="ovdk-report" hidden></div><div class="ovdk-agent"></div><div class="ovdk-scroll"></div><div class="ovdk-runs-foot ovdk-foot"></div>';
             agentTop(id, panel, epoch);
             const m = root.OpenVibeDockRuns.mount(panel.querySelector('.ovdk-scroll'), {
                 call, state, save, scopes: o.scopes, active: () => panelActive('agent'), actorBase: actorBase(), loadMarks: () => load('ai-marks-client.js', () => !!root.OpenVibeAIMarks),
@@ -246,6 +289,8 @@
      * are on screen before anything else), your Actor (Actor v3 A3; nothing for a person without one) and your own
      * agent's live view (K-D3; it hides itself when there is none). Each loads on its own. */
     function agentTop(id, panel, epoch) {
+        mounts[id + 'Report'] = { refresh: () => reportTop(id, panel, epoch) };
+        reportTop(id, panel, epoch);
         load('dock-timeline.js', () => !!(root.OpenVibeDockTimeline && root.OpenVibeDockTimeline.mount)).then((on) => {
             if (on && epoch === panelEpoch && !mounts[id + 'Timeline'] && panel.isConnected && panelActive(id)) mounts[id + 'Timeline'] = root.OpenVibeDockTimeline.mount(panel.querySelector('.ovdk-timeline'), { quiet: part === 'live', onOpen: part === 'live' ? partOpen : null, token: o.token, base: directBase(o.actorBase), frameBase: frameBase(), active: () => panelActive('agent'), focus: () => o.task || null });
         });
@@ -255,6 +300,90 @@
         load('dock-agent.js', () => !!(root.OpenVibeDockAgent && root.OpenVibeDockAgent.mount)).then((on) => {
             if (on && epoch === panelEpoch && !mounts[id + 'View'] && panel.isConnected && panelActive(id)) mounts[id + 'View'] = root.OpenVibeDockAgent.mount(panel.querySelector('.ovdk-agent'), { token: o.token, base: directBase(o.agentBase), frameBase: frameBase(), meSubject: o.meSubject, active: () => panelActive('agent') });
         });
+    }
+    // DESK-04: your one unread session report. OpenVibe.Report keeps the mark and clears it when you open the report;
+    // the Dock reads it through Network's frame relay (a site may only call openvibe.network). Following the link drops
+    // the row at once, and a read that still names that report (Report has not seen the visit yet) keeps it dropped. An
+    // answer that comes after the panel closed, after a newer read, or after the account changed is thrown away.
+    const followedReports = new Set();
+    let reportSeq = 0;
+    const OUTCOME_WORD = { done: 'Done', stopped: 'Stopped', failed: 'Failed' };
+    const onReport = (u) => { try { const x = new URL(String(u || '')); return x.protocol === 'https:' && (x.hostname === 'openvibe.report' || x.hostname.endsWith('.openvibe.report')) ? x.href : ''; } catch { return ''; } };
+    /** One read of the unread report: { t, refused, missing, body } (body null: Report or Network away, or not Report's
+     *  answer). A token that changed while it waited is read once more with the token there is now; t is '' when the
+     *  answer belongs to no token that is still here. */
+    async function askReport(again) {
+        const t = await tokenOf();
+        if (!t) return { t: '', refused: true };
+        let body = null, refused = false, missing = false;
+        try {
+            const r = await ovFetch(`${frameBase()}/session-reports/unread`, { headers: { accept: 'application/json', authorization: `Bearer ${t}` }, credentials: 'omit', cache: 'no-store' });
+            refused = r.status === 401 || r.status === 403; missing = r.status === 404;
+            body = r.ok ? await r.json() : null;
+        } catch { body = null; }
+        const now = await tokenOf();
+        if (now !== t) return now && !again ? askReport(true) : { t: '' };
+        return { t, refused, missing, body: body && typeof body.unread === 'number' ? body : null };
+    }
+    // The badge (DESK-04, o.reportBadge, off unless the site turns it on): the same unread mark on the bar's menu button
+    // while the menu is closed. The row and the badge keep one mark: whichever read began last decides it, so an older
+    // answer that arrives late never brings back what a newer one cleared; following the row clears it at once.
+    const mark = { seq: 0, at: 0, who: null, id: '', n: 0 };
+    let markSeq = 0;
+    // A Network without the route (a 404) is not asked again for an hour, on any page of this site.
+    const reportOff = (v) => { try { if (v) localStorage.setItem('ov-dock-report-off', String(v)); return Number(localStorage.getItem('ov-dock-report-off')) || 0; } catch { return 0; } };
+    // keep: an answer that says nothing (failed, not Report's, or no longer for this panel) changes no mark, but it still
+    // ends every read that began before it, so an older count arriving later cannot take its place.
+    function noteReport(seq, rep, n, keep) {
+        if (seq < mark.seq) return;
+        mark.seq = seq;
+        if (keep) return;
+        const id = rep && n > 0 && onReport(rep.url) && !followedReports.has(String(rep.id)) ? String(rep.id) : '';
+        const was = `${mark.id}/${mark.n}`;
+        mark.id = id; mark.n = id ? n : 0;
+        if (was !== `${mark.id}/${mark.n}` && o.reportBadge) paintStatus();
+    }
+    function forgetReport() { mark.seq = ++markSeq; mark.who = null; mark.at = 0; mark.id = ''; mark.n = 0; }
+    async function readBadge() {
+        if (!o.reportBadge || document.hidden) return;
+        const who = reader();
+        if (reportOff() > Date.now() || (mark.who === who && Date.now() - mark.at < 20000)) return;
+        mark.who = who; mark.at = Date.now();
+        const seq = ++markSeq, x = await askReport();
+        // The switch turned off, or the token changed and is gone. Another account's late answer is dropped by the mark
+        // (mount forgets it at the switch, so an older read no longer decides it).
+        if (!o.reportBadge || (!x.t && !x.refused)) return noteReport(seq, null, 0, true);
+        if (x.missing) { reportOff(Date.now() + 36e5); return noteReport(seq, null, 0, true); }
+        if (x.refused) return noteReport(seq, null, 0);
+        if (x.body) noteReport(seq, x.body.report, Number(x.body.unread) || 0);
+        else noteReport(seq, null, 0, true);
+    }
+    async function reportTop(id, panel, epoch) {
+        const slot = panel.querySelector('.ovdk-report');
+        if (!slot) return;
+        const seq = ++reportSeq, mseq = ++markSeq;
+        const live = () => seq === reportSeq && epoch === panelEpoch && slot.isConnected && panelActive(id);
+        const clear = () => { slot.hidden = true; slot.replaceChildren(); };
+        const x = await askReport();
+        if (!live()) return noteReport(mseq, null, 0, true);
+        // Signed out, refused, or the token changed while it waited and is gone now: nothing is painted.
+        if (!x.t || x.refused) { clear(); noteReport(mseq, null, 0, !x.refused); return; }
+        // Report or Network away, or an answer that is not Report's: what is on screen stays, never "nothing unread".
+        const body = x.body;
+        if (!body) return noteReport(mseq, null, 0, true);
+        const rep = body.report, n = Number(body.unread) || 0, href = rep && n > 0 ? onReport(rep.url) : '';
+        noteReport(mseq, rep, n);
+        if (!href || followedReports.has(String(rep.id))) { clear(); return; }
+        const title = String(rep.title || 'Your session').slice(0, 140);
+        const a = h('a', 'ovdk-row ovdk-report-row'); a.href = href;
+        const icon = h('span', 'ovdk-report-i'); icon.innerHTML = svg(G.report);
+        const text = h('span', 'ovdk-row-b'); text.append(h('b', '', title), h('span', 'ovdk-row-p', `New report · ${OUTCOME_WORD[rep.outcome] || 'Finished'}`));
+        a.append(icon, text);
+        if (n > 1) a.append(h('b', 'ovdk-unread', n > 99 ? '99+' : String(n)));
+        a.setAttribute('aria-label', `New report: ${title}${n > 1 ? `, ${n} unread` : ''}`);
+        const drop = (e) => { if (e.type === 'auxclick' && e.button !== 1) return; followedReports.add(String(rep.id)); reportSeq++; slot.hidden = true; noteReport(++markSeq, null, 0); };
+        a.addEventListener('click', drop); a.addEventListener('auxclick', drop);
+        slot.replaceChildren(a); slot.hidden = false;
     }
     function failed(panel, id) {
         mounts[id] = null;
@@ -344,6 +473,9 @@
     }
     const chatBase = () => String(o.chatBase || 'https://openvibe.chat').replace(/\/+$/, '');
     const me = () => String(o.me || '');
+    // Who reads a DM thread: another tab can switch accounts while this one is hidden, and the navbar mounts the Dock again
+    // with the new person's token; messages drawn for the first account are never acknowledged as the next one.
+    const reader = () => String(o.meSubject || o.me || '');
     const scopes = () => Array.isArray(o.scopes) ? o.scopes : null;
     const canWriteChat = () => !scopes() || scopes().includes('chat.write');
     const h = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
@@ -385,7 +517,7 @@
         // 4.454.0: the frame takes this page's look (OpenVibeChatEmbed.look: its theme's colours, light or dark, blend), so
         // the menu's Chat reads as part of the menu, not a page in a box; the module comes with the first open.
         if (!root.OpenVibeChatEmbed && root.OpenVibeNavbar && typeof root.OpenVibeNavbar.sibling === 'function' && !document.getElementById('ov-chat-embed-loader')) {
-            try { const sc = document.createElement('script'); sc.id = 'ov-chat-embed-loader'; sc.src = root.OpenVibeNavbar.sibling('ov-chat-embed.js'); sc.async = true; document.head.appendChild(sc); } catch { /* Chat keeps its own look */ }
+            try { const sc = document.createElement('script'); sc.id = 'ov-chat-embed-loader'; sc.src = siblingRev('ov-chat-embed.js'); sc.async = true; document.head.appendChild(sc); } catch { /* Chat keeps its own look */ }
         }
         frame.src = `${chatBase()}/embed/app?path=${encodeURIComponent(open)}`;
         const wait = h('div', 'ovdk-wait'); wait.append(h('span'));
@@ -434,6 +566,16 @@
     }
     // §Z.3: a person's subject (usr_…), the only key a name effect hangs on. Never invented: what the data carries is what is used.
     const SUBJECT_RE = /^usr_[0-9A-HJKMNP-TV-Z]{26}$/;
+    // Carry the profile visibility flags into sheet identities made from a message or card; unknown stays unknown.
+    const profileFlags = (data) => {
+        const out = {};
+        if (!data || typeof data !== 'object') return out;
+        for (const key of ['profile_public', 'public_profile', 'profile_private', 'private', 'is_private']) {
+            if (data[key] !== undefined) out[key] = data[key];
+            else if (data.profile && typeof data.profile === 'object' && data.profile[key] !== undefined) out[key] = data.profile[key];
+        }
+        return out;
+    };
     const subjectOf = (data) => {
         if (!data || typeof data !== 'object') return null;
         for (const key of ['subject', 'subject_id', 'user_subject', 'author_subject', 'owner_subject', 'sender_subject', 'sender_subject_id']) {
@@ -442,6 +584,19 @@
             if (v && typeof v === 'object' && typeof v.id === 'string' && SUBJECT_RE.test(v.id)) return v.id;
         }
         return null;
+    };
+    // Network's /u/<subject> profile route is public-profile only; private profiles keep the minimal /@handle page.
+    const profileIsPublic = (data) => {
+        if (!data || typeof data !== 'object') return false;
+        const v = data.profile_public !== undefined ? data.profile_public
+            : data.public_profile !== undefined ? data.public_profile
+            : data.profile && typeof data.profile === 'object' ? data.profile.profile_public : undefined;
+        if (v !== undefined && v !== null && v !== '') return v === true || v === 1 || v === '1' || v === 't' || String(v).toLowerCase() === 'true';
+        if (typeof data.profile_private === 'boolean') return !data.profile_private;
+        if (typeof data.private === 'boolean') return !data.private;
+        if (typeof data.is_private === 'boolean') return !data.is_private;
+        if (data.profile && typeof data.profile === 'object' && typeof data.profile.private === 'boolean') return !data.profile.private;
+        return true;
     };
     // The attribute a name wears, when the data carries a subject. Never invented.
     /** A person's name for a list row: one line, so a hat or a badge (items.js puts them before the name) sits beside it. */
@@ -456,7 +611,7 @@
         const t = await tokenOf();
         if (active && !active()) return null;
         const headers = { accept: 'application/json', ...(init.body ? { 'content-type': init.type || 'application/json' } : {}), ...(t ? { authorization: `Bearer ${t}` } : {}) };
-        return fetch(chatBase() + path, { ...rest, headers, credentials: 'omit' }).then(async (r) => {
+        return ovFetch(chatBase() + path, { ...rest, headers, credentials: 'omit' }).then(async (r) => {
             // 4.260.0: a refused token is renewed once and asked again (the owner, 11-15: "All my chat messages
             // disappeared": the token ran out during a Network deploy and the tab said "Sign in to Chat").
             if (r.status === 401 && !renewed && t && typeof o.renew === 'function' && (!active || active())) {
@@ -516,9 +671,19 @@
         return el;
     };
     const titleEl = (c) => titleInto(h('b', ''), c);
+    // The Dock's own thread and list (not Chat's framed app, which keeps its own session) are drawn again for a new account.
+    function accountChanged() {
+        leaveChat();
+        chats.list = null;
+        const panel = chats.panel;
+        if (!panel || !panel.isConnected || (chatApp_.wrap && chatApp_.wrap.parentElement === panel)) return;
+        panel.textContent = '';
+        if (panelActive('chats')) chatList();
+    }
     async function chatList() {
         leaveChat();
         const panel = chats.panel; if (!panel) return;
+        const who = reader();
         if (!chats.list) { panel.innerHTML = '<div class="ovdk-wait"><span></span></div>'; }
         const sharing = chats.draft && canWriteChat() ? load('dock-share.js', () => !!(root.OpenVibeDockShare && root.OpenVibeDockShare.bar)) : null;
         try {
@@ -527,6 +692,7 @@
             const [dm, ai, people, srv, glob] = await Promise.all([chatCall('/api/dm/conversations'), Promise.resolve(null), friendsCall('').catch(() => chatCall('/api/dm/contacts').catch(() => null)), chatCall('/api/chat/servers?limit=30').catch(() => null),
                 markJob.then((mk) => (mk.unread != null || !mk.id ? null : chatCall(`/api/chat/global/history?after_id=${mk.id}&limit=100`).catch(() => null)))]);
             const mark = await markJob;
+            if (who !== reader()) return; // fetched for the account before: the next one's list is drawn instead
             chats.globalMore = !!mark.more || !!(glob && glob.complete === false);
             chats.globalNew = mark.unread != null ? mark.unread
                 : glob && Array.isArray(glob.messages) ? glob.messages.filter((m) => m && !m.is_deleted && m.message && Number(m.id) > mark.id && !isMe(m)).length : 0;
@@ -535,9 +701,9 @@
             chats.people = people && Array.isArray(people.mutual) ? { friends: people.mutual, requests: people.requests || [], asked: people.asked || [], network: true } : people && Array.isArray(people.friends) ? people : null;
             chats.list = dm.conversations || [];
             chats.vibeSummary = ai && ai.count ? { kind: 'vibe', count: ai.count, latest: ai.conversations && ai.conversations[0], last_message_at: ai.conversations && ai.conversations[0] && ai.conversations[0].last_message_at } : null;
-        } catch (e) { if (panel !== chats.panel || !panelActive('chats') || chats.view) return; panel.textContent = ''; panel.append(h('div', 'ovdk-none', e.status === 401 ? 'Sign in to Chat to see your conversations.' : 'Your chats did not load. Check your connection, then open them again.')); return; }   // chatFoot went in 4.200.0; its call here threw after the words (11-28)
+        } catch (e) { if (panel !== chats.panel || !panelActive('chats') || chats.view || who !== reader()) return; panel.textContent = ''; panel.append(h('div', 'ovdk-none', e.status === 401 ? 'Sign in to Chat to see your conversations.' : 'Your chats did not load. Check your connection, then open them again.')); return; }   // chatFoot went in 4.200.0; its call here threw after the words (11-28)
         if (sharing) await sharing;
-        if (panel !== chats.panel || !panelActive('chats') || chats.view) return;
+        if (panel !== chats.panel || !panelActive('chats') || chats.view || who !== reader()) return;
         panel.textContent = '';
         if (chats.draft && canWriteChat() && root.OpenVibeDockShare) panel.append(root.OpenVibeDockShare.bar({ draft: chats.draft, h, chatCall, host: inline, cancel: () => { chats.draft = null; chatList(); }, open: (id) => { chats.list = null; return openChat(String(id), true); } }));
         // 4.263.0: no row of its own for "Open in Chat" (it held one icon over the segments); Messages ends with the way there.
@@ -623,7 +789,7 @@
     async function friendsCall(path, init = {}) {
         const t = await tokenOf();
         if (!t) throw new Error('signed out');
-        const r = await fetch(`https://openvibe.network/api/v1/me/friends${path}`, { ...init, credentials: 'omit', headers: { accept: 'application/json', ...(init.body ? { 'content-type': 'application/json' } : {}), authorization: `Bearer ${t}` } });
+        const r = await ovFetch(`https://openvibe.network/api/v1/me/friends${path}`, { ...init, credentials: 'omit', headers: { accept: 'application/json', ...(init.body ? { 'content-type': 'application/json' } : {}), authorization: `Bearer ${t}` } });
         const b = await r.json().catch(() => ({}));
         if (!r.ok) { const e = new Error(b.detail || b.error || `HTTP ${r.status}`); e.status = r.status; throw e; }
         return b;
@@ -847,7 +1013,7 @@
         /** 4.312.0 (the owner's phone, 11-18: "tap don't open user menu"): a press on a name or a face opens the person's
          *  sheet: their profile, a message, a mention in the box, their channel (Watch when they are live). */
         async function personSheet(who, anchor) {
-            const P = root.OpenVibePicker || await new Promise((ok) => { const sc2 = document.createElement('script'); sc2.src = sibling('ov-picker.js'); sc2.onload = () => ok(root.OpenVibePicker || null); sc2.onerror = () => ok(null); document.head.append(sc2); });
+            const P = root.OpenVibePicker || await new Promise((ok) => { const sc2 = document.createElement('script'); sc2.src = siblingRev('ov-picker.js'); sc2.onload = () => ok(root.OpenVibePicker || null); sc2.onerror = () => ok(null); document.head.append(sc2); });
             // A rename rebind during the load wins (04:08): the sheet opens for whoever the
             // anchor points at NOW, never the identity captured when the tap began.
             if (anchor && anchor._ovdkWho && anchor._ovdkWho !== who) who = anchor._ovdkWho;
@@ -855,11 +1021,12 @@
             if (!/^[A-Za-z0-9_.-]{1,40}$/.test(u)) return;
             const name = String(ovAccountLabel(who)).slice(0, 40);
             const sub = subjectOf(who);
-            const profile = sub ? 'https://openvibe.network/u/' + sub : `https://openvibe.network/@${encodeURIComponent(u.toLowerCase())}`;
+            const publicSub = sub && profileIsPublic(who) ? sub : null;
+            const profile = publicSub ? 'https://openvibe.network/u/' + publicSub : `https://openvibe.network/@${encodeURIComponent(u.toLowerCase())}`;
             if (!P) { window.open(profile, '_blank', 'noopener'); return; }
             const self = isMe(who);
             const rows = [
-                { id: 'profile', name: self ? 'Your profile' : 'Profile', line: `openvibe.network/@${u}`, svg: svg(G.people) },
+                { id: 'profile', name: self ? 'Your profile' : 'Profile', line: publicSub ? `openvibe.network/u/${publicSub}` : `openvibe.network/@${u}`, svg: svg(G.people) },
                 ...(!self && me() && sub ? [{ id: 'message', name: 'Message', line: `A conversation with ${name}`, svg: svg(G.chat) }] : []),
                 ...(!self ? [{ id: 'mention', name: 'Mention', line: `Put @${u} in your message`, svg: svg(G.pencil) }] : []),
                 who.live && who.url ? { id: 'watch', name: 'Watch', line: `${name} is live now`, svg: svg(G.vibe) } : { id: 'channel', name: 'Channel', line: `openvibe.live/${u}`, svg: svg(G.globe) },
@@ -897,14 +1064,14 @@
             node.setAttribute('aria-label', `${ovAccountLabel(who)}: profile, message, mention`);
             return node;
         };
-        const liveWhoOf = (card) => ({ username: card.username, subject: card.subject, name: card.name, display_name: card.name, live: true, url: card.url });
+        const liveWhoOf = (card) => ({ username: card.username, subject: card.subject, name: card.name, display_name: card.name, live: true, url: card.url, ...profileFlags(card) });
         function rowOf(m) {
             // An event (someone went live, a Rundown episode, a run of deploys, a widget) is a card, as on Live (4.284.0,
             // ov-chat-cards.js; the owner: Global "is missing all the styles that exist when you're out").
             const C = root.OVChatCards; const card = C && C.of(m);
             if (card) return C.render(card);
             const li = h('li', 'ovdk-gl-row');
-            const who = { username: m.username, display_name: ovAccountLabel(m), avatar_url: m.avatar_url, subject: subjectOf(m) };
+            const who = { username: m.username, display_name: ovAccountLabel(m), avatar_url: m.avatar_url, subject: subjectOf(m), ...profileFlags(m) };
             const head = h('span', 'ovdk-gl-h'); head.append(asPerson(setSubject(h('b', '', String(ovAccountLabel(m) || 'Someone').slice(0, 40)), who), who), h('time', '', when(m.timestamp)));
             const body = h('span', 'ovdk-gl-b'), line = h('span', 'ovdk-gl-t');
             const raw = String(m.message).replace(/\s+/g, ' ');
@@ -1392,10 +1559,12 @@
         const list = h('ol', 'ovdk-msgs'); list.setAttribute('aria-live', 'polite');
         const scroll = h('div', 'ovdk-scroll ovdk-thread'); scroll.append(list);
         // Each opening gets its own cursor, messages and receipts, even when the same DM is reopened.
-        const view = { id: String(id), list, scroll, msgs: [], seen: new Set(), last: 0, initial: true, pending: new Set() };
+        // Its receipts belong to the account it was opened for (owner), not to one the Dock is mounted for later.
+        const view = { id: String(id), list, scroll, msgs: [], seen: new Set(), last: 0, initial: true, pending: new Set(), owner: reader() };
         chats.view = view;
         const active = () => chatActive(view);
         const request = (suffix, init) => chatCall(`/api/dm/conversations/${encodeURIComponent(view.id)}${suffix}`, { ...init, active });
+        view.request = request;
         const draft = chats.draft && canWriteChat() ? chats.draft.text : '';
         chats.draft = null;
         if (remember) save({ chat: view.id });
@@ -1433,7 +1602,7 @@
             picker.value = '';
             if (!active() || !picked.length) return;
             let C = root.OpenVibeComposer;
-            if (!C || !C.uploadToMedia) C = await new Promise((ok) => { const sc = document.createElement('script'); sc.src = sibling('ov-composer.js'); sc.onload = () => ok(root.OpenVibeComposer || null); sc.onerror = () => ok(null); document.head.appendChild(sc); });
+            if (!C || !C.uploadToMedia) C = await new Promise((ok) => { const sc = document.createElement('script'); sc.src = siblingRev('ov-composer.js'); sc.onload = () => ok(root.OpenVibeComposer || null); sc.onerror = () => ok(null); document.head.appendChild(sc); });
             if (!active()) return;
             if (!C || !C.uploadToMedia) { err.textContent = 'Files cannot be attached right now. Try again in a moment.'; err.hidden = false; return; }
             for (const file of picked) {
@@ -1556,9 +1725,14 @@
         });
         return view.pull;
     }
+    // A message that came while the page was hidden is drawn but not read yet: the sender would see it seen and the
+    // person would lose its unread mark (the Global tab waits the same way). Shown again, the thread acks what it holds.
+    const shown = () => document.visibilityState !== 'hidden';
+    const mayAck = (view) => chatActive(view) && shown() && view.owner === reader();
+    document.addEventListener('visibilitychange', () => { const view = chats.view; if (view && shown()) void acknowledge(view, view.request); });
     /** Retry even after a failed GET. One in-flight receipt, bounded to Chat's accepted size. */
     async function acknowledge(view, request, empty = false) {
-        if (!chatActive(view) || view.acking || (!view.pending.size && !empty)) return;
+        if (!mayAck(view) || view.acking || (!view.pending.size && !empty)) return;
         view.acking = true;
         try {
             do {
@@ -1570,7 +1744,7 @@
                 for (const id of ids) if (accepted.has(id)) view.pending.delete(id);
                 readUnread();
                 if (!ids.every((id) => accepted.has(id))) return; // retry the remainder on the next pull
-            } while (view.pending.size);
+            } while (view.pending.size && mayAck(view));
         } catch { /* keep this batch, including failures after an earlier batch was accepted */ }
         finally { view.acking = false; }
     }
@@ -1646,6 +1820,8 @@
         // to do"): the dot carries the number, and says once, in words, what is waiting.
         if (w) return { tone: 'waiting', text: w > 9 ? '9+' : String(w), count: w, label: `${w === 1 ? 'An agent is' : `${w} agents are`} waiting for your answer: tap to answer`, part: 'agent' };
         if (tm) return { tone: tm.tone, text: tm.text, label: tm.label, part: 'vibe' };
+        // DESK-04: a new session report waits to be read (only where the site turned the badge on); its number, in the accent.
+        if (mark.id && o.reportBadge) return { tone: 'report', text: mark.n > 9 ? '9+' : String(mark.n), count: mark.n, label: mark.n === 1 ? 'A new session report: tap to see it' : `${mark.n} new session reports: tap to see them`, part: 'agent' };
         if (r) return { tone: 'running', text: r > 1 ? `${r} working` : 'Working', label: `${r} working`, part: 'agent' };
         return null;
     }
@@ -1657,7 +1833,7 @@
             if (!s) { if (chip) chip.remove(); b.removeAttribute('data-ov-status'); if (b.dataset.ovLabel) { b.setAttribute('aria-label', b.dataset.ovLabel); b.setAttribute('data-ov-tip', b.dataset.ovTip || b.dataset.ovLabel); } return; }
             // An i, not a span: the old burger draws its spans as lines.
             if (!chip) { chip = document.createElement('i'); chip.className = 'ovnav-st'; chip.setAttribute('aria-hidden', 'true'); b.appendChild(chip); }
-            chip.textContent = /^timer/.test(s.tone) ? (s.tone === 'timer-done' ? 'Done' : s.text) : s.tone === 'waiting' ? s.text : '';
+            chip.textContent = /^timer/.test(s.tone) ? (s.tone === 'timer-done' ? 'Done' : s.text) : s.tone === 'waiting' || s.tone === 'report' ? s.text : '';
             b.setAttribute('data-ov-status', s.tone);
             if (!b.dataset.ovLabel) { b.dataset.ovLabel = b.getAttribute('aria-label') || 'Menu'; b.dataset.ovTip = b.getAttribute('data-ov-tip') || ''; }
             b.setAttribute('aria-label', `${b.dataset.ovLabel}: ${s.label}`);
@@ -1704,7 +1880,7 @@
         const t = await tokenOf();
         if (!t) return;
         try {
-            const r = await fetch(`${String(o.apiBase || 'https://openvibe.network').replace(/\/+$/, '')}/api/v1/me/dock`, { headers: { authorization: `Bearer ${t}`, accept: 'application/json' }, credentials: 'omit' });
+            const r = await ovFetch(`${String(o.apiBase || 'https://openvibe.network').replace(/\/+$/, '')}/api/v1/me/dock`, { headers: { authorization: `Bearer ${t}`, accept: 'application/json' }, credentials: 'omit' });
             if (r.status === 404) { off = true; store({ off: Date.now() + 864e5 }); paintStatus(); return; }
             const next = r.ok ? await r.json() : null;
             if (!next || !next.state) return;
@@ -1722,15 +1898,21 @@
             if (typeof was === 'function') { try { was(null); } catch { /* */ } paintBar(null); }
             return;
         }
+        const before = reader();
         o = { ...o, ...opts };
+        // Another account (a switch in another tab mounts the Dock again with the new person's token): the open thread and
+        // the list were fetched for the one before, so they go and the chats are drawn again for this one. Each account
+        // acknowledges only the messages it fetched itself.
+        if ((before && before !== reader()) || (chats.view && chats.view.owner !== reader())) accountChanged();
+        if (before !== reader()) forgetReport();
         styles();
         offerSearchRows();
         const kept = store();
         off = !!(kept && kept.off > Date.now());
         if (kept && kept.state && !doc) doc = kept;
         paintStatus();
-        if (!bound) { bound = true; document.addEventListener('visibilitychange', () => { if (!document.hidden) read(); }); }
-        read();
+        if (!bound) { bound = true; document.addEventListener('visibilitychange', () => { if (!document.hidden) { read(); readBadge(); } }); }
+        read(); readBadge();
     }
 
     // ── The top bar's rows for Chat (4.263.0; the owner, 11-15: "add a friend … from the top bar"): typed @name, the menu
@@ -1771,16 +1953,17 @@
 
     // ── Open: the menu, on one of its places ──
     // Ask your agent (4.135.0): Vibe opens with the question in its box, unsent.
-    function ask({ text = '' } = {}, n = 0) {
+    function ask({ text = '' } = {}, n = 0, since = Date.now()) {
         // 4.240.0: the menu's Vibe is one agent with one box (ov-run.js): the words wait there, unsent.
+        // `since`: when it was asked, so the menu drops it once the person closed the menu after that (they walked away).
         const S = root.OpenVibeSearch;
         if (S && typeof S.prefill === 'function') {
             if (!n) open({ tab: 'vibe' });
-            if (S.prefill(text)) return;
-            if (n < 40) setTimeout(() => ask({ text }, n + 1), 100);
+            if (S.prefill(text, { since })) return;
+            if (n < 40) setTimeout(() => ask({ text }, n + 1, since), 100);
             return;
         }
-        if (!n && !panelActive('vibe')) open({ tab: 'vibe' }); if (vibe.api && vibe.api.ask && panelActive('vibe')) vibe.api.ask(text); else if (n < 40) setTimeout(() => ask({ text }, n + 1), 100); }
+        if (!n && !panelActive('vibe')) open({ tab: 'vibe' }); if (vibe.api && vibe.api.ask && panelActive('vibe')) vibe.api.ask(text); else if (n < 40) setTimeout(() => ask({ text }, n + 1, since), 100); }
     function isOpen() { return !!inline; }
     function share({ text = '', title = '' } = {}) {
         const t = String(text || '').trim().slice(0, 4000);

@@ -28,6 +28,7 @@ const appIcon = require('./app-icon');
 const cache = require('./cache-policy');
 const { hashAsset } = require('./assets');
 const { minifyFile } = require('./minify');
+const season = require('./theme-season');
 
 const hashes = new Map();
 const fileOf = (name) => (social.isCard(name) ? social.path(name) : appIcons.isIcon(name) ? appIcons.path(name) : files.path(name));
@@ -38,6 +39,8 @@ function hashOf(name) {
 
 /** The content-addressed URL of a browser file under `base` (default /shared). */
 function url(name, base = '/shared') {
+    // The season's look (theme-season.js): its hash is today's answer, so the address changes when the season does.
+    if (name === season.NAME) return `${String(base).replace(/\/+$/, '')}/${name}?v=${season.hash(new Date())}`;
     if (!files.isBrowserFile(name)) throw new Error(`openvibe-shared/serve: ${name} is not a browser file`);
     return `${String(base).replace(/\/+$/, '')}/${name}?v=${hashOf(name)}`;
 }
@@ -92,7 +95,18 @@ function contentType(name) {
 }
 
 function vOf(req) {
-    return req.query ? req.query.v : new URL(req.url, 'http://x').searchParams.get('v');
+    if (req.query) return req.query.v;
+    try { return new URL(req.url || '/', 'http://x').searchParams.get('v'); } catch { return null; }
+}
+
+function etagMatches(header, hash) {
+    if (typeof header !== 'string' || !header) return false;
+    const target = `"${hash}"`;
+    for (const part of header.split(',')) {
+        const tag = part.trim();
+        if (tag === '*' || tag === target || tag === `W/${target}`) return true;
+    }
+    return false;
 }
 
 function cacheHeaders(res, name, hash, v) {
@@ -112,8 +126,8 @@ async function bodyFor(name) {
     const hash = hashOf(name);
     const key = `${name}:${hash}`;
     const hit = bodies.get(key);
-    if (hit) return hit;
-    if (bodies.size > 300) bodies.clear();
+    if (hit) { bodies.delete(key); bodies.set(key, hit); return hit; }
+    if (bodies.size >= 300) bodies.delete(bodies.keys().next().value);
     const raw = fs.readFileSync(fileOf(name));
     if (!name.endsWith('.js') && !name.endsWith('.css')) {
         const entry = { body: raw, minified: false };
@@ -132,11 +146,23 @@ async function bodyFor(name) {
     }
 }
 
-/** Express/connect handler for app.use('/shared', handler()). */
-function handler() {
+/** Express/connect handler for app.use('/shared', handler()). `now` (tests) is the clock theme-season.css answers by. */
+function handler({ now = () => new Date() } = {}) {
     return function openvibeShared(req, res, next) {
         if (req.method !== 'GET' && req.method !== 'HEAD') return next();
         const name = String(req.path || '').replace(/^\/+/, '');
+
+        // Today's answer at any address: a page an edge kept from yesterday names yesterday's hash and still gets today's
+        // look; the current hash is kept until the answer changes, never past the season's last day (theme-season.js).
+        if (name === season.NAME) {
+            const at = now(), body = season.css(at), hash = hashAsset(body);
+            res.setHeader('Content-Type', contentType(name));
+            cacheHeaders(res, name, hash, vOf(req));
+            res.setHeader('Cache-Control', season.cacheControl(at, vOf(req) === hash));
+            if (etagMatches(req.headers['if-none-match'], hash)) { res.statusCode = 304; return res.end(); }
+            if (req.method === 'HEAD') return res.end();
+            return res.end(body);
+        }
 
         const manifest = MANIFEST_RE.exec(name);
         if (manifest) {
@@ -147,20 +173,20 @@ function handler() {
             const v = vOf(req);
             res.setHeader('Content-Type', 'application/manifest+json');
             cacheHeaders(res, name, hash, v);
-            if (req.headers['if-none-match'] === `"${hash}"`) { res.statusCode = 304; return res.end(); }
+            if (etagMatches(req.headers['if-none-match'], hash)) { res.statusCode = 304; return res.end(); }
             if (req.method === 'HEAD') return res.end();
             return res.end(json);
         }
 
         // /favicon.ico (4.379.0): nginx sends a site's /favicon.ico here (snippets/ov-traffic.conf); the icon of the
         // host asked, as an SVG, which every browser and Google read whatever the name says.
-        const fav = name === 'favicon.ico' ? [name, require('./app-icon').siteForHost(req.hostname || (req.headers && req.headers.host))] : FAVICON_RE.exec(name);
+        const fav = name === 'favicon.ico' ? [name, appIcon.siteForHost(req.hostname || (req.headers && req.headers.host))] : FAVICON_RE.exec(name);
         if (fav) {
-            const svg = require('./app-icon').favicon({ site: fav[1] });
+            const svg = appIcon.favicon({ site: fav[1] });
             const hash = hashAsset(svg);
             res.setHeader('Content-Type', 'image/svg+xml; charset=utf-8');
             cacheHeaders(res, name, hash, vOf(req));
-            if (req.headers['if-none-match'] === `"${hash}"`) { res.statusCode = 304; return res.end(); }
+            if (etagMatches(req.headers['if-none-match'], hash)) { res.statusCode = 304; return res.end(); }
             if (req.method === 'HEAD') return res.end();
             return res.end(svg);
         }
@@ -170,7 +196,7 @@ function handler() {
         const v = vOf(req);
         res.setHeader('Content-Type', contentType(name));
         cacheHeaders(res, name, hash, v);
-        if (req.headers['if-none-match'] === `"${hash}"`) { res.statusCode = 304; return res.end(); }
+        if (etagMatches(req.headers['if-none-match'], hash)) { res.statusCode = 304; return res.end(); }
         if (req.method === 'HEAD') return res.end();
         bodyFor(name).then(({ body }) => res.end(body)).catch(next);
     };

@@ -42,7 +42,7 @@
         const at = /^(https?:\/\/[^?#]*\/)/.exec(CSS_SELF);
         l.href = (at ? at[1] : '/shared/') + file + (rev ? '?v=' + rev : '');
         if (block && d.head && !d.body && d.readyState === 'loading' && 'blocking' in l) {
-            l.setAttribute('blocking', 'render');   // linked CSS must opt in before the incoming page's first paint
+            l.setAttribute('blocking', 'render');   // the look (the bar's name) before the incoming page's first paint
             const transition = d.activeViewTransition;
             const abandon = () => {
                 clearTimeout(timer);
@@ -278,24 +278,25 @@
     }
 
     // ── The view transition styles ───────────────────────────────────────────────────────────────
-    // soft.css carries the transition look as a linked stylesheet. @view-transition{navigation:none} has to turn the
-    // opt-in off synchronously (Chrome ignores the IDL disabled property and a disabled or non-matching media sheet's
-    // @view-transition still counts); a constructed sheet toggled in adoptedStyleSheets does that without a new request.
-    const OFF_CSS = '@view-transition{navigation:none}';
-    let styleEl = null, offSheet = null;
-    function setOffSheet(on) {
-        const list = Array.from(doc.adoptedStyleSheets || []);
-        const without = list.filter((x) => x !== offSheet);
-        if (!on) { try { if (doc.adoptedStyleSheets) doc.adoptedStyleSheets = without; } catch { /* */ } return; }
-        if (!offSheet && typeof CSSStyleSheet === 'function') { try { offSheet = new CSSStyleSheet(); offSheet.replaceSync(OFF_CSS); } catch { offSheet = null; } }
-        if (!offSheet) return;
-        try { doc.adoptedStyleSheets = [...without, offSheet]; } catch { /* */ }
+    // soft.css carries the transition look as a linked stylesheet. The opt-in itself is a constructed sheet in
+    // adoptedStyleSheets: it applies at once, and it can turn the opt-in off synchronously too (Chrome ignores the IDL
+    // disabled property, and a disabled or non-matching media sheet's @view-transition still counts).
+    // 12-26: Chrome can reveal the arriving page once the inserted link's bytes are in but before its sheet applies
+    // (pagereveal before the link's load), so an opt-in only in soft.css lost the transition ("ViewTransition opt-in
+    // disabled") on a slow device, and kept Shared main red. A static <link> never did that.
+    const ON_CSS = '@view-transition{navigation:auto}', OFF_CSS = '@view-transition{navigation:none}';
+    let styleEl = null, optSheet = null, optCss = '';
+    function setOptSheet(css) {   // '' takes the sheet out
+        const without = Array.from(doc.adoptedStyleSheets || []).filter((x) => x !== optSheet);
+        if (css && !optSheet && typeof CSSStyleSheet === 'function') { try { optSheet = new CSSStyleSheet(); } catch { optSheet = null; } }
+        if (css && optSheet && optCss !== css) { try { optSheet.replaceSync(css); optCss = css; } catch { css = ''; } }
+        try { if (doc.adoptedStyleSheets) doc.adoptedStyleSheets = css && optSheet ? [...without, optSheet] : without; } catch { /* */ }
     }
     function applyStyle() {
         if (!supportsTransitions()) {
             if (styleEl && styleEl.remove) styleEl.remove();
             styleEl = null;
-            setOffSheet(false);
+            setOptSheet('');
             return;
         }
         const wantOn = state.on && motion() !== 'off';
@@ -315,7 +316,7 @@
             styleEl = cssLink(STYLE_ID, 'soft.css', CSS_REV['soft.css'], block);
         }
         if (!wantOn && styleEl) styleEl.removeAttribute('blocking');
-        setOffSheet(!wantOn);  // the adopted Off rule wins over the auto rule in linked author sheets
+        setOptSheet(wantOn ? ON_CSS : OFF_CSS);  // the adopted rule comes last, so it wins over any linked sheet's
     }
 
     function on() { state.on = true; applyStyle(); applyRules(); }

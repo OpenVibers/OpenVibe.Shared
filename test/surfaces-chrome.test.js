@@ -56,8 +56,9 @@ const server = http.createServer((req, res) => {
         await p.goto(`http://127.0.0.1:${server.address().port}/`, { maxMs: 5000 });
         await p.evaluate('scrollTo(0, 400); window.__before = scrollY; document.querySelector("#open").dispatchEvent(new PointerEvent("pointerdown", {bubbles:true})); document.querySelector("#open").click()');
         await new Promise((ok) => setTimeout(ok, 80));
-        assert.strictEqual(await p.evaluate('document.body.style.position'), 'fixed', 'page is locked on a phone');
-        assert.strictEqual(await p.evaluate('document.body.style.top'), await p.evaluate('`${-window.__before}px`'), 'lock retains scroll position');
+        assert.strictEqual(await p.evaluate('document.documentElement.style.overflow'), 'hidden', 'page is locked on a phone');
+        assert.strictEqual(await p.evaluate('document.body.style.position'), '', 'and stays in its flow (only iOS needs it taken out)');
+        assert.strictEqual(await p.evaluate('Math.round(scrollY)'), await p.evaluate('Math.round(window.__before)'), 'lock retains scroll position');
         if (process.env.OV_SHEETS_SHOTS) {
             fs.mkdirSync(process.env.OV_SHEETS_SHOTS, { recursive: true });
             const shot = await p.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
@@ -68,7 +69,7 @@ const server = http.createServer((req, res) => {
         await p.evaluate('document.querySelector("#sheet").addEventListener("cancel", e => e.preventDefault(), {once:true})');
         await p.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
         await p.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
-        assert.strictEqual(await p.evaluate('document.querySelector("#sheet").open && document.body.style.position === "fixed"'), true, 'a canceled close keeps the sheet and lock');
+        assert.strictEqual(await p.evaluate('document.querySelector("#sheet").open && document.documentElement.style.overflow === "hidden"'), true, 'a canceled close keeps the sheet and lock');
         await p.evaluate('document.querySelector("#sheet").close()');
         await new Promise((ok) => setTimeout(ok, 50));
         assert.strictEqual(await p.evaluate('Math.round(scrollY)'), await p.evaluate('Math.round(window.__before)'), 'close restores page position');
@@ -77,7 +78,7 @@ const server = http.createServer((req, res) => {
         // The sheet takes the swipe only once the surfaces layer has adopted it (the page is locked): wait for that, not
         // for a fixed 40 ms (a slow macOS runner had not got there yet, twice on 2026-11-10).
         let adopted = false;
-        for (let i = 0; i < 60 && !adopted; i++) { adopted = await p.evaluate('document.querySelector("#sheet").open && document.body.style.position === "fixed"'); if (!adopted) await new Promise((ok) => setTimeout(ok, 50)); }
+        for (let i = 0; i < 60 && !adopted; i++) { adopted = await p.evaluate('document.querySelector("#sheet").open && document.documentElement.style.overflow === "hidden"'); if (!adopted) await new Promise((ok) => setTimeout(ok, 50)); }
         assert.strictEqual(adopted, true, 'the sheet opens again and locks the page');
         // The header where it comes to rest: the sheet slides up as it opens, and a slow runner touched where the header
         // had been (macOS, 11-16). Two reads 50 ms apart that agree.

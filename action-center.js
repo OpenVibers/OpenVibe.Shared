@@ -11,15 +11,51 @@
 //                                                             openvibe.network itself)
 // Writes POST <apiBase>/api/v1/me/actions/:service/:id/approve|decline
 //
-// Five tabs: Running (live: re-read every 15 s while open and something runs), Waiting for you (approve or decline
-// here), Scheduled, Done (a receipt: cost, steps, the page), Failed (why, and open it to try again). A service that did
+// Five tabs, in Actor's stage order (plan 61): Waiting for you (approve or decline here), Running (live: re-read every
+// 15 s while open and something runs), Failed (why, and open it to try again), Scheduled, Done (a receipt: cost, steps,
+// the page). It opens on the first of them with something in it. A service that did
 // not answer is named under the tabs; the rest still show. Desktop: a 420 px popover under the bar. Phones: a full-height
 // sheet with a handle (drag down, ×, or a tap outside closes it). Opaque, on the theme's raised surface, and while it is
 // open toasts wait (aria-modal: notification-ui.js holds them).
 // ═══════════════════════════════════════════════════════════════
 (function (root) {
     'use strict';
-    const CSS_REV = { 'action-center.css': '931c7da14511' };
+    // BEGIN network origin policy (scripts/build-network-origin.js)
+    function ovNetworkQuiet(scope = globalThis) {
+        return scope.OV_LOCAL_QUIET === true || scope.window?.OV_LOCAL_QUIET === true;
+    }
+    function ovNetworkNamed(scope) {
+        return (scope.document || scope.window?.document)?.documentElement?.getAttribute?.('data-ov-network') || scope.OV_NETWORK_ORIGIN;
+    }
+    function ovNetworkBase(value, scope) {
+        const here = scope.location || scope.window?.location;
+        try {
+            const base = new URL(value, here?.href || here?.origin);
+            return /^https?:$/.test(base.protocol) && !base.username && !base.password && !/(^|\.)openvibe\.network$/i.test(base.hostname) ? base : null;
+        } catch { return null; }
+    }
+    function ovNetworkUrl(input, scope = globalThis) {
+        if (!ovNetworkQuiet(scope)) return input;
+        const raw = typeof input === 'string' ? input : input?.url || input?.href;
+        if (typeof raw !== 'string' || !/^(?:https?:)?\/\/openvibe\.network(?::\d+)?(?:[/?#]|$)/i.test(raw)) return input;
+        const named = ovNetworkNamed(scope);
+        const base = typeof named === 'string' && named.trim() && ovNetworkBase(named.trim(), scope);
+        if (!base) return null;
+        try {
+            const asked = new URL(raw, 'https://openvibe.network');
+            const next = base.origin + base.pathname.replace(/\/+$/, '') + asked.pathname + asked.search + asked.hash;
+            if (typeof input === 'string') return next;
+            if (typeof Request === 'function' && input instanceof Request) return new Request(next, input);
+            return new URL(next);
+        } catch { return null; }
+    }
+    function ovNetworkFetch(fetcher, input, ...args) {
+        const url = ovNetworkUrl(input);
+        return url === null ? Promise.reject(new TypeError('Network unavailable on this quiet page')) : fetcher(url, ...args);
+    }
+    function ovFetch(...args) { return ovNetworkFetch((...xs) => fetch(...xs), ...args); }
+    // END network origin policy
+    const CSS_REV = { 'action-center.css': '3516d9aec029' };
     // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function cssLink(id, file, rev, d) {
@@ -36,8 +72,9 @@
 
     if (typeof document === 'undefined' || root.OpenVibeActionCenter) return;
 
-    const BUCKETS = [['running', 'Running'], ['waiting', 'Waiting for you'], ['scheduled', 'Scheduled'], ['done', 'Done'], ['failed', 'Failed']];
-    const SHORT = { running: 'Running', waiting: 'Waiting', scheduled: 'Scheduled', done: 'Done', failed: 'Failed' };
+    // Plan 61: Actor's stage order (OpenVibe.Actor server/actions/items.js STAGE_ORDER), as the Dock's one list reads.
+    const BUCKETS = [['waiting', 'Waiting for you'], ['running', 'Running'], ['failed', 'Failed'], ['scheduled', 'Scheduled'], ['done', 'Done today']];
+    const SHORT = { running: 'Running', waiting: 'Waiting', scheduled: 'Scheduled', done: 'Done today', failed: 'Failed' };
     const EMPTY = {
         running: ['Nothing running', 'When an agent is working for you, its steps show here as they happen.'],
         waiting: ['Nothing needs you', 'When an agent asks before it spends, sends or deletes, you approve it here.'],
@@ -48,6 +85,7 @@
     const SERVICE = { actor: 'Actor', codes: 'Codes', ai: 'AI', network: 'Network', run: 'Run' };
     /** The counts a person can check (AL12): a badge is the length of the list under it, never a number counted apart. */
     const countsOf = (doc) => Object.fromEntries(BUCKETS.map(([id]) => [id, doc && doc.buckets && Array.isArray(doc.buckets[id]) ? doc.buckets[id].length : 0]));
+    const missingOf = (doc) => Object.entries((doc && doc.sources) || {}).filter(([, s]) => s === 'timeout' || s === 'unavailable').map(([k]) => k);
     const REFRESH_MS = 15000;
     const svg = (p) => `<svg viewBox="0 0 24 24" aria-hidden="true">${p}</svg>`;
     const G = {
@@ -63,7 +101,29 @@
     const KIND_GLYPH = { agent_task: 'spark', code_task: 'code', ai_run: 'ai', approval: 'key', desk_session: 'desk' };
     const TONE = { running: 'var(--accent, #3b82f6)', waiting: 'var(--warning, #f5a524)', scheduled: 'var(--text-secondary, #a0a0ab)', done: 'var(--success, #30a46c)', failed: 'var(--live-red, #e5484d)' };
 
-    let el = null, opts = null, data = null, tab = null, timer = null, loading = false, seq = 0;
+    let el = null, opts = null, data = null, tab = null, timer = null, loading = false, clearing = false, seq = 0;
+    // The tab is settled once the person picks one, or once a whole answer picked it: an error or a partial answer (a
+    // service that did not answer) never makes "nothing there" the final pick (plan 61).
+    let settled = false;
+    // Decisions in flight, by service and id (not the node a repaint replaces): one request per row. Each mount owns one.
+    const pendingHere = new Set();
+    const actionKey = (service, id) => `${service}\n${id}`;
+    const rowKey = (row) => actionKey(row.dataset.service, row.dataset.id);
+    const rowFor = (list, key) => [...list.querySelectorAll('.ovac-item')].find((r) => rowKey(r) === key) || null;
+    // A repaint keeps open repeats and the focus: a row by service and id (services may share an id), a control by what it is.
+    const controlKey = (n) => n.tagName === 'SUMMARY' ? 'summary' : n.dataset.do ? `do\n${n.dataset.do}` : n.dataset.receipt != null ? `receipt\n${n.dataset.receipt}` : n.classList.contains('ovac-title') ? 'title' : null;
+    function keepState(list) {
+        const opened = new Set([...list.querySelectorAll('.ovac-repeats[open]')].map((d) => rowKey(d.closest('.ovac-item'))));
+        const f = document.activeElement, from = f && f !== list && list.contains(f) ? f.closest('.ovac-item') : null;
+        const fromKey = from && rowKey(from), what = from && controlKey(f);
+        return () => {
+            for (const row of list.querySelectorAll('.ovac-item')) {
+                const key = rowKey(row);
+                if (opened.has(key)) row.querySelector('.ovac-repeats')?.setAttribute('open', '');
+                if (what && key === fromKey) [...row.querySelectorAll('summary, [data-do], [data-receipt], .ovac-title')].find((n) => controlKey(n) === what)?.focus();
+            }
+        };
+    }
     /** A site's Dock passes no scopes (full behaviour); the extension passes its read-only set. */
     const canDecide = (o = opts) => !Array.isArray(o && o.scopes) || o.scopes.includes('actions.decide');
 
@@ -75,7 +135,7 @@
         const headers = { accept: 'application/json', ...(init.body ? { 'content-type': 'application/json' } : {}) };
         const t = o && (typeof o.token === 'function' ? await o.token() : o.token);
         if (t) headers.authorization = `Bearer ${t}`;
-        const r = await fetch(base + path, { ...init, headers, credentials: cross ? 'omit' : 'include' });
+        const r = await ovFetch(base + path, { ...init, headers, credentials: cross ? 'omit' : 'include' });
         const body = await r.json().catch(() => ({}));
         if (!r.ok) { const e = new Error(body.detail || body.title || `HTTP ${r.status}`); e.status = r.status; throw e; }
         return body;
@@ -103,14 +163,14 @@
         el.hidden = true;
         el.innerHTML = `
             <div class="ovac-head"><h3>${svg(G.spark)}Agents</h3>
-                <div class="ovac-acts"><button type="button" data-act="refresh" title="Refresh" aria-label="Refresh">${svg(G.refresh)}</button><button type="button" data-act="close" title="Close" aria-label="Close">${svg(G.close)}</button></div></div>
+                <div class="ovac-acts"><button type="button" data-act="clear" hidden>Clear</button><button type="button" data-act="refresh" title="Refresh" aria-label="Refresh">${svg(G.refresh)}</button><button type="button" data-act="close" title="Close" aria-label="Close">${svg(G.close)}</button></div></div>
             <div class="ovac-tabs" role="tablist" aria-label="Agents">${BUCKETS.map(([id]) => `<button type="button" role="tab" data-tab="${id}" aria-selected="false" tabindex="-1">${SHORT[id]}<span class="n" data-n="${id}"></span></button>`).join('')}</div>
             <div class="ovac-note" hidden></div>
             <div class="ovac-list" role="tabpanel" aria-live="polite"></div>
             <div class="ovac-foot"><span data-role="when"></span><a href="https://openvibe.actor/">Give an agent a task<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" width="14" height="14" style="margin-left:5px;vertical-align:-2px"><path d="M3.2 12h16.7M13.7 5.7l6.3 6.3l-6.3 6.3"/></svg></a></div>`;
         document.body.appendChild(el);
         const tabs = [...el.querySelectorAll('[role="tab"]')];
-        const pick = (b, focus) => { setTab(b.dataset.tab); if (focus) b.focus(); };
+        const pick = (b, focus) => { settled = true; setTab(b.dataset.tab); if (focus) b.focus(); };
         tabs.forEach((b) => b.addEventListener('click', () => pick(b)));
         el.querySelector('.ovac-tabs').addEventListener('keydown', (e) => {
             const i = tabs.indexOf(document.activeElement); if (i < 0) return;
@@ -118,6 +178,20 @@
             if (j >= 0) { e.preventDefault(); pick(tabs[j], true); }
         });
         el.querySelector('[data-act="refresh"]').addEventListener('click', () => load());
+        el.querySelector('[data-act="clear"]').addEventListener('click', async (event) => {
+            if (clearing) return;
+            const button = event.currentTarget; button.disabled = true;
+            clearing = true;
+            const my = ++seq;
+            clearTimeout(timer);
+            try {
+                const doc = await api('/api/v1/me/actions/clear', { method: 'POST', body: '{}' });
+                if (my !== seq) return;
+                data = doc; paint();
+            }
+            catch { button.textContent = 'Try clear again'; }
+            finally { clearing = false; button.disabled = false; schedule(); }
+        });
         el.querySelector('[data-act="close"]').addEventListener('click', () => close());
         el.querySelector('.ovac-list').addEventListener('click', (e) => {
             const b = e.target.closest('button[data-do]'); if (!b) return;
@@ -142,7 +216,7 @@
         paint();
     }
 
-    function itemHTML(it, o = opts) {
+    function itemHTML(it, o = opts, pending = pendingHere) {
         const tone = TONE[it.bucket] || TONE.running;
         const meta = [
             `<span class="ovac-state">${esc(it.bucket === 'waiting' ? 'Needs you' : SHORT[it.bucket] || it.state)}</span>`,
@@ -154,17 +228,22 @@
         const decides = canDecide(o) && it.bucket === 'waiting' && it.actions.includes('approve');
         const btns = decides
             ? `<div class="ovac-btns"><button type="button" class="primary" data-do="approve">Approve</button><button type="button" data-do="decline">Decline</button><a href="${esc(it.href)}">${svg(G.open)}Details</a></div>`
-            : it.bucket === 'failed' && it.actions.includes('retry') ? `<div class="ovac-btns"><a href="${esc(it.href)}">${svg(G.refresh)}Try again</a></div>` : '';
-        const text = it.bucket === 'failed' && it.error ? it.error : it.summary;
+            : canDecide(o) && it.bucket === 'failed' && it.actions.includes('retry') ? `<div class="ovac-btns"><button type="button" data-do="retry">${svg(G.refresh)}Try again</button></div>` : '';
+        const busy = pending.has(actionKey(it.service, it.id));
+        const shown = busy ? btns.replace(/<button type="button"/g, '<button type="button" disabled aria-busy="true"') : btns;
+        // A failure says why in run_error (Network), else error, else the summary an older Network or a service gave.
+        const text = it.bucket === 'failed' ? (it.run_error && it.run_error.words) || it.error || it.summary : it.summary;
+        const repeats = it.failure_count > 1 ? `<details class="ovac-repeats"><summary>${it.failure_count} times · last ${esc(ago(it.updated_at))}</summary><ul>${(it.failures || []).map((f) => `<li><a href="${esc(f.href)}" data-receipt="${esc(f.id || f.href || '')}">${esc(ago(f.at))}</a></li>`).join('')}</ul></details>` : '';
         return `<article class="ovac-item" data-bucket="${esc(it.bucket)}" data-service="${esc(it.service)}" data-id="${esc(it.id)}" style="--ovac-tone:${tone}">
             <span class="ovac-glyph">${svg(G[KIND_GLYPH[it.kind]] || G.spark)}</span>
             <div class="ovac-body"><a class="ovac-title" href="${esc(it.href)}">${esc(it.title)}</a>${text ? `<p class="ovac-sum">${esc(text)}</p>` : ''}
-            <div class="ovac-meta">${meta}</div>${btns}</div></article>`;
+            <div class="ovac-meta">${meta}</div>${repeats}${shown}</div></article>`;
     }
 
     function paint() {
         if (!el) return;
         const list = el.querySelector('.ovac-list');
+        const restore = keepState(list);
         const note = el.querySelector('.ovac-note');
         if (!data) { list.innerHTML = '<div class="ovac-wait"><span></span></div>'; note.hidden = true; return; }
         if (data.error) {
@@ -173,26 +252,28 @@
             return;
         }
         const counts = countsOf(data);
+        el.querySelector('[data-act="clear"]').hidden = !(canDecide(opts) && tab === 'failed' && counts.failed);
         for (const [id] of BUCKETS) {
             const n = counts[id] || 0;
             const span = el.querySelector(`[data-n="${id}"]`);
             span.textContent = n ? (n > 99 ? '99+' : String(n)) : '';
             span.parentNode.setAttribute('aria-label', n ? `${SHORT[id]}, ${n}` : SHORT[id]);
         }
-        const missing = Object.entries(data.sources || {}).filter(([, s]) => s === 'timeout' || s === 'unavailable').map(([k]) => SERVICE[k] || k);
+        const missing = missingOf(data).map((k) => SERVICE[k] || k);
         note.hidden = !missing.length;
         note.textContent = missing.length ? `${missing.join(' and ')} did not answer, so some items may be missing. Refresh to try again.` : '';
         const items = data.buckets[tab] || [];
         if (!items.length) {
             const [t, s] = EMPTY[tab] || EMPTY.running;
             list.innerHTML = `<div class="ovac-empty">${svg(G.spark)}<b>${esc(t)}</b>${esc(s)}</div>`;
-        } else list.innerHTML = items.map(itemHTML).join('');
+        } else list.innerHTML = items.map((it) => itemHTML(it)).join('');
+        restore();
         const when = el.querySelector('[data-role="when"]');
         when.textContent = data.generated_at ? `Updated ${ago(data.generated_at)}` : '';
     }
 
     async function load({ quiet = false } = {}) {
-        if (loading) return;
+        if (loading || clearing) return;
         loading = true;
         const my = ++seq;
         const btn = el && el.querySelector('[data-act="refresh"]');
@@ -202,8 +283,12 @@
             const doc = await api('/api/v1/me/actions');
             if (my !== seq) return;
             data = doc;
-            // First open: the tab with something in it, waiting first.
-            if (!tab) tab = ['waiting', 'running', 'scheduled', 'done', 'failed'].find((b) => (countsOf(doc)[b] || 0) > 0) || 'running';
+            // First open: the first tab, in stage order, with something in it. Picked again on the next answer while the
+            // person has not picked one and no whole answer has come yet.
+            if (!settled) {
+                tab = (BUCKETS.find(([b]) => (countsOf(doc)[b] || 0) > 0) || ['running'])[0];
+                settled = !doc.partial && !missingOf(doc).length;
+            }
             setTab(tab);
         } catch (e) {
             if (my !== seq) return;
@@ -217,20 +302,30 @@
     }
     function schedule() {
         clearTimeout(timer);
-        if (isOpen() && data && !data.error && (countsOf(data).running || 0) > 0) timer = setTimeout(() => load({ quiet: true }), REFRESH_MS);
+        if (!clearing && isOpen() && data && !data.error) timer = setTimeout(() => load({ quiet: true }), REFRESH_MS);
     }
 
-    async function decide(item, what, btn, call = api, reload = () => load({ quiet: true })) {
-        if (!item || (what !== 'approve' && what !== 'decline')) return;
+    async function decide(item, what, btn, call = api, reload = () => load({ quiet: true }), pending = pendingHere, list = el && el.querySelector('.ovac-list')) {
+        if (!item || !['approve', 'decline', 'retry'].includes(what)) return;
+        const { service, id } = item.dataset;
+        const key = actionKey(service, id);
+        if (pending.has(key)) return;
+        pending.add(key);
         item.querySelectorAll('.ovac-btns button').forEach((b) => { b.disabled = true; });
         const old = item.querySelector('.ovac-err'); if (old) old.remove();
+        let failed = null;
         try {
-            await call(`/api/v1/me/actions/${encodeURIComponent(item.dataset.service)}/${encodeURIComponent(item.dataset.id)}/${what}`, { method: 'POST', body: '{}' });
-            btn.textContent = what === 'approve' ? 'Approved' : 'Declined';
+            await call(`/api/v1/me/actions/${encodeURIComponent(service)}/${encodeURIComponent(id)}/${what}`, { method: 'POST', body: '{}' });
+        } catch (e) { failed = e; } finally { pending.delete(key); }
+        // The answer lands on the row on screen now, which a repaint may have put in place of the one clicked.
+        const row = item.isConnected || !list ? item : rowFor(list, key);
+        if (!failed) {
+            const done = row === item ? btn : row && row.querySelector(`[data-do="${what}"]`);
+            if (done) done.textContent = what === 'retry' ? 'Trying again' : what === 'approve' ? 'Approved' : 'Declined';
             setTimeout(reload, 600);
-        } catch (e) {
-            item.querySelectorAll('.ovac-btns button').forEach((b) => { b.disabled = false; });
-            item.querySelector('.ovac-body').insertAdjacentHTML('beforeend', `<p class="ovac-err" role="alert">${esc(e.message || 'That did not work. Try again.')}</p>`);
+        } else if (row) {
+            row.querySelectorAll('.ovac-btns button').forEach((b) => { b.disabled = false; b.removeAttribute('aria-busy'); });
+            row.querySelector('.ovac-body').insertAdjacentHTML('beforeend', `<p class="ovac-err" role="alert">${esc(failed.message || 'That did not work. Try again.')}</p>`);
         }
     }
 
@@ -278,6 +373,7 @@
         const want = Array.isArray(mo.buckets) && mo.buckets.length ? mo.buckets.filter((b) => SHORT[b]) : ['waiting', 'running'];
         const call = (path, init) => apiWith(mo, path, init);
         let doc = null, t = 0, gone = false, busy = false;
+        const pending = new Set();
         container.classList.add('ovac-mounted');
         container.innerHTML = '<div class="ovac-list" aria-live="polite"><div class="ovac-wait"><span></span></div></div>';
         const list = container.firstChild;
@@ -294,8 +390,10 @@
                 list.innerHTML = `<div class="ovac-empty">${svg(G.spark)}<b>${esc(h)}</b>${esc(p)}</div>`;
                 return;
             }
+            const restore = keepState(list);
             list.innerHTML = groups.map(([b, items]) => (groups.length > 1 ? `<h4 class="ovac-group" data-bucket="${b}">${esc(b === 'waiting' ? 'Needs you' : SHORT[b])}<span>${items.length}</span></h4>` : '')
-                + items.map((it) => itemHTML(it, mo)).join('')).join('');
+                + items.map((it) => itemHTML(it, mo, pending)).join('')).join('');
+            restore();
         };
         const refresh = async () => {
             if (gone || busy) return;
@@ -305,11 +403,11 @@
             if (gone) return;
             draw();
             if (doc && !doc.error && typeof mo.onCounts === 'function') { try { mo.onCounts(countsOf(doc)); } catch { /* */ } }
-            if (doc && !doc.error && (countsOf(doc).running || 0) > 0) t = setTimeout(refresh, REFRESH_MS);
+            if (doc && !doc.error) t = setTimeout(refresh, REFRESH_MS);
         };
         list.addEventListener('click', (e) => {
             const b = e.target.closest('button[data-do]'); if (!b) return;
-            decide(b.closest('.ovac-item'), b.dataset.do, b, call, refresh);
+            decide(b.closest('.ovac-item'), b.dataset.do, b, call, refresh, pending, list);
         });
         refresh();
         return { refresh, destroy() { gone = true; clearTimeout(t); container.classList.remove('ovac-mounted'); container.innerHTML = ''; } };

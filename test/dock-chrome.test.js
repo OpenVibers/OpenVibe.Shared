@@ -402,8 +402,8 @@ const NO_FLOATING = "!document.querySelector('#ovdk-pill, .ovdk-pill') && [...do
             await p.evaluate(MENU_BUTTON);
             await until(p, "!!document.querySelector('.ovs.is-open .ovs-starttabs [data-dock=\"vibe\"]')", 'the Vibe place');
             await p.evaluate(`document.querySelector('.ovs-starttabs [data-dock="vibe"]').click()`);
-            // 4.334.0: the starters are the box's turning ideas (and its chips on focus), not a stack of cards.
-            await until(p, "!!document.querySelector('.ovs-door-host .ovse.is-blank .ovse-hello') && !document.querySelector('.ovs-door-host .ovse-starter') && !!document.querySelector('.ovs-door-host .ovse-compose textarea[data-ov-trending=\"own\"]')", 'a new session first');
+            // The new session has visible starter rows and a stable writing box, without duplicate setup tiles.
+            await until(p, "!!document.querySelector('.ovs-door-host .ovse.is-blank .ovse-hello') && document.querySelectorAll('.ovs-door-host .ovse-starter').length === 4 && !!document.querySelector('.ovs-door-host .ovse-compose textarea[data-ov-trending=\"off\"]')", 'a new session first');
             if (process.env.OV_CAPTURE_VIBE) { await wait(700); const r = await p.send('Page.captureScreenshot', { format: 'png' }); fs.writeFileSync(path.join(process.env.OV_CAPTURE_VIBE, 'vibe-new-390.png'), Buffer.from(r.data, 'base64')); }
             await p.evaluate("document.querySelector('.ovs-door-host .ovse-menu').click()");
             await until(p, "document.querySelectorAll('.ovs-door-host .ovse-row:not(.is-ghost)').length === 4", 'the session and the Action Center\'s three');
@@ -689,15 +689,22 @@ const NO_FLOATING = "!document.querySelector('#ovdk-pill, .ovdk-pill') && [...do
             await until(p, "document.querySelector('.ovs.is-open [data-dock=\"vibe\"]') && document.querySelector('.ovs [data-dock=\"vibe\"]').getAttribute('aria-selected') === 'true'", 'the menu on Vibe');
             await until(p, "!!document.querySelector('.ovs-door-host .ovse-hello-face.is-actor .ovse-face')", 'your Actor greets a new session');
             await p.evaluate("document.querySelector('.ovs-door-host .ovse-menu').click()");
-            // 4.317.0: your agents fold into one row; the chevron opens the full cards (state, spend, Pause).
+            // The chooser keeps Actor's settings, state, spend and Pause reachable through AI settings.
             await until(p, "!!document.querySelector('.ovs-door-host .ovse-agents-fold')", 'your agents, folded');
             await p.evaluate("(() => { const f = document.querySelector('.ovs-door-host .ovse-agents-fold'); if (f.getAttribute('aria-expanded') !== 'true') f.click(); return 1; })()");
-            const me = await until(p, "(() => { const a = document.querySelector('.ovs-door-host .ovse-actor:not([hidden])'); return a && /today/.test(a.innerText) ? { text: a.innerText.replace(/\\s+/g, ' '), name: (a.querySelector('.ovse-actor-top b') || {}).textContent, go: (a.querySelector('.ovse-actor-go') || { getAttribute() { return null; } }).getAttribute('aria-label') } : null; })()", 'its card');
+            await until(p, "!!document.querySelector('.ovs-door-host .ovse-ai-settings')", 'AI settings');
+            await p.evaluate("document.querySelector('.ovs-door-host .ovse-ai-settings').click()");
+            await until(p, "!![...document.querySelectorAll('.ovse-yai-r')].find(r => r.querySelector('b').textContent === 'Juniper')", 'Actor settings');
+            await p.evaluate("[...document.querySelectorAll('.ovse-yai-r')].find(r => r.querySelector('b').textContent === 'Juniper').click()");
+            const me = await until(p, "(() => { const a = document.querySelector('.ovse-sheet .ovse-ag-top'); return a ? { text: a.textContent, name: a.querySelector('.ovse-ag-name').value, go: document.querySelector('.ovse-ag-acts button').getAttribute('aria-label') } : null; })()", 'its settings');
             assert.strictEqual(me.name, 'Juniper', 'its name');
             assert.match(me.text, /Ready · \$0\.12 of \$1\.00 today/, 'its state and today\'s spend');
-            assert.strictEqual(me.go, 'Pause Juniper', 'and Pause on its card');
+            assert.strictEqual(me.go, 'Pause Juniper', 'and Pause in its settings');
+            // `is-in` comes with the frame after the sheet's own: on a busy machine the click looked for it too early (12-28, twice).
+            await until(p, "!!document.querySelector('.ovse-sheet.is-in .ovse-sheet-h button')", 'the sheet is in');
+            await p.evaluate("document.querySelector('.ovse-sheet.is-in .ovse-sheet-h button').click()");
             await p.evaluate("document.querySelector('.ovs-door-host .ovse-dclose').click()");
-            await until(p, "!!document.querySelector('.ovs-door-host .ovse-compose textarea[data-ov-trending=\"own\"]')", 'the box, with its ideas');
+            await until(p, "!!document.querySelector('.ovs-door-host .ovse-compose textarea[data-ov-trending=\"off\"]')", 'the writing box, without ghost suggestions');
             const readsBeforeSend = runsReads;
             await p.evaluate("(() => { const t = document.querySelector('.ovs-door-host .ovse-compose textarea'); t.value = 'Remind me to stretch every 2 hours'; t.dispatchEvent(new Event('input', { bubbles: true })); const f = t.closest('form'); if (f.requestSubmit) f.requestSubmit(); else f.dispatchEvent(new Event('submit', { cancelable: true })); return 1; })()");
             await until(p, "!!document.querySelector('.ovs-door-host .ovse-thread .ovse-me')", 'my words at once');

@@ -5,7 +5,7 @@
 **Docs:** https://openvibe.services · **For AI:** https://openvibe.network/llms.txt
 **Install and test:** `npm ci && npm test`
 
-**Status:** alpha, v4.492.0 (every release is a tag; see [CHANGELOG.md](CHANGELOG.md)). Every deployed
+**Status:** alpha, v4.581.0 (every release is a tag; see [CHANGELOG.md](CHANGELOG.md)). Every deployed
 consumer installs a tagged release and none keeps a vendored copy
 ([docs/migration-plan.md](docs/migration-plan.md) is done); each repository's `package.json` names
 the tag it pins.
@@ -24,7 +24,7 @@ were reconciled first.
 |---|---|
 | Browser scripts, served at `/shared/<file>` (listed in `files.js`) | `navbar.js`, `nav-icons.js`, `theme-loader.js`, `footer.js`, `notification-ui.js`, `notification-live.js`, `account-switcher.js`, `user-card.js`, `ov-mark.js`, `ov-icons.js`, `history.js`, `sso-client.js`, `panels.js`, `ui.js`, `island.js`, `tooltip.js`, `player.js`, `ov-float.js` (the move engine behind a PiP or a panel: dock/float, tuck, size and the kept place), `vibes-pay.js`, `release-watch.js`, `release-update.js`, `web-runtime.js`, `boost.js`, `soft.js`, `openvibe-sw.js` |
 | Fonts, served at `/shared/<file>` (`files.FONTS`) | `ov-brand.woff2`: the brand face the names are set in (Nunito, SIL OFL 1.1, `OFL-Nunito.txt`; Latin, 700–900), declared by `navbar.js` |
-| Node modules (`require('openvibe-shared/<name>')`) | `index` (`.`), `analytics` (+ `analytics/{privacy,pg,retention,event}`), `app-icon`, `glyphs` (the network's icons, one registry: `NAMES`, `path(name)`, `svg(name, { size, title })`, `fromFa(name)`, `FA`; the browser drop-in `ov-glyphs.js` shows them in place of Font Awesome's and keeps Font Awesome's classes, animations and `data-fa-transform`; also as fonts, `/shared/ov-glyphs.woff2` with `ov-glyphs-font.css` (`ovi ovi-<name>`) or `ov-glyphs-fa.css` (Font Awesome's names), `glyph-fonts/ov-glyphs.{ttf,otf}` and `glyph-codepoints.json`, and as the sprite `/shared/ov-glyphs.svg#ovg-<name>`), `mark` (the OpenVibe mark, the Pair, as static SVG: `svg({ form, tone, wide, size, title })`, `art()`, `geo()`, `shapes()`, `COLORS`; the browser drop-in `ov-mark.js` draws the same numbers), `app-icons` (every site's installable app icon set: `has(service)`, `url(service, size, { maskable })`, `isIcon(name)`, `path(name)`; the pre-rendered PNGs are served at `/shared/icons/<service>[-maskable]-<size>.png` and named by the web app manifest `serve.js` serves at `/shared/manifest/<service>.webmanifest`), `assets` (content-addressed image/asset URLs and responsive `<picture>` markup: `hash(bytes)`, `url(src, hash)`, `srcset(entries)`, `picture({ src, hash?, alt, width, height, sizes, sources })` — AVIF before WebP before the fallback `<img>`, an unhashed path kept exactly as given), `auth-client`, `brand`, `builtin-themes`, `cache-policy` (the one cache rule: a content-addressed asset — `?v=<hash>` or a hashed filename — is `public, max-age=31536000, immutable`, anything else is `public, max-age=300, stale-while-revalidate=86400`, HTML is `public, max-age=120, stale-while-revalidate=3600` and a personalised page is `private, no-store`; `assetHeaders`/`htmlHeaders`/`isHashed` plus an `applyHtml()` middleware, used by `serve.js`), `indexnow` (tell engines a page changed: `createIndexNow({ host, key, keyLocation?, endpoint?, fetch, log })` → `keyFile` for `/<key>.txt`, `ping(urls)` for one POST of a deduped, https-only, own-host batch of ≤10,000 URLs that never throws, and `pingSoon(urls)` debounced into one batch in 30s; an unset key sends nothing), `frame` (the OpenVibe Frame on the server), `legal`, `middleware`, `notifications`, `seo`, `social` (every site's 1200×630 share card: `url(service)`, served by `serve.js` at `/shared/social/<service>.jpg` and used by `shell.page()` for `og:image` when a page names none), `shell` (the server-rendered page shell: `page(o)` composes the doctype and `<head>` from `seo.headTags`/`seo.pageSummary`, the theme-loader before the first paint, `web-runtime`/`navbar`/`footer` through `serve.url`, the `frame.noscriptNav` no-JS nav, the body and `frame.footer`; `scripts(o)` is just the head scripts and the escaped runtime boot JSON), `theme-sync`, `url-resolver`, `files`, `egress` (SSRF-safe addresses and connect-time DNS for outbound fetches of user-chosen hosts), `trace` (the request's W3C trace on outbound calls inside the network), `text-policy` (the house's protective text classifiers in one reviewed place, read from Live, Vision and AI: `profile('live' | 'vision' | 'ai')` → `classifyText` into `fine`, `sex_acts` or `minor_sexual`, exactly as that consumer's own copy answers; `INVARIANTS` and `checkInvariants(classifyText)` prove the floors on safe synthetic text; `DIFFERENCES` names where the copies part; no route uses it yet), `release`, `release-compat` (tests), `metrics`, `ready`, `config` (the configuration model: revisioned, validated, classified settings with last-known-good and `/api/admin/config`), `test-runner` (the `npm test` runner of every service's `test/run.js`: each `*.test.js` in its own process; a line `<label>: skipped (<why>)` makes a file skipped, listed with ○ and never counted as passed, and `--strict` fails on skips), `perf-budget` (size budgets for a page's first load, measured from the running server: HTML, same-origin scripts and stylesheets, raw and brotli; for `npm test`), `browser-harness` (real-Chrome checks of a running site: status, console errors, overflow, duplicate scripts, no-JS text, canonical, JSON-LD against visible text, axe-core, repeated-navigation growth and idle work; Node 22, Chrome); `footer`, `shipped` (the shared "shipped X ago" pill, recent list and `/updates` log, from the network changelog) and `icons` (= `ov-icons.js`) work on both sides, and `release-update` gives Link its pure `plan()` |
+| Node modules (`require('openvibe-shared/<name>')`) | `index` (`.`), `analytics` (+ `analytics/{privacy,pg,retention,event}`), `app-icon`, `glyphs` (the network's icons, one registry: `NAMES`, `path(name)`, `svg(name, { size, title })`, `fromFa(name)`, `FA`; the browser drop-in `ov-glyphs.js` shows them in place of Font Awesome's and keeps Font Awesome's classes, animations and `data-fa-transform`; also as fonts, `/shared/ov-glyphs.woff2` with `ov-glyphs-font.css` (`ovi ovi-<name>`) or `ov-glyphs-fa.css` (Font Awesome's names), `glyph-fonts/ov-glyphs.{ttf,otf}` and `glyph-codepoints.json`, and as the sprite `/shared/ov-glyphs.svg#ovg-<name>`), `mark` (the OpenVibe mark, the Pair, as static SVG: `svg({ form, tone, wide, size, title })`, `art()`, `geo()`, `shapes()`, `COLORS`; the browser drop-in `ov-mark.js` draws the same numbers), `app-icons` (every site's installable app icon set: `has(service)`, `url(service, size, { maskable })`, `isIcon(name)`, `path(name)`; the pre-rendered PNGs are served at `/shared/icons/<service>[-maskable]-<size>.png` and named by the web app manifest `serve.js` serves at `/shared/manifest/<service>.webmanifest`), `assets` (content-addressed image/asset URLs and responsive `<picture>` markup: `hash(bytes)`, `url(src, hash)`, `srcset(entries)`, `picture({ src, hash?, alt, width, height, sizes, sources })` — AVIF before WebP before the fallback `<img>`, an unhashed path kept exactly as given), `auth-client`, `brand`, `builtin-themes`, `cache-policy` (the one cache rule: a content-addressed asset — `?v=<hash>` or a hashed filename — is `public, max-age=31536000, immutable`, anything else is `public, max-age=300, stale-while-revalidate=86400`, HTML is `public, max-age=120, stale-while-revalidate=3600` and a personalised page is `private, no-store`; `assetHeaders`/`htmlHeaders`/`isHashed` plus an `applyHtml()` middleware, used by `serve.js`), `indexnow` (tell engines a page changed: `createIndexNow({ host, key, keyLocation?, endpoint?, fetch, log })` → `keyFile` for `/<key>.txt`, `ping(urls)` for one POST of a deduped, https-only, own-host batch of ≤10,000 URLs that never throws, and `pingSoon(urls)` debounced into one batch in 30s; an unset key sends nothing), `frame` (the OpenVibe Frame on the server), `legal`, `middleware`, `notifications`, `seo`, `social` (every site's 1200×630 share card: `url(service)`, served by `serve.js` at `/shared/social/<service>.jpg` and used by `shell.page()` for `og:image` when a page names none), `shell` (the server-rendered page shell: `page(o)` composes the doctype and `<head>` from `seo.headTags`/`seo.pageSummary`, the theme-loader before the first paint, `web-runtime`/`navbar`/`footer` through `serve.url`, the `frame.noscriptNav` no-JS nav, the body and `frame.footer`; `scripts(o)` is just the head scripts and the escaped runtime boot JSON), `theme-sync`, `url-resolver`, `files`, `egress` (SSRF-safe addresses and connect-time DNS for outbound fetches of user-chosen hosts), `trace` (the request's W3C trace on outbound calls inside the network), `text-policy` (the house's protective text classifiers in one reviewed place, read from Live, Vision and AI: `profile('live' | 'vision' | 'ai')` → `classifyText` into `fine`, `sex_acts` or `minor_sexual`, as that consumer's own copy answers, except that the live profile also counts preteens as children and rates a child with a sex act `minor_sexual`, as Vision and AI do; `INVARIANTS` and `checkInvariants(classifyText)` prove the floors on safe synthetic text; `DIFFERENCES` names where the copies part; no route uses it yet), `release`, `release-compat` (tests), `name-display-audit` (whole-tree visible-name guard; [usage and exceptions](docs/name-display.md)), `metrics`, `ready`, `config` (the configuration model: revisioned, validated, classified settings with last-known-good and `/api/admin/config`), `test-runner` (the `npm test` runner of every service's `test/run.js`: each `*.test.js` in its own process; a line `<label>: skipped (<why>)` makes a file skipped, listed with ○ and never counted as passed, and `--strict` fails on skips), `perf-budget` (size budgets for a page's first load, measured from the running server: HTML, same-origin scripts and stylesheets, raw and brotli; for `npm test`), `browser-harness` (real-Chrome checks of a running site: status, console errors, overflow, duplicate scripts, no-JS text, canonical, JSON-LD against visible text, axe-core, repeated-navigation growth and idle work; Node 22, Chrome); `footer`, `shipped` (the shared "shipped X ago" pill, recent list and `/updates` log, from the network changelog) and `icons` (= `ov-icons.js`) work on both sides, and `release-update` gives Link its pure `plan()` |
 | Schemas | `docs/schemas/analytics-event.v1.json` (`analytics/event.v1`, exported as `openvibe-shared/analytics/event.v1.json`) |
 | Generators | `scripts/build-glyphs.js` (`ov-glyphs.js` and `ov-glyphs.svg` from `glyphs.js`), `scripts/build-glyph-fonts.py` (the glyph fonts and their CSS; Python with picosvg, fonttools and brotli), `scripts/build-nav-icons.py` (Font Awesome glyphs → `nav-icons.js`, `ov-icons.js`), `scripts/build-navbar-icons.js` (navbar.js's built-in glyphs), `scripts/build-theme-loader.js`, `scripts/build-app-icons.js`, `scripts/build-icons.js`, `scripts/build-social-cards.js` (share cards from the Contracts manifests; Chrome + ImageMagick) |
 | Pin bot | `scripts/pin-bump.js` (`node scripts/pin-bump.js <library> <tag> [--repos A,B] [--apply]`): after a release, one PR per repository that pins the library below the tag, with the lockfile refreshed and the docs-status fields rewritten; a dry run unless `--apply`; CI tests each PR |
@@ -82,6 +82,10 @@ uses `/shared`. If the scripts come from OpenVibe.Network, pass
 `openvibe-shared/agent-layer` mounts the agent manifest and public Markdown twins from
 the same server renderer as HTML. See [the three-line mount and service descriptor guide](docs/agent-layer.md).
 
+### Registry terms linker
+
+`openvibe-shared/ov-terms-linker` reads OpenVibe.Network's `/api/v1/terms` registry and links shared terms in page prose with `link(html, options)`, keeping the registry background-refreshed (ETag, timeout, last-good copy) and skipping opted-out, non-public and noindex pages without fetching. See [docs/terms-linker.md](docs/terms-linker.md).
+
 ### Server side: pin a release tarball
 
 ```json
@@ -111,7 +115,8 @@ header, then `## <section>` and, for each page, `### <title>`, `URL: <absolute u
 full plain text — `text` as given (newlines kept) or `html` stripped to text; a page with neither is
 listed with its URL only. Input order is kept and bodies are never clipped. With `maxBytes` it stops
 before the first page that would pass the limit and ends with
-`(truncated: N more pages at <base>/llms.txt)`. Sections with no pages are left out. (Sections in the
+`(truncated: N more pages at <base>/llms.txt)`. Sections with no pages are left out, and so is a page
+or section that passes `train` and anything but `true` (its person said no to AI training). (Sections in the
 2.4.0 shape, `{ title, url, body }` with `maxChars`/`maxTotal`, still render as before.)
 
 ```js
@@ -205,6 +210,14 @@ The command writes `dist/img/manifest.json`, mapping paths such as `hero.jpg` to
 names as immutable. Shared does not transcode images: generate AVIF and WebP variants in the
 site build before using `widths`, or pass existing variants through `sources`.
 
+### Icon alignment in Chrome
+
+`openvibe-shared/icon-alignment` measures painted glyph and adjacent text bounds in real
+Chrome, with a one-CSS-pixel alignment limit. `ov-icon-alignment <url> --out <directory>`
+records the 390/1280 dark/light matrix, interaction states and exact finding crops.
+See [the icon alignment gate](docs/icon-alignment.md) for fixtures, explicit menu openers,
+coverage limits and the generated grid-cell recipe used by standalone controls.
+
 ### Local Chrome test cleanup
 
 `browser-harness.launch()` owns only the browser it starts. Keep `await browser.close()` in a
@@ -243,6 +256,30 @@ const server = require('../../server/app').listen(0, '127.0.0.1', async () => {
 });
 ```
 
+### Endless animations (`endless-animations.js`)
+
+An animation that never ends runs as long as the page is open. It may only move or fade something
+(`transform`, `opacity`), because the browser can play those beside the page. One pulsing
+`box-shadow` kept a page 10 to 37 % busy with nobody touching it. For a live dot, ring or glow,
+draw it once in a `::before` or `::after` and animate it with `ov-ring` (it breathes) or
+`ov-ripple` (it goes out). The text of each is in `KEYFRAMES`. Set `--ov-ring-o` and `--ov-ring-s`
+for the opacity and scale at the peak. Do not put the ring inside an element that is animated
+itself: the browser then plays both on the page. A loading shimmer uses `ov-band`: a `::after` three
+times as wide as its box (`inset: 0 -100%`) carries the light in its middle third and moves across.
+The box clips it (`position: relative; overflow: hidden`). At rest it waits a box to the left, so
+motion Off shows a still placeholder. A site's own test is three lines:
+
+```js
+'use strict';
+const path = require('path');
+require('openvibe-shared/endless-animations').check(path.join(__dirname, '..', 'public'), [/* what may still repaint */]);
+```
+
+`check()` fails on a new endless animation that repaints, on a name on the list that is gone (the
+list may shrink, never grow), and on a stylesheet that uses or defines `ov-ring`, `ov-ripple` or
+`ov-band` with a different text (keyframes belong to the page, so one other text changes every ring). It
+reads `-webkit-animation` as `animation`, as Chrome does. This library's own list is in `test/endless-animations-light.test.js`.
+
 ### Metrics and readiness (server)
 
 ```js
@@ -275,6 +312,18 @@ returns `skip('not configured')` (`require('openvibe-shared/ready').skip`, or `{
 never `true`: it reports status `skipped` with the reason and is listed in `skipped`. No fake green
 (roadmap WS-Q task 7): a skipped required check makes the service `degraded`, and a service is
 `ready` only when at least one check really passed.
+
+A demo, QA or routing proof is marked `synthetic: true`
+(`{ name: 'demo_route', synthetic: true, check: … }`). It runs and reports its own status, latency and
+`checked_at`, with `synthetic: true` on its result, but it never makes the service's claim: its pass is
+never the check that turns a service `ready`, and its failure or skip never makes it `degraded` or
+`not_ready`. Its result is in the body's `synthetic` map (name → result), never in `checks`, so a reader
+of `checks` such as `ovhost status`, which judges every entry there and its freshness, cannot count it
+either. A synthetic check is always optional; `required: true` with it throws.
+The response never waits for a synthetic check, so a slow demo cannot hold the real answer past a caller's
+deadline (Host's probe gives up after 5 s). It starts with the real checks; if it has not finished when they
+have, its entry is its last finished result (status `pending` when none has finished yet) with `pending: true`
+and `pending_since`, while it finishes in the background (one run at a time per check).
 
 ### Configuration (server, WS-C task 7)
 
@@ -425,7 +474,9 @@ config.adminRoutes([settings, other], {
 | `DELETE /api/admin/config/:namespace/secrets/:key` `{ reason }` | the empty marker; a new revision without the key |
 | `POST /api/admin/config/:namespace/test/:key` | `{ ok, message }`: the service's `test` hook tried the stored value; 409 `config.not_set` when the key has no value, 404 `config.test_not_available` when there is no tester or it answers null for that key |
 
-Errors are `application/problem+json` (`errors.problem@1`). Mount it after a JSON body parser, or
+Errors are `application/problem+json` (`errors.problem@1`) with openvibe-contracts' status titles, `Cache-Control:
+no-store`, and `request_id`/`trace_id` from `req.ov` when openvibe-contracts' request middleware ran first. Mount it
+after a JSON body parser, or
 let it read the body itself. A normal POST cannot write a secret-class value: the two `/secrets`
 routes are the only write path, and they answer a marker, never the value.
 
@@ -566,7 +617,9 @@ app.use(analytics.middleware());
 
 A raw event has no IP, user or subject id, or city. It has a route template (never a raw URL), a
 referer origin, a user-agent class, a rotating session id and a country. Raw events are kept for
-30 days, and the rollups for longer. A request with `Sec-GPC: 1` or `DNT: 1` is not recorded at
+30 days, and the rollups for longer. The prune adds what it deletes to `analytics_pruned_hourly` (counts by service and hour), so an
+hour or day counted again after its oldest rows went still counts them, once (a recount reads the kept rows and the pruned counts in one statement, so a prune running alongside cannot show it a row twice); an existing service adds that table in a
+migration (`analyticsSchema()` has it), and until then the rollups keep the counts they saved. A request with `Sec-GPC: 1` or `DNT: 1` is not recorded at
 all. The row shape is `analytics/event.v1` (`docs/schemas/analytics-event.v1.json`), and
 `require('openvibe-shared/analytics/event').checkRow(row)` checks a stored row against it. PostgreSQL retention uses `pruneRawEventsPg(db, { days })`; `retention.MAX_DAYS` is 30.
 
@@ -634,6 +687,39 @@ can't load, those icons fall back to `<i class="fa-solid …">`. Two options cha
 - `OpenVibeNavbar.init({ iconsUrl })` points navbar.js at another URL.
 - Loading `nav-icons.js` *before* navbar.js puts every glyph in the first frame.
 
+**TV mode (plan 178, off by default).** With `OpenVibeNavbar.init({ tv: true })` a site lets a TV or kiosk browser
+opt in with `?tv=1`. The browser remembers it, and `?tv=0` ends it, also on an in-app move or Back. Only then does
+navbar.js load `ov-tv.js` (window `OVTv`) and its `ov-tv.css` from beside itself, so phones and desktops load nothing
+new.
+- **Remote:** the arrow keys move focus to the nearest control that way, and Enter presses it (it also ticks a
+  checkbox and presses a custom `role="button"`, never a disabled one). A focused box that is not a control (a
+  player) is entered first. The remote's Back button (`GoBack`, webOS 461, Tizen 10009) closes an open dialog, sheet
+  or menu as Escape would, else leaves full screen, else goes back a page.
+- **Fields:** a field keeps only the arrows it uses, and Back first lets go of it. An open dialog, and the player in
+  full screen, keep focus inside.
+- **Look:** text 25 % larger (50 % at 1600 px and wider) on top of the person's text size, and a thick focus ring in
+  the theme's accent. Every rule is scoped to `:root.ov-tv`.
+
+**OpenVibe Find: the one find box and result card (plan-find-1221 step 7, off until a site mounts it).** A page loads
+`ov-find.js` (window `OVFind`) and mounts it with its own endpoint: `<div data-ov-find data-endpoint="/api/find"
+data-profile="shoe_release">`, or `OVFind.mount(el, { endpoint, profile, fields })`. The endpoint must be a path on the
+page's own site: its server holds the key and calls OpenVibe.AI's `POST /v1/find` (`openvibe-sdk/find`), so no key and
+no photo goes anywhere else. Another site's address mounts nothing.
+- **Box:** a link, a few words or a photo (5 MB at most, read on the device and sent once as a data URL). One find at a
+  time: a second press sends nothing more. While it waits, the OpenVibe mark works beside a Stop button.
+- **Card:** what the thing is, each fact with its pages and "Confirmed", "Reported" or "Pages differ", every other value
+  pages give, and our own pages for it ("On OpenVibe"). Labels and types come from `answer.fields` or the site's
+  `fields`, else from the field's name and value, so a new profile needs no code here.
+- **Nothing mixes:** nothing is kept in the browser. Stop, a newer find, leaving the page and another account (or none)
+  drop an answer still on its way, and an account change empties every box. A failed or unreadable answer says so; it
+  is never shown as "Nothing recognised".
+
+**OpenVibe Find for existing result lists.** The same opt-in assets also expose `window.OpenVibeFind` (distinct
+from `OVFind` above). `OpenVibeFind.mount(box, {fields, onChange})` enhances a typed search/filter descriptor,
+and `require('openvibe-shared/ov-find').OpenVibeFind.form(spec)` renders its native GET form. See
+[the Kit's Find section](docs/kit.md#search-and-filter-openvibefind) for the types, URL codec, saved views,
+layer and responsive sidebar. Existing link/photo Find mounts keep their original API.
+
 **The notification bell in realtime (1.22.0, off by default).** `OpenVibeNavbar.init({ notificationsRealtime: true })`, or `OpenVibeNotifications.init({ realtime: true })` where a site mounts the bell itself, makes the bell hear the person's new notifications as they happen. It uses Network's `network.notification.created` over OpenVibe.Events' realtime stream (ADR-005 amendment 2).
 - **Loading.** notification-ui.js then loads `notification-live.js` from its own directory, so serve it beside notification-ui.js (it is in `files.js`).
 - **Each (re)connect.** It asks Network for a two-minute ticket (`POST https://openvibe.network/api/v1/realtime/ticket`) with the page's Bearer token, or with the session cookie on openvibe.network itself. It then opens the ticket's stream URL (now `https://openvibe.events/realtime/stream?topics=network.notification.*&ticket=…`) without credentials, resuming with `last_event_id`.
@@ -677,6 +763,9 @@ site:
 - what needs saying is a status on the bar's menu button: a breathing dot while agents work, an amber one when one
   needs you (the button then opens on Agents), a timer's minutes in a small label under it;
 - a 404 from a Network without the route keeps the status away for a day.
+- `dockReportBadge: true` (off by default) adds your newest unread session report to that status: its number in the
+  accent, and the button then opens on Agents, where the report's row is. OpenVibe.Report keeps the one unread mark
+  (read through Network's `/api/frame/session-reports/unread`); a 404 there keeps the badge away for an hour.
 
 `OpenVibeNavbar.openDock('chats' | 'vibe' | 'code' | 'agent')`, `OpenVibeDock.open({ tab })`, `ask({ text })` and
 `share({ text, title })` open the menu there (`OpenVibeSearch.open({ door })` or `OpenVibeSearch.door(id)` when it is
@@ -846,6 +935,14 @@ kit.head({ title: 'Settings', back: { href: '/', label: 'Home' }, tabs: kit.tabs
 OpenVibeNavbar.init({ …, appBar: true });   // phones: the links with icons as a bottom tab bar
 ```
 
+**Signed-out copy.** Use “anon” and “anons” in labels and help text; do not change
+wire fields, stored values, selectors or addresses. Site tests can call
+`require('openvibe-shared/says-anon').assertSaysAnon([file, { path: 'page.html', text: html }])`
+with authored files or rendered fixtures. A guest post and a guest on a show
+are unrelated; pass exact additional phrases with `{ allow: [...] }`
+when they are not sign-in labels. The check looks at HTML text, accessible
+attributes and literal copy, so use rendered fixtures for computed labels.
+
 ### The navbar (`navbar.js`)
 
 ```text
@@ -880,10 +977,11 @@ Sign-in and history: history: { type: 'tool'|'stream'|'video'|'clip'|'paste'|'th
   'https://site/auth/login?silent=1&next={url}' — when nobody is signed in
   here, one top-level prompt=none round trip per tab per ten minutes picks up
   the Network session, including a first visit with third-party cookies blocked.
-  Guests return with sso=none; an explicit local sign-out (ov_sso_hint=guest),
+  Anons return with sso=none; an explicit local sign-out (ov_sso_hint=guest),
   bots and unavailable sessionStorage suppress the attempt. The site's login
   handler must return silent failures without showing a login form (openvibe-sdk/sso).
   OpenVibeSSO.fedcm remains available for browser-native sign-in flows.
+
 One menu (4.187): the OpenVibe mark is a button that opens the OpenVibe menu
   on its first tab, as the menu button does (there is no separate site
   switcher). The site's name stays the link home; switcher: false keeps the
@@ -896,7 +994,10 @@ New in 4.190: `ov-drop.js` is the one dropdown (`OVDrop.open(anchor, items,
   gain or spend at an element (inside a dialog too), `.count(el, from, to,
   format)` counts a number, `data-purse="coins|vibes|balance"` gives a holder
   the currency's colour as `--pc`. `machines.js` is the one picker of a person's
-  Link computers (`[data-ov-machines]` or `OpenVibeMachines.mount`). `OVUpload`
+  Link computers (`[data-ov-machines]` or `OpenVibeMachines.mount`); `data-offers`
+  (or `options.offers`, `setOffers`) adds places the site offers after them, such
+  as a shared node with its free minutes left: `{ id, name, sub, badge, held }`,
+  where a held one is shown but cannot be chosen. `OVUpload`
   takes `checkDuplicate(file, sha256)` and tells a person they already have a
   file. The footer strip reads `/api/frame/online`.
   The balances (4.189): one pill, `#openvibe-chips-all`, at every width, with
@@ -1038,6 +1139,29 @@ and fullscreen; the controls hide while playing and idle. Keys while the player 
 only the media element and listens to its events, so a page's own script (HLS, chapters, next-up, view counts) keeps
 working. Colours follow the site's `--accent`. `OpenVibePlayer.enhance(video)` for a video added later.
 
+### One player from parts (`ov-player-core.js`)
+
+`OVPlayer.create(box, { preset, controls, data })` mounts the parts above by preset (`recording`, `clip`, `live`,
+`audio`): the player, the seek bar with its hover pictures (`ov-timeline.js` with `ov-seek-preview.js`), captions,
+player-prefs and, when asked, the float. It loads only what the preset needs; `destroy()` takes it all away. The table
+of presets, parts and options, and a demo: [docs/player.md](docs/player.md).
+
+### Card previews (`ov-card-preview.js`)
+
+One moving preview for every video card, on a computer and on a phone. A card takes part by its attributes alone
+(`data-ov-preview`, `-webm`, `-hls`, `-strip`, `-poster`, `-auto`), whatever its classes; navbar.js loads the file once a
+page has one. A resting mouse, keyboard focus or a 350 ms hold plays it, one at a time and muted; Calm, Off and
+Data: Saver get a still. `kit.card({ video })` and the Feed use it. `window.OVCardPreview.stop()` ends the one playing.
+The table of attributes, the behaviour and a demo: [docs/card-preview.md](docs/card-preview.md).
+
+### Drawn when near (`ov-fold-first.js`, `ov-fold.js`)
+
+A long page's blocks far below the first screen are folded until the reader gets near them: their insides are never
+styled, and their place is kept. One line in `<head>` (`<script src="/shared/ov-fold-first.js"></script>`), a root marked
+`data-ov-fold-root` and blocks marked `data-ov-fold="name"`. Only a fresh visit folds; the first screen is open before the
+first paint. Scripts that fill a block use `window.OVFold` (`later(el, key, fn)`, `opened(el)`, `isOpen(el)`, the
+`ov-fold-open` event). When to use it, how to measure first, and what must not be folded: [docs/fold.md](docs/fold.md).
+
 ### What people wear (`items.js`, `items.css`)
 
 The items a person has equipped in OpenVibe.Inventory, drawn the same on every site (plan T21). Mark each name with
@@ -1059,6 +1183,16 @@ someone points at or focuses the name. Hats and particles read Live's definition
 community badge's image (`img.ov-badge`) before the name, from the equipped read's `media_id`. A server that already knows the token writes the class itself. The
 Calm setting and `prefers-reduced-motion` stop the animation. `window.OpenVibeItemsConfig = { api }` points it at
 another Inventory (development).
+
+A name effect (and the warp hat, and `user-card.css`'s rainbow) stands still on a frame chosen for it. `name-motion.js`
+plays it while the name is on the screen and someone is there (a pointer, touch, wheel, scroll or key in the last 5 s):
+at most the newest twelve on the screen, and always the name under the pointer or with the focus. Left alone, each
+plays on to its still frame and stops; Calm plays slower, Off and a print stand still. In an OBS browser source (a chat
+over a stream) the audience is there, so its newest names on the screen move with nobody touching it. The navbar, or
+`items.js` on a page without one, loads it the first time a page draws such a name (once a page); with neither, add
+`<script src="/shared/name-motion.js" defer></script>`. It uses
+one IntersectionObserver and one listener for the page; a new name is found when its paused run starts, not by
+watching the page's changes.
 
 ### A person's stuff on any site (`profile-panel.js`, `profile-panel.css`)
 
@@ -1105,6 +1239,8 @@ One Share sheet on every site (plan track Q): a sheet from the bottom on a phone
   Hacker News and LINE; a QR code made on the device; Start at 1:23; embed code.
 - **Who can open it, for the owner:** Everyone, Anyone with the link, Specific people by @name (Can view or Can edit,
   with an end date) and Only me; access requests; transfer of ownership with the recipient's say-so.
+  A service whose rules let more people in (a private Wiki page is read by the wiki's roles) sends its own words for a
+  choice in `audience_words`.
 
 Put `<button data-ov-share-sheet data-title="…">Share</button>` on a page: the navbar loads the sheet on the first
 press. Add `data-kind` and `data-id` where the service mounts `openvibe-sdk/share`'s router. See
@@ -1131,6 +1267,28 @@ run.on('ended', (out) => console.log(out.summary));
 - `approve: 'first'` fills the box for the person to send.
 - The navbar loads the file once a page has a `[data-ov-agent]` button. `OVAgent.spawn` works before that too.
 
+### The sound player (`ov-audio.js`)
+
+One player for any sound file: a 48 px play button, the drawn wave (the part heard is lit), the time left, and the words.
+Press a line of the words to play from there; the line being said is lit. One sound plays at a time. It is the same
+markup and behaviour as an OpenVibe.Publishing audio block (`blocks-audio.js`, `.ov-audio`), so a post's recording and
+a site's sound read as one player; whichever script loads first drives every `[data-ov-audio]` figure.
+
+```js
+const fig = OVAudio.create({ src: '/m/talk.opus', seconds: 75, by: 'Ana', when: 'Dec 22', peaks: '0a4z…',
+    lines: [{ at: 0, text: 'Hello' }, { at: 4, text: 'Then this' }] });
+list.append(fig);
+OVAudio.create({ src: URL.createObjectURL(file), measure: file });   // a file just picked: its wave is measured here
+```
+
+- `peaks`: the wave, one character a bar, `0` (silent) to `z` (loudest), 8 to 240 bars. `OVAudio.peaks(samples, bars)`
+  makes one from samples and `OVAudio.measure(blobOrBuffer, bars)` from a sound file, on the device.
+- `measure` is off by default. `true` fetches `src` once to measure it; a Blob or ArrayBuffer measures that, with no
+  request. Without peaks the wave is a flat row of bars.
+- `OVAudio.html(options)` gives the markup as a string; load `ov-audio.css` beside it (`create` links it itself).
+- Only an http(s), `blob:` or same-site path plays. Any other source keeps the words and says the recording is not
+  available.
+
 ## Development
 
 ```bash
@@ -1138,14 +1296,16 @@ npm ci
 npm test                         # every test/*.test.js (fnm exec --using=22.22.1 npm test)
 npm test -- navbar               # only matching files
 npm run size                     # raw + brotli (q11) size of every browser file
+npm run size -- --budgets        # every brotli budget at once, "raise by N" when one is over
 node scripts/build-navbar-icons.js   # the bar's icons and the ring solids, from glyphs.js
 node scripts/build-theme-loader.js
 ```
 
 Tests are plain Node with stubbed browser globals. Some tests guard the release:
 
-- **navbar.js size budget**: 29 KB brotli (`test/nav-icons.test.js`). release-watch.js and
-  release-update.js: 5 KB and 3.5 KB (`test/release-update.test.js`).
+- **Size budgets**: the brotli budgets of navbar.js, dock.js, the bell's files, release-watch.js,
+  release-update.js, web-runtime.js and ov-app-row.js/.css are one table, `scripts/size-budgets.js`, read by their tests
+  and checked together by `npm run size -- --budgets` before a release.
 - **Releases (ADR-016)**: the manifest validates against the installed openvibe-contracts (and
   the 1.1.0 schema), in-place updates are transactional and never replace a region in use, the
   reload rules hold, and the mixed-version matrix runs against real servers
@@ -1198,6 +1358,40 @@ tag's tree either way.
 - A new browser file is added to `files.js` in the same release, so sites that serve from
   `node_modules` pick it up.
 
+**Content previews.** Load `/shared/ov-preview.js` and call `OvPreview.card(pictureElement, preview)`
+to draw a small picture from plain `{ kind, title, lines, highlight, language }` data. Call
+`OvPreview.tip(cardElement, preview)` for the larger hover and keyboard-focus view through
+`ov-tip.js`. `OvPreview.register(kind, draw)` adds a site-specific renderer; `draw(body, item, context)`
+receives a DOM element and must use text nodes for untrusted content; one that throws leaves the plain card. A picture
+loads only from the site's own paths or `https://openvibe.media/`. The tooltip is `aria-hidden` like every `ov-tip.js`
+tip, so it only repeats what the page says: keep the card on the page and give its element its own name. The script loads
+`ov-preview.css` and the existing code highlighter as needed. `OVPreview` is a browser alias.
+
+### Frame names and old aliases
+
+The navbar, footer, menu, "shipped" views and themes every site sits in are **the OpenVibe Frame**. Every layer
+uses that name; `require('openvibe-shared/frame').NAMES` lists them for code:
+
+| Layer | Name |
+|---|---|
+| Server module | `openvibe-shared/frame` |
+| Browser global (navbar.js and footer.js share it) | `window.OpenVibeFrame` |
+| Saved in the browser (localStorage) | `ov_frame_v2` |
+| Network API | `https://openvibe.network/api/frame` |
+| SDK | `openvibe-sdk/frame` |
+
+An old name stays only as a compatibility alias listed here and in `NAMES.aliases`, never in new code:
+
+| Old name | Use instead | Kept by | Why | Goes |
+|---|---|---|---|---|
+| `window.OpenVibeChrome` | `window.OpenVibeFrame` | Shared | a navbar or footer older than 1.11.0 can share a page with this release | 5.0.0 |
+| `/api/chrome` | `/api/frame` | Network | copies of Shared older than 1.11.0 still ask it | when Network retires it |
+| `openvibe-shared/chrome-ssr` | `openvibe-shared/frame` | (removed) | removed in 2.0.0; never bring it back | gone |
+
+`test/frame-names.test.js` fails on any of these old names elsewhere in the package.
+
+**Term card: `OVTermcard` (browser).** `ov-termcard.js` beside `ov-termcard.css` gives a shared linker term link (`a.ov-term`) its hover/focus card: the term's name and line, its site chip, Read more and Ask Vibe about this. The navbar loads it lazily where a term link is present. The browser global `OVTermcard` exposes `scan`, `show`, `hide`, `termOf`, `siteOf` and `vibeUrl`; links are text-only and https or same-site. Both files are served at `/shared/ov-termcard.js` and `/shared/ov-termcard.css`, and the script is exported as `openvibe-shared/ov-termcard`.
+
 **App row.** `showcase.appRow({ service, frame, extras, order })` renders a navigation row with working links.
 Pass the current menu site ID in `service`. The row uses the menu’s ranked `frame.nav` when supplied and its
 main sites otherwise. Each extra takes `{ id, name, href, icon, text }`. Use menu icon names or a `glyph`
@@ -1206,6 +1400,9 @@ GitHub, Discord and All apps have the IDs `github`, `discord` and `all`. A sidew
 Vertical scrolling belongs to the page. Focusing a link glides it to the center by the shortest route, or centers it immediately with motion Off.
 The buttons beside the name step one app at a time, and Pause stops the drift until it is pressed again. They appear once
 the script runs; without it the row scrolls natively. The device's reduced-motion setting counts only when motion is Auto.
+The row steps on by itself only while someone is there: the first 8 seconds after opening, or a pointer, touch,
+scroll, wheel or key in the last 8 seconds. Then it finishes its step and rests on the app it shows, with nothing
+running; the next sign of a person starts it again at once. Off the screen and in a background tab it does nothing.
 
 Include `ov-icons.css` and `ov-app-row.css` in the head and defer `ov-app-row.js`, using `serve.url()` for
 each asset. The script mounts server-rendered rows automatically. For a row inserted later,
@@ -1270,8 +1467,8 @@ vendored or rsynced from Network.
 
 ## Depends on
 
-- `jsonwebtoken` (the only runtime dependency, for `auth-client`)
-- OpenVibe.Contracts (the release manifest contract; `openvibe-contracts` v0.489.0 is a devDependency
+- runtime dependencies in `package.json`: `acorn`, `clean-css`, `htmlparser2`, `jsonwebtoken`, `linkedom`, `saxes`, `structured-headers`, and `terser`
+- OpenVibe.Contracts (the release manifest contract; `openvibe-contracts` v0.521.0 is a devDependency
   the tests validate against)
 - in the browser, at run time: OpenVibe.Network (sessions, notifications and realtime tickets, the
   changelog feed) and OpenVibe.Events (the realtime stream for the notification bell)
@@ -1323,8 +1520,8 @@ Part of the [OpenVibe network](https://openvibe.network). Built in the open by [
 The Locker browser core and the arrange core are generated from the pinned SDK release (`node scripts/build-locker-core.js`, `node scripts/build-arrange-core.js`); after an SDK pin bump, run both and commit the result.
 
 <!-- versions:start -->
-- openvibe-contracts: v0.489.0
-- openvibe-sdk: v0.237.0
+- openvibe-contracts: v0.521.0
+- openvibe-sdk: v0.263.0
 <!-- versions:end -->
 
 ### Optional test-result reuse
@@ -1337,3 +1534,13 @@ complex directory queries, or custom Node startup preloads) run normally.
 does not seed a differently configured run. Keep required main checks full.
 Live's PGlite preload is not supported for reuse; the install/dependency cache
 is separate and unchanged.
+
+### Local browser Network address
+
+Standalone Shared browser widgets use the same generated Network-origin resolver. A fixture that needs quiet sets **`window.OV_LOCAL_QUIET = true` before the shared scripts**. With that single opt-in, default requests to openvibe.network follow the ordinary unavailable fallback immediately, without a request. To exercise the Network-dependent UI in that quiet fixture, also name a local Network with `data-ov-network="http://127.0.0.1:4910"` on HTML (or `window.OV_NETWORK_ORIGIN` before the scripts). Existing explicit local `apiBase` options still work; navbar, footer and theme loader remember one in quiet mode if there is no page-level choice. Without the quiet flag, even a localhost, loopback or .test page uses its original request addresses and caller-provided transport, so existing fixtures can intercept public URLs themselves. Visitor links stay unchanged. Server-rendered `frame.shippedScript({ base: '' })` can explicitly load local assets. Regenerate/check the independent browser copies with `node scripts/build-network-origin.js` / `--check`.
+
+### Phone deck (opt-in)
+
+Load the content-hashed `ov-arrange-core.js`, `ov-phone-deck.css` and `ov-phone-deck.js` when opening the layout picker. Call `OVPhoneDeck.mount(container, { catalog: () => productCatalog, muteId: 'mute', post })` and call the returned handle’s `destroy()` when leaving or changing accounts. The catalog must identify the product’s real Mute control; a surface without it stays unavailable. Big targets, high contrast and reduced motion can be previewed on sample controls before choosing **Use this layout**. The picker never calls a device or changes the site theme.
+
+`post(path, body)` is the consumer’s existing authenticated JSON client for Network layouts: it returns the decoded layout or throws for non-success responses. Leave it out for a read-only preview. Saving creates an inactive private layout; activating it sends the current catalog again. After reading the active layout, call `OVPhoneDeck.present(deck, { catalog, layout, muteId })` on a deck of the product’s existing direct `data-ov-part` children. It styles them without replacing or invoking controls; call the returned cleanup before applying another layout. The preset is read from the layout’s parts, not its name: renaming the layout on Network keeps its preset, a name alone never selects one, and a deck the person has since rearranged in Arrange is not presented. ui.layout@1 has no field for a preset, so where two presets save the same parts on a surface (a 64 px phone cell is already big; a catalog without a `text` tint cannot tint for contrast) every preset stays selectable, and both the preview and the deck show each preset those parts are: `data-phone-deck-preset` is a space-separated list (`big calm`), so match it with `~=`. A missing or hidden Mute, or a malformed catalog, returns `null` instead of throwing. Nothing is mounted automatically.

@@ -19,6 +19,40 @@
  */
 (function (root) {
     'use strict';
+    // BEGIN network origin policy (scripts/build-network-origin.js)
+    function ovNetworkQuiet(scope = globalThis) {
+        return scope.OV_LOCAL_QUIET === true || scope.window?.OV_LOCAL_QUIET === true;
+    }
+    function ovNetworkNamed(scope) {
+        return (scope.document || scope.window?.document)?.documentElement?.getAttribute?.('data-ov-network') || scope.OV_NETWORK_ORIGIN;
+    }
+    function ovNetworkBase(value, scope) {
+        const here = scope.location || scope.window?.location;
+        try {
+            const base = new URL(value, here?.href || here?.origin);
+            return /^https?:$/.test(base.protocol) && !base.username && !base.password && !/(^|\.)openvibe\.network$/i.test(base.hostname) ? base : null;
+        } catch { return null; }
+    }
+    function ovNetworkUrl(input, scope = globalThis) {
+        if (!ovNetworkQuiet(scope)) return input;
+        const raw = typeof input === 'string' ? input : input?.url || input?.href;
+        if (typeof raw !== 'string' || !/^(?:https?:)?\/\/openvibe\.network(?::\d+)?(?:[/?#]|$)/i.test(raw)) return input;
+        const named = ovNetworkNamed(scope);
+        const base = typeof named === 'string' && named.trim() && ovNetworkBase(named.trim(), scope);
+        if (!base) return null;
+        try {
+            const asked = new URL(raw, 'https://openvibe.network');
+            const next = base.origin + base.pathname.replace(/\/+$/, '') + asked.pathname + asked.search + asked.hash;
+            if (typeof input === 'string') return next;
+            if (typeof Request === 'function' && input instanceof Request) return new Request(next, input);
+            return new URL(next);
+        } catch { return null; }
+    }
+    function ovNetworkFetch(fetcher, input, ...args) {
+        const url = ovNetworkUrl(input);
+        return url === null ? Promise.reject(new TypeError('Network unavailable on this quiet page')) : fetcher(url, ...args);
+    }
+    // END network origin policy
     if (root.OVPlayerPrefs) return;
 
     const KEY = 'ov_player_prefs';
@@ -118,7 +152,7 @@
         const t = token();
         const headers = { accept: 'application/json' };
         if (t) headers.authorization = `Bearer ${t}`;
-        pullPromise = root.fetch(`${apiBase}/api/themes/me/player`, { headers, credentials: 'include' })
+        pullPromise = ovNetworkFetch((...args) => root.fetch(...args), `${apiBase}/api/themes/me/player`, { headers, credentials: 'include' })
             .then((r) => (r.ok ? r.json() : null))
             .then((j) => { if (j && (j.player || j.prefs)) adopt(j.player || j.prefs); })
             .catch(() => { /* local only */ })
@@ -133,7 +167,7 @@
             const t = token();
             const headers = { 'content-type': 'application/json', accept: 'application/json' };
             if (t) headers.authorization = `Bearer ${t}`;
-            root.fetch(`${apiBase}/api/themes/me/player`, {
+            ovNetworkFetch((...args) => root.fetch(...args), `${apiBase}/api/themes/me/player`, {
                 method: 'PUT', headers, credentials: 'include', keepalive: true,
                 body: JSON.stringify({ v: state.v, at: state.at }),
             }).catch(() => { /* kept locally; the next change retries */ });

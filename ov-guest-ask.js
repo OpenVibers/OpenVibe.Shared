@@ -3,18 +3,59 @@
  * owner's register #801: "anons should be able to … use AI features with abuse prevention, severe rate limits … a global
  * cap"). The menu's box (search.js) and openvibe.chat's Vibe page use it; a page draws the answer its own way.
  *
- *   const { answer, model, left, receipt } = await OpenVibeGuestAsk.ask('How do I go live?', { apiBase, context, site, current });
+ *   const { answer, model, left, counted, receipt } = await OpenVibeGuestAsk.ask('How do I go live?', { apiBase, context, site, current });
  *   (receipt: { chose, why } or null: which model answered and why, Auto's receipt from OpenVibe.AI)
  *
  * It asks OpenVibe.Network's GET /api/frame/ask/guest/challenge, solves it here (ALTCHA's proof of work: the number whose
  * SHA-256 of salt + number is the challenge, through WebCrypto, about half a second), then POST /api/frame/ask/guest.
  * Network keeps the limits: three a day per guest, ten per address, a daily budget for all guests. A failure throws an
  * Error whose message is for the visitor, with .status (Network's answer, 0 when none) and .code (guest.limit,
- * guest.ai_paused, guest.check_failed, guest.answer_failed, guest.offline, guest.check_unsupported, guest.cancelled).
+ * guest.ai_paused, guest.check_failed, guest.answer_refused, guest.answer_empty, guest.answer_failed, guest.offline,
+ * guest.check_unsupported, guest.cancelled).
+ * The quota receipt (plan #329, 12-22): Network says on every reply whether the question `counted` and how many are
+ * `left` today. An answer returns both; a failure carries them as .counted and .left (null when Network did not say).
+ * kind(err) tells a failure's kind: 'refused' (Vibe will not answer that; it counted, and asking it again counts again),
+ * 'empty' (no answer; ask it another way), 'limited' (nothing left: sign in) or 'failed' (worth a Try again). An answer
+ * with no words is 'empty', never drawn as an answer.
  * The guest's id is kept on the device (localStorage ov:guest-ask:id). No cookie, no token.
  */
 (function (root) {
     'use strict';
+    // BEGIN network origin policy (scripts/build-network-origin.js)
+    function ovNetworkQuiet(scope = globalThis) {
+        return scope.OV_LOCAL_QUIET === true || scope.window?.OV_LOCAL_QUIET === true;
+    }
+    function ovNetworkNamed(scope) {
+        return (scope.document || scope.window?.document)?.documentElement?.getAttribute?.('data-ov-network') || scope.OV_NETWORK_ORIGIN;
+    }
+    function ovNetworkBase(value, scope) {
+        const here = scope.location || scope.window?.location;
+        try {
+            const base = new URL(value, here?.href || here?.origin);
+            return /^https?:$/.test(base.protocol) && !base.username && !base.password && !/(^|\.)openvibe\.network$/i.test(base.hostname) ? base : null;
+        } catch { return null; }
+    }
+    function ovNetworkUrl(input, scope = globalThis) {
+        if (!ovNetworkQuiet(scope)) return input;
+        const raw = typeof input === 'string' ? input : input?.url || input?.href;
+        if (typeof raw !== 'string' || !/^(?:https?:)?\/\/openvibe\.network(?::\d+)?(?:[/?#]|$)/i.test(raw)) return input;
+        const named = ovNetworkNamed(scope);
+        const base = typeof named === 'string' && named.trim() && ovNetworkBase(named.trim(), scope);
+        if (!base) return null;
+        try {
+            const asked = new URL(raw, 'https://openvibe.network');
+            const next = base.origin + base.pathname.replace(/\/+$/, '') + asked.pathname + asked.search + asked.hash;
+            if (typeof input === 'string') return next;
+            if (typeof Request === 'function' && input instanceof Request) return new Request(next, input);
+            return new URL(next);
+        } catch { return null; }
+    }
+    function ovNetworkFetch(fetcher, input, ...args) {
+        const url = ovNetworkUrl(input);
+        return url === null ? Promise.reject(new TypeError('Network unavailable on this quiet page')) : fetcher(url, ...args);
+    }
+    function ovFetch(...args) { return ovNetworkFetch((...xs) => fetch(...xs), ...args); }
+    // END network origin policy
     if (typeof document === 'undefined' || root.OpenVibeGuestAsk) return;
     const KEY = 'ov:guest-ask:id';
 
@@ -45,7 +86,13 @@
         }
         return null;
     }
-    const fail = (message, status, code) => Object.assign(new Error(message), { status, code });
+    const fail = (message, status, code, d) => Object.assign(new Error(message), { status, code, ...quota(d) });
+    /** Network's receipt: whether it counted and how many are left (each null when not said). */
+    function quota(d) {
+        // A count only: a number, or one sent as digits (never true, false or a list read as one).
+        const left = d && (typeof d.left === 'number' || (typeof d.left === 'string' && /^\s*\d+(?:\.\d+)?\s*$/.test(d.left))) ? Number(d.left) : NaN;
+        return { counted: d && typeof d.counted === 'boolean' ? d.counted : null, left: Number.isFinite(left) && left >= 0 ? Math.floor(left) : null };
+    }
     const siteHere = () => (/(?:^|\.)openvibe\.([a-z]{2,20})$/.exec(String(location.hostname || '')) || [])[1] || '';
 
     async function ask(text, o = {}) {
@@ -55,7 +102,7 @@
         const frame = `${String(o.apiBase || 'https://openvibe.network').replace(/\/+$/, '')}/api/frame/ask/guest`;
         let c = null;
         try {
-            const cr = await fetch(`${frame}/challenge`, { credentials: 'omit', cache: 'no-store', headers: { Accept: 'application/json' } });
+            const cr = await ovFetch(`${frame}/challenge`, { credentials: 'omit', cache: 'no-store', headers: { Accept: 'application/json' } });
             c = cr.ok ? await cr.json() : null;
         } catch { c = null; }
         if (!c) throw fail('Vibe could not be reached. Try again in a moment.', 0, 'guest.offline');
@@ -66,20 +113,24 @@
         const site = o.site != null ? String(o.site) : siteHere();
         let r;
         try {
-            r = await fetch(frame, {
+            r = await ovFetch(frame, {
                 method: 'POST', credentials: 'omit', headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
                 body: JSON.stringify({ text: words, context: context.slice(0, 2000), site: site || undefined, guest: guestId() || undefined, proof: { ...c, number } }),
             });
         } catch { throw fail('Vibe could not be reached. Try again in a moment.', 0, 'guest.offline'); }
-        const d = await r.json().catch(() => ({}));
+        // Anything that is not Network's object (a proxy's page, a JSON null) is a plain failure, and only words are shown.
+        const got = await r.json().catch(() => null);
+        const d = got && typeof got === 'object' ? got : {};
         if (!current()) throw fail('', 0, 'guest.cancelled');
-        if (!r.ok || typeof d.answer !== 'string') throw fail(d.error || 'Vibe could not answer right now. Try again in a moment.', r.status, String(d.code || ''));
-        const left = Number(d.left);
+        if (!r.ok || typeof d.answer !== 'string') throw fail((typeof d.error === 'string' && d.error.trim()) || 'Vibe could not answer right now. Try again in a moment.', r.status, String(d.code || ''), d);
+        if (!d.answer.trim()) throw fail('Vibe had no answer to that. Try asking another way.', r.status, 'guest.answer_empty', d);
         const receipt = d.receipt && typeof d.receipt.why === 'string' ? { chose: d.receipt.chose ? String(d.receipt.chose) : null, why: String(d.receipt.why) } : null;
-        return { answer: d.answer, model: d.model || null, left: Number.isFinite(left) ? left : null, receipt };
+        return { answer: d.answer, model: d.model || null, ...quota(d), receipt };
     }
-    /** Whether a failure is the day's limit or a resting budget (sign in, no Try again). */
-    const limited = (err) => !!err && (err.status === 429 || err.status === 503 || err.code === 'guest.check_unsupported');
+    /** Whether a failure is the day's limit, a resting budget or nothing left today (sign in, no Try again). */
+    const limited = (err) => !!err && (err.status === 429 || err.status === 503 || err.code === 'guest.check_unsupported' || err.left === 0);
+    /** A failure's kind: 'limited', 'refused', 'empty' or 'failed' (see the head of this file). */
+    const kind = (err) => (limited(err) ? 'limited' : err && err.code === 'guest.answer_refused' ? 'refused' : err && err.code === 'guest.answer_empty' ? 'empty' : 'failed');
 
-    root.OpenVibeGuestAsk = { ask, guestId, solve, limited };
+    root.OpenVibeGuestAsk = { ask, guestId, solve, limited, kind };
 })(typeof window !== 'undefined' ? window : globalThis);

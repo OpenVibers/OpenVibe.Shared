@@ -23,12 +23,19 @@ const IMMUTABLE = 'public, max-age=31536000, immutable';
 const ASSET_MAX_AGE = 300;
 const ASSET_SWR = 300;
 
+const DATE_STAMP_RE = /^(?:19|20)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])$/;
+
 /** True when `path` is content-addressed: `?v=<hash>` or a hash in the filename. */
 function isHashed(path) {
     const s = String(path == null ? '' : path);
     if (/(?:[?&]|&amp;)v=[0-9a-f]{8,64}\b/.test(s)) return true;
     const file = s.split(/[?#]/)[0];
-    return /[.\-_][0-9a-f]{8,64}(?=[.\-_/]|$)/.test(file);
+    const re = /[.\-_]([0-9a-f]{8,64})(?=[.\-_/]|$)/g;
+    let m;
+    while ((m = re.exec(file))) {
+        if (!DATE_STAMP_RE.test(m[1])) return true;
+    }
+    return false;
 }
 
 /**

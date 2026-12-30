@@ -53,8 +53,12 @@ const MEASURE = `(() => {
     const all = [...bar.querySelectorAll('.ovnav-chip--all .ovnav-chip-mini')];
     const minis = all.filter((m) => getComputedStyle(m).opacity === '1').length + ' of ' + all.length;
     const menu = bar.querySelector('#openvibe-burger');
-    const orbMenu = !!(menu && menu.classList.contains('ovnav-orb') && menu.querySelectorAll('.ovmb .ovmb-app').length === 3 && !!menu.querySelector('.ovmb-bar') && !menu.querySelector('span'));
-    return { parts, clipped: name.scrollWidth > name.clientWidth + 1, visibleText: name.innerText, minis, width: innerWidth, orbMenu, docW: document.documentElement.scrollWidth };
+    const orbMenu = !!(menu && menu.classList.contains('ovnav-orb') && menu.querySelectorAll('.ovmb .ovmb-p').length === 4 && !!menu.querySelector('.ovmb-x') && !menu.querySelector('span'));
+    const blocked = [...bar.querySelectorAll('button,a')].filter(vis).filter(b => {
+        const r = b.getBoundingClientRect();
+        return r.height && !b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+    }).map(b => b.id || b.getAttribute('aria-label') || b.textContent.trim());
+    return { parts, blocked, clipped: name.scrollWidth > name.clientWidth + 1, visibleText: name.innerText, minis, width: innerWidth, orbMenu, docW: document.documentElement.scrollWidth };
 })()`;
 
 (async () => {
@@ -72,6 +76,7 @@ const MEASURE = `(() => {
                 await wait(300);
                 const v = await p.evaluate(MEASURE);
                 const at = `${width}px signed ${who}`;
+                assert.deepEqual(v.blocked, [], `${at}: every navbar control receives its own tap, including beside balances`);
                 for (let i = 1; i < v.parts.length; i++) {
                     const [a, ra] = v.parts[i - 1]; const [b, rb] = v.parts[i];
                     assert.ok(rb[0] >= ra[1] - 1, `${at}: ${a} ${JSON.stringify(ra)} runs into ${b} ${JSON.stringify(rb)}`);

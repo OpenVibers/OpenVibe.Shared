@@ -7,3 +7,11 @@ html[data-ov-motion=reduced] .ov-ghost{transition-duration:.9s,.3s}
 .ov-ghost-ring{position:absolute;left:-9px;top:-9px;width:18px;height:18px;border-radius:50%;border:2px solid var(--room-accent,var(--accent,#3b82f6));opacity:0}
 .ov-ghost.is-click .ov-ghost-ring{animation:ovGhostRing .5s ease-out}
 @keyframes ovGhostRing{from{opacity:.9;transform:scale(.4)}to{opacity:0;transform:scale(1.8)}}
+/* data-ov-ghost-show: the line after a still demo and its "Show me" (theme tokens; a 44 px target). */
+.ov-ghost-show{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin:10px 0 0;font-size:.92rem;color:var(--text-secondary,inherit)}
+.ov-ghost-show[hidden]{display:none}
+.ov-ghost-show p{margin:0;flex:1 1 14em;min-width:0;overflow-wrap:anywhere}
+.ov-ghost-play{min-height:44px;padding:8px 18px;border-radius:999px;border:1px solid var(--border-light,var(--border,currentColor));background:var(--bg-card,transparent);color:var(--text-primary,inherit);font:inherit;font-weight:700;cursor:pointer}
+.ov-ghost-play:hover{border-color:var(--accent,currentColor)}
+.ov-ghost-play[aria-disabled=true]{opacity:.6;cursor:default}
+.ov-ghost-play:focus-visible{outline:2px solid var(--accent,currentColor);outline-offset:2px}

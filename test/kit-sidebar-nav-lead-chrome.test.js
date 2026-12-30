@@ -70,6 +70,7 @@ const server = http.createServer((req, res) => {
             await until(p, "!!document.getElementById('ovnav-lead')");
             const shape = await p.evaluate(`({ leadShown: getComputedStyle(document.getElementById('ovnav-lead')).display !== 'none', side: getComputedStyle(document.getElementById('rooms-side')).visibility, wide: document.documentElement.scrollWidth <= innerWidth })`);
             assert.deepStrictEqual(shape, { leadShown: false, side: 'visible', wide: true });
+            assert.deepStrictEqual(await p.evaluate(`[...document.querySelectorAll('.ovk-sidebar-open, .ovk-sidebar-close')].map((b) => getComputedStyle(b).display)`), ['none', 'none'], 'nothing to open or close beside a standing sidebar');
             await p.close();
         });
 

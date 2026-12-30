@@ -92,7 +92,10 @@ const CHIP = `(() => { const r = document.querySelector('.ovse-road'); if (!r ||
         assert.strictEqual(c.w, 390, 'nothing off the screen');
 
         // A tap opens Your AI.
-        await p.evaluate("document.querySelector('.ovse-road').click()");
+        await until(p, "document.querySelector('.ovse-ctx-route').textContent.includes(document.querySelector('.ovse-road span').textContent)");
+        await p.evaluate("document.querySelector('.ovse-ctx').click()");
+        await until(p, "document.querySelector('.ovp.is-in [data-id=setup]')");
+        await p.evaluate("document.querySelector('.ovp.is-in [data-id=setup]').click()");
         assert.strictEqual(await until(p, "(document.querySelector('.ovse-sheet.is-in .ovse-sheet-h b') || {}).textContent"), 'Your AI');
 
         // Code routes itself: no chip.
@@ -119,7 +122,10 @@ const CHIP = `(() => { const r = document.querySelector('.ovse-road'); if (!r ||
         c = await until(p, `(() => { const c = ${CHIP}; return c && /is-none/.test(c.cls) ? c : null; })()`);
         assert.match(c.text, /^Back /);
         assert.match(c.label, /Add a key or a computer to keep going/);
-        await p.evaluate("document.querySelector('.ovse-road').click()");
+        await until(p, "document.querySelector('.ovse-ctx-route').textContent.includes(document.querySelector('.ovse-road span').textContent)");
+        await p.evaluate("document.querySelector('.ovse-ctx').click()");
+        await until(p, "document.querySelector('.ovp.is-in [data-id=setup]')");
+        await p.evaluate("document.querySelector('.ovp.is-in [data-id=setup]').click()");
         await until(p, "!!document.querySelector('.ovse-sheet.is-in .ovse-yai-r')");
 
         // 4.300.0: some left, not enough for an agent turn (Actor #575 never starts one): "Chat only" in amber; Chat's one

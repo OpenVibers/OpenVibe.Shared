@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Drawn when near: a demo of ov-fold</title>
+<link rel="icon" href="data:,">
+<!-- A page with its own head: its stylesheet, then the one line of docs/fold.md. Served at /shared by any site. -->
+<style>
+:root { color-scheme: light dark; }
+body { margin: 0; font: 1rem/1.5 system-ui, sans-serif; background: var(--bg-primary, Canvas); color: var(--text-primary, CanvasText); }
+.hero { padding: 24px 16px 8px; max-width: 1100px; margin: 0 auto; }
+.hero h1 { margin: 0 0 8px; font-size: 1.6rem; }
+.hero p { margin: 0 0 12px; color: var(--text-secondary, GrayText); }
+.hero a, .hero button { display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; margin: 0 8px 8px 0; border-radius: 10px;
+    border: 1px solid var(--border, GrayText); background: var(--bg-card, Field); color: var(--accent, LinkText); font: inherit; text-decoration: none; }
+main { max-width: 1100px; margin: 0 auto; padding: 0 16px 48px; }
+section { margin: 32px 0; }
+section h2 { margin: 0 0 12px; font-size: 1.2rem; }
+/* A heading margin that reaches out through its block once it is open: the place kept counts it. */
+section.wide-gap h2 { margin-top: 56px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
+.card { min-height: 160px; padding: 12px; border-radius: 12px; background: var(--bg-card, Field); border: 1px solid var(--border, GrayText); overflow-wrap: anywhere; }
+.card b { display: block; margin-bottom: 4px; }
+#list { margin: 0; padding-left: 20px; }
+/* The last block is long at first: its guess is 1200 px, not 600. */
+.long { --ov-fold-guess: 1200px; }
+footer { padding: 24px 16px; text-align: center; color: var(--text-muted, GrayText); }
+</style>
+<script src="/shared/ov-fold-first.js"></script>
+</head>
+<body>
+<header class="hero">
+  <h1>Drawn when near</h1>
+  <p>Each part below is drawn when you get near it. Scroll, press Tab, or wait.</p>
+  <a href="#notes" id="to-notes">Go to the notes</a><button type="button" id="hero-btn">A button</button>
+</header>
+<main data-ov-fold-root>
+  <section data-ov-fold="intro"><h2>First</h2><div class="grid">
+    <div class="card"><b>Card 1</b>Some words that wrap.</div>
+    <div class="card"><b>Card 2</b>Some words that wrap.</div>
+    <div class="card"><b>Card 3</b>Some words that wrap.</div>
+    <div class="card"><b>Card 4</b>Some words that wrap.</div>
+  </div></section>
+  <section data-ov-fold="featured" id="featured" hidden><h2>Featured</h2></section>
+  <section data-ov-fold="grid"><h2>A grid</h2><div class="grid">
+    <div class="card"><b>Card 1</b>Some words that wrap.</div>
+    <div class="card"><b>Card 2</b>Some words that wrap.</div>
+    <div class="card"><b>Card 3</b>Some words that wrap.</div>
+    <div class="card"><b>Card 4</b>Some words that wrap.</div>
+    <div class="card"><b>Card 5</b>Some words that wrap.</div>
+    <div class="card"><b>Card 6</b>Some words that wrap.</div>
+    <div class="card"><b>Card 7</b>Some words that wrap.</div>
+    <div class="card"><b>Card 8</b>Some words that wrap.</div>
+    <div class="card"><b>Card 9</b>Some words that wrap.</div>
+    <div class="card"><b>Card 10</b>Some words that wrap.</div>
+    <div class="card"><b>Card 11</b>Some words that wrap.</div>
+    <div class="card"><b>Card 12</b>Some words that wrap.</div>
+  </div></section>
+  <section data-ov-fold="more"><h2>More</h2><div class="grid">
+    <div class="card"><b>Card 1</b>Some words that wrap.</div>
+    <div class="card"><b>Card 2</b>Some words that wrap.</div>
+    <div class="card"><b>Card 3</b>Some words that wrap.</div>
+    <div class="card"><b>Card 4</b>Some words that wrap.</div>
+    <div class="card"><b>Card 5</b>Some words that wrap.</div>
+    <div class="card"><b>Card 6</b>Some words that wrap.</div>
+    <div class="card"><b>Card 7</b>Some words that wrap.</div>
+    <div class="card"><b>Card 8</b>Some words that wrap.</div>
+    <div class="card"><b>Card 9</b>Some words that wrap.</div>
+    <div class="card"><b>Card 10</b>Some words that wrap.</div>
+    <div class="card"><b>Card 11</b>Some words that wrap.</div>
+    <div class="card"><b>Card 12</b>Some words that wrap.</div>
+  </div></section>
+  <section data-ov-fold="notes" class="wide-gap"><h2 id="notes">Notes</h2><div class="grid">
+    <div class="card"><b>Card 1</b>Some words that wrap.</div>
+    <div class="card"><b>Card 2</b>Some words that wrap.</div>
+    <div class="card"><b>Card 3</b>Some words that wrap.</div>
+    <div class="card"><b>Card 4</b>Some words that wrap.</div>
+    <div class="card"><b>Card 5</b>Some words that wrap.</div>
+    <div class="card"><b>Card 6</b>Some words that wrap.</div>
+    <div class="card"><b>Card 7</b>Some words that wrap.</div>
+    <div class="card"><b>Card 8</b>Some words that wrap.</div>
+  </div></section>
+  <section data-ov-fold="list" id="list-block"><h2>Filled later</h2><ul id="list"><li>Loading…</li></ul><p id="count"></p></section>
+  <section data-ov-fold="end" class="long"><h2>The end</h2><div class="grid">
+    <div class="card"><b>Card 1</b>Some words that wrap.</div>
+    <div class="card"><b>Card 2</b>Some words that wrap.</div>
+    <div class="card"><b>Card 3</b>Some words that wrap.</div>
+    <div class="card"><b>Card 4</b>Some words that wrap.</div>
+    <div class="card"><b>Card 5</b>Some words that wrap.</div>
+    <div class="card"><b>Card 6</b>Some words that wrap.</div>
+    <div class="card"><b>Card 7</b>Some words that wrap.</div>
+    <div class="card"><b>Card 8</b>Some words that wrap.</div>
+    <div class="card"><b>Card 9</b>Some words that wrap.</div>
+    <div class="card"><b>Card 10</b>Some words that wrap.</div>
+    <div class="card"><b>Card 11</b>Some words that wrap.</div>
+    <div class="card"><b>Card 12</b>Some words that wrap.</div>
+    <div class="card"><b>Card 13</b>Some words that wrap.</div>
+    <div class="card"><b>Card 14</b>Some words that wrap.</div>
+    <div class="card"><b>Card 15</b>Some words that wrap.</div>
+    <div class="card"><b>Card 16</b>Some words that wrap.</div>
+    <div class="card"><b>Card 17</b>Some words that wrap.</div>
+    <div class="card"><b>Card 18</b>Some words that wrap.</div>
+    <div class="card"><b>Card 19</b>Some words that wrap.</div>
+    <div class="card"><b>Card 20</b>Some words that wrap.</div>
+  </div></section>
+</main>
+<footer id="foot">The end of the page.</footer>
+<script>
+// The list's data comes after the page is read, and waits for its block: drawn in the order first asked, the newest per key.
+window.fills = [];
+var el = document.getElementById('list-block');
+var render = OVFold.later(el, 'list', function (items) { window.fills.push('list:' + items.length); document.getElementById('list').innerHTML = items.map(function (t) { return '<li>' + t + '</li>'; }).join(''); });
+var count = OVFold.later(el, 'count', function (n) { window.fills.push('count:' + n); document.getElementById('count').textContent = n + ' things'; });
+setTimeout(function () { render(['One', 'Two']); count(3); render(['One', 'Two', 'Three']); }, 200);
+</script>
+</body>
+</html>

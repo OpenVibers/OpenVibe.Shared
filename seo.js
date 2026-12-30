@@ -56,12 +56,25 @@ function jsonLdTag(obj) {
     return `<script type="application/ld+json">${JSON.stringify(obj).replace(/</g, '\\u003c')}</script>`;
 }
 
+// The no-training signals (the owner, 12-23): a person who turned off "Use my public posts for AI training" has every
+// page of theirs say so. A page that says nothing keeps the site's default (yes, as robots.txt says); a page that passes
+// `train` and anything but true (false, or null/undefined from a lookup that failed) says no.
+const NO_AI = ['noai', 'noimageai'];
+const mayTrain = (o) => !o || !Object.prototype.hasOwnProperty.call(o, 'train') || o.train === true;
+/** A robots directive list with noai and noimageai added once: noAi('index, follow') → 'index, follow, noai, noimageai'. */
+function noAi(directives) {
+    const parts = String(directives == null ? '' : directives).split(',').map((v) => v.trim()).filter(Boolean);
+    for (const d of NO_AI) if (!parts.some((v) => v.toLowerCase() === d)) parts.push(d);
+    return parts.join(', ');
+}
+
 /**
  * The whole <head> SEO block as an HTML string.
  * @param {object} o title, description, canonical (absolute), image, imageAlt, type ('website'),
  *   siteName, robots ('index, follow'), locale ('en_US'), keywords (array|string), author,
  *   themeColor, twitterSite, alternates [{ hreflang, href }], prev, next, jsonLd (array|object),
- *   titleSuffix (appended when it fits and the title does not already name the site), noTitle (skip <title> when the page has its own)
+ *   titleSuffix (appended when it fits and the title does not already name the site), noTitle (skip <title> when the page has its own),
+ *   train (false: the person on this page said no to AI training, so robots gets noai, noimageai)
  */
 function headTags(o = {}) {
     let title = String(o.title || o.siteName || 'OpenVibe');
@@ -74,7 +87,8 @@ function headTags(o = {}) {
     const canonical = absolute(o.canonical);
     const image = o.image ? absolute(o.image, canonical) : '';
     const keywords = Array.isArray(o.keywords) ? o.keywords.join(', ') : (o.keywords || '');
-    const robots = o.robots || 'index, follow, max-image-preview:large, max-snippet:-1';
+    const robots = mayTrain(o) ? o.robots || 'index, follow, max-image-preview:large, max-snippet:-1'
+        : noAi(o.robots || 'index, follow, max-image-preview:large, max-snippet:-1');
     const out = [];
     if (!o.noTitle) out.push(`<title>${esc(title)}</title>`);
     if (description) out.push(`<meta name="description" content="${esc(description)}">`);
@@ -107,7 +121,37 @@ function headTags(o = {}) {
     // A WebSite names its publisher by @id (OpenVibe's Organization). A page with a WebSite but no Organization gets the
     // node too, so the reference resolves on every site and search engines see one OpenVibe across the network.
     const types = (x) => [].concat(x && x['@type'] || []);
-    if (ld.some((x) => types(x).includes('WebSite')) && !ld.some((x) => types(x).includes('Organization') || x['@id'] === ORG['@id'])) ld.push(jsonLd.organization());
+    // What the page already names, counting the nodes inside a graph it writes.
+    const nodesNamed = () => ld.flatMap((x) => (Array.isArray(x['@graph']) ? x['@graph'] : [x]));
+    const names = (t) => nodesNamed().some((x) => types(x).includes(t));
+    // OpenVibe's own Organization, not any Organization: a page about a company, a game studio or a product's maker names
+    // that one too, and still needs OpenVibe's for its WebSite's publisher @id to resolve.
+    const namesOpenVibe = () => nodesNamed().some(isOpenVibeOrg);
+    // One script, always: a page that writes one @graph keeps it and the nodes join it; a page that writes none gets
+    // one graph of its own; a page that writes separate nodes keeps them. The new nodes go last, so a page's own first
+    // node stays first for anything that reads it by position.
+    const addNodes = (nodes) => {
+        if (ld.length === 1 && ld[0] && Array.isArray(ld[0]['@graph'])) ld[0] = { ...ld[0], '@graph': [...ld[0]['@graph'], ...nodes] };
+        else if (!ld.length) ld.push({ '@context': 'https://schema.org', '@graph': nodes.map(({ '@context': _context, ...node }) => node) });
+        else ld.push(...nodes);
+    };
+    if (names('WebSite') && !namesOpenVibe()) addNodes([jsonLd.organization()]);
+    // Every page says which site it belongs to and that the site is part of OpenVibe (the owner, 12-27): a page that
+    // names neither gets both, the site read from the public directory by its canonical address. `siteNodes: false` opts out.
+    // A page kept out of the index is left as it is: it says nothing to a search engine, and sites already rely on that.
+    if (o.siteNodes !== false && !/noindex/i.test(String(o.robots || '')) && !names('WebSite') && !namesOpenVibe()) {
+        let origin = '';
+        try { origin = new URL(canonical).origin; } catch { origin = ''; }
+        let site = null;
+        try { site = origin ? (require('./crawl-sites.json').sites || []).find((s) => { try { return new URL(s.url).origin === origin; } catch { return false; } }) : null; } catch { site = null; }
+        const nodes = [jsonLd.organization()];
+        // The site is called what the page calls it (its siteName: Open.Shoes, OpenRe.Stream), the directory's name only
+        // when it says none; and a WebSite the page already names for this address, even inside another node (a WebPage's
+        // isPartOf), is not named a second time (12-29: two WebSite entries on open.shoes and openre.stream).
+        const siteName = String(o.siteName || '').trim();
+        if (site && !namesSiteAt(ld, origin)) nodes.push(jsonLd.website({ name: siteName || (/^Open/.test(site.name) ? site.name : `OpenVibe.${site.name}`), url: origin + '/', description: site.description }));
+        addNodes(nodes);
+    }
     for (const item of ld) out.push(jsonLdTag(item));
     return out.join('\n');
 }
@@ -124,6 +168,29 @@ const ORG = {
         'https://openvibe.media', 'https://openvibe.video', 'https://openvibe.community', 'https://openvibe.space', 'https://openvibe.wiki', 'https://openvibe.blog',
         'https://openvibe.news', 'https://openvibe.services', 'https://openre.stream'],
 };
+
+// OpenVibe's Organization node: by its @id (this module's, or the footer's microdata id), or an Organization at openvibe.network.
+const ORG_IDS = new Set([ORG['@id'], 'https://openvibe.network/#organization']);
+function isOpenVibeOrg(x) {
+    if (!x || typeof x !== 'object') return false;
+    if (ORG_IDS.has(x['@id'])) return true;
+    if (![].concat(x['@type'] || []).includes('Organization') || typeof x.url !== 'string') return false;
+    try { return new URL(x.url).hostname.toLowerCase().replace(/^www\./, '') === 'openvibe.network'; } catch { return false; }
+}
+
+// A WebSite node for this origin anywhere in the page's structured data, nested ones too: by its @id or its url.
+function namesSiteAt(ld, origin) {
+    const at = (v) => { try { return typeof v === 'string' && new URL(v).origin === origin; } catch { return false; } };
+    const seen = new Set();
+    const walk = (x, depth) => {
+        if (!x || typeof x !== 'object' || depth > 12 || seen.has(x)) return false;
+        seen.add(x);
+        if (Array.isArray(x)) return x.some((v) => walk(v, depth + 1));
+        if ([].concat(x['@type'] || []).includes('WebSite') && (at(x['@id']) || at(x.url))) return true;
+        return Object.values(x).some((v) => walk(v, depth + 1));
+    };
+    return walk(ld, 0);
+}
 
 const jsonLd = {
     organization(extra = {}) { return { '@context': 'https://schema.org', ...ORG, ...extra }; },
@@ -358,8 +425,13 @@ function llmsTxt({ name, summary, details, sections = [], markdown = false, opti
     const href = (l) => (markdown && !l.html && twinnable(l.url, base) ? require('./agent-layer').twinUrl(l.url) : l.url);
     // Every llms.txt says what an agent can do and where the rest of OpenVibe is (4.462.0), before the Optional links
     // (llmstxt.org keeps Optional last). `agents` may be the site's agent descriptor, true, or false to leave it out.
-    const forAgents = agents && !sections.some((x) => x && x.title === 'For AI agents')
-        ? [require('./agent-hospitality').llmsSection({ descriptor: typeof agents === 'object' ? agents : {}, base })] : [];
+    // The tail (the account of what an agent can do here, then every other OpenVibe site from crawl-sites.json) is
+    // the same on every site, so one agent that reads one llms.txt knows the whole network.
+    const descriptor = agents && typeof agents === 'object' ? agents : {};
+    const hospitality = agents ? require('./agent-hospitality') : null;
+    const titled = (title) => sections.some((x) => x && x.title === title);
+    const forAgents = agents && !titled('For AI agents') ? [hospitality.llmsSection({ descriptor, base })] : [];
+    const tail = agents ? hospitality.llmsTail({ descriptor, base }).filter((sec) => !titled(sec.title) && !forAgents.some((x) => x.title === sec.title)) : [];
     // A Markdown reader must get back the exact title and destination: escape the brackets a title can
     // carry, angle-wrap a destination whose parentheses would otherwise end the link, and never emit a
     // link with a blank title.
@@ -368,10 +440,13 @@ function llmsTxt({ name, summary, details, sections = [], markdown = false, opti
         const s = String(u == null ? '' : u);
         return /[()\s]/.test(s) && !/[<>\s]/.test(s) ? `<${s}>` : s.replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)');
     };
-    for (const sec of [...sections, ...forAgents, ...(optional.length ? [{ title: 'Optional', links: optional }] : [])]) {
-        if (!sec || !sec.links || !sec.links.length) continue;
+    for (const sec of [...sections, ...forAgents, ...tail, ...(optional.length ? [{ title: 'Optional', links: optional }] : [])]) {
+        const lines = sec && Array.isArray(sec.lines) ? sec.lines : [];
+        if (!lines.length && (!sec || !sec.links || !sec.links.length)) continue;
         out.push(`## ${sec.title}`, '');
-        for (const l of sec.links) {
+        // A section may be written lines (the shared tail is), links, or both.
+        if (lines.length) out.push(...lines.map((line) => String(line)), '');
+        for (const l of sec.links || []) {
             const title = mdTitle(l.title);
             if (!title) continue;
             out.push(`- [${title}](${mdDest(href(l))})${l.html ? ' (HTML)' : ''}${l.note ? `: ${String(l.note).replace(/\s+/g, ' ').trim()}` : ''}`);
@@ -422,6 +497,8 @@ function llmsPage(page, base) {
  * `pages: [{ title, url, text | html }]` renders `## title` then every page in input order, never
  * clipped; `maxBytes` stops before the first page that would pass it and ends with a
  * `(truncated: N more pages at <base>/llms.txt)` line. A section with `url`/`body` renders as in 2.4.0.
+ * A page or section that passes `train` and anything but true (its person said no to AI training, or the lookup
+ * failed) is left out: this file is the one an AI trainer takes whole, and the page itself stays public.
  */
 function llmsFull({ site, summary, base, sections = [], maxChars, maxTotal, maxBytes } = {}) {
     const name = site && typeof site === 'object' ? site.name || site.title : site;
@@ -429,11 +506,11 @@ function llmsFull({ site, summary, base, sections = [], maxChars, maxTotal, maxB
     let out = llmsTxt({ name, summary, agents: false });
     let left = 0;
     for (const section of sections) {
-        if (!section) continue;
+        if (!section || !mayTrain(section)) continue;
         if (Array.isArray(section.pages)) {
             let heading = `\n## ${section.title || ''}\n`;
             for (const page of section.pages) {
-                if (!page) continue;
+                if (!page || !mayTrain(page)) continue;
                 const chunk = heading + llmsPage(page, base);
                 if (left || (maxBytes != null && Buffer.byteLength(out + chunk) > maxBytes)) { left++; continue; }
                 out += chunk;
@@ -634,7 +711,7 @@ function feedLinkTags({ rss, atom, json, title = 'Feed' } = {}) {
 const CRAWLER_RE = new RegExp(`bot|crawl|spider|slurp|archiver|facebookexternalhit|embedly|preview|headless|${AI_AND_SEARCH_BOTS.map((b) => b.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')}|cohere-ai|diffbot|omgili|timpibot|imagesift|petalbot|yandex|baiduspider|sogou|seznam|qwant|mojeek|kagi|brave|ahrefs|semrush|mj12|dotbot`, 'i');
 function isCrawler(ua) { return CRAWLER_RE.test(String(ua || '')); }
 
-module.exports = { headTags, jsonLd, jsonLdTag, sitemapXml, sitemapIndexXml, robotsTxt, llmsTxt, llmsFull, pageSummary, feedXml, feedJson, feedLinkTags, clip, esc, absolute, FEED_EPOCH, AI_AND_SEARCH_BOTS, isCrawler, NEVER_PAGES };
+module.exports = { headTags, noAi, mayTrain, jsonLd, jsonLdTag, isOpenVibeOrg, sitemapXml, sitemapIndexXml, robotsTxt, llmsTxt, llmsFull, pageSummary, feedXml, feedJson, feedLinkTags, clip, esc, absolute, FEED_EPOCH, AI_AND_SEARCH_BOTS, isCrawler, NEVER_PAGES };
 
 // Lazy server-only agent helpers; ordinary SEO rendering need not load the HTML parser.
 for (const name of ['agentManifest', 'markdownTwin', 'linkHeaderTags']) {

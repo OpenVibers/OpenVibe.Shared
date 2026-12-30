@@ -12,6 +12,7 @@ const { parseHTML } = require('linkedom');
 const { hashAsset } = require('../assets');
 
 const SRC = fs.readFileSync(path.join(__dirname, '..', 'footer.js'), 'utf8');
+const SSR_CSS = require('../footer-server').CSS;
 const FILE_CSS = fs.readFileSync(path.join(__dirname, '..', 'footer.css'), 'utf8');
 function load(host = 'openvibe.live') {
     const ctx = vm.createContext({ console, URLSearchParams });
@@ -36,24 +37,31 @@ assert.ok(!/>\s*8 watching/.test(chip), 'the word "watching" is not shown (only 
 assert.ok(chip.includes('title="8 watching"'), 'the count keeps its meaning as a tooltip');
 assert.match(chip, /<svg[^>]*aria-hidden="true"[^>]*>[\s\S]*?<\/svg>8/, 'eye icon immediately before the watching count');
 assert.ok(chip.includes('ovf-pulse-watch'), 'the watching bit carries its class');
-assert.ok(/\.ovf-pulse-watch\s*\{[^}]*display:\s*inline-flex/.test(f.CSS), 'the watching bit aligns its icon and count');
-assert.ok(/\.ovf-pulse-watch svg/.test(f.CSS), 'the eye icon is sized by the footer CSS');
+assert.ok(/\.ovf-pulse-watch\s*\{[^}]*display:\s*inline-flex/.test(SSR_CSS), 'the watching bit aligns its icon and count');
+assert.ok(/\.ovf-pulse-watch svg/.test(SSR_CSS), 'the eye icon is sized by the footer CSS');
 
 // (2) The words: "8 watching" is text a screen reader reads, hidden from sight by .ovf-sr, not a tooltip only.
 assert.strictEqual(readable(chip), '2 Live · 8 watching', `the fallback line reads "2 Live · 8 watching": ${readable(chip)}`);
 assert.ok(chip.includes('8<span class="ovf-sr"> watching</span>'), 'the word is visually hidden, not dropped');
-assert.match(f.CSS, /\.ovf-sr\{position:absolute;width:1px;height:1px;[^}]*clip:rect\(0,0,0,0\)/, 'hidden from sight, kept for a screen reader');
+assert.match(SSR_CSS, /\.ovf-sr\{position:absolute;width:1px;height:1px;[^}]*clip:rect\(0,0,0,0\)/, 'hidden from sight, kept for a screen reader');
 
 // (1) The mounted footer links footer.css (never the inline CSS the server writes): it carries the same eye rules, the
 // 5 px between the eye and its count included, and its URL changes with it (FOOTER_REV is its current hash).
-for (const sel of ['.ovf-pulse-watch', '.ovf-pulse-watch svg', '.ovf-sr', '.ovf-now>.ovf-who[open]~.ovf-tiles>.ovf-tile>.ovf-pulse-watch']) {
-    const rule = new RegExp(`(^|\\n)${sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\{[^}]*\\}`).exec(f.CSS);
+for (const sel of ['.ovf-pulse-watch', '.ovf-pulse-watch svg', '.ovf-sr', '.ovf-network-pulse .ovf-live-note']) {
+    const rule = new RegExp(`(^|\\n)${sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\{[^}]*\\}`).exec(SSR_CSS);
     assert.ok(rule, `${sel} has a rule in footer.js`);
     assert.ok(rule && FILE_CSS.includes(rule[0].trim()), `footer.css carries ${rule ? rule[0].trim() : sel}`);
 }
 assert.ok(/\n\.ovf-pulse-watch\{[^}]*gap:5px/.test(FILE_CSS), 'the mounted footer spaces the eye 5 px from its count, as the server-rendered one does');
-const rev = /const FOOTER_REV = \{[^}]*'footer\.css': '([0-9a-f]+)'/.exec(SRC);
-assert.ok(rev && rev[1] === hashAsset(FILE_CSS), 'the footer loads footer.css by its current hash: no stale copy from a cache');
+// The hash itself is written by the release (node scripts/sibling-revs.js), never by a pull request: main's rule since
+// 2026-12-22 (#1056, test/sibling-revs.test.js), as overlay-chat-embed-chrome holds CSS_REV. So between two releases a
+// pull request that changes footer.css leaves the older hash, and only a tag is ever served: a release must carry the
+// current one, and every other run checks that footer.css is linked through a hash the release's table rewrites.
+const rev = /const FOOTER_REV = \{[^}]*'footer\.css': '([0-9a-f]{12})'/.exec(SRC);
+assert.ok(rev, 'FOOTER_REV names footer.css with a hash');
+assert.ok(SRC.includes("cssLink('ovf-css', 'footer.css', FOOTER_REV['footer.css'])"), 'the footer links footer.css by FOOTER_REV');
+assert.ok(require('../scripts/sibling-revs').OWN['footer.js'].files.includes('footer.css'), "the release's table rewrites FOOTER_REV['footer.css']");
+if (process.env.OV_RELEASE || /^release-/.test(process.env.GITHUB_HEAD_REF || '')) assert.strictEqual(rev[1], hashAsset(FILE_CSS), 'a release loads footer.css by its current hash: no stale copy from a cache (run node scripts/sibling-revs.js)');
 
 const quiet = f.pulseHTML({ live_now: 0, watching: 0, sites: 0, views_7d: 0 });
 assert.ok(quiet.includes('Nobody live right now · go live'), 'the quiet state is unchanged');
@@ -90,7 +98,8 @@ function page() {
         localStorage: { getItem: () => null, setItem() {}, removeItem() {} }, sessionStorage: { getItem: () => null, setItem() {}, removeItem() {} },
         matchMedia: () => ({ matches: false, addEventListener() {} }), addEventListener() {}, setTimeout: () => 0, clearTimeout() {},
         setInterval: (fn) => { tick = fn; return 1; }, clearInterval() {},
-        IntersectionObserver: class { constructor(cb) { observer = cb; } observe() {} disconnect() {} },
+        // The first observer is the strip's reader (the live dots' own, made after it, only rests them).
+        IntersectionObserver: class { constructor(cb) { observer = observer || cb; } observe() {} disconnect() {} },
         fetch: (url) => {
             const which = String(url).includes('/api/frame/online') ? 'online' : String(url).includes('/api/frame/pulse') ? 'pulse' : null;
             if (!which) return Promise.reject(new Error('not this test\'s read'));   // the Frame's own links: its built-in list
@@ -125,8 +134,8 @@ const PULSE = { live_now: 2, watching: 8, sites: 40, views_7d: 1500 };
         p.answers.online.push(ONLINE);
         await p.seen();
         assert.ok(!p.box().hidden && !p.box().hasAttribute('aria-busy') && !p.box().classList.contains('is-waiting'), 'normal: shown, not busy');
-        assert.ok(p.text().includes('2Live41 watching') && !p.text().includes('live now'), `normal: "2 Live", eye, "41 watching": ${p.text()}`);
-        assert.ok(p.box().querySelector('.ovf-tile.is-live .ovf-pulse-watch svg[aria-hidden="true"]'), 'normal: the eye is drawn');
+        assert.ok(p.text().includes('2 Live41 watching') && !p.text().includes('live now'), `normal: "2 Live", eye, "41 watching": ${p.text()}`);
+        assert.ok(p.box().querySelector('.ovf-live-note .ovf-pulse-watch svg[aria-hidden="true"]'), 'normal: the eye is drawn');
     }
     // Cold: the online read fails; the old line answers (fallback), "2 Live · 8 watching".
     {
@@ -149,7 +158,7 @@ const PULSE = { live_now: 2, watching: 8, sites: 40, views_7d: 1500 };
         assert.ok(p.text().startsWith('5 Live · 90 watching'), `refresh: the fresh fallback shows, not the cached online counts: ${p.text()}`);
         p.answers.online.push({ ...ONLINE, live: { channels: 3, watching: 7, first: [] } });
         await p.minute();
-        assert.ok(p.text().includes('3Live7 watching') && !p.text().includes('90 watching'), `recovery: the online read again: ${p.text()}`);
+        assert.ok(p.text().includes('3 Live7 watching') && !p.text().includes('90 watching'), `recovery: the online read again: ${p.text()}`);
     }
     // Zero: nobody live and nobody watching: the quiet line, no eye.
     {
@@ -166,14 +175,14 @@ const PULSE = { live_now: 2, watching: 8, sites: 40, views_7d: 1500 };
         await p.seen();
         assert.deepStrictEqual(p.asked, ['online', 'pulse'], 'an empty online answer asks the old line');
         assert.ok(!p.box().hasAttribute('aria-busy'), 'unknown: not left busy');
-        assert.ok(p.box().hidden && !p.box().classList.contains('is-waiting'), 'unknown: the empty box goes, as on a failure');
+        assert.ok(!p.box().hidden && p.box().classList.contains('is-empty') && !p.box().classList.contains('is-waiting'), 'unknown: the empty box goes, as on a failure');
     }
     {
         const p = page();
         p.answers.online.push(500); p.answers.pulse.push({ live_now: null, watching: null, sites: null, views_7d: null });
         await p.seen();
         assert.ok(!p.box().hasAttribute('aria-busy'), 'unknown fallback (200, every count null): not left busy');
-        assert.ok(p.box().hidden && !p.box().classList.contains('is-waiting'), 'unknown fallback: the box goes');
+        assert.ok(!p.box().hidden && p.box().classList.contains('is-empty') && !p.box().classList.contains('is-waiting'), 'unknown fallback: the box goes');
     }
     console.log('footer-pulse-chip: "2 Live" + eye + "8 watching" read out, in footer.css too; normal, cold, refresh/recovery, zero and unknown');
 })().catch((e) => { console.error(e); process.exit(1); });

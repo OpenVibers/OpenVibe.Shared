@@ -34,7 +34,9 @@
     let session = null; let lastBeat = 0;
     try { session = Array.from(root.crypto.getRandomValues(new Uint8Array(8)), (b) => (b | 256).toString(16).slice(1)).join(''); } catch { /* no beats */ }
 
-    ['keydown', 'pointerdown', 'input', 'wheel', 'touchstart'].forEach((t) => root.addEventListener(t, () => { lastInput = Date.now(); }, { passive: true, capture: true }));
+    const onInput = () => { lastInput = Date.now(); };
+    const INPUTS = ['keydown', 'pointerdown', 'input', 'wheel', 'touchstart'];
+    INPUTS.forEach((ev) => root.addEventListener(ev, onInput, { passive: true, capture: true }));
 
     // ── Update metrics (D46): counted here, sent on hide, after an update and before a reload ──
     function record(outcome, reason, once) {
@@ -138,7 +140,7 @@
         return !waiting.length;
     }
     function adopt(next) {
-        base = next; current = next.release; pending = null; mustReload = false;
+        base = next; current = next.release; pending = null; mustReload = false; optional = false;
         record('applied', kinds || 'server');
         flush();
         emit('ov:release-applied', next.release);
@@ -244,10 +246,12 @@
     }
     function hide() { if (document.hidden && es) { close(); rt.state = 'hidden'; } }
     // A CSP whose connect-src leaves Events out: one refusal, then polling only.
-    document.addEventListener('securitypolicyviolation', (e) => {
+    const onCsp = (e) => {
+        if (stopped) return;
         try { if (!rt.url || String(e.blockedURI || '').indexOf(new URL(rt.url, root.location.href).origin) !== 0) return; } catch { return; }
         close(); root.clearTimeout(t.retry); t.retry = null; rt.state = 'blocked';
-    });
+    };
+    document.addEventListener('securitypolicyviolation', onCsp);
     function heard(e) {
         let m; try { m = JSON.parse(e.data); } catch { return; }
         const ev = m && m.event; const p = ev && ev.payload;
@@ -275,18 +279,23 @@
     }
 
     let stopped = false;
-    root.addEventListener('focus', () => { if (!stopped) check(false); });
-    root.addEventListener('online', () => { if (stopped) return; if (rt.state === 'failed' || rt.state === 'backoff') { root.clearTimeout(t.retry); rt.state = 'off'; rt.failures = 0; live(); } check(true); });
-    root.addEventListener('openvibe-auth-changed', () => { acct++; if (!stopped && pending && !busyWith) { waiting = []; pending = null; consider(latest); } });
-    root.addEventListener('pagehide', () => flush(true, true));
-    document.addEventListener('visibilitychange', () => {
+    const onFocus = () => { if (!stopped) check(false); };
+    const onOnline = () => { if (stopped) return; if (rt.state === 'failed' || rt.state === 'backoff') { root.clearTimeout(t.retry); rt.state = 'off'; rt.failures = 0; live(); } check(true); };
+    const onAuth = () => { acct++; if (!stopped && pending && !busyWith) { waiting = []; pending = null; consider(latest); } };
+    const onHide = () => flush(true, true);
+    const onVis = () => {
         if (stopped) return;
         if (document.hidden) { flush(); maybeReload(); if (optional) later('apply', applyOptional, 30 * 1000); if (es) later('hide', hide, 5 * 60 * 1000); return; }
         root.clearTimeout(t.hide); t.hide = null;
         root.clearTimeout(t.apply); t.apply = null;
         if (rt.state === 'hidden') open();
         check(false);
-    });
+    };
+    root.addEventListener('focus', onFocus);
+    root.addEventListener('online', onOnline);
+    root.addEventListener('openvibe-auth-changed', onAuth);
+    root.addEventListener('pagehide', onHide);
+    document.addEventListener('visibilitychange', onVis);
     const tick = root.setInterval(() => {
         if (stopped) return;
         if (pending && commitRegions(pending)) adopt(pending);
@@ -296,6 +305,13 @@
     const poll = root.setInterval(() => { if (!stopped) check(true); }, 10 * 60 * 1000);
     function stop() {
         stopped = true; root.clearInterval(tick); root.clearInterval(poll);
+        INPUTS.forEach((ev) => root.removeEventListener(ev, onInput, { capture: true }));
+        document.removeEventListener('securitypolicyviolation', onCsp);
+        root.removeEventListener('focus', onFocus);
+        root.removeEventListener('online', onOnline);
+        root.removeEventListener('openvibe-auth-changed', onAuth);
+        root.removeEventListener('pagehide', onHide);
+        document.removeEventListener('visibilitychange', onVis);
         close(); Object.keys(t).forEach((k) => { root.clearTimeout(t[k]); t[k] = null; }); rt.state = 'off';
     }
     root.OVRelease = {

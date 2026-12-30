@@ -35,12 +35,21 @@
  *       onAction(action, atMs, extra),    // 'golive' | 'back10' | 'start' | 'share' (extra = url) | 'catchup' (extra = on)
  *       shareUrl(atMs),                   // optional; default adds ?t=<ISO> to the page URL (plan §1)
  *       thumbAt(atMs),                    // optional override: { url, x, y, w, h } in sprite px
+ *       framesAt(atMs),                   // optional: the frames index of the recording part holding atMs, as { frames, offset }
+ *                                       // (offset: where that part's elapsed 0 is on the bar); null falls back to frames
+ *       framesUrl: 'https://…/v1/timelines/<id>',  // optional: Media's snapshot, read by OVSeekPreview (ov-seek-preview.js) when
+ *                                       // the page has it; frames, sprite or VTT storyboard, with its retry (tl.preview())
  *       mode: 'vod',                     // a finished recording: elapsed clocks, no Go live/Catch up
  *       snapMs: 5000,                     // touch scrub snaps to a marker within this many ms
  *       stepKinds: ['highlight'],         // optional: Prev/Next moment steps only these marker kinds
  *                                       // (the highlights track); absent/empty steps every kind
+ *       emptyPicture: 'time',             // optional: a moment with no picture shows the time (and its chapter) with no box;
+ *                                       // 'box' keeps the quiet glyph box. Unset: 'box' when the host gives any picture
+ *                                       // source (frames, thumbs, thumbAt, framesAt, framesUrl), else 'time'
  *   });
  *   tl.setTimeline(next); tl.setPosition(ms); tl.seek(ms); tl.destroy();
+ *   tl.repaintPreview();               // the open preview drawn again in place, its picture asked for again: one that
+ *                                       // failed after it was drawn goes without the pointer moving; false when none is open
  *   const detach = tl.bindVideo(video, { startMs });   // a <video> adapter: currentTime <-> wall clock
  *   tl.bindVideo(video, { startMs, onLanded(r) {} });  // optional (off by default): each seek's first shown frame,
  *                                                       // measured on the wall clock (measureLanding); tl.landing()
@@ -59,7 +68,7 @@
  * width on a handful of nodes (ranges and markers are rebuilt only when the timeline itself changes).
  */
 (function (root) {
-    const CSS_REV = { 'ov-timeline.css': 'edf82756355a' };
+    const CSS_REV = { 'ov-timeline.css': '84985b9ff4f8' };
     // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function cssLink(id, file, rev, d) {
@@ -441,6 +450,19 @@
         return best;
     }
 
+    /** The box a node may paint in, in client px: the window cut by every ancestor that clips (a player's overflow). */
+    function clipBox(node) {
+        const de = document.documentElement;
+        const box = { left: 0, top: 0, right: de.clientWidth || window.innerWidth, bottom: window.innerHeight || de.clientHeight };
+        for (let n = node.parentElement; n && n !== document.body && n !== de; n = n.parentElement) {
+            const cs = getComputedStyle(n);
+            if (cs.overflowX === 'visible' && cs.overflowY === 'visible') continue;
+            const r = n.getBoundingClientRect();
+            if (cs.overflowX !== 'visible') { box.left = Math.max(box.left, r.left); box.right = Math.min(box.right, r.right); }
+            if (cs.overflowY !== 'visible') { box.top = Math.max(box.top, r.top); box.bottom = Math.min(box.bottom, r.bottom); }
+        }
+        return box;
+    }
     /** Sprite cell for a moment: index by stepSec from thumbs.from, row-major over cols×rows. */
     function thumbCell(thumbs, at) {
         if (!thumbs || !thumbs.url) return null;
@@ -595,6 +617,19 @@
             } catch { /* private mode: resume is a courtesy, never a fault */ }
         }
         let scrubbing = false, scrubAt = null, snappedTo = null, catchUp = false, destroyed = false, landing = null;
+        // framesUrl (plan-one-player §5.1): the pictures come from OVSeekPreview (ov-seek-preview, loaded by the page or by
+        // OVPlayer); without it, or until it answers, the hover shows the time alone. Pictures given in the timeline win:
+        // while the last timeline named frames or thumbs (explicit), a late answer is kept for later but never painted.
+        let fetched = null;
+        let explicit = !!(frames || thumbs);
+        const previewLoad = opts.framesUrl && !explicit && globalThis.OVSeekPreview ? globalThis.OVSeekPreview.load(String(opts.framesUrl), {
+            onChange(r) {
+                if (destroyed) return;
+                fetched = r;
+                if (explicit) return;
+                frames = r.frames || null; thumbs = r.thumbs || null; preloaded.clear();
+            },
+        }) : null;
         const seekHooks = [];
         const landingCancels = new Set();   // pending seek measurements: destroy() cancels them all
 
@@ -611,9 +646,10 @@
         const pTitle = el('b');
         const pBadge = el('span', 'ovtl-preview-badge');
         const pSub = el('span');
+        const pChap = el('span', 'ovtl-preview-c');
         const pText = el('div', 'ovtl-preview-t');
         pBadge.style.display = '';
-        pText.append(pBadge, pTitle, pSub);
+        pText.append(pBadge, pTitle, pSub, pChap);
         preview.append(thumbEl, pText);
         const times = el('div', 'ovtl-times');
         const tStart = el('span', 'ovtl-t0');
@@ -631,15 +667,17 @@
             b.appendChild(s);
             return b;
         };
-        const btnStart = mkBtn('', 'start', labels.start, labels.start);
-        const btnBack = mkBtn('', 'back', '−10s', labels.back10);
-        const btnPrev = mkBtn('', 'prev', labels.prevMoment, labels.prevMoment);
-        const btnNext = mkBtn('', 'next', labels.nextMoment, labels.nextMoment);
-        const btnCatch = mkBtn('', 'fast', `${labels.catchup} 1.1×`, `${labels.catchup} at 1.1× until live`);
+        // Each button says what it is in its class (ovtl-start … ovtl-share, Go live is-golive), so a host's row finds it
+        // wherever it is kept (ov-player-row.js), whatever the words.
+        const btnStart = mkBtn('ovtl-start', 'start', labels.start, labels.start);
+        const btnBack = mkBtn('ovtl-back', 'back', '−10s', labels.back10);
+        const btnPrev = mkBtn('ovtl-prev', 'prev', labels.prevMoment, labels.prevMoment);
+        const btnNext = mkBtn('ovtl-next', 'next', labels.nextMoment, labels.nextMoment);
+        const btnCatch = mkBtn('ovtl-catchup', 'fast', `${labels.catchup} 1.1×`, `${labels.catchup} at 1.1× until live`);
         btnCatch.setAttribute('aria-pressed', 'false');
         const btnLive = mkBtn('is-golive', null, labels.golive, labels.golive);
         btnLive.querySelector('.ovtl-btn-t').before(el('span', 'ovtl-dot'));
-        const btnShare = mkBtn('', 'share', 'Share', labels.share);
+        const btnShare = mkBtn('ovtl-share', 'share', 'Share', labels.share);
         controls.append(btnStart, btnBack, btnPrev, btnNext, btnCatch, btnLive, btnShare);
         const vod = opts.mode === 'vod';
         if (vod) { btnCatch.style.display = 'none'; btnLive.style.display = 'none'; }
@@ -795,25 +833,31 @@
             if (opts.onAction) opts.onAction('share', position, url);
         });
 
-        function rangesElapsed() {
-            return seg.ranges.map((r) => ({ from: r.from - seg.start, to: r.to - seg.start }));
+        function rangesElapsed(zero) {
+            return seg.ranges.map((r) => ({ from: r.from - zero, to: r.to - zero }));
         }
+        // The pictures of the moment last asked for: the host's index for its recording part (framesAt) with that part's
+        // zero, else the one index from the start.
+        let pics = [];
         function previewCell(at, large) {
+            const r = opts.framesAt && opts.framesAt(at);
+            const [fr, zero] = pics = r && r.frames ? [r.frames, +r.offset] : [frames, seg.start];
             if (opts.thumbAt) return opts.thumbAt(at);
-            if (frames) {
-                const elMs = at - seg.start;
+            if (fr) {
+                const rs = rangesElapsed(zero);
                 if (large) {
-                    const u = frameUrlFor(frames, elMs, rangesElapsed());
+                    const u = frameUrlFor(fr, at - zero, rs);
                     if (u) return { url: u, cover: true };
                 }
-                return frameFor(frames, elMs, rangesElapsed());
+                return frameFor(fr, at - zero, rs);
             }
             return thumbCell(thumbs, at);
         }
         // Sheets near the pointer preload once each, so hovering never waits and never storms:
         // the sheet holding the moment and its two neighbours, plus recent frames within reach.
-        function preloadAround(elapsedMs) {
+        function preloadAround(frames, zero, at) {
             if (!frames || destroyed) return;
+            const elapsedMs = at - zero;
             const sheets = (frames.sheets || []).filter((sh) => sh && sh.url);
             if (sheets.length) {
                 let idx = sheets.findIndex((sh) => elapsedMs >= +sh.from_ms && elapsedMs <= +sh.to_ms);
@@ -836,9 +880,7 @@
                 }
             }
         }
-        function showPreview(at, xPx, large) {
-            const inTail = seg.tail && at > seg.tail.from;
-            const cell = inTail ? null : previewCell(at, large);
+        function paintThumb(cell, at) {
             if (cell && cell.url) {
                 thumbEl.classList.remove('is-empty');
                 const dispW = thumbEl.clientWidth || 168;
@@ -858,7 +900,7 @@
                     thumbEl.style.backgroundPositionY = `${-cell.y * scale}px`;
                 }
                 thumbEl.style.display = '';
-                if (frames) preloadAround(at - seg.start);
+                preloadAround(...pics, at);
             } else {
                 thumbEl.style.backgroundImage = '';
                 thumbEl.style.backgroundSize = '';
@@ -868,8 +910,24 @@
                 thumbEl.classList.add('is-empty');
                 thumbEl.style.display = 'grid';
             }
+        }
+        // A moment with no picture: 'box' keeps the picture's place with the quiet glyph, 'time' shows the words alone (and
+        // the chapter the moment is in). Unset, a host that gives any picture source keeps the box, as before; one that
+        // gives none never had a picture to show, so the box is left out.
+        const emptyBox = () => (opts.emptyPicture ? opts.emptyPicture === 'box'
+            : !!(opts.thumbAt || opts.framesAt || opts.framesUrl || frames || thumbs));
+        let shown = null;   // the open preview's arguments, for repaintPreview()
+        function showPreview(at, xPx, large, fingerY) {
+            shown = [at, xPx, large, fingerY];
+            const inTail = seg.tail && at > seg.tail.from;
+            const cell = inTail ? null : previewCell(at, large);
+            const textOnly = !(cell && cell.url) && !emptyBox();
+            preview.classList.toggle('is-text', textOnly);
+            preview.classList.toggle('is-finger', fingerY != null);
             const nearMarker = snapTo(at, markers, opts.snapMs || 5000);
             const hoverGap = gapAt(seg, at);
+            // The marker label the second line names, if any: the chapter line is left out only when it is that same name.
+            const named = !hoverGap && (vod || !inTail) && nearMarker && nearMarker.label ? nearMarker.label : null;
             if (hoverGap) {
                 pBadge.textContent = markerBadge('gap');
                 pTitle.textContent = vod ? elapsed(at - seg.start) : clock(at);
@@ -885,37 +943,67 @@
                     pSub.textContent = `${elapsed(at - seg.start)} · ${inTail ? 'Not recorded yet' : nearMarker && nearMarker.label ? nearMarker.label : behindLabel(at, seg.liveEdge)}`;
                 }
             }
-            const r = wrap.getBoundingClientRect();
-            const x = clamp(xPx, 92, Math.max(92, r.width - 92));
-            preview.style.left = `${x}px`;
+            const chapter = textOnly ? markers.filter((m) => m.kind === 'chapter' && m.label && m.at <= at).pop() : null;
+            pChap.textContent = chapter && chapter.label !== named ? chapter.label : '';
+            fitPreview(xPx, fingerY, textOnly);
+            paintThumb(cell, at);
             preview.classList.add('is-show');
+            root.classList.add('is-previewing');
         }
-        function hidePreview() { preview.classList.remove('is-show'); }
+        // The preview never leaves what clips the bar (a player's box, else the window): above the bar when there is
+        // room; else the picture beside the time, then a smaller picture, then the time alone. On touch it ends 24 px
+        // above the finger (a fingertip is about 44 px): every smaller size is tried first, and only when not even the time
+        // alone fits that far up does it come down, never out of the box. Sideways it keeps 4 px inside the bar and that box.
+        function fitPreview(xPx, fingerY, textOnly) {
+            const r = wrap.getBoundingClientRect();
+            const box = clipBox(wrap);
+            preview.classList.remove('is-side', 'is-small', 'is-tight');
+            preview.style.bottom = '';
+            const raise = fingerY == null ? 0 : Math.max(0, Math.ceil((r.top - 8) - (fingerY - 24)));
+            const room = r.top - 8 - raise - box.top - 2;
+            for (const step of textOnly ? ['is-tight'] : ['is-side', 'is-small', 'is-tight']) {
+                if (preview.offsetHeight <= room) break;
+                preview.classList.add(step);
+            }
+            const over = Math.max(0, preview.offsetHeight - room);
+            if (raise || over) preview.style.bottom = `calc(100% + ${8 + raise - Math.ceil(over)}px)`;
+            const half = (preview.offsetWidth || 168) / 2;
+            const lo = Math.max(box.left, r.left) - r.left + half + 4;
+            const hi = Math.min(box.right, r.right) - r.left - half - 4;
+            preview.style.marginLeft = `${-half}px`;
+            preview.style.left = `${hi < lo ? (lo + hi) / 2 : clamp(xPx, lo, hi)}px`;
+        }
+        function hidePreview() { shown = null; preview.classList.remove('is-show'); root.classList.remove('is-previewing'); }
 
-        let raf = 0, pendingX = null, pendingPointer = null;
-        function schedulePaint(xPx, pointer) {
-            pendingX = xPx; pendingPointer = pointer;
+        let raf = 0, pendingX = null, pendingPointer = null, pendingY = null;
+        /** The time under a pointer at xPx; while scrubbing it is also where letting go will land. Null without a width. */
+        function pointTo(xPx, pointerType) {
+            const r = track.getBoundingClientRect();
+            if (!r.width) return null;
+            let at = atForPct(((xPx - r.left) / r.width) * 100);
+            if (scrubbing) {
+                // A snap you have to hit within a second of time is no snap on a phone (5 s is under a
+                // pixel of track): the radius is the wider of snapMs and 14 px of the track.
+                const radius = Math.max(opts.snapMs || 5000, ((seg.end - seg.start) * 14) / Math.max(1, r.width));
+                const snapped = snapTo(at, markers, radius);
+                if (snapped) at = snapped.at;
+                if (pointerType === 'touch' && snapped !== snappedTo && navigator.vibrate) navigator.vibrate(6);
+                snappedTo = snapped;
+                scrubAt = clamp(at, seg.start, seg.end);
+            }
+            return at;
+        }
+        function schedulePaint(xPx, pointer, yPx) {
+            pendingX = xPx; pendingPointer = pointer; pendingY = yPx;
             if (raf) return;
             raf = requestAnimationFrame(() => {
                 raf = 0;
                 if (destroyed) return;
                 const x = pendingX, pointerType = pendingPointer;
-                const r = track.getBoundingClientRect();
-                if (!r.width) return;
-                let at = atForPct(((x - r.left) / r.width) * 100);
-                let snapped = null;
-                if (scrubbing) {
-                    // A snap you have to hit within a second of time is no snap on a phone (5 s is under a
-                    // pixel of track): the radius is the wider of snapMs and 14 px of the track.
-                    const radius = Math.max(opts.snapMs || 5000, ((seg.end - seg.start) * 14) / Math.max(1, r.width));
-                    snapped = snapTo(at, markers, radius);
-                    if (snapped) at = snapped.at;
-                    if (pointerType === 'touch' && snapped !== snappedTo && navigator.vibrate) navigator.vibrate(6);
-                    snappedTo = snapped;
-                    scrubAt = clamp(at, seg.start, seg.end);
-                    paintPosition();
-                }
-                showPreview(at, x - wrap.getBoundingClientRect().left, !!(boundVideo && boundVideo.paused));
+                const at = pointTo(x, pointerType);
+                if (at == null) return;
+                if (scrubbing) paintPosition();
+                showPreview(at, x - wrap.getBoundingClientRect().left, !!(boundVideo && boundVideo.paused), pointerType === 'touch' && Number.isFinite(pendingY) ? pendingY : null);
             });
         }
 
@@ -924,15 +1012,18 @@
             scrubbing = true; snappedTo = null;
             root.classList.add('is-scrubbing');
             try { track.setPointerCapture(e.pointerId); } catch { /* synthetic pointers */ }
-            schedulePaint(e.clientX, e.pointerType);
+            schedulePaint(e.clientX, e.pointerType, e.clientY);
             e.preventDefault();
         });
         track.addEventListener('pointermove', (e) => {
-            if (scrubbing) schedulePaint(e.clientX, e.pointerType);
-            else if (e.pointerType === 'mouse') schedulePaint(e.clientX, e.pointerType);
+            if (scrubbing) schedulePaint(e.clientX, e.pointerType, e.clientY);
+            else if (e.pointerType === 'mouse') schedulePaint(e.clientX, e.pointerType, e.clientY);
         });
-        const endScrub = (commit) => {
+        const endScrub = (commit, e) => {
             if (!scrubbing) return;
+            // A quick tap is over before the next frame (12-28: a trackpad's press and release within one frame sought nothing,
+            // as only the frame read the pointer): what a frame still owes is read here, where the pointer was let go.
+            if (raf) { cancelAnimationFrame(raf); raf = 0; if (commit) pointTo(e && Number.isFinite(e.clientX) ? e.clientX : pendingX, pendingPointer); }
             const at = scrubAt;
             scrubbing = false; scrubAt = null; snappedTo = null;
             root.classList.remove('is-scrubbing');
@@ -940,7 +1031,7 @@
             if (commit && at != null) emitSeek(at, 'scrub');
             else paintPosition();
         };
-        track.addEventListener('pointerup', () => endScrub(true));
+        track.addEventListener('pointerup', (e) => endScrub(true, e));
         track.addEventListener('pointercancel', () => endScrub(false));
         track.addEventListener('pointerleave', () => { if (!scrubbing) hidePreview(); });
         track.addEventListener('keydown', (e) => {
@@ -965,8 +1056,10 @@
                 seg = segments(timeline || {});
                 if (!broadcastId && seg.broadcastId) broadcastId = seg.broadcastId;
                 markers = normMarkers(timeline || {});
-                thumbs = (timeline && timeline.thumbs) || null;
-                const nextFrames = (timeline && timeline.frames) || null;
+                explicit = !!(timeline && (timeline.frames || timeline.thumbs));
+                const from = explicit ? timeline : fetched;
+                thumbs = (from && from.thumbs) || null;
+                const nextFrames = (from && from.frames) || null;
                 if (nextFrames !== frames) { frames = nextFrames; preloaded.clear(); }
                 position = clamp(position, seg.start, Math.max(seg.liveEdge, seg.start));
                 drawSegments();
@@ -1001,10 +1094,13 @@
             landing: () => landing,
             bindVideo(video, { startMs, onLanded = opts.onLanded, landingToleranceMs = opts.landingToleranceMs } = {}) {
                 const base = Number.isFinite(+startMs) ? +startMs : seg.start;
-                let cancelLanding = null;
+                let cancelLanding = null, pending = null;
                 const api = this;
+                // A seek before the media knows its length (no metadata yet: preload=none, a slow line) is kept and done
+                // once it does; set at once it lands at 0. Until then the bar stays where it was sent, not at the media's 0.
+                const settle = () => { if (pending == null || video.readyState < 1) return; const s = pending; pending = null; try { video.currentTime = s; } catch { /* still settling */ } };
                 const onTime = () => {
-                    if (scrubbing) return;
+                    if (scrubbing || pending != null) return;
                     api.setPosition(base + video.currentTime * 1000);
                     // Playing across a gap (M29): skip it smoothly to the next part instead of
                     // landing the playhead in dead air. Scrubbing and paused playback never skip.
@@ -1032,23 +1128,40 @@
                         cancelLanding = cancel;
                         landingCancels.add(cancel);
                     }
-                    try { video.currentTime = Math.max(0, (at - base) / 1000); } catch { /* metadata not ready */ }
+                    pending = Math.max(0, (at - base) / 1000);
+                    settle();
                 };
                 seekHooks.push(hook);
                 boundVideo = video;
                 video.addEventListener('timeupdate', onTime);
                 video.addEventListener('pause', onPause);
+                video.addEventListener('loadedmetadata', settle);
+                video.addEventListener('durationchange', settle);
                 return () => {
                     if (cancelLanding) { cancelLanding(); landingCancels.delete(cancelLanding); cancelLanding = null; }
                     if (boundVideo === video) boundVideo = null;
                     video.removeEventListener('timeupdate', onTime);
                     video.removeEventListener('pause', onPause);
+                    video.removeEventListener('loadedmetadata', settle);
+                    video.removeEventListener('durationchange', settle);
                     const i = seekHooks.indexOf(hook);
                     if (i >= 0) seekHooks.splice(i, 1);
                 };
             },
+            /**
+             * Draw the open preview again where it is, asking for its picture again (a host's thumbAt that has since seen
+             * the picture fail returns null, and the picture goes). True when a preview was open; nothing is drawn otherwise.
+             */
+            repaintPreview() {
+                if (!shown || destroyed) return false;
+                showPreview(...shown);
+                return true;
+            },
+            /** The hover pictures' source: 'loading' | 'ready' | 'pending' | 'time' with framesUrl, else null. */
+            preview: () => (previewLoad ? previewLoad.state() : null),
             destroy() {
                 destroyed = true;
+                if (previewLoad) previewLoad.stop();
                 for (const cancel of [...landingCancels]) cancel();
                 landingCancels.clear();
                 if (raf) cancelAnimationFrame(raf);

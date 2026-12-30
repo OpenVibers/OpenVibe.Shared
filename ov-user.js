@@ -13,6 +13,40 @@
     else root.OVUser = api;
 })(typeof window !== 'undefined' ? window : globalThis, function (root) {
     'use strict';
+    // BEGIN network origin policy (scripts/build-network-origin.js)
+    function ovNetworkQuiet(scope = globalThis) {
+        return scope.OV_LOCAL_QUIET === true || scope.window?.OV_LOCAL_QUIET === true;
+    }
+    function ovNetworkNamed(scope) {
+        return (scope.document || scope.window?.document)?.documentElement?.getAttribute?.('data-ov-network') || scope.OV_NETWORK_ORIGIN;
+    }
+    function ovNetworkBase(value, scope) {
+        const here = scope.location || scope.window?.location;
+        try {
+            const base = new URL(value, here?.href || here?.origin);
+            return /^https?:$/.test(base.protocol) && !base.username && !base.password && !/(^|\.)openvibe\.network$/i.test(base.hostname) ? base : null;
+        } catch { return null; }
+    }
+    function ovNetworkUrl(input, scope = globalThis) {
+        if (!ovNetworkQuiet(scope)) return input;
+        const raw = typeof input === 'string' ? input : input?.url || input?.href;
+        if (typeof raw !== 'string' || !/^(?:https?:)?\/\/openvibe\.network(?::\d+)?(?:[/?#]|$)/i.test(raw)) return input;
+        const named = ovNetworkNamed(scope);
+        const base = typeof named === 'string' && named.trim() && ovNetworkBase(named.trim(), scope);
+        if (!base) return null;
+        try {
+            const asked = new URL(raw, 'https://openvibe.network');
+            const next = base.origin + base.pathname.replace(/\/+$/, '') + asked.pathname + asked.search + asked.hash;
+            if (typeof input === 'string') return next;
+            if (typeof Request === 'function' && input instanceof Request) return new Request(next, input);
+            return new URL(next);
+        } catch { return null; }
+    }
+    function ovNetworkFetch(fetcher, input, ...args) {
+        const url = ovNetworkUrl(input);
+        return url === null ? Promise.reject(new TypeError('Network unavailable on this quiet page')) : fetcher(url, ...args);
+    }
+    // END network origin policy
     // BEGIN username helpers (scripts/build-usernames.js)
     function ovAccountLabel(p) {
         const u = p?.username, d = p?.display_name;
@@ -37,7 +71,7 @@
     }
 
     const NETWORK = 'https://openvibe.network';
-    const USER_REV = { 'ov-window.js': '9818342d1117', 'ov-user.css': '821a60703c1d' };
+    const USER_REV = { 'ov-window.js': '2bdef0b671fe', 'ov-user.css': '93a11869a5ec' };
     const selfSrc = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function styles(doc) { cssLink('ovu-styles', 'ov-user.css', USER_REV['ov-user.css'], doc); }
     // The banner's hue: from the name, so a person's card always wears the same colour.
@@ -100,6 +134,15 @@
         ITEMS.set(key, item);
         return () => { if (ITEMS.get(key) === item) ITEMS.delete(key); };
     }
+    // Review 3 of #904: items a page registered through the old API (OpenVibeUserMenu) before this file loaded count on every
+    // card, however it opened; this file's own registration wins for the same id.
+    function registered() {
+        const legacy = (() => { try { const M = root.OpenVibeUserMenu; return M && typeof M.items === 'function' ? M.items() : []; } catch { return []; } })();
+        const all = new Map();
+        for (const it of legacy) if (it && /^[a-zA-Z0-9_-]{1,48}$/.test(String(it.id || '')) && typeof it.label === 'string' && typeof it.onSelect === 'function') all.set(it.id, { id: it.id, label: it.label.slice(0, 80), icon: /^[a-z][a-z0-9-]{1,40}$/.test(it.icon || '') ? it.icon : '', onSelect: it.onSelect, when: null });
+        for (const it of ITEMS.values()) all.set(it.id, it);
+        return all;
+    }
     function siteItems(section, person) {
         const doc = section.ownerDocument;
         // A site item never repeats an action Network already put on the card (review of #904: Chat's own Message and
@@ -114,25 +157,26 @@
             ['follow', 'unfollow', 'following'], ['mute', 'unmute'], ['block', 'unblock'], ['report', 'reported'],
             ['profile', 'view profile', 'open profile'], ['call', 'voice call', 'ring']];
         for (const fam of FAMILIES) if (fam.some((w) => taken.has(w))) for (const w of fam) taken.add(w);
-        // Review 3 of #904: items a page registered through the old API (OpenVibeUserMenu) before this file loaded count
-        // on every card, however it opened; this file's own registration wins for the same id.
-        const legacy = (() => { try { const M = root.OpenVibeUserMenu; return M && typeof M.items === 'function' ? M.items() : []; } catch { return []; } })();
-        const all = new Map();
-        for (const it of legacy) if (it && /^[a-zA-Z0-9_-]{1,48}$/.test(String(it.id || '')) && typeof it.label === 'string' && typeof it.onSelect === 'function') all.set(it.id, { id: it.id, label: it.label.slice(0, 80), icon: /^[a-z][a-z0-9-]{1,40}$/.test(it.icon || '') ? it.icon : '', onSelect: it.onSelect, when: null });
-        for (const it of ITEMS.values()) all.set(it.id, it);
-        const here = [...all.values()].filter((it) => {
-            if (taken.has(norm(it.id)) || taken.has(norm(it.label))) return false;
-            try { return !it.when || it.when({ ...person }) !== false; } catch { return false; }
-        });
+        const all = registered();
+        const shows = (it) => { try { return !it.when || it.when({ ...person }) !== false; } catch { return false; } };
+        const here = [...all.values()].filter((it) => !(taken.has(norm(it.id)) || taken.has(norm(it.label))) && shows(it));
         if (!here.length) return;
         const row = element(doc, 'div', undefined, 'ovu-here'); row.setAttribute('role', 'group'); row.setAttribute('aria-label', 'On this site');
         for (const it of here) {
             const b = element(doc, 'button', undefined, ''); b.type = 'button';
             if (it.icon) { const i = element(doc, 'i'); i.setAttribute('data-ov-icon', it.icon); i.setAttribute('aria-hidden', 'true'); b.appendChild(i); }
             b.appendChild(element(doc, 'span', it.label));
+            // the card closes before the item runs (as the classic card's does): its window gives the focus back to the name
+            // that opened it, so an item that moves the focus (a Mention into the composer) keeps it. The item is the one
+            // registered now (as the classic card looks it up at the press): one the site took back while the card was open
+            // (it signed out, left the room its moderation was for) runs nothing, and so does one it replaced under the same id
+            // (the #904 recheck, 12-23: "Add here" taken back and "Remove here" registered in its place made a press on the
+            // still-shown "Add here" run "Remove here"): only the item this button shows runs.
             b.addEventListener('click', () => {
-                try { it.onSelect({ ...person }); } catch (err) { console.error('[OVUser] a site item failed:', err); }
                 if (typeof section.__ovuDone === 'function') section.__ovuDone();
+                const now = registered().get(it.id);
+                if (!now || !(now === it || (now.label === it.label && now.onSelect === it.onSelect)) || !shows(now)) return;
+                try { now.onSelect({ ...person }); } catch (err) { console.error('[OVUser] a site item failed:', err); }
             });
             row.appendChild(b);
         }
@@ -166,6 +210,58 @@
         if (text !== undefined) el.textContent = String(text);
         if (className) el.className = className;
         return el;
+    }
+    // Plan new 194 (Live#332's offer, on every site): a Follow made on this card offers alerts on this device, only where
+    // push is supported, not already on and not blocked, and never within 30 days of "Not now". The browser's prompt opens
+    // only from the button; the bar's notification layer (OpenVibeNotifications) subscribes, the same path as the bell's
+    // switch. No layer on the page, no offer.
+    // An offer the person closed (Not now, Close) never comes back on a re-render; one still unanswered does.
+    const ALERTS_DECLINED_KEY = 'ov_live_alerts_declined_at', ALERTS_QUIET_MS = 30 * 24 * 3600 * 1000, offersClosed = new WeakSet();
+    async function offerAlerts(doc, name, alive) {
+        const N = root.OpenVibeNotifications;
+        if (!N || typeof N.pushStatus !== 'function' || typeof N.enablePush !== 'function') return null;
+        try { if (Date.now() - (Number(root.localStorage.getItem(ALERTS_DECLINED_KEY)) || 0) < ALERTS_QUIET_MS) return null; } catch { /* no storage: offer it */ }
+        let st;
+        try { st = await N.pushStatus(); } catch { return null; }
+        if (!st || !st.supported || st.subscribed || st.permission === 'denied') return null;
+        if (!alive()) return null;
+        const box = element(doc, 'div', undefined, 'ovu-offer'); box.setAttribute('role', 'group'); box.setAttribute('aria-label', 'Alerts on this device');
+        // The answer is read out where it appears, and a pressed button that goes away hands focus on inside the card,
+        // never to the page's <body> (a keyboard or screen reader user was left outside the card's window).
+        const text = element(doc, 'p', `Turn on alerts on this device? You'll get one when ${name} goes live, even with this site closed.`);
+        text.setAttribute('aria-live', 'polite'); text.tabIndex = -1;
+        const acts = element(doc, 'div', undefined, 'ovu-offer-acts');
+        const later = element(doc, 'button', 'Not now', 'is-quiet'); later.type = 'button';
+        const on = element(doc, 'button', 'Turn on alerts', 'is-main'); on.type = 'button';
+        acts.append(later, on); box.append(text, acts);
+        // Focus is still ours when it sits in the box, or fell to <body> when the pressed button was disabled or removed.
+        const focusedHere = () => { const a = doc.activeElement; return !a || a === doc.body || box.contains(a); };
+        later.addEventListener('click', () => {
+            try { root.localStorage.setItem(ALERTS_DECLINED_KEY, String(Date.now())); } catch { /* nothing to remember it in */ }
+            const card = box.closest('.ovu'), mine = focusedHere();
+            offersClosed.add(box); box.remove();
+            if (!mine || !card) return;
+            let next = card.querySelector('.ovu-more button:not(:disabled)');
+            if (!next) { next = card; if (!card.hasAttribute('tabindex')) card.tabIndex = -1; }
+            next.focus();
+        });
+        on.addEventListener('click', async () => {
+            const pressed = box.contains(doc.activeElement);
+            on.disabled = true; later.disabled = true;
+            try {
+                await N.enablePush();
+                const mine = pressed && focusedHere();
+                text.textContent = `Alerts are on for this device. You'll hear when ${name} or anyone else you follow goes live.`;
+                acts.remove();
+                if (mine && box.isConnected) text.focus();
+            } catch (err) {
+                const mine = pressed && focusedHere();
+                text.textContent = (err && err.message) || 'Alerts could not be turned on in this browser.';
+                on.remove(); later.disabled = false; later.textContent = 'Close';
+                if (mine && box.isConnected) later.focus();
+            }
+        });
+        return box;
     }
     function link(doc, label, url) {
         const safe = safeUrl(url);
@@ -242,11 +338,13 @@
         const MAIN = new Set(['follow', 'add-friend']), QUIET = new Set(['unfollow', 'unmute', 'unblock', 'unfriend', 'cancel-request', 'mute']), DANGER = new Set(['block', 'report']);
         for (const x of more) {
             const cls = MAIN.has(x.id) ? 'is-main' : DANGER.has(x.id) ? 'is-quiet is-danger' : QUIET.has(x.id) ? 'is-quiet' : '';
-            if (x.href) { const a = link(doc, String(x.label).slice(0, 40), x.href); if (a) { a.className = cls; row.appendChild(a); } continue; }
+            const followColour = x.id === 'follow' ? 'follow' : x.id === 'unfollow' ? 'following' : null;
+            if (x.href) { const a = link(doc, String(x.label).slice(0, 40), x.href); if (a) { a.className = cls; if (followColour) a.setAttribute('data-ov-small-action', followColour); row.appendChild(a); } continue; }
             if (!/^(PUT|POST|DELETE)$/.test(String(x.method || '')) || !/^\/api\/v1\/[A-Za-z0-9_\/%.-]{1,200}$/.test(String(x.path || ''))) continue;
             // Do not dispatch an old producer's name-addressed action after reassignment.
             if (!x.path.split('/').includes(pinned) && x.body?.target !== pinned) continue;
             const b = element(doc, 'button', String(x.label).slice(0, 40), cls); b.type = 'button';
+            if (followColour) b.setAttribute('data-ov-small-action', followColour);
             if (x.id === 'report' && x.state && x.state.reported) { b.textContent = 'Reported'; b.disabled = true; }
             b.addEventListener('click', () => section.__ovuAct(x, b));
             row.appendChild(b);
@@ -270,13 +368,15 @@
         let generation = 0, controller, disposed = false;
         let expected = options.subject_id ?? host.getAttribute?.('data-ov-subject');
         if (expected != null && (typeof expected !== 'string' || !SUBJECT_RE.test(expected))) throw new TypeError('invalid Network subject');
-        let version = 0;
+        let version = 0, offerNext = false, offerBox = null, followed = false;
         const profile = () => expected ? NETWORK + '/u/' + expected : NETWORK + '/@' + username.toLowerCase();
         const api = {
             ready: null,
+            offer: null,   // after a Follow: the alerts offer (a promise of its element, or null when not offered)
             refresh() {
                 if (disposed) return Promise.resolve(null);
                 const ticket = ++generation;
+                followed = false;
                 controller?.abort();
                 const request = controller = new AbortController();
                 const timer = setTimeout(() => request.abort(), 8000);
@@ -284,7 +384,8 @@
                 status.append(element(doc, 'i'), element(doc, 'i'), element(doc, 'i'));
                 section.style.setProperty('--ovu-h', String(hueOf(username)));
                 section.replaceChildren(element(doc, 'div', undefined, 'ovu-banner'), status); section.setAttribute('aria-busy', 'true');
-                const fetcher = options.fetchImpl || ((...args) => root.fetch(...args));
+                const transport = options.fetchImpl || ((...args) => root.fetch(...args));
+                const fetcher = (...args) => ovNetworkFetch(transport, ...args);
                 const base = String(options.networkUrl || NETWORK).replace(/\/+$/, '');
                 const url = `${base}/api/v1/people/${encodeURIComponent(username)}/card`;
                 // 4.242.0: with the viewer's token (the page's, or the bar's), so Network can say what they may do.
@@ -296,6 +397,7 @@
                     try {
                         const r = await fetcher(`${base}${x.path}`, { method: x.method, credentials: 'omit', headers: Object.assign({ Accept: 'application/json' }, x.body ? { 'Content-Type': 'application/json' } : {}, auth), body: x.body ? JSON.stringify(x.body) : undefined });
                         if (!r.ok) throw new Error(String(r.status));
+                        if (x.id === 'follow') offerNext = true;
                         api.refresh();
                     } catch { if (button) { button.disabled = false; button.textContent = 'Try again'; } }
                 } : null;
@@ -325,6 +427,20 @@
                         version = person.identity_version || 0;
                         if (person.display_name !== undefined) person = { ...person, display_name: ovAccountLabel(person) };
                         render(section, person);
+                        // An action answered after the Follow (Mute pressed first, on a slow Network) re-renders the card: an
+                        // unanswered offer stays while the card still shows the person followed, and goes with an Unfollow.
+                        followed = !(Array.isArray(person.actions) && person.actions.some((x) => x && x.id === 'follow'));
+                        if (offerNext) {
+                            offerNext = false; offerBox = null;
+                            const asked = api.offer = offerAlerts(doc, ovAccountLabel(person), () => !disposed).then((box) => {
+                                if (!box || asked !== api.offer) return null;
+                                offerBox = box;
+                                if (!followed || disposed) return null;
+                                section.appendChild(box);
+                                return box;
+                            });
+                        } else if (offerBox && followed && !offersClosed.has(offerBox)) section.appendChild(offerBox);
+                        else offerBox = null;
                         return person;
                     }).catch(() => {
                         if (!disposed && ticket === generation) {
@@ -375,10 +491,12 @@
                     const cleanup = () => { if (gone) return; gone = true; if (mounted) mounted.destroy(); if (win) { const w = win; win = null; w.close(); } if (close === cleanup) close = null; giveSlot(cleanup); };
                     if (!takeSlot(ticket, cleanup)) { gone = true; return; }
                     close = cleanup;
+                    // the #904 recheck (12-22): a site item chosen on the card closes it (onDone), as OVUser.show's does, so a
+                    // second press never runs it again
                     // review 6 of #904: the window's own X runs the same cleanup (the slot is given back), and a card or window
                     // that fails to build leaves nothing behind but the profile link
                     try {
-                        mounted = card(host, { ...options, username, subject_id: renderedSubject(trigger) ?? options.subject_id });
+                        mounted = card(host, { ...options, username, subject_id: renderedSubject(trigger) ?? options.subject_id, onDone: cleanup });
                         const w = W.open({ id: 'ov-user-card', kind: 'panel', size: 'sm', bare: true, title: `@${username}`, body: host, from: trigger, onClose: () => { win = null; cleanup(); } });
                         // review 9 of #904: a close() during the window's initial focus already ran cleanup: close what was opened
                         if (gone) { try { w && w.close(); } catch { /* already gone */ } } else win = w;
@@ -393,7 +511,7 @@
             const dialog = element(doc, 'dialog');
             if (typeof dialog.showModal !== 'function') return false;
             dialog.setAttribute('aria-label', `User @${username}`);
-            const dismiss = element(doc, 'button', 'Close', 'ovk-btn ovk-btn--quiet'); dismiss.type = 'button';
+            const dismiss = element(doc, 'button', 'Close', 'ovk-btn ovk-btn--quiet ovu-close'); dismiss.type = 'button';
             const host = element(doc, 'div');
             dialog.append(dismiss, host); doc.body.appendChild(dialog);
             let gone = false, mounted = null;
@@ -413,7 +531,7 @@
             // reviews 7-8 of #904: the card is built after its cleanup exists; a builder or showModal that throws leaves
             // nothing behind, and the click goes where its link goes
             try {
-                mounted = card(host, { ...options, username, subject_id: renderedSubject(trigger) ?? options.subject_id });
+                mounted = card(host, { ...options, username, subject_id: renderedSubject(trigger) ?? options.subject_id, onDone: cleanup });
                 dismiss.addEventListener('click', cleanup);
                 dialog.addEventListener('cancel', cleanup);
                 dialog.addEventListener('close', cleanup);

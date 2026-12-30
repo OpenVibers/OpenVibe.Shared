@@ -40,7 +40,7 @@ ${sc.cta({ title: 'Ready?', actions: [{ label: 'Start', href: '/start', primary:
 | `spotlight` | Features shown with a picture or a short muted loop, alternating sides | Stacks on phones |
 | `features`, `steps` | A grid of what it does; a numbered path to done | |
 | `code`, `demo` | Copyable samples; the product in a frame | |
-| `compare`, `pricing`, `limits` | Feature tables and plans | `limits` names the URL its numbers come from |
+| `compare`, `pricing`, `limits` | Feature tables and plans | `limits` names the URL its numbers come from. `pricing({ own })` adds what a buyer keeps: `own: true` links download and delete; `{ licence, source, selfHost }` adds running it yourself and what a plan pays for |
 | `stories` | Real uses, in people's words | Never invented |
 | `faq` | An accordion that works without JavaScript | Put `faqJsonLd(items)` in the head for FAQPage data |
 | `network` | "Part of OpenVibe": up to four related products | Curated per product in `RELATED`. Links carry `ov_from=<service>` |

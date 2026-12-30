@@ -67,7 +67,11 @@ assert.ok(LT.arctic['--success'], 'loader entries carry the full token set');
 // 79,900 (4.441.0, 12-15: endless animations off screen pause, measured 79,812).
 // 82,900 (4.442.0, 12-15: the try bar in the navbar's middle or floating above what is fixed at the bottom, measured 82,765).
 // 79900 (4.460.0, 12-16: the try bar moved into theme-try.js, loaded only while trying; measured 78,973; was 85,200).
-assert.ok(loader.length < 79900, `theme-loader.js stays small for first paint (${loader.length} characters)`);
+// 12-29: what is counted is what a visitor gets (minify.js, as /shared sends it), not the source with its notes: shaving words off
+// comments to fit 79,900 characters bought nobody anything. 47,600 sent (measured 47,302; 4.573.0: 47,020; 4.459.0: 52,224).
+// 48,100 (12-29: the kept look holds no motion or Light/Dark half the system decided, and keeps the other half under Auto;
+// measured 47,973, was 47,523).
+require('../minify').minifyJs(loader).then((sent) => assert.ok(sent.length < 48100, `theme-loader.js stays small for first paint (${sent.length} characters sent)`));
 assert.ok(loader.includes('KNOWN_PROPS'), 'loader clears tokens the new theme does not set');
 
 // 5. Derived tokens: text on the accent always reads, on every theme.

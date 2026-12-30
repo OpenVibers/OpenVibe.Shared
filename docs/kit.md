@@ -231,7 +231,7 @@ One card for every kind of thing (plan 2026-10-28 §3.4):
 | Badge | Top left, one word: NEW, −24 %, WR. `live: true` draws LIVE with a pulse |
 | Corner | Bottom right: a length or a price |
 | Peek | One line over the media on hover or focus |
-| Preview | `video`: a muted loop while the card is hovered. Computers only, never under reduced motion, and the file loads only then |
+| Preview | `video`: the shared card preview ([card-preview.md](card-preview.md)), marked with `data-ov-preview` on the card and `data-ov-preview-box` on its picture. A muted loop while a mouse rests on the card or it has keyboard focus; the file loads only then. On a phone, holding the picture 350 ms plays it; sliding moves through it; letting go ends it and opens nothing. Calm, Off and Data: Saver show a still from the middle |
 | Text preview | `preview` (4.39.0): for a thing whose text is the point (a code paste, a note), its first nine lines drawn in the media instead of the icon. A picture wins |
 | Title | Two lines at most. The card is one link: the title's, stretched over it |
 | Sub | `sub` (4.39.0): one plain muted line under the title: a city and a kind, a language. Not a badge, and not only on hover |
@@ -564,7 +564,7 @@ first time someone asks, so a page nobody searches pays nothing (and the navbar 
 
 | Tab | What it shows |
 | --- | --- |
-| For you | **Jump back in**: the places this person went lately anywhere on OpenVibe (their Network history, signed in). **On this site**: the site's own pages as chips. **Recent searches** (this device, can be cleared). **Your sites**: the sites they use most, or, for a guest, the most used across OpenVibe (the Frame's analytics ranking). |
+| For you | **Jump back in**: the places this person went lately anywhere on OpenVibe (their Network history, signed in). **On this site**: the site's own pages as chips. **Recent searches** (this device, can be cleared). **Your sites**: the sites they use most, or, for an anon, the most used across OpenVibe (the Frame's analytics ranking). |
 | Sites | Every open site by what people come to do (the Frame's groups), the one you are on marked. The phone drawer's "All sites" opens this tab. |
 | Tools | **Your tools** (from their history), **Most used on OpenVibe** (the Frame's analytics), the tool families, and every tool. |
 
@@ -589,6 +589,7 @@ panel (a phone gets the whole screen).
 OpenVibeNavbar.init({ …, search: { owner: 'live', label: 'OpenVibe.Live', page: '/search' } })   // or search: false
 OpenVibeNavbar.openSearch('seattle')                     // open it on a search
 OpenVibeNavbar.openMenu('sites')                         // or on a tab: 'you' | 'sites' | 'tools'
+OpenVibeNavbar.toggleMenu()                              // a page's own menu button: exactly the bar's; a promise of true, or false (no menu, or it could not load)
 OpenVibeSearch.suggest('sea', { owner: 'live' })          // the same suggestions for a page's own box
 ```
 
@@ -622,7 +623,7 @@ button… better use of icons… compactness… data-driven"):
   grid shows eight; the rest are under **More**.
 - **The order follows use:** a place opened twice moves up. It is counted on this device only, in `ov-menu-use`, and
   never sent anywhere.
-- **One row at the foot:** Light, Dark, Auto, text size, animations and themes. Guests find the same controls at the
+- **One row at the foot:** Light, Dark, Auto, text size, animations and themes. Anons find the same controls at the
   foot of the phone drawer.
 
 A site's items can carry `short` (the grid's label: `{ label: 'Streamer setup', short: 'Setup' }`). `menu.sections`
@@ -772,3 +773,94 @@ prints any sideways scroll, so the gallery doubles as the visual test.
 ### Page identity
 
 `kit.pageHead({ back: { label: 'Home', href: '/' }, icon: 'video', title: 'Record a video', lede: 'Record, review and share your video.', actions: [{ href: '/videos', icon: 'video', label: 'Your videos' }] })` renders the named back chip, page icon tile, H1 and accessible icon actions. On phones the lede is one line with a native **About this** disclosure; all its words remain server-rendered and work without JavaScript. Keep breadcrumb structured data in the site's BreadcrumbList JSON-LD. `head()` remains available for sticky application toolbars.
+
+
+## Search and filter: OpenVibeFind
+
+Use the same descriptor for every site's results page. The existing AI Find link/photo/result card is still
+`OVFind`; the list filter is `OpenVibeFind` in the same opt-in `ov-find.js` / `ov-find.css` assets.
+The server builder produces a real GET form, with native fields/selects and a submit button. A page with the
+script enhances the same form; a script-free page still sends the controls to the site's own search route.
+For example, a complete small server-rendered models filter (in your route handler):
+
+```js
+const Find = require('openvibe-shared/ov-find').OpenVibeFind;
+const spec = { action: '/models', label: 'Search models', resultLabel: 'models',
+    fields: [{ id: 'max_price', label: 'Price', kind: 'max', min: 0, max: 20, step: .25, unit: '$', icon: 'coin' },
+        { id: 'maker', label: 'Maker', kind: 'many', options: [{ value: 'google', label: 'Google' }, { value: 'openai', label: 'OpenAI' }] },
+        { id: 'vision', label: 'Can see pictures', kind: 'switch', icon: 'eye' }] };
+const values = Find.read(spec, new URL(req.url, 'http://local').searchParams);
+const rows = models.filter(m => values.max_price == null || m.price <= values.max_price)
+    .filter(m => (!values.q || m.name.toLowerCase().includes(values.q.toLowerCase())) && (!values.maker || values.maker.includes(m.maker)) && (!values.vision || m.vision));
+res.send(Find.form({ ...spec, values, count: rows.length }) + renderRows(rows) +
+    '<link id="ov-find-css" rel="stylesheet" href="/shared/ov-find.css"><script src="/shared/ov-find.js" defer></script>');
+```
+
+- Each field is `{ id, label, kind, icon?, group?, hint?, more? }`: `text`, `choice`, `many`, `range`,
+  `max`, `min`, `switch`, `sort`, `date`. Options are `{value, label, icon?, count?}` (string IDs,
+  no commas); numeric fields take `min, max, step, unit`. Range values are `{min?, max?}`, numeric inputs
+  are numbers (including zero), many is an array of strings, switch is true when set, date is an ISO calendar
+  day, and unset/invalid values are absent. Range URL names default to `id_min` and `id_max` (override via
+  `minName/maxName`); other fields use their IDs. `queryName` defaults to q; `params` preserves extra native
+  GET parameters. `read` accepts a query string or URLSearchParams. `write` returns new URLSearchParams,
+  preserving unrelated keys without mutating the input. Native multiple selects send repeated keys, accepted
+  by the same decoder as comma-separated chips.
+- On an existing form (or an empty host), `OpenVibeFind.mount(box, {fields, onChange, ...})` returns a
+  controller with `values`, `set(values)`, `clear()`, `setCount(n)`, `close()`, `destroy()`. Use the
+  values as data; the page's own results loader is responsible for discarding its older network responses.
+  `onChange(values)` may return a count (or a promise of a count); the controller only displays the latest
+  answer's count. A list Find keeps the caller's own search placeholder and opts out of Trending. The result
+  count sits below the bar, not inside More filters. A measured zero stays visible; once a count is
+  supplied, a pending count takes up the same space without showing an old total. Every committed edit emits a cancelable, bubbling `ov-find-change` with
+  `event.detail.values`, including when a callback is present. Without a callback it performs a normal GET
+  unless a listener calls `preventDefault()`. Canceling the GET does not suppress the callback.
+  By default a same-route local results page writes the search text and filters to the URL and browser
+  history even if the GET is canceled; Back restores the controls. For a page that must keep edits out
+  of the address, set `history:false` **and** use `onChange` or cancel the event to handle results locally.
+  Native GET forms still put submitted values in the URL.
+- `views: [{label, icon, values}]` puts presets first. Saving a view explicitly keeps its search text
+  and filters in this browser’s local storage, even with `history:false`; ordinary edits do not create
+  saved views. More filters lets a person rename or delete a view. At 20 saved views, a new one can
+  replace the oldest only after confirmation. Bars on the same route have separate saved views by default. For anonymous bars with identical
+  fields, keep their mount order stable, or give each host a stable HTML id or explicit `storageKey`.
+  Giving two bars the same explicit key shares their views. An open bar follows changes from other tabs.
+  `suggest(q)` may return an array or a promise of
+  `{label, icon?, values}` patches, and stale suggestions are discarded. `onMic` optionally adds a
+  microphone button; the caller implements it. Set `send:true` or a label to show an explicit submit button.
+- `visibleFields` defaults to 4 (`more:true` puts a field only in the grouped sheet). Every selected field can
+  be cleared; the More panel includes all fields. The shared layer manager opens below/above the chip, under
+  the actual navbar; `topInset` may be a number or a callback for a site's own fixed header. On narrow
+  screens the panel becomes a bottom sheet. Panels have their own scrolling and Escape returns focus.
+- Set `layout:'side'` to put the form in a results grid's sidebar; its chips become a column from 900px
+  and return to a horizontal rail on phones. The caller owns the results grid. Customize
+  `--ov-find-accent`, `--ov-find-surface`, `--ov-find-radius`, `--ov-find-panel-width`,
+  and `--ov-find-side-width` without rewriting component styles. Explicitly load the shared glyphs (or
+  the Frame's normal glyph loader) and optionally `surfaces.js` before the bar; otherwise the bar loads
+  its layer manager from beside itself.
+
+`node scripts/kit-gallery.js --find` shows model, deal and video examples. The browser's light/dark themes
+use the shared tokens, and motion follows the page's preference. The bar is a filter for the caller's existing
+results, not a new service or an account/API action.
+
+### Visitor update titles
+
+Shared's `shipped.isSwitchedOff(titleOrEntry)` (Node
+`require('openvibe-shared/shipped')`, browser `OpenVibeShipped.isSwitchedOff`)
+keeps merged but disabled work out of visitor update lists: an operator's
+`behind ENV_NAME` switch, explicit `(still off)` / `(switched off)` /
+`(switched off for now)` notes, and numbered (including lettered) Media plane
+steps. Ordinary descriptions containing “off”, such as “off by default” in a
+visitor's own setting, remain news. The shared SSR, browser lists and log, menu
+“What’s new” and shipped summary cards use that predicate. The menu and cards
+also have the identical, parity-tested fallback for when they render before
+the footer's script; no additional asset request is needed.
+
+Independent site lists need their own call to this exported predicate at the
+presentation boundary. OpenVibe.Chat's `oc-ev-items` has two renderers
+(`server/web/event-cards.js`, `public/web/chat.js`); OpenVibe.Codes prints
+its own /updates list instead of the shared log. OpenVibe.Live's independent
+deploy-news rule already omits switched-off titles and can use the shared
+export when it updates its pin; its home log uses Shared's `appendDays`.
+OpenVibe.Blog's source changelog remains a historical record, not a filtered
+visitor list. No source feed, deployed-commit history or release metadata is
+changed by this presentation rule.

@@ -93,10 +93,8 @@
 /* ── Cards (kit.card): one card for every kind of thing ── */
 .ovk-card { position: relative; display: flex; flex-direction: column; gap: 10px; min-width: 0; color: var(--ovk-text); }
 .ovk-card-media { position: relative; display: block; aspect-ratio: var(--ovk-ar, 16/9); border-radius: var(--ovk-radius); overflow: hidden; background: var(--ovk-panel-2); isolation: isolate; box-shadow: 0 0 0 1px color-mix(in srgb, var(--ovk-line) 70%, transparent) inset; }
-.ovk-card-media > img, .ovk-card-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.ovk-card-media > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .ovk-card-media > img { transition: transform .5s cubic-bezier(.2, .7, .2, 1); }
-.ovk-card-video { opacity: 0; transition: opacity .25s; }
-.ovk-card.is-playing .ovk-card-video { opacity: 1; }
 .ovk-card-noimg { position: absolute; inset: 0; display: grid; place-items: center; color: var(--room-accent, var(--ovk-accent)); background: radial-gradient(120% 90% at 28% 18%, color-mix(in srgb, var(--room-accent, var(--ovk-accent)) 24%, transparent), transparent 72%), var(--ovk-panel-2); }
 .ovk-card-noimg .ovk-i { width: 30%; max-width: 60px; height: auto; aspect-ratio: 1; stroke-width: 1.5; }
 /* No picture but a person (2026-11-01): their face, large, over a soft blur of it, not a lone icon in an empty box. */
@@ -149,7 +147,8 @@
 .ovk-rail-head.ovk-rail-head h2 { margin: 0; font-size: 1.15rem; font-weight: 800; letter-spacing: -.01em; }
 .ovk-rail-more { display: inline-flex; align-items: center; gap: 2px; min-height: 32px; color: var(--room-strong, var(--ovk-accent)); font-weight: 700; font-size: .9rem; text-decoration: none; white-space: nowrap; }
 .ovk-rail-more:hover { text-decoration: underline; }
-.ovk-rail-more .ovk-i { width: 18px; height: 18px; flex: none; }
+.ovk-rail-more > span { text-box: trim-both cap alphabetic; translate: 0 calc((1ex - 1cap) / 4); }
+.ovk-rail-more .ovk-i { display: block; width: 18px; height: 18px; flex: none; }
 @media (pointer: coarse), (max-width: 759px) { .ovk-rail-more { min-height: 44px; } }
 .ovk-rail-wrap { position: relative; }
 .ovk-rail-track { list-style: none; margin: 0 calc(-1 * var(--ovk-rail-bleed)); padding: 2px var(--ovk-rail-bleed) 10px; display: grid; grid-auto-flow: column; grid-auto-columns: var(--ovk-rail-w); gap: 14px; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; scroll-padding-inline: var(--ovk-rail-bleed); overscroll-behavior-x: contain; scrollbar-width: none; }
@@ -206,9 +205,6 @@
 .sc-room-chips a{display:inline-flex;align-items:center;min-height:38px;padding:0 15px;border-radius:999px;border:1px solid var(--border,#1f2d47);background:color-mix(in srgb,var(--room-accent,#3b82f6) 7%,var(--bg-card,#0f1729));color:var(--text-primary,#e6edf7);font-size:.9rem;font-weight:600;text-decoration:none;white-space:nowrap;transition:border-color .15s,color .15s}
 .sc-room-chips a:hover,.sc-room-chips a:focus-visible{border-color:var(--room-accent,#3b82f6);color:var(--room-strong,#60a5fa)}
 .sc-room-chips a:focus-visible{outline:2px solid var(--room-accent,#3b82f6);outline-offset:2px;border-radius:999px}
-/* A finger's target (4.388.0; Codex's 360 px walk of 12-09: Tours' hero pills hit at 39 px, UI note #427; Cam's
-   pills at 38 and its scenes' links at 40, UI note #426). */
-@media (pointer:coarse){.sc-room-chips a,.sc-scene-go{min-height:44px;box-sizing:border-box}}
 .sc-room-proof{list-style:none;display:flex;flex-wrap:wrap;gap:8px 22px;margin:22px 0 0;padding:0;font-size:.92rem;color:var(--text-secondary,#96a7c2)}
 .sc-room-proof li{display:inline-flex;align-items:baseline;gap:6px}
 .sc-room-proof b{color:var(--text-primary,#e6edf7);font-size:1.18rem;font-weight:800;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
@@ -217,7 +213,10 @@
 .sc-room-live::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor;animation:sc-breathe 2s ease-in-out infinite}
 .sc-room-pic{display:flex;justify-content:center;min-width:0}
 .sc-room-motif{position:relative;width:min(100%,340px);aspect-ratio:1;color:var(--room-accent,#3b82f6)}
-.sc-rm-glow{position:absolute;inset:20%;border-radius:50%;background:radial-gradient(closest-side,color-mix(in srgb,var(--room-accent,#3b82f6) 48%,transparent),transparent);filter:blur(10px);animation:sc-breathe 6s ease-in-out infinite}
+.sc-rm-glow{position:absolute;inset:20%;border-radius:50%;background:radial-gradient(closest-side,color-mix(in srgb,var(--room-accent,#3b82f6) 48%,transparent),transparent);filter:blur(10px);transition:transform .35s var(--ov-ease-out,ease),opacity .35s var(--ov-ease-out,ease)}
+/* The motif holds still at rest (heroes-hold-still): the glow breathes only while someone is with the hero. */
+.sc-room-hero:hover .sc-rm-glow,.sc-room-hero:focus-within .sc-rm-glow,.sc-room-hero:active .sc-rm-glow{animation:sc-breathe 6s ease-in-out infinite}
+html[data-ov-motion=off] .sc-room-hero:hover .sc-rm-glow,html[data-ov-motion=off] .sc-room-hero:focus-within .sc-rm-glow,html[data-ov-motion=off] .sc-room-hero:active .sc-rm-glow{animation:none}
 .sc-rm-orbit{position:absolute;border-radius:50%;border:1.5px solid color-mix(in srgb,var(--room-accent,#3b82f6) 32%,transparent)}
 .sc-rm-orbit.o1{inset:15%}
 .sc-rm-orbit.o2{inset:1%;border-style:dashed;animation-duration:52s;animation-direction:reverse;opacity:.7}
@@ -232,7 +231,11 @@
 .sc-scene-text h2{margin:0 0 8px;font-size:clamp(1.3rem,2.6vw,1.8rem);letter-spacing:-.02em;line-height:1.2;text-wrap:balance}
 .sc-scene-text p{margin:0;color:var(--text-secondary,#96a7c2);line-height:1.6;max-width:460px}
 .sc-scene-go{display:inline-flex;align-items:center;gap:4px;min-height:40px;margin-top:10px;color:var(--room-strong,#60a5fa);font-weight:700;text-decoration:none}
+.sc-scene-go>span{text-box-trim:trim-both;text-box-edge:text}
 .sc-scene-go:hover{text-decoration:underline}
+/* A finger's target (4.388.0; Codex's 360 px walk of 12-09: Tours' hero pills hit at 39 px, UI note #427; Cam's
+   pills at 38 and its scenes' links at 40, UI note #426). */
+@media (pointer:coarse){.sc-room-chips a,.sc-scene-go{min-height:44px;box-sizing:border-box}}
 .sc-scene-stage{position:relative;min-width:0;border-radius:20px;padding:clamp(14px,2.4vw,24px);background:radial-gradient(120% 80% at 85% 0%,color-mix(in srgb,var(--room-accent,#3b82f6) 16%,transparent),transparent 62%),var(--bg-card,#0f1729);border:1px solid var(--border,#1f2d47);box-shadow:0 30px 60px -32px rgba(0,0,0,.55);overflow:hidden}
 .sc-room-devlinks{margin:12px 0 0;font-size:.9rem;color:var(--text-muted,#7386a3)}
 .sc-room-devlinks a{color:var(--room-strong,#60a5fa);font-weight:700}

@@ -5,7 +5,7 @@
 .ovp-veil.is-pop { background: transparent; }
 .ovp-veil[popover] { inset: 0; width: auto; height: auto; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; color: inherit; overflow: visible; }
 .ovp-veil[popover]::backdrop { background: transparent; }
-.ovp { position: fixed; z-index: 2147483001; display: flex; flex-direction: column; box-sizing: border-box; color: var(--text-primary, #e8ecf3); background: var(--ov-glass-surface, var(--bg-secondary, var(--bg-card, #1a2030))) var(--ov-glass-sheen, none); -webkit-backdrop-filter: var(--ov-glass-backdrop, none); backdrop-filter: var(--ov-glass-backdrop, none); box-shadow: 0 0 0 1px var(--ov-glass-line, var(--border, rgba(148,163,184,.18))), var(--ov-glass-overlay-shadow, 0 24px 60px -20px rgba(0,0,0,.6)); font: 14px/1.4 var(--font-body, system-ui, sans-serif); outline: none; }
+.ovp { position: fixed; z-index: 2147483001; display: flex; flex-direction: column; box-sizing: border-box; color: var(--text-primary, #e8ecf3); --ov-glass-soft-text: var(--ov-glass-float-text); background: var(--ov-glass-float, var(--bg-secondary, var(--bg-card, #1a2030))) var(--ov-glass-float-sheen, none); -webkit-backdrop-filter: var(--ov-glass-float-backdrop, none); backdrop-filter: var(--ov-glass-float-backdrop, none); box-shadow: 0 0 0 1px var(--ov-glass-line, var(--border, rgba(148,163,184,.18))), var(--ov-glass-overlay-shadow, 0 24px 60px -20px rgba(0,0,0,.6)); font: 14px/1.4 var(--font-body, system-ui, sans-serif); outline: none; }
 /* The top-layer panel keeps the sheet/popover's own box, not the browser's fit-content popover box. */
 .ovp[popover] { inset: auto; width: auto; height: auto; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; color: inherit; overflow: visible; }
 .ovp[popover]::backdrop { background: transparent; }
@@ -62,3 +62,12 @@ html[data-ov-motion="off"] .ovp, html[data-ov-motion="off"] .ovp-veil, html[data
 select[data-ov-native] { position: absolute !important; width: 1px !important; height: 1px !important; opacity: 0 !important; pointer-events: none !important; clip-path: inset(50%) !important; }
 
 .ovp-find input::placeholder { color: var(--ov-glass-soft-text, var(--text-secondary, CanvasText)); opacity: 1; }
+
+/* Opt-in Vibe boundary, positioned against the surface itself by ov-picker.js. The content alone scrolls. */
+.ovp.is-session { min-width: 0; min-height: 0; overflow: hidden; box-sizing: border-box; }
+.ovp.is-session .ovp-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.ovp.is-session .ovp-x, .ovp.is-session .ovp-done { min-width: 44px; min-height: 44px; }
+.ovp.is-session .ovp-x svg { display: block; margin: 0; }
+.ovp.is-session .ovp-find input { min-height: 44px; }
+.ovp.is-session.is-pop { transform: none; }
+.ovp.is-session.is-sheet { transition-timing-function: cubic-bezier(.2,.9,.25,1); }

@@ -34,12 +34,14 @@ assert.strictEqual(files.path('ov-brand.woff2'), path.join(__dirname, '..', 'ov-
     assert.match(navCss, /@font-face \{ font-family: 'OV Brand'; src: url\(ov-brand\.woff2\?v=[0-9a-f]{12}\) format\('woff2'\); font-weight: 700 900;[^}]*font-display: swap; unicode-range: U\+0020-007E/, 'navbar.css declares it, swapping in when it arrives');
     const fallback = /font-family: ?'OV Brand', ?Nunito, ?'?Inter'?, ?-apple-system/;
     assert.match(navCss, new RegExp(`\\.openvibe-navbar-brand \\.name \\{[^}]*${fallback.source}`), 'the site name');
-    assert.match(read('footer.js'), new RegExp(`\\.ovf-brand\\{[^}]*${fallback.source}`), "the footer's brand");
+    assert.match(require('../footer-server').CSS, new RegExp(`\\.ovf-brand\\{[^}]*${fallback.source}`), "the footer's brand");
     const cards = read('scripts/build-social-cards.js');
     assert.ok(/function brandFace\(\)[\s\S]*ov-brand\.woff2/.test(cards) && /\.name\{[^}]*font-family:'OV Brand'/.test(cards), 'the share cards, with the face embedded');
 
     // The mark sits beside the name in the wide box: level with the words, not a square with space above and below.
     assert.match(nav, /<span class="ov-mark" data-size="42" data-wide data-variant=/, 'navbar: the wide mark');
-    assert.match(read('footer.js'), /<span class="ov-mark" data-size="38" data-wide><\/span>/, 'footer: the wide mark');
+    const mainBrand = require('../footer-server').buildHTML({service:'report',variant:'full'}).match(/<a class="ovf-brand"[^>]*>([\s\S]*?)<\/a>/)[1];
+    assert.match(mainBrand, /class="ov-mark"[^>]*data-wide/, 'footer: the wide mark beside its name');
+    assert.match(mainBrand, /data-variant="report"/, 'the mark belongs to the current site');
     console.log('brand face: served as a font with CORS, declared by the navbar, used for the names with a fallback; the wide mark beside them');
 })().catch((e) => { console.error(e); process.exit(1); });

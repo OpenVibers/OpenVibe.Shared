@@ -37,14 +37,19 @@ assert.ok(html.includes(":where(body){font-family:var(--ov-font,'Inter',"), 'the
 assert.ok(html.indexOf(':where(#navbar-mount){min-height:52px}') < html.indexOf('</head>'), 'in the head, before the first paint');
 assert.ok(html.indexOf('<link rel="preload" as="style" href="/shared/navbar.css?v=') > 0, 'frame styles are preloaded');
 
-// ── Script order: theme-loader first (eager); the runtime after it (deferred) ─────────────────────
+// ── Script order: the look before first paint (12-29: no 14 KB script waited on), then the runtime, deferred ─────────
 const scripts = shell.scripts({ name: 'example' });
 assert.ok(!scripts.includes('<!doctype'), 'scripts() is the head block only');
-const order = ['theme-loader.js', 'web-runtime.js', 'navbar.js', 'footer.js'].map((f) => html.indexOf(f));
+const order = ['theme-season.css', 'theme-loader.css', 'theme-first.js', 'theme-loader.js', 'web-runtime.js', 'navbar.js', 'footer.js'].map((f) => html.indexOf(f));
 assert.ok(order.every((i) => i > 0), 'every runtime script is present');
-assert.deepEqual([...order].sort((a, b) => a - b), order, 'theme-loader, web-runtime, navbar, footer');
+assert.deepEqual([...order].sort((a, b) => a - b), order, 'the season sheet, the display styles, theme-first, theme-loader, web-runtime, navbar, footer');
+assert.ok(order.every((i) => i < html.indexOf('</head>')), 'all in <head>');
+assert.match(html, /<link rel="stylesheet" href="\/shared\/theme-season\.css\?v=[0-9a-f]{12}">/, "today's season, by the hash of today's answer");
+assert.match(html, /<link rel="stylesheet" id="ov-display-css" href="\/shared\/theme-loader\.css\?v=[0-9a-f]{12}">/, 'the display styles, under the id theme-loader.js and theme-first.js look for');
+assert.match(html, /<script src="\/shared\/theme-first\.js\?v=[0-9a-f]{12}"><\/script>/, 'theme-first is eager (before first paint), from a file');
+assert.ok(scripts.startsWith(shell.firstPaint()), 'scripts() starts with the same block');
 const themeTag = html.match(/<script src="[^"]*theme-loader[^"]*"[^>]*><\/script>/)[0];
-assert.ok(!/ defer/.test(themeTag), 'theme-loader is eager (before first paint)');
+assert.ok(/ defer/.test(themeTag), 'theme-loader waits for the page, the first paint does not wait for it');
 for (const f of ['web-runtime.js', 'navbar.js', 'footer.js']) {
     assert.match(html, new RegExp(`<script src="[^"]*${f.replace('.', '\\.')}[^"]*" defer><\\/script>`), `${f} is deferred`);
 }
@@ -70,7 +75,7 @@ const withFooter = shell.scripts({ name: 'v', footer: { service: 'media-hub', va
 assert.ok(withFooter.includes('OpenVibeFooter.init({"service":"media-hub","variant":"full","brandName":"OpenVibe.Video"})'), 'with the page\'s own footer config');
 const footerSrc = fs.readFileSync(path.join(__dirname, '..', 'footer.js'), 'utf8');
 assert.ok(/_mounted = el;\s*\/\/[^\n]*\n\s*try \{ el\.setAttribute\('data-ovf-live', ''\); \}/.test(footerSrc), 'a started footer says so');
-assert.ok(footerSrc.includes('.ovf-compact-links{justify-content:center}'), 'the compact row centres its links under the brand');
+assert.ok(require('../footer-server').CSS.includes('.ovf-compact-links{justify-content:center}'), 'the compact row centres its links under the brand');
 const evil = shell.page({ name: 'x', features: { a: '</script><script>alert(1)</script>' } });
 assert.ok(!evil.includes('</script><script>alert(1)'), 'a feature name cannot break out of the boot script');
 assert.ok(evil.includes('\\u003c/script>'), 'the boot escapes <');
@@ -84,15 +89,15 @@ assert.ok(attrs.includes('<body class="a&quot; onload=&quot;b" data-x="&quot; y=
 {
     const links = [{ label: 'Places', href: '/places' }, { label: 'Elsewhere', href: 'https://openvibe.live/' }];
     const rendered = shell.page({ name: 'example', navbar: { service: 'example', links }, body: '' });
-    assert.ok(rendered.includes('<a data-ov-nav-link="true" href="/places">Places</a>'), 'server emits configured local links');
-    assert.ok(rendered.includes('<a data-ov-nav-link="true" href="https://openvibe.live/">Elsewhere</a>'), 'server emits configured cross-site links');
+    assert.ok(rendered.includes('<a data-ov-nav-link="true" href="/places" style="color:inherit;text-decoration:none">Places</a>'), 'server emits configured local links');
+    assert.ok(rendered.includes('<a data-ov-nav-link="true" href="https://openvibe.live/" style="color:inherit;text-decoration:none">Elsewhere</a>'), 'server emits configured cross-site links');
     assert.match(rendered, /OpenVibeNavbar\.init\(\{"service":"example","links":\[\{"label":"Places","href":"\/places"\}/, 'client receives same configured list');
     assert.equal((rendered.match(/aria-label="Site"/g) || []).length, 1, 'one navigation landmark before hydration');
 }
 {
     const defaults = require('../navbar')._defaults.linksFor('tools');
     const rendered = shell.page({ name: 'OpenVibe.Tools', navbar: { service: 'tools' }, body: '' });
-    for (const link of defaults) assert.ok(rendered.includes(`<a data-ov-nav-link="true" href="${link.href}">${link.label}</a>`), `server uses the navbar default ${link.label}`);
+    for (const link of defaults) assert.ok(rendered.includes(`<a data-ov-nav-link="true" href="${link.href}" style="color:inherit;text-decoration:none">${link.label}</a>`), `server uses the navbar default ${link.label}`);
     assert.equal((rendered.match(/aria-label="Site"/g) || []).length, 1, 'one default navigation landmark');
     assert.match(fs.readFileSync(path.join(__dirname, '..', 'navbar.js'), 'utf8'), /mount\.replaceChildren\(nav\)/, 'hydration atomically replaces the server nav');
 }

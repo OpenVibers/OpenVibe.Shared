@@ -34,8 +34,8 @@
  * is taken up at once, so two lines are never drawn on top of each other, and the line sits on the box's own text line.
  *
  * While a box is empty, its placeholder gives way to the trending searches, one at a time in the box itself, the suggestion
- * alone (no "Try"): the line slides up and out, the next slides up and in, every few seconds, and holds while the box
- * is focused (current(input) gives it to the page's own list) (Calm: slower and shorter; Off and reduced motion: the
+ * alone (no "Try"): the line rolls up and out as the next rolls up and in (never an empty box between), every few seconds, and holds while the box
+ * is focused (current(input) gives it to the page's own list) (Calm: slower; Off: the
  * first one, still). Tab takes the line shown (on a keyboard), and the box's hint says so on focus. Typing hides it at
  * once; clearing the box brings it back. A box that reads nothing gets its placeholder back as its accessible name.
  *
@@ -56,7 +56,47 @@
  */
 (function (root) {
     'use strict';
-    const CSS_REV = { 'ov-trending.css': '0a533460e613' };
+    // BEGIN network origin policy (scripts/build-network-origin.js)
+    function ovNetworkQuiet(scope = globalThis) {
+        return scope.OV_LOCAL_QUIET === true || scope.window?.OV_LOCAL_QUIET === true;
+    }
+    function ovNetworkNamed(scope) {
+        return (scope.document || scope.window?.document)?.documentElement?.getAttribute?.('data-ov-network') || scope.OV_NETWORK_ORIGIN;
+    }
+    function ovNetworkBase(value, scope) {
+        const here = scope.location || scope.window?.location;
+        try {
+            const base = new URL(value, here?.href || here?.origin);
+            return /^https?:$/.test(base.protocol) && !base.username && !base.password && !/(^|\.)openvibe\.network$/i.test(base.hostname) ? base : null;
+        } catch { return null; }
+    }
+    function ovNetworkUrl(input, scope = globalThis) {
+        if (!ovNetworkQuiet(scope)) return input;
+        const raw = typeof input === 'string' ? input : input?.url || input?.href;
+        if (typeof raw !== 'string' || !/^(?:https?:)?\/\/openvibe\.network(?::\d+)?(?:[/?#]|$)/i.test(raw)) return input;
+        const named = ovNetworkNamed(scope);
+        const base = typeof named === 'string' && named.trim() && ovNetworkBase(named.trim(), scope);
+        if (!base) return null;
+        try {
+            const asked = new URL(raw, 'https://openvibe.network');
+            const next = base.origin + base.pathname.replace(/\/+$/, '') + asked.pathname + asked.search + asked.hash;
+            if (typeof input === 'string') return next;
+            if (typeof Request === 'function' && input instanceof Request) return new Request(next, input);
+            return new URL(next);
+        } catch { return null; }
+    }
+    function ovNetworkFetch(fetcher, input, ...args) {
+        const url = ovNetworkUrl(input);
+        return url === null ? Promise.reject(new TypeError('Network unavailable on this quiet page')) : fetcher(url, ...args);
+    }
+    function ovNetworkBeacon(input, ...args) {
+        const url = ovNetworkUrl(input);
+        return url !== null && typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function'
+            ? navigator.sendBeacon(url, ...args) : false;
+    }
+    function ovFetch(...args) { return ovNetworkFetch((...xs) => fetch(...xs), ...args); }
+    // END network origin policy
+    const CSS_REV = { 'ov-trending.css': '44deb24e3b41' };
     // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function cssLink(id, file, rev, d) {
@@ -107,7 +147,14 @@
         if (m === 'off') return 'off';
         return m === 'calm' || m === 'reduced' ? 'calm' : 'full';
     };
-    const css = () => { cssLink('ov-trending-css', 'ov-trending.css', CSS_REV['ov-trending.css']); };
+    // The line is drawn once its stylesheet applies (place()): its load draws every box that waited for it.
+    let cssWait = false;
+    const css = () => {
+        const l = cssLink('ov-trending-css', 'ov-trending.css', CSS_REV['ov-trending.css']);
+        if (!l || cssWait) return;
+        cssWait = true;
+        l.addEventListener('load', () => boxes.forEach((_b, i) => show(i)), { once: true });
+    };
 
     function load() {
         if (list) return Promise.resolve(list);
@@ -119,7 +166,7 @@
             const kept = JSON.parse(sessionStorage.getItem(key) || 'null');
             if (kept && Date.now() - kept.at < KEEP_MS && Array.isArray(kept.list)) { list = kept.list; return Promise.resolve(list); }
         } catch { /* storage off: ask */ }
-        loading = fetch(`${API}/trending?site=${encodeURIComponent(site)}&limit=8`, { credentials: 'omit' })
+        loading = ovFetch(`${API}/trending?site=${encodeURIComponent(site)}&limit=8`, { credentials: 'omit' })
             .then((r) => (r.ok ? r.json() : null))
             .then((d) => {
                 list = (d && Array.isArray(d.trending) ? d.trending : []).map((x) => ({ query: String(x.query || '').slice(0, 80), suggested: !!x.suggested })).filter((x) => x.query);
@@ -165,6 +212,9 @@
     }
     const NOT_CONTENT = 'nav, header, footer, aside, dialog, [role="navigation"], [role="dialog"], [aria-hidden="true"], .ovs, .ovt-chips, .ovt-ghost, [hidden]';
     const CHROME_WORDS = /^(sign in|log in|sign up|menu|more|loading|search|settings|share|close|back)\b/i;
+    // A box in a folded block (ov-fold-first.js, docs/fold.md) is attached as the block opens, and a heading there is not
+    // one of the page's items yet: nothing in it is measured or added to before, as its insides are not styled (park).
+    const asleep = (el) => !!root.OVFold && document.documentElement.hasAttribute('data-ov-folding') && !root.OVFold.isOpen(el);
     function pageItems(input) {
         const purpose = String(input && input.getAttribute('data-ov-trending') || '');
         const sel = PURPOSE[purpose] || PAGE_TITLES;
@@ -173,7 +223,7 @@
         try { nodes = Array.prototype.slice.call(document.querySelectorAll(sel), 0, 200); } catch { nodes = []; }
         for (const e of nodes) {
             if (out.length >= 4) break;
-            if (e.closest(NOT_CONTENT) || (input && (e === input || e.contains(input)))) continue;
+            if (e.closest(NOT_CONTENT) || (input && (e === input || e.contains(input))) || asleep(e)) continue;
             if (!e.getClientRects().length) continue;   // not shown
             const t = String(e.getAttribute('data-ov-title') || ownText(e) || '').replace(/\s+/g, ' ').trim().replace(/^@/, '');
             const k = t.toLowerCase();
@@ -239,6 +289,8 @@
         const bt = parseFloat(cs.borderTopWidth) || 0, bb = parseFloat(cs.borderBottomWidth) || 0;
         const w = input.offsetWidth - bl - br - pl - pr, h = input.offsetHeight - bt - bb - pt - pb;
         if (w < 64 || h < 12) return false;   // a folded or tiny box keeps its own placeholder
+        // Until ov-trending.css applies, the line would sit outside the box: the box keeps its placeholder (12-23).
+        if (getComputedStyle(g).position !== 'absolute') return false;
         const was = g.hidden;
         g.hidden = false;
         const at = spot(input, g.offsetParent, pl + bl, pt + bt);
@@ -373,7 +425,10 @@
         if (!b) return;
         b.i = 0;
         b.line.textContent = '';
-        show(input);
+        // Measured with the next frame: whoever calls this is in the middle of drawing (the menu opening), and measuring
+        // there made the browser lay the page out twice.
+        if (b.wait) return;
+        b.wait = (root.requestAnimationFrame || ((fn) => setTimeout(fn, 16)))(() => { b.wait = 0; if (boxes.get(input) === b) show(input); });
     }
 
     function tick() {
@@ -382,6 +437,7 @@
             // A focused box holds the line it showed (the owner, 11-16: "if you open the box it should stay on whatever one
             // it was on … put it into the list so you can click it"): its page lists it (current()).
             if (!input.isConnected) { detach(input); return; }
+            if (b.seen === false) return;   // off screen: holding still until it comes back
             if (b.ghost.hidden || input.value || document.activeElement === input) return;
             if (b.hold && Date.now() < b.hold) return;   // a long line finishes its pass first (4.317.0)
             const items = itemsOf(b);
@@ -391,12 +447,15 @@
             const old = b.line;
             const next = old.cloneNode(false);
             fill(next, items[b.i], b);
-            next.classList.add('is-in', 'is-next');
+            next.classList.add('is-in');
             b.ghost.append(next);
-            setTimeout(() => next.classList.remove('is-next'), 1100);   // its own exit, a turn later, has no wait
-            // One frame later both move: the old line up and out, the new one up and in.
-            requestAnimationFrame(() => requestAnimationFrame(() => { old.classList.add('is-out'); next.classList.remove('is-in'); }));
-            setTimeout(() => old.remove(), 700);
+            // One frame later both move together, the old line up and out as the new one comes up and in: the box is never
+            // without words (the owner, 12-23: open.shoes' and openvibe.deals' boxes stood empty between two lines). The
+            // old line goes only once both have moved: a page whose frames never came kept it, not an invisible new one.
+            requestAnimationFrame(() => requestAnimationFrame(() => {
+                old.classList.add('is-out'); next.classList.remove('is-in');
+                setTimeout(() => old.remove(), 700);
+            }));
             b.line = next;
         });
     }
@@ -563,8 +622,26 @@
         const items = [...new Set(found.map((a) => String(a.getAttribute('data-ovk-try') || '').trim()).filter(Boolean))].map((x) => x.slice(0, 80)).slice(0, 24);
         return items.length ? { items, chips: false } : null;
     }
+    // A box in a folded block waits for it to open. What was asked while it waited is done then, in order, as it would
+    // have been with nothing folded: a later call without a list (this file's scan) never drops the list its page gave,
+    // a detach while it waited is the last word, and a box taken off the page is not attached (review of #1413).
+    const parked = new Map();
+    function park(input, opts) {
+        let calls = parked.get(input);
+        if (!calls) {
+            parked.set(input, calls = []);
+            root.OVFold.later(input, input, () => {
+                if (parked.get(input) !== calls) return;
+                parked.delete(input);
+                if (input.isConnected) for (const o of calls) attach(input, o);
+            })();
+        }
+        if (opts || !calls.length || calls[calls.length - 1]) calls.push(opts);
+        if (calls.length > 16) calls.splice(1, 1);
+    }
     function attach(input, opts) {
         if (!input || input.getAttribute('data-ov-trending') === 'off' || input.type === 'password') return;
+        if (asleep(input)) { park(input, opts); return; }
         const own = ownOf(opts || markupList(input));
         if (boxes.has(input)) {
             if (own) { const b = boxes.get(input); b.own = own; if (own.prefix != null) b.prefix = String(own.prefix); update(input); }
@@ -604,6 +681,7 @@
             b.mo.observe(input, { attributes: true, attributeFilter: ['placeholder'] });
         }
         boxes.set(input, b);
+        watchGhost(b);
         // Your searches here are remembered on this device (4.287.0): the empty box suggests them first next time.
         if (!own) {
             input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing && input.value.trim()) recentAdd(input.value); });
@@ -666,10 +744,12 @@
         }
     }
     function detach(input) {
+        parked.delete(input);
         const b = boxes.get(input);
         if (!b) return;
         if (b.ro) b.ro.disconnect();
         if (b.mo) b.mo.disconnect();
+        if (ghostIO) try { ghostIO.unobserve(b.ghost); } catch (e) {}
         b.ghost.remove();
         if (panel && panel.input === input) closeChips();
         if (b.placeholder != null) input.setAttribute('placeholder', b.placeholder);
@@ -685,7 +765,7 @@
         const k = q.toLowerCase();
         if (b && b.sent.get(k) > Date.now() - 10_000) return;
         if (b) b.sent.set(k, Date.now());
-        try { navigator.sendBeacon(`${API}/searched`, new Blob([JSON.stringify({ q, site: host })], { type: 'text/plain' })); } catch { /* */ }
+        try { ovNetworkBeacon(`${API}/searched`, new Blob([JSON.stringify({ q, site: host })], { type: 'text/plain' })); } catch { /* */ }
     }
 
     function scan() { document.querySelectorAll(CANDIDATES).forEach((i) => { if (!boxes.has(i) && siteSearch(i)) attach(i); }); }
@@ -697,8 +777,12 @@
      * width of what moved after it was placed). A few times a second, while a line shows, each box is measured; one that
      * moved has its line placed again. Nothing runs while no line shows (a hidden tab's timers are slowed anyway).
      */
-    var following = 0;   // var: show() may run before this line does
+    var following = 0, followUntil = 0;   // var: show() may run before this line does
     function follow() {
+        // The poll is a backstop, not a heartbeat: it runs only for a short window after something that can move
+        // a box (show, scroll, resize, an animation or transition ending), then stops, so an idle page pays no
+        // forced style read 4 times a second per box. Every trigger calls followSoon() again.
+        if (Date.now() > followUntil || document.hidden) { clearInterval(following); following = 0; return; }
         let any = false;
         boxes.forEach((b, input) => {
             if (b.ghost.hidden || !input.isConnected) return;
@@ -711,7 +795,18 @@
         });
         if (!any) { clearInterval(following); following = 0; }
     }
-    function followSoon() { if (!following) following = setInterval(follow, 250); }
+    function followSoon() { followUntil = Date.now() + 2500; if (!following) following = setInterval(follow, 250); }
+
+    // The hints turn only while their box can be seen (heroes-hold-still): one shared observer marks each ghost
+    // seen or not, and the tick skips a box it has marked unseen. A box never observed (no IntersectionObserver)
+    // behaves as seen, exactly as before.
+    let ghostIO = null;
+    function watchGhost(b) {
+        if (b.watched || typeof IntersectionObserver !== 'function') return;
+        b.watched = true; b.seen = true; b.ghost.__ovtBox = b;
+        if (!ghostIO) ghostIO = new IntersectionObserver((es) => { for (const e of es) if (e.target.__ovtBox) e.target.__ovtBox.seen = e.isIntersecting; }, { threshold: 0 });
+        try { ghostIO.observe(b.ghost); } catch (e) {}
+    }
 
     function start() {
         scan();
@@ -733,6 +828,15 @@
         // the lines that show, once a frame.
         document.addEventListener('animationend', replace, { passive: true, capture: true });
         document.addEventListener('transitionend', replace, { passive: true, capture: true });
+        // The watch above ends a moment after the last trigger, so whatever moves a box later must start it again
+        // (review of e2a470e8: with motion Off nothing else re-places a line, and a picture that loaded beside a box
+        // after the watch left its line at the old place). A picture or frame arriving or failing (its words take room;
+        // neither event bubbles: heard on the way down), a font arriving, and, where the browser reports it, any layout
+        // shift on the page each start the watch again; with no line showing it stops at its first look.
+        document.addEventListener('load', followSoon, { passive: true, capture: true });
+        document.addEventListener('error', followSoon, { passive: true, capture: true });
+        if (document.fonts && document.fonts.addEventListener) document.fonts.addEventListener('loadingdone', followSoon);
+        try { if (typeof PerformanceObserver === 'function' && (PerformanceObserver.supportedEntryTypes || []).includes('layout-shift')) new PerformanceObserver(followSoon).observe({ type: 'layout-shift' }); } catch { /* */ }
         new MutationObserver(rotate).observe(document.documentElement, { attributes: true, attributeFilter: ['data-ov-motion'] });
     }
 

@@ -27,7 +27,7 @@
 .ovfu-btn { flex: none; display: inline-grid; place-items: center; width: 44px; height: 44px; margin: 0; padding: 0;
     border: 0; border-radius: 12px; background: rgba(0,0,0,.55); color: #fff; cursor: pointer; pointer-events: auto;
     transition: background .15s ease, transform .15s ease; }
-.ovfu-btn svg { width: 20px; height: 20px; }
+.ovfu-btn svg { width: 20px; height: 20px; pointer-events: none; }   /* a press is the button's, even if its glyph is redrawn */
 .ovfu-btn:hover { background: rgba(0,0,0,.72); }
 .ovfu-btn:active { transform: scale(.94); }
 /* Over any picture, bright or dark (the review of #966): the focus ring is white with a dark halo around it, and a

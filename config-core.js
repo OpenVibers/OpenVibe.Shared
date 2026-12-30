@@ -593,7 +593,7 @@ function scrub(text, secrets = []) {
     let s = String(text == null ? '' : text).split('\n')[0];
     for (const x of secrets) if (x.length >= 4) s = s.split(x).join('[redacted]');
     s = s.replace(/(\b[a-z][a-z0-9+.-]*:\/\/)[^/@\s]*@/gi, '$1')
-        .replace(/\b(key|token|secret|password|signature)=[^\s&]+/gi, '$1=…');
+        .replace(/\b([a-z0-9_]*(?:key|token|secret|password|signature))=[^\s&]+/gi, '$1=…');
     return s.slice(0, ERROR_MAX) || 'failed';
 }
 

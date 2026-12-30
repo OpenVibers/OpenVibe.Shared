@@ -1,11 +1,11 @@
 /* openvibe-shared/ov-combo.css — the look ov-combo.js uses, loaded beside it so a strict style-src shows it. */
 .ovcombo { position: fixed; z-index: 10030; box-sizing: border-box; max-height: min(60vh, 420px); overflow: auto; overscroll-behavior: contain; padding: 6px; border-radius: 16px;
-  background: color-mix(in srgb, var(--bg-elevated, var(--bg-secondary, #111826)) 96%, transparent); border: 1px solid var(--border, rgba(255,255,255,.12)); box-shadow: 0 18px 44px rgba(0,0,0,.42), 0 2px 6px rgba(0,0,0,.2);
-  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); color: var(--text-primary, #e6edf7); font: 600 14.5px/1.25 var(--font, system-ui, -apple-system, 'Segoe UI', sans-serif);
+  --ov-glass-soft-text: var(--ov-glass-float-text); background: var(--ov-glass-float, var(--bg-elevated, var(--bg-secondary, #111826))) var(--ov-glass-float-sheen, none); border: 1px solid var(--ov-glass-line, var(--border, rgba(255,255,255,.12))); box-shadow: 0 18px 44px rgba(0,0,0,.42), 0 2px 6px rgba(0,0,0,.2);
+  -webkit-backdrop-filter: var(--ov-glass-float-backdrop, none); backdrop-filter: var(--ov-glass-float-backdrop, none); color: var(--text-primary, #e6edf7); font: 600 14.5px/1.25 var(--font, system-ui, -apple-system, 'Segoe UI', sans-serif);
   transform-origin: 24px 0; animation: ovcombo-in .2s cubic-bezier(.2, 1.2, .3, 1) both; }
 .ovcombo.is-up { transform-origin: 24px 100%; }
 .ovcombo[hidden] { display: none; }
-.ovcombo-sec { margin: 0; padding: 8px 10px 5px; font-size: 12px; font-weight: 700; letter-spacing: .02em; color: var(--text-muted, #93a0b4); }
+.ovcombo-sec { margin: 0; padding: 8px 10px 5px; font-size: 12px; font-weight: 700; letter-spacing: .02em; color: var(--ov-glass-soft-text, var(--text-muted, #93a0b4)); }
 .ovcombo-sec:not(:first-child) { margin-top: 4px; border-top: 1px solid var(--border, rgba(255,255,255,.08)); padding-top: 10px; }
 .ovcombo-i { display: flex; align-items: center; gap: 11px; min-height: 46px; padding: 4px 12px 4px 10px; border-radius: 11px; cursor: pointer; }
 .ovcombo-i[aria-selected="true"] { background: color-mix(in srgb, var(--accent, #3b82f6) 16%, transparent); }
@@ -18,13 +18,15 @@
 .ovcombo-t { flex: 1; min-width: 0; display: grid; gap: 2px; }
 .ovcombo-t b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ovcombo-t b mark { background: none; color: var(--accent-light, var(--accent, #60a5fa)); }
-.ovcombo-t small { display: flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 500; color: var(--text-muted, #93a0b4); overflow: hidden; white-space: nowrap; }
-.ovcombo-none { padding: 14px 12px; font-weight: 500; font-size: 13.5px; color: var(--text-muted, #93a0b4); }
+.ovcombo-t small { display: flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 500; color: var(--ov-glass-soft-text, var(--text-muted, #93a0b4)); overflow: hidden; white-space: nowrap; }
+.ovcombo-none { padding: 14px 12px; font-weight: 500; font-size: 13.5px; color: var(--ov-glass-soft-text, var(--text-muted, #93a0b4)); }
 .ovcombo-skel { display: flex; align-items: center; gap: 11px; height: 46px; padding: 0 10px; }
 .ovcombo-skel i { flex: none; width: 30px; height: 30px; border-radius: 9px; }
 .ovcombo-skel b { height: 11px; border-radius: 6px; width: var(--w, 60%); }
-.ovcombo-skel i, .ovcombo-skel b { background: linear-gradient(90deg, color-mix(in srgb, var(--text-primary, #e6edf7) 6%, transparent), color-mix(in srgb, var(--text-primary, #e6edf7) 12%, transparent), color-mix(in srgb, var(--text-primary, #e6edf7) 6%, transparent)); background-size: 200% 100%; animation: ovcombo-shine 1.1s linear infinite; }
+.ovcombo-skel i, .ovcombo-skel b { position: relative; overflow: hidden; }
+/* The light is drawn once and moved (openvibe-shared/endless-animations, ov-band): the same wave, a tile of two widths. */
+.ovcombo-skel i::after, .ovcombo-skel b::after { content: ""; position: absolute; inset: 0 -100%; pointer-events: none; background: linear-gradient(90deg, color-mix(in srgb, var(--text-primary, #e6edf7) 6%, transparent), color-mix(in srgb, var(--text-primary, #e6edf7) 12%, transparent), color-mix(in srgb, var(--text-primary, #e6edf7) 6%, transparent)) 0 0 / 66.667% 100%; transform: translateX(-33.333%); animation: ov-band 1.1s linear infinite; }
 .ovcombo-err { padding: 10px 12px; font-size: 13px; font-weight: 500; color: var(--live-red, #f87171); }
 @keyframes ovcombo-in { from { opacity: 0; transform: translateY(-4px) scale(.97); } }
-@keyframes ovcombo-shine { to { background-position: -200% 0; } }
-html[data-ov-motion=off] .ovcombo, html[data-ov-motion=off] .ovcombo-skel i, html[data-ov-motion=off] .ovcombo-skel b { animation: none; }
+@keyframes ov-band { from { transform: translateX(-33.333%); } to { transform: translateX(33.333%); } }
+html[data-ov-motion=off] .ovcombo, html[data-ov-motion=off] .ovcombo-skel i::after, html[data-ov-motion=off] .ovcombo-skel b::after { animation: none; }

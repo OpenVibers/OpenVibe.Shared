@@ -260,7 +260,7 @@ async function check(name, fn) {
         x.click(action('Retry')); await tick();
         assert.equal(x.urls.at(-1).href, failed.href);
         assert.deepEqual(x.cards(), ['Encore', 'Trailer']);
-        assert.equal(x.el.querySelectorAll('.ovfd-card').length, 2, 'a repeated clip is drawn only once');
+        assert.equal(x.el.querySelectorAll('.ovfd-list .ovfd-card').length, 2, 'a repeated clip is drawn only once');
         x.click(x.el.querySelector('[aria-label="Clear feed search"]')); await tick();
         assert.deepEqual(x.cards(), ['Harbour']);
         x.mode('failed');

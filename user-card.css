@@ -1,3 +1,4 @@
+@import url("./ov-small-actions.css?v=593631c726d8");
 /* openvibe-shared/user-card.css — the look user-card.js uses, loaded beside it so a strict style-src shows it. */
 @keyframes openvibe-card-in { from { transform: scale(.95); opacity: 0; } to { transform: scale(1); opacity: 1; } }
             .openvibe-usercard-overlay { position: fixed; inset: 0; z-index: 99998; }
@@ -56,7 +57,7 @@
             .openvibe-usercard-actions button .icon svg, .openvibe-usercard-actions button .icon i { width: 17px; height: 17px; }
 
             /* Name effects (CSS classes applied to usernames) */
-            .openvibe-name-fx-rainbow { background: linear-gradient(90deg, #ff0000, #ff7700, #ffff00, #00ff00, #0000ff, #8b00ff); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; background-size: 200%; animation: openvibe-rainbow 3s linear infinite; }
+            .openvibe-name-fx-rainbow { background: linear-gradient(90deg, #ff0000, #ff7700, #ffff00, #00ff00, #0000ff, #8b00ff); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; background-size: 200%; animation: openvibe-rainbow 3s linear both paused; }
             @keyframes openvibe-rainbow { to { background-position: 200% center; } }
             .openvibe-name-fx-glow { text-shadow: 0 0 8px currentColor, 0 0 16px currentColor; }
             .openvibe-name-fx-fire { text-shadow: 0 0 4px #ff6600, 0 -2px 8px #ff3300, 0 -4px 12px #cc0000; }

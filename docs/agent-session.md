@@ -67,7 +67,7 @@ stay text. A site whose agents read untrusted pages should link only its own (Ac
 A step or a message may carry the images and files the agent read, wrote or produced:
 
 ```js
-attachments: [{ url, name, mime, size?, kind: 'image'|'video'|'audio'|'pdf'|'text'|'file', role: 'read'|'wrote'|'output' }]
+attachments: [{ url, name, mime, size?, kind: 'image'|'video'|'audio'|'pdf'|'text'|'file', role: 'read'|'wrote'|'output', busy? }]
 ```
 
 The product supplies the URLs; the component never builds one from a local path. `kind` may be left out — the mime type
@@ -83,6 +83,10 @@ and the name's ending decide. `role` says what the agent did with it (`read`, `w
   players, a PDF in a frame, and text as code, Markdown, a CSV table or pretty JSON, highlighted. There are Open and
   Download links too.
 - The thumbnails load lazily, and a broken image hides itself.
+- An image marked **`busy: true`** (its media host refused for now, for one a private Media proxy at its request limit)
+  is not dropped: it is a calm "Picture loading" spot of the thumbnail's size, which fetches nothing and opens nothing.
+  A later `tool_result` of the same step carrying that URL without `busy` puts the picture in its place, and so does a
+  ready copy of it in the same line or in another step of the same group.
 - The sheet is keyboard reachable: a button opens it, Escape closes it, and the focus stays inside it.
 
 **Safety.** An attachment loads only from the product's own origin or from Media's — never from a third-party address

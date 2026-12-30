@@ -10,8 +10,8 @@
  *
  * Without script it is the site's own form. With it:
  *   - a pill: the search mark, the field, a clear button and, on a computer, a "/" key hint; its edge glows with focus;
- *   - the placeholder walks through the examples ("Search streams", "Search clips"…) while the field is empty and idle
- *     (Calm walks slower; motion Off keeps the first);
+ *   - the placeholder walks through the examples ("Search streams", "Search clips"…) while the field is empty and idle,
+ *     each replacing the last, never an empty field between (Calm walks slower; motion Off keeps the first);
  *   - as you type, suggestions from the source: GET <source>?q=&limit=8 → { sections: [{ id, label, items: [{ label, url,
  *     sub, icon, image }] }] } (OVCombo's shape; same origin, the page's cookies); while the field is empty, the person's
  *     recent searches here (this browser only; data-ov-recent="off" keeps none);
@@ -26,6 +26,45 @@
  */
 (function (root) {
     'use strict';
+    // BEGIN network origin policy (scripts/build-network-origin.js)
+    function ovNetworkQuiet(scope = globalThis) {
+        return scope.OV_LOCAL_QUIET === true || scope.window?.OV_LOCAL_QUIET === true;
+    }
+    function ovNetworkNamed(scope) {
+        return (scope.document || scope.window?.document)?.documentElement?.getAttribute?.('data-ov-network') || scope.OV_NETWORK_ORIGIN;
+    }
+    function ovNetworkBase(value, scope) {
+        const here = scope.location || scope.window?.location;
+        try {
+            const base = new URL(value, here?.href || here?.origin);
+            return /^https?:$/.test(base.protocol) && !base.username && !base.password && !/(^|\.)openvibe\.network$/i.test(base.hostname) ? base : null;
+        } catch { return null; }
+    }
+    function ovNetworkUrl(input, scope = globalThis) {
+        if (!ovNetworkQuiet(scope)) return input;
+        const raw = typeof input === 'string' ? input : input?.url || input?.href;
+        if (typeof raw !== 'string' || !/^(?:https?:)?\/\/openvibe\.network(?::\d+)?(?:[/?#]|$)/i.test(raw)) return input;
+        const named = ovNetworkNamed(scope);
+        const base = typeof named === 'string' && named.trim() && ovNetworkBase(named.trim(), scope);
+        if (!base) return null;
+        try {
+            const asked = new URL(raw, 'https://openvibe.network');
+            const next = base.origin + base.pathname.replace(/\/+$/, '') + asked.pathname + asked.search + asked.hash;
+            if (typeof input === 'string') return next;
+            if (typeof Request === 'function' && input instanceof Request) return new Request(next, input);
+            return new URL(next);
+        } catch { return null; }
+    }
+    function ovNetworkFetch(fetcher, input, ...args) {
+        const url = ovNetworkUrl(input);
+        return url === null ? Promise.reject(new TypeError('Network unavailable on this quiet page')) : fetcher(url, ...args);
+    }
+    function ovNetworkAsset(input) {
+        return ovNetworkQuiet() && typeof input === 'string' && input.startsWith('https://openvibe.network/shared/')
+            ? input.slice('https://openvibe.network'.length) : input;
+    }
+    function ovFetch(...args) { return ovNetworkFetch((...xs) => fetch(...xs), ...args); }
+    // END network origin policy
     // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function cssLink(id, file, rev, d) {
@@ -43,9 +82,9 @@
     if (typeof document === 'undefined' || root.OVSearchBox) return;
 
     // The files loaded from beside this one, by content (scripts/sibling-revs.js): a release changes their URLs.
-    const SEARCHBOX_REV = { 'ov-combo.js': '00abd1cf7e54', 'ov-searchbox.css': '5479560072d7' };
+    const SEARCHBOX_REV = { 'ov-combo.js': '4dac82374c96', 'ov-searchbox.css': '70a9ac49b6d2' };
     const self = document.currentScript && document.currentScript.src;
-    const base = (self && /^(.*\/)ov-searchbox\.js/.exec(self)) ? /^(.*\/)ov-searchbox\.js/.exec(self)[1] : 'https://openvibe.network/shared/';
+    const base = (self && /^(.*\/)ov-searchbox\.js/.exec(self)) ? /^(.*\/)ov-searchbox\.js/.exec(self)[1] : ovNetworkAsset('https://openvibe.network/shared/');
 
     const svg = (inner, w = 18) => `<svg viewBox="0 0 24 24" width="${w}" height="${w}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${inner}</svg>`;
     const IC = { search: svg('<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/>'), clear: svg('<path d="M7 7l10 10M17 7 7 17"/>', 16) };
@@ -135,7 +174,7 @@
                 const u = new URL(source, location.href); u.searchParams.set('q', q); u.searchParams.set('limit', '8');
                 pill.classList.add('is-busy');
                 try {
-                    const r = await fetch(u.href, { credentials: 'same-origin', headers: { accept: 'application/json' }, signal });
+                    const r = await ovFetch(u.href, { credentials: 'same-origin', headers: { accept: 'application/json' }, signal });
                     if (r.ok) sections = ((await r.json()) || {}).sections || [];
                 } finally { pill.classList.remove('is-busy'); }
             }
@@ -182,8 +221,8 @@
             if (examples.length < 2 || motion() === 'off') return;
             walk = setInterval(() => {
                 if (input.value || document.activeElement === input || document.hidden) return;
-                pill.classList.add('is-swap');
-                setTimeout(() => { ex++; setWords(ex); pill.classList.remove('is-swap'); }, 220);
+                // The next example replaces the last outright (12-23: a fade through nothing left the box blank).
+                ex++; setWords(ex);
             }, motion() === 'calm' ? 5000 : 2800);
         }
         if (examples.length) setWords(0);

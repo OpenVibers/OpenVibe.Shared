@@ -28,7 +28,7 @@ const page = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewp
 const lines = [
     { id: 1, subject: 'usr_01JAB2C3D4E5F6G7H8J9K0MNPQ', username: 'kai', display_name: 'Kai', message: 'hello all', timestamp: ago(30) },
     { id: 2, username: 'openvibe', display_name: 'OpenVibe', message_type: 'system', message: '\u{1F680} 3 updates shipped: Faster search · A new menu · Fewer bugs', timestamp: ago(20) },
-    { id: 3, username: 'remy', display_name: 'Remy', message: 'nice', timestamp: ago(10) },
+    { id: 3, subject: 'usr_01JAB2C3D4E5F6G7H8J9K0MNPW', username: 'remy', display_name: 'Remy', profile_public: 0, message: 'nice', timestamp: ago(10) },
 ];
 const server = http.createServer((req, res) => {
     if (serveCss(req, res)) return;
@@ -72,8 +72,8 @@ async function until(p, expr, ms = 8000) { const end = Date.now() + ms; while (D
         const nm = await p.evaluate("(() => { const b = document.querySelector('.ovdk-gl-row .ovdk-gl-h b.ovdk-person'); return b && { role: b.getAttribute('role'), text: b.textContent }; })()");
         assert.deepStrictEqual(nm, { role: 'button', text: 'Kai' });
         await p.evaluate("document.querySelector('.ovdk-gl-row .ovdk-gl-h b.ovdk-person').click()");
-        const sheet = await until(p, "(() => { const s = document.querySelector('.ovp.is-in'); return s && s.querySelectorAll('.ovp-row').length && { title: s.querySelector('.ovp-title').textContent, intro: (s.querySelector('.ovp-intro') || {}).textContent, rows: [...s.querySelectorAll('.ovp-row b')].map((b) => b.textContent) }; })()");
-        assert.deepStrictEqual(sheet, { title: 'Kai', intro: '@kai', rows: ['Profile', 'Message', 'Mention', 'Channel'] });
+        const sheet = await until(p, "(() => { const s = document.querySelector('.ovp.is-in'); return s && s.querySelectorAll('.ovp-row').length && { title: s.querySelector('.ovp-title').textContent, intro: (s.querySelector('.ovp-intro') || {}).textContent, rows: [...s.querySelectorAll('.ovp-row b')].map((b) => b.textContent), profile: (s.querySelector('.ovp-row[data-id=profile] small') || {}).textContent }; })()");
+        assert.deepStrictEqual(sheet, { title: 'Kai', intro: '@kai', rows: ['Profile', 'Message', 'Mention', 'Channel'], profile: 'openvibe.network/u/usr_01JAB2C3D4E5F6G7H8J9K0MNPQ' });
         await p.evaluate("[...document.querySelectorAll('.ovp.is-in .ovp-row')].find((r) => /Mention/.test(r.textContent)).click()");
         await until(p, "(document.querySelector('.ovdk-gl-say input') || {}).value === '@kai '");
         // Profile opens the person's page on the Network.
@@ -82,6 +82,12 @@ async function until(p, expr, ms = 8000) { const end = Date.now() + ms; while (D
         await until(p, "!!document.querySelector('.ovp.is-in .ovp-row')");
         await p.evaluate("[...document.querySelectorAll('.ovp.is-in .ovp-row')].find((r) => /Profile/.test(r.textContent)).click()");
         assert.strictEqual(await until(p, 'window.__opened[0]'), 'https://openvibe.network/u/usr_01JAB2C3D4E5F6G7H8J9K0MNPQ');
+        // A private profile has no /u/<subject> page: its profile row and click use the minimal @handle page.
+        await pause(300);
+        await p.evaluate("[...document.querySelectorAll('.ovdk-gl-h b.ovdk-person')].find((b) => b.textContent === 'Remy').click()");
+        assert.strictEqual(await until(p, "(() => { const r = document.querySelector('.ovp.is-in .ovp-row[data-id=profile] small'); return r && r.textContent; })()"), 'openvibe.network/@remy', 'a private person profile row stays usable on the handle');
+        await p.evaluate("[...document.querySelectorAll('.ovp.is-in .ovp-row')].find((r) => /Profile/.test(r.textContent)).click()");
+        assert.strictEqual(await until(p, 'window.__opened[1]'), 'https://openvibe.network/@remy');
 
         // Servers: no name box until New server; the foot at the pane's bottom.
         await pause(300);

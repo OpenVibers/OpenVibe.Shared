@@ -84,9 +84,36 @@ const server = http.createServer((req, res) => {
             seen.kinds.length = 0; seen.lastIds.length = 0; seen.posts.length = 0;
             const page = await h.openPage(browser, await browser.newContext(), { width, height: 820 });
             await page.goto(`${base}/`, { maxMs: 6000 });
+            // A start paints an optimistic thread before its request arrives. Hold just
+            // the local fixture's start POST until the assertion has seen that pending UI.
+            await page.evaluate(`(() => {
+                const fetchNow = window.fetch.bind(window), pending = [];
+                window.fetch = (url, init) => {
+                    const target = new URL(String(url), location.href);
+                    if (init && init.method === 'POST' && target.origin === location.origin && target.pathname === '/api/frame/runs') {
+                        return new Promise((resolve) => pending.push(resolve)).then(() => fetchNow(url, init));
+                    }
+                    return fetchNow(url, init);
+                };
+                window.releaseRunStart = () => {
+                    const release = pending.shift();
+                    if (!release) return false;
+                    release(); return true;
+                };
+            })()`);
             const wait = (ms) => new Promise((r) => setTimeout(r, ms));
             const until = async (expr, ms = 5000) => { const end = Date.now() + ms; while (Date.now() < end) { const v = await page.evaluate(expr); if (v) return v; await wait(50); } return false; };
             const wide = () => page.evaluate('document.documentElement.scrollWidth > innerWidth + 1');
+            const recordedStart = async (after = 0) => {
+                assert.ok(await until('window.releaseRunStart()'), `${width}: a start request was made`);
+                const end = Date.now() + 5000;
+                do {
+                    const post = seen.posts.slice(after).find((p) => p.path === '');
+                    if (post) return post;
+                    await wait(50);
+                } while (Date.now() < end);
+                assert.fail(`${width}: start POST did not reach the fixture`);
+            };
             await page.evaluate(`window.view = OpenVibeRun.mount(document.getElementById('host'), { base: '${base}/api/frame', token: () => 'tok_1', me: { name: 'Sam' } })`);
 
             // ── the list ──
@@ -165,7 +192,7 @@ const server = http.createServer((req, res) => {
             await page.evaluate(`document.querySelector('.ovr-compose textarea').value = 'A raid alert'; document.querySelector('.ovr-compose form').requestSubmit()`);
             // 4.240.0: the thread opens at once with your words and your agent typing, until its first words arrive.
             assert.ok(await until(`document.querySelector('.ovr-who b') && [...document.querySelectorAll('.ovr-thread .ovr-step.is-you')].some((s) => s.textContent === 'A raid alert') && document.querySelector('.ovr-thread .ovr-typing')`), `${width}: the new run opens with your words and your agent typing`);
-            const start = seen.posts.find((p) => p.path === '');
+            const start = await recordedStart();
             assert.deepEqual(start.body, { text: 'A raid alert' }, `${width}: started with the words`);
             assert.match(start.key, /^ovr-[a-z0-9]+-[a-z0-9]+$/, `${width}: once (an idempotency key)`);
             assert.deepEqual([...seen.auth], ['Bearer tok_1'], `${width}: every call carries the person's token`);
@@ -206,8 +233,10 @@ const server = http.createServer((req, res) => {
             const before = seen.posts.length;
             await page.evaluate(`document.querySelector('.ovr-starter').click()`);
             assert.ok(await until(`!!document.querySelector('.ovr.is-thread')`), `${width}: a starter opens its new run`);
-            assert.deepEqual(seen.posts.slice(before).find((x) => x.path === '').body, { text: 'Remind me to stretch' }, `${width}: started with the starter's words`);
             assert.equal(await page.evaluate('window.tops'), 0, `${width}: the host's slot is handed back in a thread`);
+            const starter = await recordedStart(before);
+            assert.deepEqual(starter.body, { text: 'Remind me to stretch' }, `${width}: started with the starter's words`);
+            assert.ok(await until("window.places.includes('chat:c_2')"), `${width}: the real run's place arrives after the response`);
             assert.deepEqual(await page.evaluate('window.places'), ['all', 'code', 'chat', 'all', 'chat:c_2'], `${width}: each place is told to the host`);
             await page.evaluate('window.view.destroy()');
             await page.close();

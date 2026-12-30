@@ -2,7 +2,7 @@
 .ov-parts-r,.ov-parts-bar{display:none}
 .ov-parts-bar{gap:4px;margin:18px 0 14px;padding:4px;border-radius:14px;background:color-mix(in srgb,var(--text-primary,#e6edf7) 5%,transparent);overflow-x:auto;overflow-y:hidden;scrollbar-width:none;overscroll-behavior-x:contain}.ov-parts-bar::-webkit-scrollbar{display:none}
 .ov-parts-bar label{flex:1 0 auto;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 14px;border-radius:10px;font-size:13.5px;font-weight:700;color:var(--text-secondary,#a8b3c4);white-space:nowrap;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:background-color .2s,color .2s}
-.ov-parts-bar label:active{transform:scale(.97)}
+.ov-parts-bar label:active{filter:brightness(.96)}
 .pick .ov-part+.ov-part{margin-top:26px}.pick .ov-parts-bar{margin-top:10px}
 .ov-parts-n{min-width:18px;padding:0 6px;border-radius:999px;font-size:12px;line-height:18px;text-align:center;font-variant-numeric:tabular-nums;background:color-mix(in srgb,var(--text-primary,#e6edf7) 9%,transparent)}
 @supports selector(:has(*)){@media (max-width:900px){
@@ -57,7 +57,9 @@
 html[data-ov-motion=off] .ov-parts-bar label{transition:none}
 /* The hero's visual (4.26.0): the aura (rings, dots, the mark) or an orbit of the site's places. */
 .sc-vis{position:relative;width:min(100%,380px);aspect-ratio:1;margin:0 auto;container-type:inline-size}
-.sc-aura-glow{position:absolute;inset:28%;border-radius:50%;background:radial-gradient(closest-side,color-mix(in srgb,var(--accent,#3b82f6) 42%,transparent),transparent);filter:blur(8px);animation:sc-breathe 6s ease-in-out infinite}
+.sc-aura-glow{position:absolute;inset:28%;border-radius:50%;background:radial-gradient(closest-side,color-mix(in srgb,var(--accent,#3b82f6) 42%,transparent),transparent);filter:blur(8px);transition:transform .35s var(--ov-ease-out,ease),opacity .35s var(--ov-ease-out,ease)}
+/* A hero holds still at rest (heroes-hold-still): the glow breathes only while someone is with the hero. */
+.sc-hero:hover .sc-aura-glow,.sc-hero:focus-within .sc-aura-glow,.sc-hero:active .sc-aura-glow{animation:sc-breathe 6s ease-in-out infinite}
 .sc-ring{position:absolute;border-radius:50%;border:1px dashed color-mix(in srgb,var(--accent-light,#60a5fa) 34%,transparent);}
 .sc-ring.r1{inset:24%}.sc-ring.r2{inset:12%;animation-duration:105s;animation-direction:reverse;opacity:.8}.sc-ring.r3{inset:1%;animation-duration:150s;opacity:.55}
 .sc-ring i{position:absolute;top:-5px;left:calc(50% - 5px);width:10px;height:10px;border-radius:50%;background:var(--accent,#3b82f6);box-shadow:0 0 14px var(--accent,#3b82f6)}
@@ -73,7 +75,9 @@ html[data-ov-motion=off] .ov-parts-bar label{transition:none}
 .o2 .sc-orb-face{animation-duration:140s;animation-direction:normal}
 .sc-orb-face>.ov-icon,.sc-orb-face>svg,.sc-orb-face>i{display:grid;place-items:center;flex:none;width:100%;height:100%;border-radius:50%;background:color-mix(in srgb,var(--bg-secondary,#101828) 88%,transparent);box-shadow:0 0 0 1px color-mix(in srgb,var(--accent-light,#60a5fa) 30%,transparent),0 8px 22px rgba(0,0,0,.35);transition:transform .3s cubic-bezier(.2,1.4,.3,1)}
 .sc-orb-name{font-size:12px;font-weight:700;color:var(--text-secondary,#96a7c2);white-space:nowrap;padding:1px 7px;border-radius:999px;background:color-mix(in srgb,var(--bg-primary,#0a0f1c) 78%,transparent)}
-a.sc-orb-node:hover .sc-orb-face>*:first-child,a.sc-orb-node:focus-visible .sc-orb-face>*:first-child{transform:scale(1.15)}
+a.sc-orb-node:focus-visible .sc-orb-face>*:first-child{filter:brightness(1.08)}
+/* Plan 148 (ring rules): a tap leaves an orbit node :hover on a phone, and the first child is the ring itself. */
+@media (hover:hover){a.sc-orb-node:hover .sc-orb-face>*:first-child{filter:brightness(1.08)}}
 .sc-orb-core{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:3;display:flex;flex-direction:column;align-items:center;gap:2px;color:var(--text-primary,#e6edf7);text-decoration:none;text-align:center}
 .sc-orb-core .sc-vis-mark{position:static;transform:none}
 .sc-orb-core b{margin-top:6px;font-size:14px;font-weight:800}.sc-orb-core small{font-size:12px;color:var(--text-muted,#7386a3)}
@@ -127,7 +131,9 @@ a.sc-orb-node:hover .sc-orb-face>*:first-child,a.sc-orb-node:focus-visible .sc-o
 @container (min-width:520px) and (max-width:1035px){.sc-grid:has(>:nth-child(4):last-child){grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (min-width:900px){.sc-grid:has(>:nth-child(5):last-child),.sc-grid:has(>:nth-child(6):last-child),.sc-grid:has(>:nth-child(9):last-child){grid-template-columns:repeat(3,minmax(0,1fr))}}
 .sc-card{display:flex;gap:14px;align-items:flex-start;padding:16px;border-radius:16px;border:1px solid var(--border,rgba(255,255,255,.08));background:var(--bg-secondary,#101828);color:inherit;text-decoration:none;transition:border-color .15s,transform .15s}
-a.sc-card:hover,a.sc-card:focus-visible{border-color:var(--accent,#3b82f6);transform:translateY(-2px);outline:0}
+a.sc-card:focus-visible{border-color:var(--accent,#3b82f6);filter:brightness(1.08);outline:0}
+/* Plan 148 (ring rules): a thumb's tap leaves a card :hover on a phone, so the hover lift is only where a pointer hovers. */
+@media (hover:hover){a.sc-card:hover{border-color:var(--accent,#3b82f6);filter:brightness(1.08);outline:0}}
 /* 4.248.0 (the owner, 11-14: "redesign all these icons … use the full space … modern and minimalist … stands out
    unique"): a filled tile on its own hue (six, in turn down a grid), the glyph large in it; a ring icon loses its ring. */
 .sc-card,.sc-grid>*{--sc-h:var(--accent,#3b82f6)}
@@ -138,7 +144,7 @@ html[data-theme-mode=light] .sc-ic{color:color-mix(in srgb,var(--sc-h,var(--acce
 .sc-ic .ovi-bg,.sc-ic .ovi-ring,.sc-ic .ovi-comet,.sc-ic .ovi-prog{display:none}
 .sc-ic .sc-ovi{--ovi-size:40px!important;display:grid;place-items:center;width:40px;height:40px;color:inherit}.sc-ic .sc-ovi svg{width:40px;height:40px;transform:scale(1.45)}.sc-ic .ovi-glyph{stroke:currentColor;stroke-width:2.3}
 .sc-ic .sc-ovi--glyph{--ovi-size:34px!important;width:34px;height:34px}.sc-ic>i{font-size:30px}.sc-ic>svg{width:34px;height:34px}
-a.sc-card:hover .sc-ic,a.sc-card:focus-visible .sc-ic{scale:1.06}.sc-ic{transition:scale .2s cubic-bezier(.2,.9,.3,1.2)}
+a.sc-card:focus-visible .sc-ic{filter:brightness(1.08)}@media (hover:hover){a.sc-card:hover .sc-ic{filter:brightness(1.08)}}.sc-ic{transition:scale .2s cubic-bezier(.2,.9,.3,1.2)}
 /* A phone: the tile beside the title, the words under both, the card's whole width (no empty column under the icon). */
 @media (max-width:600px){.sc-grid .sc-card{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:12px;align-items:center}.sc-grid .sc-card>span:last-child{display:contents}.sc-grid .sc-card b{grid-column:2}.sc-grid .sc-card small{grid-column:1/-1;margin-top:8px}}
 .sc-ovi--glyph{border-radius:50%;color:var(--accent,#3b82f6);background:color-mix(in srgb,var(--accent,#3b82f6) 13%,transparent);box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--accent,#3b82f6) 42%,transparent)}.sc-ovi--glyph svg{width:54%!important;height:54%!important}
@@ -172,6 +178,12 @@ a.sc-card:hover .sc-ic,a.sc-card:focus-visible .sc-ic{scale:1.06}.sc-ic{transiti
 .sc-price{margin:6px 0 10px;font-size:28px;font-weight:800}.sc-price small{font-size:14px;font-weight:600;color:var(--text-secondary,#96a7c2)}
 .sc-tier ul{margin:0;padding-left:18px;color:var(--text-secondary,#96a7c2);font-size:14px;line-height:1.6}
 .sc-tier-act{margin-top:auto;padding-top:14px}
+.sc-own{margin-top:18px}.sc-own h3{margin:0 0 10px;font-size:16px;color:var(--text-primary,#e6edf7)}
+.sc-own ul{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));margin:0;padding:0;list-style:none}
+.sc-own-i{min-width:0;padding:16px;border-radius:16px;border:1px solid var(--border,rgba(255,255,255,.08));background:var(--bg-secondary,#101828);overflow-wrap:anywhere}
+.sc-own-i b{display:flex;align-items:center;gap:8px;font-size:15px;color:var(--text-primary,#e6edf7)}.sc-own-i b svg{flex:none;color:var(--accent,#3b82f6)}
+.sc-own-i p{margin:6px 0 0;font-size:14px;line-height:1.5;color:var(--text-secondary,#96a7c2)}
+.sc-own-links{display:flex;flex-wrap:wrap;gap:0 16px}.sc-own-links a{display:inline-flex;align-items:center;min-height:44px;font-weight:600;color:var(--accent-light,#60a5fa)}
 .sc-stories{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}
 .sc-story{margin:0;padding:18px;border-radius:16px;border:1px solid var(--border,rgba(255,255,255,.08));background:var(--bg-secondary,#101828)}
 .sc-story blockquote{margin:0;font-size:15px;line-height:1.55}.sc-story figcaption{margin-top:10px;font-weight:700;font-size:13.5px}
@@ -179,11 +191,14 @@ a.sc-card:hover .sc-ic,a.sc-card:focus-visible .sc-ic{scale:1.06}.sc-ic{transiti
 .sc-next-list{list-style:none;margin:0;padding:0;display:grid;gap:10px}
 .sc-next-item{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px}
 .sc-next-main{flex:1 1 320px;display:flex;align-items:center;gap:14px;padding:14px 16px;border-radius:14px;border:1px solid var(--border,rgba(255,255,255,.08));background:var(--bg-secondary,#101828);color:inherit;text-decoration:none;transition:border-color .15s,transform .15s}
-.sc-next-main:hover,.sc-next-main:focus-visible{border-color:var(--accent,#3b82f6);transform:translateX(2px);outline:0}
+.sc-next-main:focus-visible{border-color:var(--accent,#3b82f6);filter:brightness(1.08);outline:0}
+/* Plan 148 (ring rules): the step carries its app's ring icon, so a sticky tap on a phone does not shift it. */
+@media (hover:hover){.sc-next-main:hover{border-color:var(--accent,#3b82f6);filter:brightness(1.08);outline:0}}
 .sc-next-body{flex:1;min-width:0}.sc-next-body b{display:block;font-size:15.5px}
 .sc-next-body small{display:block;margin-top:2px;color:var(--text-secondary,#96a7c2);font-size:13.5px;line-height:1.45}
+.sc-next-body>b,.sc-next-body>small,.sc-next-on{text-box-trim:trim-both;text-box-edge:cap text}
 .sc-next-on{display:block;margin-top:4px;font-size:12px;font-weight:700;letter-spacing:.3px;color:var(--accent-light,var(--accent,#60a5fa))}
-.sc-next-go{font-size:20px;color:var(--text-muted,#7386a3);transition:transform .15s}.sc-next-main:hover .sc-next-go{transform:translateX(3px);color:var(--accent-light,#60a5fa)}
+.sc-next-go{display:grid;place-items:center;line-height:1;font-size:20px;color:var(--text-muted,#7386a3)}.sc-next-go svg{display:block}.sc-next-main:hover .sc-next-go{filter:brightness(1.08);color:var(--accent-light,#60a5fa)}
 .sc-next-embed{font-size:13px;font-weight:600;color:var(--accent-light,#60a5fa)}
 .sc-cta{margin-top:64px;margin-bottom:24px;text-align:center}
 .sc-cta>div,.sc-cta .sc-actions{justify-content:center}.sc-cta p{color:var(--text-secondary,#96a7c2);margin:6px auto 0;max-width:620px}
@@ -198,7 +213,7 @@ a.sc-stat:hover{border-color:var(--accent,#3b82f6)}
 .sc-cards.sc-rail{grid-auto-flow:column;grid-auto-columns:minmax(240px,300px);overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;padding-bottom:8px;scrollbar-width:thin}
 .sc-cards.sc-rail>li{scroll-snap-align:start}
 .sc-tile{display:flex;flex-direction:column;height:100%;border-radius:16px;overflow:hidden;border:1px solid var(--border,rgba(255,255,255,.08));background:var(--bg-secondary,#101828);color:inherit;text-decoration:none;transition:border-color .15s,transform .2s,box-shadow .2s}
-.sc-tile:hover,.sc-tile:focus-visible{border-color:var(--accent,#3b82f6);transform:translateY(-3px);box-shadow:0 12px 30px rgba(0,0,0,.28);outline:0}
+.sc-tile:hover,.sc-tile:focus-visible{border-color:var(--accent,#3b82f6);filter:brightness(1.08);box-shadow:0 12px 30px rgba(0,0,0,.28);outline:0}
 .sc-thumb{position:relative;display:block;aspect-ratio:var(--sc-ar,16/9);background:linear-gradient(135deg,color-mix(in srgb,var(--accent,#3b82f6) 22%,var(--bg-tertiary,#172238)),var(--bg-tertiary,#172238))}
 .sc-thumb img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transition:transform .35s ease}.sc-tile:hover .sc-thumb img{transform:scale(1.04)}
 .sc-badge{position:absolute;left:10px;top:10px;padding:3px 8px;border-radius:6px;font-size:12px;font-weight:800;letter-spacing:.4px;color:#fff;background:rgba(0,0,0,.66)}
@@ -219,6 +234,7 @@ a.sc-stat:hover{border-color:var(--accent,#3b82f6)}
 .sc-faq details[open]{border-color:color-mix(in srgb,var(--accent,#3b82f6) 34%,var(--border,rgba(255,255,255,.08)))}
 .sc-faq summary,.sc-sec>details:not([class])>summary{cursor:pointer;list-style:none;padding:12px 44px 12px 16px;font-weight:700;position:relative}
 .sc-faq summary{display:flex;align-items:center;gap:10px;min-height:48px;box-sizing:border-box;padding:8px 40px 8px 10px;font-weight:650;line-height:1.35}
+.sc-faq summary>span:not(.sc-q-ic){text-box-trim:trim-both;text-box-edge:cap alphabetic;padding-block-end:.15em}
 .sc-faq summary:hover{background:color-mix(in srgb,var(--text-primary,#e8ecf3) 4%,transparent);border-radius:12px}
 .sc-q-ic{flex:none;display:grid;place-items:center;width:24px;height:24px;color:var(--accent-light,#60a5fa)}
 .sc-q-ic svg{width:21px;height:21px}
@@ -293,14 +309,16 @@ a.sc-stat:hover{border-color:var(--accent,#3b82f6)}
 /* 4.256.0 (plan §AA.37): One account. 61 sites. */
 
 .sc-net a{display:flex;gap:12px;align-items:center;padding:14px;border-radius:14px;border:1px solid var(--border,rgba(255,255,255,.08));background:var(--bg-secondary,#101828);color:inherit;text-decoration:none;transition:border-color .15s,transform .15s}
-.sc-net a:hover,.sc-net a:focus-visible{border-color:var(--accent,#3b82f6);transform:translateY(-2px);outline:0}
+.sc-net a:focus-visible{border-color:var(--accent,#3b82f6);filter:brightness(1.08);outline:0}
+/* Plan 148 (ring rules): the link carries its site's ring icon, so a sticky tap on a phone does not lift it. */
+@media (hover:hover){.sc-net a:hover{border-color:var(--accent,#3b82f6);filter:brightness(1.08);outline:0}}
 .sc-net b{display:block;font-size:15px}.sc-net small{display:block;color:var(--text-secondary,#96a7c2);font-size:13px;line-height:1.4}
 .sc-hero{position:relative;isolation:isolate}
 /* The hero's aura is drawn past its right edge (right:-54px below), so a narrow page that uses it was wider than
    the screen and a phone scrolled sideways. Clip the viewport's horizontal axis in the kit itself: nothing that
    fits is cut, and the page's own horizontal scrollers (tables, rails) keep working (2026-10-29). */
 html{overflow-x:clip}
-.sc-hero::before{content:'';position:absolute;z-index:-1;inset:-40px 0 auto;height:340px;pointer-events:none;background:radial-gradient(ellipse at 30% 20%,color-mix(in srgb,var(--accent,#3b82f6) 22%,transparent),transparent 62%),radial-gradient(ellipse at 80% 0%,color-mix(in srgb,var(--secondary,#22d3ee) 14%,transparent),transparent 58%);filter:blur(10px);opacity:.9}
+.sc-hero::before{content:'';position:absolute;z-index:-1;inset:-40px 0 auto;height:340px;pointer-events:none;background:radial-gradient(ellipse at 30% 20%,color-mix(in srgb,var(--accent,#3b82f6) 22%,transparent),transparent 62%),radial-gradient(ellipse at 80% 0%,color-mix(in srgb,var(--secondary,#22d3ee) 14%,transparent),transparent 58%);opacity:.9}
 @keyframes scPulse{50%{opacity:.35}}
 @supports (animation-timeline:view()){.sc-sec{animation:scRise linear both;animation-timeline:view();animation-range:entry 0% cover 18%}html[data-ov-motion=off] .sc-sec{animation:none}}
 @keyframes scRise{from{transform:translateY(calc(18px * var(--ov-move,1)))}to{transform:none}}
@@ -328,16 +346,20 @@ html{overflow-x:clip}
 /* 4.291.0: the network section is Live's (plan §AD.15): a deep surface, a slow aurora, twinkling points, the count, a
    chip per kind and every kind open (a grid on wide screens, one sideways row on a phone). */
 .sc-onenet{--on-ink:var(--text-primary,#e6edf7);--on-soft:var(--text-secondary,#a8b3c4);--on-mute:var(--text-muted,#7d8aa0);--on-card:color-mix(in srgb,var(--bg-card,#111a2b) 88%,transparent);--on-line:color-mix(in srgb,var(--text-primary,#fff) 9%,transparent);position:relative;isolation:isolate;overflow:hidden;padding:46px clamp(14px,4vw,40px) 34px;border-radius:24px;border:1px solid var(--on-line);background:radial-gradient(120% 80% at 10% 0%,color-mix(in srgb,#3b82f6 22%,transparent),transparent 60%),radial-gradient(90% 70% at 95% 10%,color-mix(in srgb,#a855f7 20%,transparent),transparent 60%),radial-gradient(80% 60% at 50% 110%,color-mix(in srgb,#14b8a6 14%,transparent),transparent 70%),var(--bg-secondary,#0c1322)}
-.sc-onenet::before{content:'';position:absolute;inset:-40% -20% auto;height:120%;z-index:-1;pointer-events:none;background:conic-gradient(from 200deg at 50% 50%,transparent 0 30%,color-mix(in srgb,#38bdf8 22%,transparent) 40%,transparent 52%,color-mix(in srgb,#f472b6 16%,transparent) 64%,transparent 76%);filter:blur(48px);opacity:.7;animation:scOnenetAurora 22s ease-in-out infinite alternate}
+.sc-onenet::before{content:'';position:absolute;inset:-40% -20% auto;height:120%;z-index:-1;pointer-events:none;background:conic-gradient(from 200deg at 50% 50%,transparent 0 30%,color-mix(in srgb,#38bdf8 22%,transparent) 40%,transparent 52%,color-mix(in srgb,#f472b6 16%,transparent) 64%,transparent 76%);filter:blur(48px);opacity:.7;transition:transform .4s var(--ov-ease-out,ease),opacity .4s var(--ov-ease-out,ease)}
+/* The network holds still at rest (heroes-hold-still): drift, twinkle and ping run only while someone is with it. */
+.sc-onenet:hover::before,.sc-onenet:focus-within::before,.sc-onenet:active::before{animation:scOnenetAurora 22s ease-in-out infinite alternate}
 @keyframes scOnenetAurora{from{transform:translate3d(-6%,0,0) rotate(0deg)}to{transform:translate3d(6%,4%,0) rotate(14deg)}}
 .sc-onenet-sky{position:absolute;inset:0;z-index:-1;pointer-events:none}
-.sc-onenet-sky i{position:absolute;width:3px;height:3px;border-radius:50%;background:#fff;opacity:0;box-shadow:0 0 8px 1px color-mix(in srgb,#93c5fd 70%,transparent);animation:scOnenetTwinkle 5.5s ease-in-out infinite}
+.sc-onenet-sky i{position:absolute;width:3px;height:3px;border-radius:50%;background:#fff;opacity:0;box-shadow:0 0 8px 1px color-mix(in srgb,#93c5fd 70%,transparent);transition:transform .4s var(--ov-ease-out,ease),opacity .4s var(--ov-ease-out,ease)}
+.sc-onenet:hover .sc-onenet-sky i,.sc-onenet:focus-within .sc-onenet-sky i,.sc-onenet:active .sc-onenet-sky i{animation:scOnenetTwinkle 5.5s ease-in-out infinite}
 .sc-onenet-sky i:nth-child(1){left:6%;top:14%;animation-delay:-.4s}.sc-onenet-sky i:nth-child(2){left:18%;top:34%;animation-delay:-1.8s}.sc-onenet-sky i:nth-child(3){left:31%;top:9%;animation-delay:-3.1s}.sc-onenet-sky i:nth-child(4){left:44%;top:26%;animation-delay:-.9s}.sc-onenet-sky i:nth-child(5){left:57%;top:6%;animation-delay:-2.6s}.sc-onenet-sky i:nth-child(6){left:68%;top:31%;animation-delay:-4.2s}.sc-onenet-sky i:nth-child(7){left:79%;top:12%;animation-delay:-1.2s}.sc-onenet-sky i:nth-child(8){left:91%;top:27%;animation-delay:-3.7s}.sc-onenet-sky i:nth-child(9){left:12%;top:58%;animation-delay:-2.2s}.sc-onenet-sky i:nth-child(10){left:86%;top:62%;animation-delay:-.2s}.sc-onenet-sky i:nth-child(11){left:49%;top:84%;animation-delay:-4.8s}.sc-onenet-sky i:nth-child(12){left:72%;top:88%;animation-delay:-1.5s}
 @keyframes scOnenetTwinkle{0%,100%{opacity:0;transform:scale(.6)}45%{opacity:.85;transform:scale(1)}60%{opacity:.35}}
 .sc-onenet-head{max-width:760px;margin:0 auto 26px;text-align:center}
 .sc-onenet-eyebrow{display:inline-flex;align-items:center;gap:8px;margin:0 0 14px;padding:6px 12px;border-radius:999px;border:1px solid var(--on-line);background:color-mix(in srgb,var(--bg-primary,#0a0f1c) 55%,transparent);color:var(--on-soft);font-size:.75rem;font-weight:700;letter-spacing:.12em;text-transform:uppercase}
 .sc-onenet-dot{position:relative;width:8px;height:8px;border-radius:50%;background:#22c55e}
-.sc-onenet-dot::after{content:'';position:absolute;inset:0;border-radius:50%;background:color-mix(in srgb,#22c55e 55%,transparent);pointer-events:none;animation:scOnenetPing 2.2s ease-out infinite}
+.sc-onenet-dot::after{content:'';position:absolute;inset:0;border-radius:50%;background:color-mix(in srgb,#22c55e 55%,transparent);pointer-events:none;transition:transform .4s var(--ov-ease-out,ease),opacity .4s var(--ov-ease-out,ease)}
+.sc-onenet:hover .sc-onenet-dot::after,.sc-onenet:focus-within .sc-onenet-dot::after,.sc-onenet:active .sc-onenet-dot::after{animation:scOnenetPing 2.2s ease-out infinite}
 @keyframes scOnenetPing{0%{transform:scale(1);opacity:1}80%,100%{transform:scale(3.5);opacity:0}}
 .sc-onenet-head h2{margin:0;color:var(--on-ink);font-size:clamp(1.7rem,4.6vw,2.9rem);line-height:1.08;font-weight:850;letter-spacing:-.035em;text-wrap:balance}
 .sc-onenet-count{display:inline-block;min-width:2ch;font-variant-numeric:tabular-nums;background:linear-gradient(100deg,#38bdf8,#a78bfa 45%,#f472b6 90%);-webkit-background-clip:text;background-clip:text;color:transparent}
@@ -370,6 +392,9 @@ html{overflow-x:clip}
 html[data-theme-mode="light"] .sc-onenet::before{opacity:.35}
 html[data-ov-motion=off] .sc-onenet::before,html[data-ov-motion=off] .sc-onenet-dot,html[data-ov-motion=off] .sc-onenet-dot::after{animation:none}html[data-ov-motion=off] .sc-onenet-dot::after{opacity:0}
 html[data-ov-motion=off] .sc-onenet-sky i{animation:none;opacity:.45}
+/* Off beats presence: hovering never restarts what Off removed. */
+html[data-ov-motion=off] .sc-onenet:hover::before,html[data-ov-motion=off] .sc-onenet:focus-within::before,html[data-ov-motion=off] .sc-onenet:active::before,html[data-ov-motion=off] .sc-onenet:hover .sc-onenet-sky i,html[data-ov-motion=off] .sc-onenet:focus-within .sc-onenet-sky i,html[data-ov-motion=off] .sc-onenet:active .sc-onenet-sky i,html[data-ov-motion=off] .sc-onenet:hover .sc-onenet-dot::after,html[data-ov-motion=off] .sc-onenet:focus-within .sc-onenet-dot::after,html[data-ov-motion=off] .sc-onenet:active .sc-onenet-dot::after{animation:none}
+html[data-ov-motion=off] .sc-hero:hover .sc-aura-glow,html[data-ov-motion=off] .sc-hero:focus-within .sc-aura-glow,html[data-ov-motion=off] .sc-hero:active .sc-aura-glow{animation:none}
 html[data-ov-motion=reduced] .sc-onenet::before{animation-duration:44s}
 .ov-appicon{--ova-h:215;--ova-size:56px;position:relative;display:inline-block;flex:none;width:var(--ova-size);height:var(--ova-size);border-radius:var(--ov-app-corner, 22.5%);overflow:hidden;vertical-align:middle;background:linear-gradient(150deg,hsl(var(--ova-h) 72% 58% / .36),hsl(var(--ova-h) 70% 38% / .2));box-shadow:inset 0 0 0 1px hsl(var(--ova-h) 70% 64% / .3)}
 .ov-appicon>.ov-icon{position:absolute;inset:0;width:100%;height:100%;display:block;--ovi-glyph:hsl(var(--ova-h) 92% 84%);color:hsl(var(--ova-h) 92% 84%)}

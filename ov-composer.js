@@ -21,7 +21,10 @@
  *   mentions: { search(q) → Promise<[{ label, handle, sub, avatar, insert }]> },
  *   upload(file, onProgress) → Promise<{ id }>,      files go to the site's store before the send
  *   beforeSend(ctx) → false to hold the send })
- * ctx: { form, text, value, set(v), insert(s), files(), alt(file), caption(file), add(files), note(s), send() }.
+ * ctx: { form, text, value, set(v), insert(s), files(), alt(file), altSource(file, written), caption(file), add(files), note(s),
+ *   send() }. altSource says who wrote a picture's description: 'ai' (what Caption it gave), 'person', or '' (none).
+ * Events on the form: ovc:file-added and ovc:file-removed { file, chip }, ovc:caption { file, chip, alt, caption, tags },
+ *   ovc:file-changed { file, was, chip } when a smaller copy takes a picture's place (data-ovc-resize).
  * A box its page sends by script (a chat, an agent's run): form.__ovc.files() → the files (File objects), uploads(): the
  * ids a mod's upload gave, clear() after the send (the text, the chips, the draft); a form 'reset' clears the same.
  * A site without script says the same in data: data-ovt-commands='[{"name","hint","insert"}]', data-ovc-max-files,
@@ -39,6 +42,41 @@
  */
 (function (root) {
     'use strict';
+    // BEGIN network origin policy (scripts/build-network-origin.js)
+    function ovNetworkQuiet(scope = globalThis) {
+        return scope.OV_LOCAL_QUIET === true || scope.window?.OV_LOCAL_QUIET === true;
+    }
+    function ovNetworkNamed(scope) {
+        return (scope.document || scope.window?.document)?.documentElement?.getAttribute?.('data-ov-network') || scope.OV_NETWORK_ORIGIN;
+    }
+    function ovNetworkBase(value, scope) {
+        const here = scope.location || scope.window?.location;
+        try {
+            const base = new URL(value, here?.href || here?.origin);
+            return /^https?:$/.test(base.protocol) && !base.username && !base.password && !/(^|\.)openvibe\.network$/i.test(base.hostname) ? base : null;
+        } catch { return null; }
+    }
+    function ovNetworkUrl(input, scope = globalThis) {
+        if (!ovNetworkQuiet(scope)) return input;
+        const raw = typeof input === 'string' ? input : input?.url || input?.href;
+        if (typeof raw !== 'string' || !/^(?:https?:)?\/\/openvibe\.network(?::\d+)?(?:[/?#]|$)/i.test(raw)) return input;
+        const named = ovNetworkNamed(scope);
+        const base = typeof named === 'string' && named.trim() && ovNetworkBase(named.trim(), scope);
+        if (!base) return null;
+        try {
+            const asked = new URL(raw, 'https://openvibe.network');
+            const next = base.origin + base.pathname.replace(/\/+$/, '') + asked.pathname + asked.search + asked.hash;
+            if (typeof input === 'string') return next;
+            if (typeof Request === 'function' && input instanceof Request) return new Request(next, input);
+            return new URL(next);
+        } catch { return null; }
+    }
+    function ovNetworkFetch(fetcher, input, ...args) {
+        const url = ovNetworkUrl(input);
+        return url === null ? Promise.reject(new TypeError('Network unavailable on this quiet page')) : fetcher(url, ...args);
+    }
+    function ovFetch(...args) { return ovNetworkFetch((...xs) => fetch(...xs), ...args); }
+    // END network origin policy
     // BEGIN username helpers (scripts/build-usernames.js)
     function ovAccountLabel(p) {
         const u = p?.username, d = p?.display_name;
@@ -70,7 +108,7 @@
     const mods = [];
     // 4.202.0: your settings open in the one window (ov-window.js: a sheet on a phone, swiped down to close), loaded
     // from beside this file; without it, a plain <dialog>.
-    const COMPOSER_REV = { 'ov-window.js': '9818342d1117', 'ov-capture.js': 'c41bf2fdc519', 'ov-picker.js': 'fa931f814b4c', 'ov-emotes.js': 'c011b8e419c0', 'ov-composer.css': '59f4fd6440f6' };
+    const COMPOSER_REV = { 'ov-window.js': '2bdef0b671fe', 'ov-capture.js': '4f2b47480685', 'ov-picker.js': '38d9abc082e4', 'ov-emotes.js': '34067c23acef', 'ov-composer.css': '2686f56b1179' };
     const selfSrc = (document.currentScript && document.currentScript.src) || '';
     // 4.383.0: the form a tool's panel goes in is the one its button is in now. A site that mounts the composer and moves
     // its parts into its own server form (OpenVibe.Community's composer.js) left the composer's form detached and empty,
@@ -148,6 +186,34 @@
             document.head.appendChild(sc);
         });
     }
+    // Whose "My emotes" a panel may show (Shared#913). Every confirmed identity change (the navbar's session answer with
+    // another person or none) and every account switch or auth change starts a new session generation: a private read
+    // lands only in the generation it was sent in, and the rows already drawn go at once, open panel or closed. The
+    // public sets are nobody's and stay.
+    const emotePanels = new Set();
+    const mineSession = { gen: 0, who: undefined };
+    const whoOf = (u) => (u ? String(subjectOf(u) || u.id || u.subject_id || u.sub || u.username || '?') : '');
+    function mineIdentityChanged(signedIn) {
+        mineSession.gen += 1;
+        emotePanels.forEach((p) => { if (!p.isConnected) emotePanels.delete(p); else p._ovMineReset(signedIn); });
+    }
+    let watchingIdentity = false;
+    function watchIdentity() {
+        if (watchingIdentity || typeof document === 'undefined' || !document.addEventListener) return;
+        watchingIdentity = true;
+        document.addEventListener('openvibe-navbar-auth', (e) => {
+            const who = whoOf(e && e.detail && e.detail.user);
+            if (who === mineSession.who) return;
+            mineSession.who = who;
+            mineIdentityChanged(!!who);
+        });
+        // A switch or an auth change says who no longer, only that it changed: until the navbar confirms, nobody's.
+        const unknown = () => { mineSession.who = undefined; mineIdentityChanged(false); };
+        for (const t of ['openvibe-auth-changed', 'openvibe-switch-account']) {
+            document.addEventListener(t, unknown);
+            if (root.addEventListener && root !== document) root.addEventListener(t, unknown);
+        }
+    }
     function needWindow() {
         return new Promise((ok) => {
             if (root.OVWindow) return ok(root.OVWindow);
@@ -217,8 +283,10 @@
         chevron: '<path d="M7.9 3.6l8.4 8.4l-8.4 8.4"/>',
     };
     // 4.242.0: the + as its own mark (plan §Z.1.6): two arms, four petals that peek and burst, all drawn on the 24 grid.
-    const PLUS_MARK = '<svg class="ovc-plus" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><g class="ovc-plus-p"><circle cx="6.2" cy="6.2" r="1.35"/><circle cx="17.8" cy="6.2" r="1.35"/><circle cx="6.2" cy="17.8" r="1.35"/><circle cx="17.8" cy="17.8" r="1.35"/></g><g class="ovc-plus-x"><path class="ovc-plus-h" d="M5.5 12h13"/><path class="ovc-plus-v" d="M12 5.5v13"/></g></svg>';
-    const gsvg = (inner) => `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${inner}</svg>`;
+    // BEGIN REGISTRY PLUS — generated by scripts/build-control-glyphs.js
+    const PLUS_MARK = '<svg class="ovc-plus" viewBox="2.5 2.5 19 19" width="20.6" height="20.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g class="ovc-plus-p" stroke="none"><circle cx="6.2" cy="6.2" r="1.35"/><circle cx="17.8" cy="6.2" r="1.35"/><circle cx="6.2" cy="17.8" r="1.35"/><circle cx="17.8" cy="17.8" r="1.35"/></g><g class="ovc-plus-x"><path d="M12 3.5v17M3.5 12h17"/></g><g class="ovc-plus-close"><path d="M3.7 3.7l16.7 16.7M20.4 3.7L3.7 20.4"/></g></svg>';
+    // END REGISTRY PLUS
+    const gsvg = (inner) => `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${inner}</svg>`;
     const PLUS_DEFAULT = { tiles: ['camera', 'photo', 'file'], rows: ['gif', 'emoji', 'paste', 'screenshot', 'camapp', 'share', 'timer', 'github', 'tools'], only: false };
     const CONFIG = { plus: null };
     function configure(o = {}) {
@@ -281,7 +349,46 @@
         layers: 'M12 4l8.5 4.5L12 13 3.5 8.5zM3.5 13L12 17.5 20.5 13',
         ext: 'M14 5h5v5M19 5l-8 8M10 6H6a1 1 0 0 0-1 1v11a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1v-4',
     };
-    const svg = (d, cls) => `<svg${cls ? ` class="${cls}"` : ''} viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
+    // BEGIN REGISTRY COMPOSER — generated by scripts/build-control-glyphs.js
+    const SHARED_ICONS = new Map([
+        [IC.mic, '<rect x="9.2" y="3.5" width="5.7" height="10.4" rx="2.8"/><path d="M5.4 11.1a6.6 6.6 0 0 0 13.2 0M12 17.7v2.8"/>'],
+        [IC.plus, '<path d="M12 3.5v17M3.5 12h17"/>'],
+        [IC.timer, '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>'],
+        [IC.tools, '<path d="M14.6 3.6a5.2 5.2 0 0 0-4.6 7.3L3.7 17.3V20.3h3.1l6.4-6.4a5.2 5.2 0 0 0 7.3-4.6l-3.2 1.2l-2.5-2.5l1.2-3.2Z"/>'],
+        [IC.repo, '<circle cx="6.7" cy="5.6" r="1.9"/><circle cx="6.7" cy="18.6" r="1.9"/><circle cx="17.9" cy="7.5" r="1.9"/><path d="M6.7 7.5v9.3M17.9 9.3c0 5.1-6 3.7-10.2 7.9"/>'],
+        [IC.star, '<path d="M12 3.93L14.52 9.39L20.48 10.1L16.07 14.17L17.24 20.07L12 17.13L6.76 20.07L7.93 14.17L3.52 10.1L9.48 9.39Z"/>'],
+        [IC.up, '<path d="M12 20.8V4M5.7 10.3l6.3-6.3l6.3 6.3"/>'],
+        [IC.x, '<path d="M3.7 3.7l16.7 16.7M20.4 3.7L3.7 20.4"/>'],
+        [IC.file, '<path d="M6.4 3.5h7.6l3.8 3.8v13.2H6.4Z"/><path d="M13.9 3.5v3.8h3.8"/>'],
+        [IC.slash, '<path d="M3.6 3.6l16.7 16.7"/>'],
+        [IC.at, '<circle cx="12" cy="12" r="3.4"/><path d="M15.4 12v1.3a2.5 2.5 0 0 0 4.9 0V12a8.3 8.3 0 1 0-3.2 6.5"/>'],
+        [IC.gear, '<path d="M10.45 5.74L10.67 3.62A8.48 8.48 0 0 1 13.33 3.62L13.55 5.74A6.45 6.45 0 0 1 15.33 6.47L16.98 5.14A8.48 8.48 0 0 1 18.86 7.02L17.53 8.67A6.45 6.45 0 0 1 18.26 10.45L20.38 10.67A8.48 8.48 0 0 1 20.38 13.33L18.26 13.55A6.45 6.45 0 0 1 17.53 15.33L18.86 16.98A8.48 8.48 0 0 1 16.98 18.86L15.33 17.53A6.45 6.45 0 0 1 13.55 18.26L13.33 20.38A8.48 8.48 0 0 1 10.67 20.38L10.45 18.26A6.45 6.45 0 0 1 8.67 17.53L7.02 18.86A8.48 8.48 0 0 1 5.14 16.98L6.47 15.33A6.45 6.45 0 0 1 5.74 13.55L3.62 13.33A8.48 8.48 0 0 1 3.62 10.67L5.74 10.45A6.45 6.45 0 0 1 6.47 8.67L5.14 7.02A8.48 8.48 0 0 1 7.02 5.14L8.67 6.47A6.45 6.45 0 0 1 10.45 5.74Z"/><circle cx="12" cy="12" r="2.4"/>'],
+        [IC.back, '<path d="M9.2 14.2L4 8.9l5.2-5.2"/><path d="M4 8.9h11a5.8 5.8 0 0 1 0 11.5H11.3"/>'],
+        [IC.photo, '<rect x="3.5" y="5.4" width="16.7" height="13" rx="2.8"/><circle cx="9.1" cy="10" r="1.5"/><path d="M20.3 15.6l-4.7-4.7l-7.4 7.4"/>'],
+        [IC.gif, '<rect x="3.5" y="4.4" width="17" height="15.1" rx="1.9"/><path d="M7.7 4.4v15.1M16.3 4.4v15.1M3.5 9.2h4.3M3.5 14.8h4.3M16.3 9.2H20.5M16.3 14.8H20.5"/>'],
+        [IC.clip, '<path d="M9.9 14.1a4.3 4.3 0 0 0 6.1 0l3.2-3.2a4.3 4.3 0 0 0-6.1-6.1l-1.1 1.1M14.1 9.9a4.3 4.3 0 0 0-6.1 0l-3.2 3.2a4.3 4.3 0 0 0 6.1 6.1l1.1-1.1"/>'],
+        [IC.smile, '<circle cx="12" cy="12" r="8.5"/><path d="M8.5 14a4 4 0 0 0 7 0M9 9.5h.01M15 9.5h.01"/>'],
+        [IC.globe, '<circle cx="11.9" cy="11.9" r="8.3"/><path d="M3.6 11.9h16.7M11.9 3.6c2.7 2.7 2.7 13.9 0 16.7M11.9 3.6c-2.7 2.7-2.7 13.9 0 16.7"/>'],
+        [IC.spark, '<path d="M10.4 3.6l1.7 4.8L17 10.1l-4.8 1.7L10.4 16.7l-1.7-4.8L3.9 10.1l4.8-1.7ZM17 14.8l0.8 2.1L19.8 17.6l-2.1 0.8L17 20.3l-0.8-2.1L14.3 17.6l2.1-0.8Z"/>'],
+        [IC.send, '<path d="M12 20.7V4.2M3.7 12.4l8.3-8.3l8.3 8.3"/>'],
+        [IC.stop, '<circle cx="12" cy="12" r="8.5"/><path d="m8.5 8.5 7 7"/>'],
+        [IC.cpu, '<rect x="7" y="7" width="10" height="10" rx="1.6"/><rect x="10.4" y="10.4" width="3.2" height="3.2" rx="0.6"/><path d="M9.5 3.5v3.5M14.5 3.5v3.5M9.5 17v3.5M14.5 17v3.5M3.5 9.5h3.5M3.5 14.5h3.5M17 9.5h3.5M17 14.5h3.5"/>'],
+        [IC.gauge, '<path d="M3.6 16.9a8.4 8.4 0 1 1 16.7 0"/><path d="M11.9 13.2l4.1-5.7"/><circle cx="11.9" cy="13.2" r="1.4"/>'],
+        [IC.reply, '<path d="M9.2 5.8L4 11l5.1 5.1M4 11h10.3a6.2 6.2 0 0 1 6.2 6.2v1"/>'],
+        [IC.pen, '<path d="M11.9 19.6h8.4M16.1 4.2a2 2 0 0 1 2.8 2.8L7.2 18.7l-3.7 0.9l0.9-3.7Z"/>'],
+        [IC.check, '<path d="M3.7 12.1l5.4 5.4L20.4 6.1"/>'],
+        [IC.camera, '<path d="M3.5 8h3.4l1.8-2.8h6.6L17.1 8h3.4v11.5h-17Z"/><circle cx="12" cy="13.3" r="3.4"/>'],
+        [IC.flip, '<path d="M3.5 8h3.4l1.8-2.8h6.6L17.1 8h3.4v11.5h-17Z"/><path d="M15 12.6a3.1 3.1 0 0 0-5.6-1.2M9 14.4a3.1 3.1 0 0 0 5.6 1.2M9.3 9.5v2h2M14.7 17.5v-2h-2"/>'],
+        [IC.retry, '<path d="M3.7 12a8.2 8.2 0 0 1 14.1-5.9L20.2 8.4M20.2 3.8v4.6h-4.6M20.2 12a8.2 8.2 0 0 1-14.1 5.9L3.7 15.6M3.7 20.3v-4.6h4.6"/>'],
+        [IC.bolt, '<path d="M13.4 3.5L5.9 12.9h5.7l-0.9 7.6l7.6-9.4h-5.7Z"/>'],
+        [IC.model, '<path d="M3.6 7.9L11.9 3.9l8.4 3.9v8.4L11.9 20.1l-8.4-3.9Z"/><path d="M3.6 7.9L11.9 11.8l8.4-3.9M11.9 11.8v8.4M7.8 5.9l8.4 3.9"/>'],
+        [IC.agent, '<rect x="5.4" y="8.3" width="13.2" height="10.4" rx="2.8"/><path d="M12 4.6v3.8M9.2 13.1h0M14.8 13.1h0M9.6 16.4h4.7M3.5 13.1v1.9M20.5 13.1v1.9"/>'],
+        [IC.computer, '<rect x="3.5" y="4.5" width="17" height="11.3" rx="1.9"/><path d="M8.2 19.7h7.6M12 15.9v3.8"/>'],
+        [IC.layers, '<path d="M12 5.4l8.3 4.6l-8.3 4.6l-8.3-4.6Z"/><path d="M3.8 14l8.3 4.6l8.3-4.6"/>'],
+        [IC.ext, '<path d="M14 3.8h6.3v6.3M20.2 3.8l-9.4 9.4M18.2 14.2v4.2a2.1 2.1 0 0 1-2.1 2.1H5.6a2.1 2.1 0 0 1-2.1-2.1V7.9a2.1 2.1 0 0 1 2.1-2.1h4.2"/>'],
+    ]);
+    // END REGISTRY COMPOSER
+    const svg = (d, cls) => `<svg${cls ? ` class="${cls}"` : ''} viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${SHARED_ICONS.get(d) || `<path d="${d}"/>`}</svg>`;
     const el = (tag, cls, html) => { const n = document.createElement(tag); if (cls) n.className = cls; if (html != null) n.innerHTML = html; return n; };
     // §Z.3: a person's subject (usr_…), the only key a name effect hangs on. Never invented: what the data carries is what is used.
     const SUBJECT_RE = /^usr_[0-9A-HJKMNP-TV-Z]{26}$/;
@@ -346,38 +453,75 @@
     }
 
     // ── Your settings: this browser's copy, and your account's when the Network keeps them (the same on every site).
-    let prefs = Object.assign({}, DEFAULTS, store.get(PREFS_KEY) || {});
+    // The account's version (rev) is kept beside them, so a tab that got another tab's settings saves on top of them.
+    // This browser's copy says whose it is (OF_KEY: the person's subject or @name, '' for nobody signed in) and is only
+    // shown to that person (12-27): one person's /commands never paint in the next one's box, after a reload too. A copy
+    // of the release before says nobody's name and is nobody's: a signed-in person reads theirs from their account.
+    const REV_KEY = 'ov:composer:rev', OF_KEY = 'ov:composer:of';
+    const tidy = (p) => { p = Object.assign({}, DEFAULTS, p); p.snippets = (p.snippets || []).filter((s) => s && /^[\w-]{1,30}$/.test(s.trigger || '') && s.text).slice(0, 50); return p; };
+    let prefsOf = draftWho();
+    const ownCopy = () => store.get(OF_KEY) === prefsOf;
+    const localPrefs = () => Object.assign({}, DEFAULTS, (ownCopy() && store.get(PREFS_KEY)) || {});
+    function keepPrefs() { store.set(OF_KEY, prefsOf); store.set(PREFS_KEY, prefs); }   // the owner first: a tab told of the settings already knows whose
+    let prefs = localPrefs();
     let synced = false, rev = null;
     const token = () => { try { const n = root.OpenVibeNavbar; return n && typeof n.token === 'function' ? n.token() : null; } catch { return null; } };
     const NET = 'https://openvibe.network/api/v1/me/composer';
+    async function serverCopy(t) {
+        const r = await ovFetch(NET, { headers: { authorization: `Bearer ${t}`, accept: 'application/json' }, credentials: 'omit' });
+        if (!r.ok) return null;
+        const j = await r.json();
+        return { prefs: j.prefs || j, rev: j.rev != null ? j.rev : null };
+    }
+    function adopt(next, r) {
+        prefs = next; rev = r;
+        keepPrefs(); store.set(REV_KEY, rev);
+        live.forEach((c) => c.refresh());
+    }
+    // Whose settings these are (12-27): `era` moves on whenever the person changes, and a read or a save begun for one
+    // person (its token and its era, bound when it was asked for) does nothing once another person, or nobody, is here.
+    let era = 0;
+    const still = (t, e) => e === era && token() === t;
     async function pull() {
-        const t = token(); if (!t) return;
+        const t = token(), e = era; if (!t) return;
         try {
-            const r = await fetch(NET, { headers: { authorization: `Bearer ${t}`, accept: 'application/json' }, credentials: 'omit' });
-            if (!r.ok) return;
-            const j = await r.json();
-            synced = true; rev = j.rev != null ? j.rev : null;
-            prefs = Object.assign({}, DEFAULTS, j.prefs || j);
-            store.set(PREFS_KEY, prefs);
-            live.forEach((c) => c.refresh());
+            const s = await serverCopy(t);
+            if (!s || !still(t, e)) return;
+            synced = true; adopt(Object.assign({}, DEFAULTS, s.prefs), s.rev);
         } catch { /* local only */ }
     }
-    async function push() {
-        const t = token(); if (!t || !synced) return;
+    // One save at a time, each with the newest version. A save refused as out of date (409: another tab or device saved
+    // first) reads the account's copy, puts this change on top of it and goes again with that version.
+    let saving = Promise.resolve();
+    function push(change) { const t = token(), e = era; saving = saving.then(() => save(change || {}, t, e)); return saving; }
+    async function save(change, t, e) {
+        if (!t || !synced || !still(t, e)) return;   // queued for someone who is no longer here: not this person's change
         try {
-            const r = await fetch(NET, { method: 'PUT', headers: { authorization: `Bearer ${t}`, 'content-type': 'application/json', accept: 'application/json' }, credentials: 'omit', body: JSON.stringify({ prefs, rev }) });
-            if (r.status === 409) { await pull(); return; }
-            if (r.ok) { const j = await r.json().catch(() => ({})); if (j.rev != null) rev = j.rev; }
+            for (let tries = 0; tries < 3; tries++) {
+                if (!still(t, e)) return;   // another account now: this change was not its
+                const r = await ovFetch(NET, { method: 'PUT', headers: { authorization: `Bearer ${t}`, 'content-type': 'application/json', accept: 'application/json' }, credentials: 'omit', body: JSON.stringify({ prefs, rev }) });
+                if (!still(t, e)) return;
+                if (r.status === 409) {
+                    const s = await serverCopy(t);
+                    if (!s || !still(t, e)) return;
+                    adopt(tidy(Object.assign({}, s.prefs, change)), s.rev);
+                    continue;
+                }
+                if (r.ok) { const j = await r.json().catch(() => ({})); if (j.rev != null) { rev = j.rev; store.set(REV_KEY, rev); } }
+                return;
+            }
         } catch { /* kept locally */ }
     }
     function setPrefs(next) {
-        prefs = Object.assign({}, DEFAULTS, prefs, next);
-        prefs.snippets = (prefs.snippets || []).filter((s) => s && /^[\w-]{1,30}$/.test(s.trigger || '') && s.text).slice(0, 50);
-        store.set(PREFS_KEY, prefs);
+        prefs = tidy(Object.assign({}, prefs, next));
+        keepPrefs();
         live.forEach((c) => c.refresh());
-        push();
+        push(next);
     }
-    root.addEventListener('storage', (e) => { if (e.key === PREFS_KEY) { prefs = Object.assign({}, DEFAULTS, store.get(PREFS_KEY) || {}); live.forEach((c) => c.refresh()); } });
+    root.addEventListener('storage', (e) => {
+        if (e.key === PREFS_KEY || e.key === OF_KEY) { prefs = localPrefs(); live.forEach((c) => c.refresh()); }
+        else if (e.key === REV_KEY && ownCopy()) rev = store.get(REV_KEY);
+    });
 
     // 4.239.0 (the owner, 11-13: the stream's side chat cut "Send a message…" beside its tools): a box narrower than its
     // words says their short form ("Message…", or the site's data-ovc-short), and the long one again when there is
@@ -413,7 +557,12 @@
             const now = text.placeholder || '';
             // Compare with what we actually wrote at the previous width, not a fresh fit at this width.
             if (now !== written) full = now;
-            written = text.clientWidth ? fitted(full, text.clientWidth) : full;
+            const w = text.clientWidth;
+            // Folded to one row (polish F1): the words keep their long form and the CSS ellipsises them on the row,
+            // instead of a cut or short form — the row still says what it is for.
+            const holder = text.closest && text.closest('form');
+            const folded = !!(holder && holder.classList.contains('ovc-folded'));
+            written = w && !folded ? fitted(full, w) : full;
             if (written !== now) text.placeholder = written;
         };
         new ResizeObserver(fit).observe(text);
@@ -423,6 +572,42 @@
         if (typeof MutationObserver === 'function') new MutationObserver(refit).observe(text, { attributes: true, attributeFilter: ['placeholder', 'data-ovc-short'] });
         fit();
     }
+
+    // Whose drafts (12-27): the signed-in person's subject (else their name), or nobody, and then no draft is kept. A
+    // sign-out or another account drops every draft in this browser; drafts of the release before (no account in the
+    // key: ov:draft:/path#form) are dropped at once.
+    const DRAFT = 'ov:draft:';
+    function draftWho() {
+        try {
+            const n = root.OpenVibeNavbar, v = n && typeof n.viewer === 'function' ? n.viewer() : null;
+            return v && v.signedIn ? String(v.id || (v.username ? `@${v.username}` : '')) : '';
+        } catch { return ''; }
+    }
+    function dropDrafts(old) {
+        try {
+            const ls = root.localStorage;
+            for (let i = ls.length - 1; i >= 0; i--) { const k = ls.key(i); if (k && k.startsWith(DRAFT) && (!old || k.charAt(DRAFT.length) === '/')) ls.removeItem(k); }
+        } catch { /* private mode */ }
+    }
+    dropDrafts(true);
+    let draftsOf = draftWho();
+    if (root.addEventListener) {
+        root.addEventListener('openvibe-viewer', () => {
+            const who = draftWho();
+            if (who === draftsOf) return;
+            const had = draftsOf;
+            if (had) dropDrafts(false);
+            draftsOf = who;
+            // The settings follow the person too: saves still queued for the one before are dropped, the one before's
+            // settings and /commands leave the page (this browser's copy is shown to its owner only), and the new
+            // person's are read from their account.
+            era++; synced = false; rev = null; prefsOf = who;
+            prefs = localPrefs();
+            live.forEach((c) => { c.refresh(); if (c.redraft) c.redraft(); });
+            pull();
+        });
+    }
+    if (document.addEventListener) document.addEventListener('openvibe-switch-account', () => dropDrafts(false));
 
     // ── One box.
     function enhance(form) {
@@ -461,14 +646,17 @@
             say.t = setTimeout(() => { say.t = null; note.textContent = quiet; quiet = ''; delete note.dataset.tone; note.setAttribute('role', 'status'); }, tone === 'error' ? 9000 : 5000);
         };
         const fire = () => text.dispatchEvent(new Event('input', { bubbles: true }));
+        // A file as the page knows it: the one it added, or the smaller copy that took its place (data-ovc-resize).
+        const byFile = (file) => files.find((x) => x.file === file || x.was === file);
         const ctx = {
             form, text,
             get value() { return text.value; },
             set(v) { text.value = v; fire(); },
             insert(s) { const a = text.selectionStart, b = text.selectionEnd; text.setRangeText(s, a, b, 'end'); fire(); text.focus(); },
             files: () => files.map((f) => f.file),
-            alt: (file) => { const f = files.find((x) => x.file === file); return f ? f.alt || '' : ''; },
-            caption: (file) => { const f = files.find((x) => x.file === file); return f ? caption(f) : Promise.resolve(); },
+            alt: (file) => { const f = byFile(file); return f ? f.alt || '' : ''; },
+            altSource: (file, written) => { const f = byFile(file); return altSource(written, f ? f.aiAlts : []); },
+            caption: (file) => { const f = byFile(file); return f ? caption(f) : Promise.resolve(); },
             add: (list) => add(list),
             note: say,
             send: () => { if (form.requestSubmit) form.requestSubmit(send || undefined); else form.submit(); },
@@ -506,12 +694,19 @@
             chip.classList.toggle('is-up', f.progress != null && f.progress < 1 && !f.error);
             chip.style.setProperty('--p', String(f.progress == null ? 1 : f.progress));
             const ext = ((f.file.name || '').split('.').pop() || 'file').slice(0, 4).toUpperCase();
+            // What a page put in the chip (the Feed's description field) stays through a repaint (plan 115: ✨ redrew
+            // the chip and the field went with it, so AI's description went out unseen and could not be changed). It is
+            // never taken out: only the composer's own parts are redrawn, so a field the person is typing in keeps its
+            // focus and caret when ✨ answers or a smaller copy takes the picture's place.
+            [...chip.childNodes].forEach((n) => { if (n.nodeType !== 1 || n.matches('.ovc-file-th, .ovc-file-t, [data-ovc-back], [data-ovc-retry], [data-ovc-caption], [data-ovc-x]')) n.remove(); });
             const thumb = f.url && kind === 'image' ? `<img class="ovc-file-th" src="${f.url}" alt="">` : f.url && kind === 'video' ? `<video class="ovc-file-th" src="${f.url}#t=0.1" muted playsinline preload="metadata"></video>` : `<span class="ovc-file-th ovc-file-ic">${f.pasted ? svg(IC.file) : ext}</span>`;
-            chip.innerHTML = `${thumb}<span class="ovc-file-t"><span class="ovc-file-n"></span><span class="ovc-file-s"></span></span>`
+            const own = document.createElement('template');
+            own.innerHTML = `${thumb}<span class="ovc-file-t"><span class="ovc-file-n"></span><span class="ovc-file-s"></span></span>`
                 + (f.pasted ? `<button type="button" class="ovc-file-b" data-ovc-back aria-label="Put the text back in the box" title="Put it back in the box">${svg(IC.back)}</button>` : '')
                 + (f.error && uploader() ? `<button type="button" class="ovc-file-r" data-ovc-retry aria-label="Try the upload again" title="Try again">${svg(IC.retry)}<span class="ovc-file-r-t">Try again</span></button>` : '')
                 + (kind === 'image' && !f.pasted && !f.error && captionOn() ? `<button type="button" class="ovc-file-ai${f.captioning ? ' is-busy' : ''}" data-ovc-caption aria-label="${f.captioning ? 'Writing a caption…' : 'Caption it with AI'}" title="${f.captioning ? 'Writing a caption…' : 'Caption it with AI'}"${f.captioning ? ' aria-busy="true"' : ''}>${svg(IC.spark)}</button>` : '')
                 + `<button type="button" class="ovc-file-x" data-ovc-x aria-label="Remove">${svg(IC.x)}</button>`;
+            chip.prepend(own.content);
             chip.querySelector('.ovc-file-n').textContent = f.pasted ? 'Pasted text' : f.file.name || 'File';
             // 4.311.0 (the owner's phone, 11-18: a broken picture in the chip): a page whose policy refuses blob: pictures gets
             // the same thumbnail read from the file as a data: address.
@@ -555,7 +750,7 @@
                 // The person's token when the bar has one (any site); else the Network's own cookie (on the Network).
                 // 4.310.0 (the owner's phone, 11-18: "Failed to fetch" and a 502 from a token the bar had let run out): one
                 // renewal of the bar's token and one more try; a connection that drops says so in words.
-                const send = (t) => fetch(`${base}/api/frame/caption`, { method: 'POST', credentials: t ? 'omit' : 'include', headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...(t ? { Authorization: `Bearer ${t}` } : {}) }, body: JSON.stringify({ image: { data_url: dataUrl } }) });
+                const send = (t) => ovFetch(`${base}/api/frame/caption`, { method: 'POST', credentials: t ? 'omit' : 'include', headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...(t ? { Authorization: `Bearer ${t}` } : {}) }, body: JSON.stringify({ image: { data_url: dataUrl } }) });
                 const renew = async () => { try { const n = root.OpenVibeNavbar; return n && typeof n.renewToken === 'function' ? await n.renewToken() : null; } catch { return null; } };
                 let r;
                 try { r = await send(token()); }
@@ -566,6 +761,7 @@
                 if (!r.ok) throw new Error(j.error || 'The AI could not caption it just now.');
                 if (!files.includes(f)) return;
                 f.alt = String(j.alt || ''); f.caption = String(j.caption || '');
+                if (f.alt) (f.aiAlts || (f.aiAlts = [])).push(f.alt);
                 form.dispatchEvent(new CustomEvent('ovc:caption', { detail: { file: f.file, chip: f.chip, alt: f.alt, caption: f.caption, tags: Array.isArray(j.tags) ? j.tags : [] } }));
                 if (f.caption && !text.value.trim()) { ctx.set(f.caption); text.focus(); say('Caption written by AI: change it as you like.'); }
                 else if (f.alt) say('Described by AI.');
@@ -603,7 +799,12 @@
                     if (up) { f.progress = 0; paintFile(f); }
                     shrink(file, resize).then((small) => {
                         if (!files.includes(f)) return;
-                        if (small !== f.file) { f.file = small; syncInputs(); paintFile(f); }
+                        // ovc:file-changed: a page that keeps something by the file (the Feed's description) follows the
+                        // smaller copy (plan 115: a phone photo, over 2560 px, posted without its description).
+                        if (small !== f.file) {
+                            f.was = f.file; f.file = small; syncInputs(); paintFile(f);
+                            form.dispatchEvent(new CustomEvent('ovc:file-changed', { detail: { file: small, was: f.was, chip: f.chip } }));
+                        }
                         if (up) sendUp(f);
                     });
                 }
@@ -664,7 +865,9 @@
         // Send waits for words or a file, and for uploads to finish.
         const busy = () => files.some((f) => f.progress != null && f.progress < 1 && !f.error);
         function syncSend() {
-            if (!send || form.classList.contains('is-busy')) return;
+            if (!send) return;
+            if (form.classList.contains('is-running')) { send.disabled = false; return; }
+            if (form.classList.contains('is-busy')) return;
             send.disabled = busy() || (!text.value.trim() && !files.length);
             if (wasRequired && text.required && files.length) text.required = false;
             else if (wasRequired && !files.length && !text.required && !form.classList.contains('is-busy')) text.required = true;
@@ -937,7 +1140,21 @@
         }, true);
 
         // The send: the mods may hold it; files still uploading hold it; the draft goes.
-        const draftKey = form.hasAttribute('data-ovc-no-draft') ? null : `ov:draft:${location.pathname}#${form.id || form.getAttribute('action') || ''}`;
+        // A draft is the signed-in person's (12-27): kept under their account, none when nobody is signed in, and words
+        // that were one person's leave the box when another (or nobody) signs in.
+        const noDraft = form.hasAttribute('data-ovc-no-draft');
+        let boxWho = draftWho(), dt = 0;
+        const draftKey = () => { const who = draftWho(); return noDraft || !who || who !== boxWho ? null : `${DRAFT}${who}:${location.pathname}#${form.id || form.getAttribute('action') || ''}`; };
+        const keepDraft = () => { const k = draftKey(); if (k) store.set(k, text.value.trim() ? { t: text.value, at: Date.now() } : null); };
+        const loadDraft = () => { const k = draftKey(), d = k && store.get(k); if (d && d.t && !text.value && Date.now() - (d.at || 0) < 7 * 864e5) { text.value = d.t; fire(); } };
+        const redraft = () => {
+            const who = draftWho();
+            if (noDraft || who === boxWho) return;
+            clearTimeout(dt);
+            const had = boxWho; boxWho = who;
+            if (had && text.value) { text.value = ''; fire(); }
+            loadDraft();
+        };
         form.addEventListener('submit', (e) => {
             if (busy()) { e.preventDefault(); e.stopImmediatePropagation(); say('A file is still uploading.', 'busy'); return; }
             for (const m of mine()) {
@@ -945,14 +1162,12 @@
                 let ok; try { ok = m.beforeSend(ctx); } catch (err) { console.error(err); }
                 if (ok === false) { e.preventDefault(); e.stopImmediatePropagation(); return; }
             }
-            if (draftKey) store.set(draftKey, null);
+            { const k = draftKey(); if (k) store.set(k, null); }
             close();
         }, true);
-        if (draftKey) {
-            const d = store.get(draftKey);
-            if (d && d.t && !text.value && Date.now() - (d.at || 0) < 7 * 864e5) { text.value = d.t; fire(); }
-            let dt = 0;
-            text.addEventListener('input', () => { clearTimeout(dt); dt = setTimeout(() => store.set(draftKey, text.value.trim() ? { t: text.value, at: Date.now() } : null), 400); });
+        if (!noDraft) {
+            loadDraft();
+            text.addEventListener('input', () => { clearTimeout(dt); dt = setTimeout(keepDraft, 400); });
         }
 
         // The count, near the box's limit.
@@ -1008,6 +1223,7 @@
         function runTool(t) { closeSheet(true); try { if (typeof t.run === 'function') t.run(ctx, more, homeForm(more, form)); else pick(t); } catch (err) { console.error(err); } }
         function openSheet(ev) {
             if (sheet) { closeSheet(); return; }
+            const folded = form.classList.contains('ovc-folded');
             const e = env(), spec = plusSpec();
             const ok = (id) => { const t = TOOL[id]; return !!t && !t.builtin && !form.hasAttribute(`data-ovc-no-${id}`) && (typeof t.when !== 'function' || !!t.when(e)) && (typeof t.run === 'function' || t.accept !== undefined); };
             const body = el('div', 'ovc-add-b');
@@ -1103,8 +1319,9 @@
                 });
             }
             more.setAttribute('aria-expanded', 'true');
-            // From the keyboard (a click with no pointer) focus moves into the sheet; a tap leaves it on the +.
-            if (ev && ev.detail === 0) { const first = sheet.querySelector('.ovc-add-tile, .ovc-add-row'); if (first) first.focus(); }
+            // The compact + does not take pointer focus. Hand it to the tray once it exists, so Escape and Tab
+            // work even on the first tap. An already open composer still keeps its normal touch focus.
+            if (folded || (ev && ev.detail === 0)) sheet.querySelector('.ovc-add-tile, .ovc-add-row')?.focus({ preventScroll: true });
         }
         if (tools && !form.hasAttribute('data-ovc-no-more')) {
             more = el('button', 'ovt-btn ovc-more', PLUS_MARK);
@@ -1149,6 +1366,8 @@
             mic = el('button', 'ovt-btn ovc-mic', svg(IC.mic));
             mic.type = 'button'; mic.setAttribute('aria-label', 'Speak'); mic.title = 'Speak'; mic.setAttribute('aria-pressed', 'false');
             mic.addEventListener('click', () => {
+                // A compact pointer press waits for click before it can move focus or resize the row.
+                if (form.classList.contains('ovc-folded')) mic.focus({ preventScroll: true });
                 if (rec) { rec.stop(); return; }
                 rec = new Speech();
                 rec.lang = document.documentElement.lang || navigator.language || 'en-US';
@@ -1191,11 +1410,14 @@
             uploads: () => files.map((f) => f.id).filter(Boolean),
             clear(sent) {
                 // A completed send owns its original files and unchanged words; typing and new files remain a draft.
-                (sent ? files.filter((f) => sent.files.includes(f.file)) : files.slice()).forEach(remove);
+                // A picture the send took as it was added, and that a smaller copy replaced while it went (data-ovc-resize), was
+                // sent too: it goes, or a second Post sends it again.
+                (sent ? files.filter((f) => sent.files.includes(f.file) || (f.was && sent.files.includes(f.was))) : files.slice()).forEach(remove);
                 if (!sent || (sent.text !== null && text.value === sent.text)) text.value = '';
-                if (draftKey) store.set(draftKey, text.value.trim() ? { t: text.value, at: Date.now() } : null);
+                keepDraft();
                 fire();
             },
+            redraft,
             destroy() { live.delete(api); document.removeEventListener('selectionchange', caretMoved); pop.remove(); strip.remove(); if (mic) mic.remove(); if (more) more.remove(); closeSheet(); modTools.forEach((b) => b.remove()); form.__ovc = null; },
         };
         form.__ovc = api;
@@ -1249,6 +1471,47 @@
         agent: { tools: ['attach', 'camera', 'voice'], send: '', avatar: false, rows: 1, max: 16000, ring: false, resize: 1568 },
         comment: { tools: ['photo', 'gif', 'emoji'], send: '', word: 'Reply', sendIcon: 'send', avatar: true, rows: 1, max: 2000, ring: true, resize: 2560 },
     };
+    // BEGIN REGISTRY EMOJI — generated by scripts/build-control-glyphs.js
+    function emojiCanvas(doc, value, size = 26) {
+        const memo = emojiCanvas.memo || (emojiCanvas.memo = new Map());
+        const key = size + ' ' + value, scale = 2;
+        const make = () => {
+            const canvas = doc.createElement('canvas');
+            canvas.width = canvas.height = size * scale;
+            canvas.style.width = canvas.style.height = size + 'px';
+            canvas.setAttribute('data-icon', 'emoji'); canvas.setAttribute('aria-hidden', 'true');
+            return canvas;
+        };
+        let drawn = memo.get(key);
+        if (!drawn) {
+            const source = doc.createElement('canvas');
+            source.width = source.height = 128;
+            const ctx = source.getContext('2d', { willReadFrequently: true });
+            if (!ctx) return doc.createTextNode(value);
+            ctx.font = '64px system-ui';
+            ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+            ctx.fillText(value, 64, 64);
+            const pixels = ctx.getImageData(0, 0, 128, 128).data;
+            let left = 128, top = 128, right = -1, bottom = -1;
+            for (let y = 0; y < 128; y++) for (let x = 0; x < 128; x++) {
+                if (pixels[(y * 128 + x) * 4 + 3] < 16) continue;
+                left = Math.min(left, x); right = Math.max(right, x);
+                top = Math.min(top, y); bottom = Math.max(bottom, y);
+            }
+            if (right < left) return doc.createTextNode(value);
+            drawn = make();
+            const w = right - left + 1, h = bottom - top + 1;
+            const factor = (size - 2) * scale / Math.max(w, h);
+            drawn.getContext('2d').drawImage(source, left, top, w, h,
+                (drawn.width - w * factor) / 2, (drawn.height - h * factor) / 2, w * factor, h * factor);
+            memo.set(key, drawn);
+        }
+        // The kept drawing stays out of the page; each button gets its own copy.
+        const canvas = make();
+        canvas.getContext('2d').drawImage(drawn, 0, 0);
+        return canvas;
+    }
+    // END REGISTRY EMOJI
     const EMOJI = '😀 😂 🥹 😊 😍 🥰 😘 😎 🤩 🥳 😇 🙂 😉 😌 🤔 🤨 😐 🙄 😏 😬 😮 😱 😭 😤 😡 🤯 🥶 🥵 😴 🤤 🤗 🫡 🤝 👍 👎 👏 🙌 🙏 💪 👀 🫶 ❤️ 🧡 💛 💚 💙 💜 🖤 🤍 💔 ✨ 🔥 💯 🎉 🎊 🏆 🎮 🎧 🎵 📸 🎬 🍕 🍔 🍿 ☕ 🍻 🌈 🌙 ⭐ ⚡ 💥 💀 🤖 👻 🐐 🦆 🐸 🚀 ✅ ❌ ⚠️ ❓ 👋 🫠'.split(' ');
     const TOOL = {
         photo: { label: 'Photos and video', tile: 'Photos', sub: 'Pictures and videos', glyph: 'image', path: IC.photo, accept: 'image/*,video/*', when: (e) => e.files },
@@ -1312,12 +1575,11 @@
             label: 'Emoji', path: IC.smile,
             run(ctx, button, form) {
                 let panel = form.querySelector('.ovc-emoji');
-                if (panel) { panel.hidden = !panel.hidden; if (!panel.hidden) { fitPanel(panel, button, form); panel.querySelector('button').focus(); } return; }
+                if (panel) { panel.hidden = !panel.hidden; if (!panel.hidden) { if (panel._ovRefreshEmotes) panel._ovRefreshEmotes(); fitPanel(panel, button, form); panel.querySelector('button').focus(); } return; }
                 panel = el('div', 'ovc-emoji'); panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-label', 'Emoji');
                 // OpenVibe's emotes first (plan 2.4): the code goes in as a word, as in chat, and every site that marks
                 // people's words with data-ov-emotes draws it as its picture.
                 const own = el('div', 'ovc-emotes'); own.setAttribute('role', 'group'); own.setAttribute('aria-label', 'OpenVibe emotes');
-                panel.appendChild(own);
                 const emoteBtn = (e) => {
                     const b = el('button'); b.type = 'button'; b.title = e.code; b.setAttribute('aria-label', e.title || e.code);
                     const img = el('img'); img.src = e.url; img.alt = ''; img.width = 26; img.height = 26; img.decoding = 'async'; img.loading = 'lazy';
@@ -1329,30 +1591,82 @@
                     return b;
                 };
                 // 4.455.0: OpenVibe's own, then 7TV, BTTV and FFZ, each under its name (the same emotes on every site).
-                const SET_NAMES = { '7tv': '7TV', bttv: 'BTTV', ffz: 'FFZ' };
-                needEmotes().then((E) => (E && E.sets ? E.sets() : (E ? E.list().then((l) => ({ openvibe: l })) : { openvibe: [] }))).then((all) => {
-                    ((all && all.openvibe) || []).forEach((e) => own.appendChild(emoteBtn(e)));
+                // Every (re)open refetches: rows clear first (signed-out, empty and failed reads leave nothing
+                // stale), a generation guard drops a pending read from an earlier open (account switch), and
+                // the private mine read renders on its own so a stalled one never hides the public sets.
+                const SET_NAMES = { mine: 'My emotes', '7tv': '7TV', bttv: 'BTTV', ffz: 'FFZ' };
+                const SET_ORDER = Object.keys(SET_NAMES);
+                const clearSet = (n) => panel.querySelectorAll(`[data-ov-set="${n}"]`).forEach((x) => x.remove());
+                const insertGroup = (head, box, n) => {
+                    const later = SET_ORDER.slice(SET_ORDER.indexOf(n) + 1);
+                    const laterSel = later.map((x) => `[data-ov-set="${x}"]`).join(',');
+                    const before = (laterSel ? panel.querySelector(laterSel) : null)
+                        || panel.querySelector('.ovc-emoji-btn');
+                    if (before) panel.insertBefore(head, before); else panel.appendChild(head);
+                    panel.insertBefore(box, head.nextSibling);
+                };
+                const renderSet = (n, list) => {
+                    clearSet(n);
+                    if (!list || !list.length) return;
+                    const head = el('p', 'ovc-emote-set', SET_NAMES[n]); head.dataset.ovSet = n;
+                    const box = el('div', 'ovc-emotes'); box.setAttribute('role', 'group'); box.setAttribute('aria-label', `${SET_NAMES[n]} emotes`); box.dataset.ovSet = n;
+                    list.forEach((e) => box.appendChild(emoteBtn(e)));
+                    insertGroup(head, box, n);
+                };
+                // OpenVibe's own row is in the panel only while it has emotes (an empty one took the panel's width as 0 px).
+                const renderBase = (base) => {
+                    own.textContent = '';
+                    ((base && base.openvibe) || []).forEach((e) => own.appendChild(emoteBtn(e)));
                     if (!own.childElementCount) own.remove();
-                    let after = own.isConnected ? own : null;
-                    Object.keys(SET_NAMES).forEach((n) => {
-                        const list = (all && all[n]) || [];
-                        if (!list.length) return;
-                        const head = el('p', 'ovc-emote-set', SET_NAMES[n]);
-                        const box = el('div', 'ovc-emotes'); box.setAttribute('role', 'group'); box.setAttribute('aria-label', `${SET_NAMES[n]} emotes`);
-                        list.forEach((e) => box.appendChild(emoteBtn(e)));
-                        const at = after ? after.nextSibling : panel.firstChild;
-                        panel.insertBefore(head, at); panel.insertBefore(box, head.nextSibling);
-                        after = box;
-                    });
-                }).catch(() => own.remove());
+                    else if (!own.isConnected) panel.prepend(own);
+                    ['7tv', 'bttv', 'ffz'].forEach((n) => renderSet(n, (base && base[n]) || []));
+                };
+                // A read lands only in the open it was asked for: a closed panel (the menu's account switch closes
+                // it, being outside) or a later open drops it, so one account's emotes never show for another. A
+                // private read also needs the session generation it was sent in (an identity change meanwhile drops it).
+                const openNow = (gen) => panel._ovGen === gen && panel.isConnected && !panel.hidden;
+                const readMine = (E, gen) => {
+                    const sgen = mineSession.gen;
+                    const mineAlive = () => openNow(gen) && mineSession.gen === sgen;
+                    E.mine().then((list) => { if (mineAlive()) renderSet('mine', list || []); }).catch(() => { if (mineAlive()) renderSet('mine', []); });
+                };
+                const refreshEmotes = () => {
+                    const gen = (panel._ovGen = (panel._ovGen || 0) + 1);
+                    const alive = () => openNow(gen);
+                    own.textContent = ''; own.remove();
+                    SET_ORDER.forEach(clearSet);
+                    needEmotes().then((E) => {
+                        if (!alive()) return;
+                        panel._ovEmotes = E;
+                        if (E && E.setsBase && E.mine) {
+                            E.setsBase().then((base) => { if (alive()) renderBase(base); }).catch(() => { if (alive()) renderBase({}); });
+                            readMine(E, gen);
+                        } else if (E && E.sets) {
+                            const sgen = mineSession.gen;
+                            E.sets().then((all) => { if (!alive()) return; renderBase(all || {}); if (mineSession.gen === sgen) renderSet('mine', (all && all.mine) || []); }).catch(() => { if (alive()) { renderBase({}); renderSet('mine', []); } });
+                        } else if (E) {
+                            E.list().then((l) => { if (alive()) renderBase({ openvibe: l }); }).catch(() => { if (alive()) renderBase({}); });
+                        } else renderBase({});
+                    }).catch(() => { if (alive()) { renderBase({}); renderSet('mine', []); } });
+                };
+                panel._ovRefreshEmotes = refreshEmotes;
+                // Another person, or none: their rows go now; an open panel asks again for the person now signed in.
+                panel._ovMineReset = (signedIn) => {
+                    clearSet('mine');
+                    const E = panel._ovEmotes;
+                    if (signedIn && !panel.hidden && panel.isConnected && E && E.setsBase && E.mine) readMine(E, panel._ovGen);
+                };
+                emotePanels.add(panel);
+                watchIdentity();
                 EMOJI.forEach((e) => {
-                    const b = el('button'); b.type = 'button'; b.textContent = e; b.setAttribute('aria-label', e);
+                    const b = el('button', 'ovc-emoji-btn'); b.type = 'button'; b.appendChild(emojiCanvas(document, e)); b.setAttribute('aria-label', e);
                     b.addEventListener('click', () => { ctx.insert(e); panel.hidden = true; });
                     panel.appendChild(b);
                 });
                 panel.addEventListener('keydown', (e) => { if (e.key === 'Escape') { panel.hidden = true; button.focus(); } });
                 document.addEventListener('pointerdown', (e) => { if (!panel.hidden && !panel.contains(e.target) && !button.contains(e.target)) panel.hidden = true; });
                 form.appendChild(panel);
+                refreshEmotes();
                 fitPanel(panel, button, form);
                 panel.querySelector('button').focus();
             },
@@ -1388,7 +1702,7 @@
             note.textContent = q ? 'Searching…' : '';
             try {
                 const url = q ? `${GIF_API}/search?q=${encodeURIComponent(q)}` : `${GIF_API}/trending`;
-                const res = await fetch(url, { credentials: 'omit', headers: { Accept: 'application/json' } });
+                const res = await ovFetch(url, { credentials: 'omit', headers: { Accept: 'application/json' } });
                 const data = await res.json().catch(() => ({}));
                 if (mine !== seq) return;
                 if (!res.ok) { note.textContent = res.status === 503 ? 'GIFs are not set up yet.' : 'GIFs could not load right now.'; grid.replaceChildren(); return; }
@@ -1408,7 +1722,7 @@
             panel.hidden = true;
             if (!takesFiles) { ctx.insert(`${g.full_url} `); return; }
             try {
-                const res = await fetch(g.full_url, { credentials: 'omit' });
+                const res = await ovFetch(g.full_url, { credentials: 'omit' });
                 const blob = await res.blob();
                 const name = `${String(g.title || 'gif').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'gif'}.gif`;
                 ctx.add([new File([blob], name, { type: blob.type || 'image/gif' })]);
@@ -1540,7 +1854,7 @@
             if (!list.children.length) { note.hidden = false; note.textContent = 'Searching…'; }
             try {
                 ctl = typeof AbortController === 'function' ? new AbortController() : null;
-                const r = await fetch(`${frame}/api/frame/code/search?q=${encodeURIComponent(q)}&limit=8`, { credentials: 'omit', headers: { accept: 'application/json' }, signal: ctl ? ctl.signal : undefined });
+                const r = await ovFetch(`${frame}/api/frame/code/search?q=${encodeURIComponent(q)}&limit=8`, { credentials: 'omit', headers: { accept: 'application/json' }, signal: ctl ? ctl.signal : undefined });
                 const j = await r.json().catch(() => ({}));
                 if (my !== gen) return;
                 if (!r.ok) throw new Error(j.error || 'Search is unavailable right now');
@@ -1618,17 +1932,63 @@
         let view = 0;
         const leave = () => { if (keep) keep(); keep = null; return ++view; };
         const get = async (path) => {
-            const r = await fetch(base + path, { credentials: 'omit', headers: { accept: 'application/json' } });
+            const r = await ovFetch(base + path, { credentials: 'omit', headers: { accept: 'application/json' } });
             const j = await r.json().catch(() => null);
             if (!r.ok) throw new Error((j && (j.detail || j.title)) || 'OpenVibe Tools did not answer');
             return j;
         };
+        // Plan 355: the tools people make (/api/v1/made-tools) beside the catalogue: your own (every visibility) and the
+        // public ones, run as you (your token, never a cookie) and paid from your own allowance, and "Make a tool" from
+        // your words, saved private. Off unless the page turns it on (data-ovc-made-tools or OV_MADE_TOOLS = true) and
+        // names Tools itself: the Frame passes no person on to Tools.
+        const made = !!own && (form.hasAttribute('data-ovc-made-tools') || root.OV_MADE_TOOLS === true);
+        const site = own ? String(own).replace(/\/+$/, '') : '';
+        let mine = null, making = false;
+        const running = new Set();   // `${person} ${tool}` with a run out: a second press never pays twice
+        const late = new Map();      // an answer that came after the person moved on, shown when they open that tool again
+        /** A request as the person signed in now; `as` (a subject) refuses it before it is sent when the account changed. */
+        const asMe = async (path, init = {}, as = null) => {
+            const t = token(), sub = personOf(t);
+            if (!t || !sub) throw new Error('Sign in to use the tools people make.');
+            if (as && sub !== as) throw new Error('You switched accounts: open the tool again.');
+            const r = await ovFetch(base + path, { ...init, credentials: 'omit', headers: { accept: 'application/json', authorization: `Bearer ${t}`, ...(init.body ? { 'content-type': 'application/json' } : {}) } });
+            const j = await r.json().catch(() => null);
+            return { r, j, sub, said: String((j && ((j.error && (j.error.detail || j.error.title)) || j.detail || j.title)) || `It did not work (${r.status})`).slice(0, 300) };
+        };
+        /** Your own tools (kept a minute for the account that read them), or none when nobody is signed in. */
+        async function loadMine() {
+            const sub = personOf(token());
+            if (!sub) return [];
+            if (mine && mine.sub === sub && Date.now() - mine.at < 60000) return mine.items;
+            const m = await asMe('/made-tools?mine=1', {}, sub);
+            if (!m.r.ok) throw new Error(`Your tools did not load: ${m.said}`);
+            if (personOf(token()) !== sub) throw new Error('You switched accounts: open Tools again.');
+            mine = { sub, at: Date.now(), items: (m.j && Array.isArray(m.j.tools) ? m.j.tools : []).map((x) => ({ ...x, made: 'mine' })) };
+            return mine.items;
+        }
+        /** Made tools for these words (all of yours with none): { items, note }; what did not answer is said, never "none". */
+        async function madeFor(q) {
+            const notes = [];
+            let yours = [], others = [];
+            const words = q.toLowerCase().split(' ').filter(Boolean);
+            try { yours = (await loadMine()).filter((x) => words.every((w) => `${x.name} ${x.summary} ${x.slug}`.toLowerCase().includes(w))); }
+            catch (err) { notes.push(err.message); }
+            if (words.length) {
+                try {
+                    const j = await get(`/made-tools?q=${encodeURIComponent(q)}&limit=12`);
+                    const known = new Set((mine && mine.items || []).map((x) => x.id)), me = personOf(token());
+                    others = (j.tools || []).filter((x) => x && x.id && !known.has(x.id)).map((x) => ({ ...x, made: me && x.owner && x.owner.subject === me ? 'mine' : 'public' }));
+                } catch { notes.push('Tools people made did not answer.'); }
+            }
+            return { items: [...yours.slice(0, 6), ...others], note: notes.join(' ') };
+        }
         const row = (t, onPick) => {
             const b = el('button', 'ovc-repo-row'); b.type = 'button'; b.setAttribute('role', 'option');
             const av = el('span', 'ovc-repo-av'); av.innerHTML = svg(IC.tools); av.setAttribute('aria-hidden', 'true');
             const t1 = el('span', 'ovc-repo-t');
             const name = el('b'); name.textContent = String(t.name || t.id);
-            const sub2 = el('small'); sub2.textContent = String(t.summary || t.description || '');
+            const who = t.made === 'mine' ? (t.visibility === 'private' ? 'Yours, only you see it. ' : 'Yours. ') : t.made ? 'Made by someone. ' : '';
+            const sub2 = el('small'); sub2.textContent = who + String(t.summary || t.description || '');
             t1.append(name, sub2);
             b.append(av, t1);
             b.addEventListener('click', () => onPick(t));
@@ -1642,14 +2002,23 @@
             const field = el('input', 'ovc-repo-q'); field.type = 'search'; field.placeholder = 'Find a tool: word count, dns, qr code, json…'; field.setAttribute('aria-label', 'Find a tool'); field.autocomplete = 'off';
             const list = el('div', 'ovc-repo-list'); list.setAttribute('role', 'listbox'); list.setAttribute('aria-label', 'Tools');
             body.append(field, list);
-            const draw = (tools) => { list.textContent = ''; tools.slice(0, 12).forEach((t) => list.appendChild(row(t, form2))); say2(tools.length ? '' : 'No tool fits that. Try other words.'); };
+            if (made) {
+                const mk = row({ name: 'Make a tool', summary: 'Say what it should do; AI writes it for you' }, maker);
+                mk.classList.add('ovc-tools-make'); mk.removeAttribute('role'); mk.querySelector('.ovc-repo-av').innerHTML = svg(IC.plus);
+                body.appendChild(mk);
+            }
+            const draw = (tools, note = '') => { list.textContent = ''; tools.slice(0, 12).forEach((t) => list.appendChild(row(t, form2))); say2(note || (tools.length ? '' : 'No tool fits that. Try other words.')); };
             const popular = async () => {
+                const extra = made ? madeFor('') : null;
+                let tools = [], note = '';
                 try {
                     const hit = TOOLS_CACHE.get('');
-                    const tools = hit && Date.now() - hit.at < 600000 ? hit.items : ((await get('/tools/popular')).tools || []);
+                    tools = hit && Date.now() - hit.at < 600000 ? hit.items : ((await get('/tools/popular')).tools || []);
                     TOOLS_CACHE.set('', { at: Date.now(), items: tools });
-                    if (at === view && !field.value.trim()) { draw(tools); say2(tools.length ? 'Most used this week. What you wrote goes into the tool; its answer comes back here.' : ''); }
-                } catch { if (at === view) say2('What you wrote goes into the tool; its answer comes back here.'); }
+                    note = tools.length ? 'Most used this week. What you wrote goes into the tool; its answer comes back here.' : '';
+                } catch { note = 'What you wrote goes into the tool; its answer comes back here.'; }
+                const yours = extra ? await extra : { items: [], note: '' };
+                if (at === view && !field.value.trim()) draw([...yours.items, ...tools], yours.note || note);
             };
             const search = async () => {
                 if (at !== view) return;
@@ -1658,7 +2027,9 @@
                 if (q.length < 2) { popular(); return; }
                 const key = q.toLowerCase();
                 const hit = TOOLS_CACHE.get(key);
-                if (hit && Date.now() - hit.at < 600000) { draw(hit.items); return; }
+                const extra = made ? madeFor(q) : null;
+                const withMade = async (items, note = '') => { const m = extra ? await extra : { items: [], note: '' }; if (my === gen && at === view) draw([...m.items, ...items], [note, m.note].filter(Boolean).join(' ')); };
+                if (hit && Date.now() - hit.at < 600000) { await withMade(hit.items); return; }
                 if (!list.children.length) say2('Searching…');
                 try {
                     const j = await get(`/tools?api=true&q=${encodeURIComponent(q)}`);
@@ -1666,8 +2037,12 @@
                     const items = (j.tools || []).filter((t) => t.status !== 'unavailable' && !t.files && t.auth && t.auth.anonymous);
                     TOOLS_CACHE.set(key, { at: Date.now(), items });
                     if (TOOLS_CACHE.size > 60) TOOLS_CACHE.delete(TOOLS_CACHE.keys().next().value);
-                    draw(items);
-                } catch (err) { if (my === gen && at === view) { list.textContent = ''; say2((err && err.message) || 'OpenVibe Tools did not answer'); } }
+                    await withMade(items);
+                } catch (err) {
+                    if (my !== gen || at !== view) return;
+                    if (extra) { await withMade([], (err && err.message) || 'OpenVibe Tools did not answer'); return; }
+                    list.textContent = ''; say2((err && err.message) || 'OpenVibe Tools did not answer');
+                }
             };
             field.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(search, 300); });
             field.addEventListener('keydown', (e) => {
@@ -1690,10 +2065,19 @@
             back.hidden = false; title.textContent = String(t.name || t.id);
             body.textContent = ''; say2('Loading…');
             let d, schema;
-            try { [d, schema] = await Promise.all([get(`/tools/${encodeURIComponent(t.id)}`), get(`/tools/${encodeURIComponent(t.id)}/schema`)]); }
-            catch (err) { if (at === view) say2((err && err.message) || 'That tool did not load'); return; }
+            try {
+                if (t.made) {
+                    // A made tool as the person signed in now (a private one is its owner's alone); its input is its own.
+                    const g = await asMe(`/made-tools/${encodeURIComponent(t.id)}`);
+                    if (!g.r.ok || !g.j) throw new Error(g.r.status === 404 ? 'That tool is gone, or not yours to see.' : g.said);
+                    d = { ...g.j, made: t.made, as: g.sub };
+                    schema = { $defs: { input: d.input && typeof d.input === 'object' ? d.input : { properties: {} } } };
+                } else [d, schema] = await Promise.all([get(`/tools/${encodeURIComponent(t.id)}`), get(`/tools/${encodeURIComponent(t.id)}/schema`)]);
+            } catch (err) { if (at === view) say2((err && err.message) || 'That tool did not load'); return; }
             if (at !== view) return;
-            if (!d.api || d.files || !(d.auth && d.auth.anonymous)) { say2(d.files ? 'This tool takes a file: open it on its page.' : 'This tool needs a sign-in: open it on its page.'); body.appendChild(pageLink(d)); return; }
+            if (!d.made && (!d.api || d.files || !(d.auth && d.auth.anonymous))) { say2(d.files ? 'This tool takes a file: open it on its page.' : 'This tool needs a sign-in: open it on its page.'); body.appendChild(pageLink(d)); return; }
+            const slot = `${d.as || ''} ${d.id || t.id}`;
+            if (d.made && late.has(slot)) { const text = late.get(slot); late.delete(slot); answer(d, text); say2('The answer of your last run, which came after you left it.'); return; }
             const input = (schema && schema.$defs && schema.$defs.input) || { properties: {} };
             const props = input.properties || {};
             const req = new Set(Array.isArray(input.required) ? input.required : []);
@@ -1755,9 +2139,10 @@
                 for (const r of reads) { const [k, v] = r(); if (v !== undefined && v !== '') value[k] = v; }
                 const missing = [...req].filter((k) => keys.includes(k) && value[k] === undefined);
                 if (missing.length) { say2(`Fill in ${missing.map((k) => (props[k] && props[k].title) || human(k)).join(', ')}.`); return; }
+                if (d.made) { runMade(d, value, at, go, slot); return; }
                 go.disabled = true; go.textContent = 'Running…'; say2('');
                 try {
-                    const r = await fetch(`${base}/tools/${encodeURIComponent(d.id)}/run`, { method: 'POST', credentials: 'omit', headers: { 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify({ input: value, wait_ms: 20000 }) });
+                    const r = await ovFetch(`${base}/tools/${encodeURIComponent(d.id)}/run`, { method: 'POST', credentials: 'omit', headers: { 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify({ input: value, wait_ms: 20000 }) });
                     const j = await r.json().catch(() => null);
                     go.disabled = false; go.textContent = 'Run';
                     if (at !== view) return;
@@ -1768,12 +2153,61 @@
                 } catch { go.disabled = false; go.textContent = 'Run'; if (at === view) say2('OpenVibe Tools did not answer. Try again.'); }
             });
             body.appendChild(f);
-            say2(was ? 'Your last input is back.' : filled ? 'What you wrote is in. Run it, then put the answer in your message.' : '');
+            say2([was ? 'Your last input is back.' : filled ? 'What you wrote is in. Run it, then put the answer in your message.' : '', d.made ? 'It runs as you, paid from your allowance.' : ''].filter(Boolean).join(' '));
             const first = f.querySelector('input,textarea,button'); if (first) first.focus();
+        }
+        /** One run of a made tool as the person who opened it: one at a time, and an answer that comes late is kept. */
+        async function runMade(d, value, at, go, slot) {
+            if (running.has(slot)) { say2('It is still running: its answer comes here.'); return; }
+            running.add(slot); go.disabled = true; go.textContent = 'Running…'; say2('');
+            try {
+                const m = await asMe(`/made-tools/${encodeURIComponent(d.id)}/run`, { method: 'POST', body: JSON.stringify({ input: value }) }, d.as);
+                const ok = m.j && m.j.state === 'succeeded';
+                if (ok && at !== view) { late.set(slot, toolAnswer(m.j.result)); if (late.size > 20) late.delete(late.keys().next().value); }
+                if (at !== view) return;
+                if (ok) answer(d, toolAnswer(m.j.result));
+                else say2(m.r.status === 401 ? 'Sign in again to run it.' : m.said);
+            } catch (err) { if (at === view) say2((err && err.message) || 'OpenVibe Tools did not answer. Try again.'); }
+            finally { running.delete(slot); go.disabled = false; go.textContent = 'Run'; }
+        }
+        // 4. Make a tool from your words: AI writes it (as you, paid from your allowance), saved private, then its form.
+        function maker() {
+            const at = leave();
+            back.hidden = false; title.textContent = 'Make a tool';
+            body.textContent = '';
+            const f = el('form', 'ovc-tools-form'); f.noValidate = true;
+            const lab = el('label', 'ovc-tools-field');
+            const cap = el('span'); cap.textContent = 'What should it do?';
+            const c = el('textarea', 'ovc-repo-q ovc-tools-in'); c.rows = 3; c.maxLength = 2000; c.value = String(ctx.value || '').trim().slice(0, 2000);
+            lab.append(cap, c);
+            const bar = el('p', 'ovc-tools-bar');
+            const go = el('button', 'ovt-btn ovc-tools-go'); go.type = 'submit'; go.textContent = 'Make it';
+            const a = el('a', 'ovc-tools-page'); a.textContent = 'More ways'; a.target = '_blank'; a.rel = 'noopener'; a.href = `${site}/make`;
+            bar.append(go, a); f.append(lab, bar); body.appendChild(f);
+            say2('AI writes it from your words, paid from your allowance. It is saved private: only you see it.');
+            f.addEventListener('submit', async (e) => {
+                e.preventDefault();
+                if (making) { say2('Still making the last one.'); return; }
+                const words = c.value.trim();
+                if (words.length < 8) { say2('Say in a sentence what the tool should do.'); return; }
+                making = true; go.disabled = true; go.textContent = 'Making…'; say2('');
+                try {
+                    const dr = await asMe('/made-tools/draft', { method: 'POST', body: JSON.stringify({ description: words }) });
+                    if (!dr.r.ok || !dr.j || !dr.j.body || typeof dr.j.body !== 'object') throw new Error(dr.said);
+                    // Left, or another account now: nothing is saved (asMe refuses a changed account before it sends).
+                    if (at !== view) return;
+                    const mk = await asMe('/made-tools', { method: 'POST', body: JSON.stringify({ ...dr.j.body, visibility: 'private' }) }, dr.sub);
+                    if (mk.r.status !== 201 || !mk.j || !mk.j.id) throw new Error(mk.said);
+                    mine = null;
+                    if (at === view) form2({ id: mk.j.id, name: mk.j.name, made: 'mine' });
+                } catch (err) { if (at === view) say2((err && err.message) || 'OpenVibe Tools did not answer. Try again.'); }
+                finally { making = false; go.disabled = false; go.textContent = 'Make it'; }
+            });
+            c.focus();
         }
         function pageLink(d) {
             const a = el('a', 'ovc-tools-page'); a.textContent = 'Its page'; a.target = '_blank'; a.rel = 'noopener';
-            a.href = Array.isArray(d.hosts) && d.hosts[0] ? `https://${d.hosts[0]}/` : `${base}/`;
+            a.href = d.made ? `${site}/make#${encodeURIComponent(d.id)}` : Array.isArray(d.hosts) && d.hosts[0] ? `https://${d.hosts[0]}/` : `${base}/`;
             return a;
         }
         // 3. Its answer, into the box.
@@ -1797,6 +2231,10 @@
         form.appendChild(panel);
         finder();
     }
+    /** The person a Network token names (its subject_id), read from the token itself; null for none. */
+    function personOf(t) {
+        try { const c = JSON.parse(atob(String(t).split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))); return /^usr_[0-9A-Z]{26}$/.test(c.subject_id) ? c.subject_id : null; } catch { return null; }
+    }
     function tool(id, spec) {
         if (!/^[\w-]{1,30}$/.test(id || '') || !spec) return;
         TOOL[id] = Object.assign({}, TOOL[id] || {}, spec);
@@ -1817,7 +2255,7 @@
     async function loadChoices(frame, task, { fresh = false } = {}) {
         const key = `${frame}|${task}`;
         if (!fresh && choicesCache.has(key)) return choicesCache.get(key);
-        const job = fetch(`${frame}/choices?task=${encodeURIComponent(task)}`, { credentials: 'include', headers: { Accept: 'application/json' } })
+        const job = ovFetch(`${frame}/choices?task=${encodeURIComponent(task)}`, { credentials: 'include', headers: { Accept: 'application/json' } })
             .then((r) => (r.ok ? r.json() : Promise.reject(new Error('Models are unavailable right now.'))))
             .then((d) => {
                 const data = Array.isArray(d.groups) ? d : (() => { const o = d.options || {}; return { recommended: d.recommended, groups: [['openvibe', 'OpenVibe'], ['keys', 'Your keys'], ['machines', 'Your computers']].map(([id, title]) => ({ id, title, rows: o[id] || [] })) }; })();
@@ -1844,6 +2282,7 @@
         styles();
         const name = PRESET[o.preset] ? o.preset : 'post';
         const p = PRESET[name];
+        let foldSheet = null;   // this box's own model/source sheet, not a dialog elsewhere on the page
         const form = el('form', 'ovt-composer ovc-v2');
         form.dataset.preset = name;
         if (o.skin && /^[a-z]{2,16}$/.test(String(o.skin))) form.dataset.ovcSkin = String(o.skin);
@@ -2031,7 +2470,7 @@
             if (runOpts) return runOpts;
             const tok = viewerToken();
             try {
-                const r = await fetch(`${frame}/run-options`, { credentials: tok ? 'omit' : 'include', headers: { Accept: 'application/json', ...(tok ? { Authorization: `Bearer ${tok}` } : {}) } });
+                const r = await ovFetch(`${frame}/run-options`, { credentials: tok ? 'omit' : 'include', headers: { Accept: 'application/json', ...(tok ? { Authorization: `Bearer ${tok}` } : {}) } });
                 if (r.ok) { const d = await r.json(); if (d && Array.isArray(d.agents) && Array.isArray(d.places)) runOpts = d; }
             } catch { /* the short list stands */ }
             return runOpts || fallbackRun();
@@ -2136,7 +2575,11 @@
             };
             ta.addEventListener('input', paint); paint();
         }
-        const setBusy = (on) => { form.classList.toggle('is-busy', !!on); send.disabled = !!on || (!ta.value.trim() && !api.files().length); };
+        const setBusy = (on) => {
+            form.classList.toggle('is-busy', !!on);
+            send.disabled = !form.classList.contains('is-running') && (!!on || (!ta.value.trim() && !api.files().length));
+            paintFold();
+        };
         const values = () => Object.fromEntries([...chips.querySelectorAll('select')].map((sel) => [sel.name, sel.value]));
         // While a run works the send is Stop (the agents portal's box): a click calls onStop, nothing is sent.
         let stopFn = null;
@@ -2146,7 +2589,12 @@
             stopFn = on ? (typeof onStop === 'function' ? onStop : () => {}) : null;
             form.classList.toggle('is-running', !!on);
             if (on) { send.innerHTML = svg(IC.stop); send.classList.add('ovt-send--round'); send.setAttribute('aria-label', 'Stop'); send.title = 'Stop'; send.disabled = false; }
-            else { send.innerHTML = sendFace; send.classList.toggle('ovt-send--round', !p.send); send.setAttribute('aria-label', sendLabel); send.title = ''; api.refresh(); }
+            else {
+                send.innerHTML = sendFace; send.classList.toggle('ovt-send--round', !p.send); send.setAttribute('aria-label', sendLabel); send.title = '';
+                if (form.classList.contains('is-busy')) send.disabled = true;
+                api.refresh();
+            }
+            paintFold();
         };
         // One bar above the box at a time: "Editing your message" or "Replying to …" (openvibe.design rule 138: a
         // message's actions are a cluster at its corner, and what they start is said here, in the box).
@@ -2156,6 +2604,7 @@
             if (bar) { bar.remove(); bar = null; }
             form.classList.remove('is-editing', 'is-replying');
             if (f) f();
+            paintFold();
         };
         const showBar = (icon, title, detail, onClose, kind) => {
             clearBar();
@@ -2168,6 +2617,7 @@
             bar.append(t, d, x);
             body.insertBefore(bar, head.parentNode === body ? head.nextSibling : body.firstChild);
             barClose = onClose;
+            paintFold();
         };
         const sendFaceOf = () => { send.innerHTML = sendFace; send.classList.toggle('ovt-send--round', !p.send); send.setAttribute('aria-label', sendLabel); send.title = ''; };
         const edit = (spec = {}) => {
@@ -2221,13 +2671,17 @@
             const dlg = el('dialog', 'ovc-sheet'); dlg.setAttribute('aria-label', title);
             dlg.innerHTML = `<div class="ovc-sheet-h"><b></b><button type="button" class="ovc-bar-x" aria-label="Close">${svg(IC.x)}</button></div><div class="ovc-sheet-b"></div>`;
             dlg.querySelector('b').textContent = title;
-            const close = () => { try { dlg.close(); } catch { /* closed */ } dlg.remove(); };
+            foldSheet = dlg;
+            const endFold = () => { if (foldSheet === dlg) { foldSheet = null; paintFold(); } };
+            const close = () => { try { dlg.close(); } catch { /* closed */ } dlg.remove(); endFold(); };
+            dlg.addEventListener('close', endFold);
             dlg.querySelector('.ovc-bar-x').addEventListener('click', close);
             dlg.addEventListener('click', (e) => { if (e.target === dlg) close(); });
             dlg.addEventListener('cancel', (e) => { e.preventDefault(); close(); });
             document.body.appendChild(dlg);
             build(dlg.querySelector('.ovc-sheet-b'), close);
             if (typeof dlg.showModal === 'function') dlg.showModal(); else dlg.setAttribute('open', '');
+            paintFold();
             return dlg;
         }
         function openModels() {
@@ -2418,13 +2872,14 @@
         }
         // Ask or Do through the Frame: start the run, then follow its events (AG-UI) into the card.
         async function viaFrame(value, ctl) {
-            const r = await fetch(`${frame}/${value.verb}`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(value) });
+            const r = await ovFetch(`${frame}/${value.verb}`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(value) });
             const d = await r.json().catch(() => ({}));
             if (!r.ok || !d.run) throw new Error(d.detail || d.error || (r.status === 401 ? 'Sign in to ask.' : 'Could not ask right now.'));
             const events = d.events || `${frame.replace(/\/api\/frame\/?$/, '')}/api/v1/runs/${encodeURIComponent(d.run)}/events`;
-            if (typeof EventSource !== 'function') return;
+            const eventsUrl = ovNetworkUrl(events);
+            if (typeof EventSource !== 'function' || eventsUrl === null) return;
             await new Promise((resolve) => {
-                const es = new EventSource(events, { withCredentials: true });
+                const es = new EventSource(eventsUrl, { withCredentials: true });
                 const end = () => { es.close(); resolve(); };
                 es.onmessage = (m) => {
                     let ev = null; try { ev = JSON.parse(m.data); } catch { return; }
@@ -2497,7 +2952,42 @@
                 setBusy(false);
                 finishDraft(!keep);
                 api.refresh();
+                if (!keep) setTimeout(() => paintFold(true), 0);
             });
+        }
+        // The empty post folds when left alone. Only this box's open trays, picker anchors or listening mic
+        // hold it open; a separate dialog elsewhere must not. A folded Mic/Add keeps pointer focus from moving
+        // its target before click, including on browsers that synthesize the click after a later touch task.
+        function paintFold(force) {
+            if (name !== 'post') return;
+            const empty = !ta.value.trim() && !api.files().length;
+            const held = !!(bar || editing || replying || foldSheet?.isConnected) || form.classList.contains('is-running') || form.classList.contains('is-busy')
+                || !!form.querySelector('.ovc-mic[aria-pressed="true"], .ovc-more[aria-expanded="true"], .ovc-chip[aria-expanded="true"]');
+            const inside = form.contains(document.activeElement);
+            const folded = empty && !held && (force || !inside);
+            form.classList.toggle('ovc-folded', folded);
+            const want = folded ? 1 : (p.rows || 1);
+            if (ta.rows !== want) ta.rows = want;
+        }
+        if (name === 'post') {
+            form.addEventListener('pointerdown', (e) => {
+                if (e.button === 0 && form.classList.contains('ovc-folded') && e.target.closest?.('.ovc-mic, .ovc-more')) e.preventDefault();
+            }, true);
+            form.addEventListener('focusin', () => paintFold());
+            form.addEventListener('focusout', () => setTimeout(() => paintFold(), 0));
+            form.addEventListener('input', () => paintFold());
+            form.addEventListener('ovc:file-added', () => paintFold());
+            form.addEventListener('ovc:file-removed', () => paintFold());
+            form.addEventListener('reset', () => setTimeout(() => paintFold(), 0));
+            // Enhance's tools and OpenVibePicker publish their state on the owning button/chip. Observe it after
+            // activation rather than guessing from focus (a touch can open a tray without focusing its trigger).
+            const toolsState = typeof MutationObserver === 'function' ? new MutationObserver(() => paintFold()) : null;
+            if (toolsState) {
+                toolsState.observe(form, { subtree: true, attributes: true, attributeFilter: ['aria-expanded', 'aria-pressed'] });
+                const destroy = api.destroy;
+                api.destroy = () => { toolsState.disconnect(); destroy(); };
+            }
+            paintFold();
         }
         return Object.assign(api, { form, text: ta, send, note, setBusy, setRunning, values, edit, reply, bar: contextBar, clearBar, editing: () => !!editing,
             verb: () => verb, setVerb, model: () => model, sources: () => [...sources], answer });
@@ -2570,10 +3060,20 @@
     }
     function scan(scope) { (scope || document).querySelectorAll('[data-ovt-composer], [data-ovc]').forEach((f) => enhance(f)); }
 
+    // Who wrote a picture's description (plan 115: an AI description that was wrong read as the poster's own words):
+    // 'ai' when it is what Caption it gave for that picture (any of its taps), 'person' when it is other words (theirs,
+    // or AI's that they changed), '' when there is none. Compared as a post sends it: one line, at most 300 characters.
+    const saidAlt = (s) => String(s == null ? '' : s).replace(/\s+/g, ' ').trim().slice(0, 300);
+    function altSource(written, ai) {
+        const w = saidAlt(written);
+        if (!w) return '';
+        return [].concat(ai || []).some((a) => saidAlt(a) === w) ? 'ai' : 'person';
+    }
+
     // 4.267.0: a file to Media's composer attachments as the signed-in person (the menu's DMs send their files this way):
     // uploadToMedia(file, onProgress, signal) → { id: 'att_…', attachment }.
-    root.OpenVibeComposer = { uploadToMedia: (file, onProgress, signal) => mediaUpload(file, onProgress, signal), enhance, mount, tool, mod, scan, configure, presets: () => Object.keys(PRESET), tools: () => Object.keys(TOOL), settings: openSettings, get prefs() { return Object.assign({}, prefs); }, setPrefs };
-    if (typeof module === 'object' && module.exports) module.exports = { enhance, mount, tool, mod, scan, configure };
+    root.OpenVibeComposer = { uploadToMedia: (file, onProgress, signal) => mediaUpload(file, onProgress, signal), enhance, mount, tool, mod, scan, configure, presets: () => Object.keys(PRESET), tools: () => Object.keys(TOOL), settings: openSettings, altSource, get prefs() { return Object.assign({}, prefs); }, setPrefs };
+    if (typeof module === 'object' && module.exports) module.exports = { enhance, mount, tool, mod, scan, configure, altSource };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => scan(), { once: true }); else scan();
     document.addEventListener('ov:boost:load', () => { live.forEach((c) => { if (!c.form.isConnected) c.destroy(); }); scan(); });
     pull();

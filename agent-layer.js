@@ -10,6 +10,117 @@ const md = s => String(s || '').replace(/\\/g, '\\\\').replace(/([\[\]*_`])/g, '
 // Markdown v2 (plan-agent-web item 02): the content signal every twin declares — header, frontmatter and
 // robots.txt (seo.js) all say the same words — and the token estimate both carry, so they always agree.
 const SIGNAL = 'search=yes, ai-input=yes, ai-train=yes';
+// The same words for a page whose person said no to AI training (seo.mayTrain: `train` given and not true).
+const NO_TRAIN_SIGNAL = 'search=yes, ai-input=yes, ai-train=no';
+const { noAi, mayTrain } = require('./seo');
+// A site may set a page's own Content-Signal (render() → { signal }, a header a route set before the layer, or the header of
+// the site's own page a copy is made from). Each use it names is kept, a "no" from any of them wins, and a page that says no
+// to training says ai-train=no whatever the site wrote. A value that cannot be read (garbled, empty, or null from a lookup that
+// failed) is not a yes: it counts as this one.
+const UNREADABLE_SIGNAL = 'search=yes, ai-input=no, ai-train=no';
+const hasSignal = (o) => Boolean(o) && Object.prototype.hasOwnProperty.call(o, 'signal');
+function readSignal(value) {
+    if (typeof value !== 'string' && !(Array.isArray(value) && value.length && value.every((v) => typeof v === 'string'))) return null;
+    const uses = new Map();
+    for (const part of [].concat(value).join(',').split(',')) {
+        const m = /^\s*([a-z][a-z0-9-]{0,31})\s*=\s*(yes|no)\s*$/i.exec(part);
+        if (!m) return null;
+        const [key, said] = [m[1].toLowerCase(), m[2].toLowerCase()];
+        if (uses.get(key) !== 'no') uses.set(key, said);
+    }
+    return uses;
+}
+/** The one Content-Signal for a page: the site's values (none: the default yes), merged so a "no" wins, ai-train=no unless it may train. */
+function contentSignal(given, train) {
+    const uses = given.length ? new Map() : readSignal(SIGNAL);
+    for (const value of given) {
+        for (const [key, said] of readSignal(value) || readSignal(UNREADABLE_SIGNAL)) if (uses.get(key) !== 'no') uses.set(key, said);
+    }
+    if (!train) uses.set('ai-train', 'no');
+    return [...uses].map(([key, said]) => `${key}=${said}`).join(', ');
+}
+const signalFor = (page, train = mayTrain(page)) => contentSignal(hasSignal(page) ? [page.signal] : [], train);
+/** X-Robots-Tag gets noai, noimageai as a value of its own, so a bot-scoped value the route set ("googlebot: noindex") stays scoped. */
+function noTraining(res) {
+    const had = [].concat(res.getHeader('X-Robots-Tag') ?? []).map(String).filter(Boolean);
+    const unscoped = (v) => !/^\s*[a-z0-9_-]+\s*:/i.test(v) && noAi(v) === v.split(',').map((d) => d.trim()).filter(Boolean).join(', ');
+    if (!had.some(unscoped)) res.setHeader('X-Robots-Tag', had.length ? [...had, noAi('')] : noAi(''));
+}
+/**
+ * May the people who wrote a page be used for AI training? `aiTraining` is openvibe-sdk/ai-training's reader (anything with its
+ * filter()); `authors` the page's OpenVibe.Network user ids (one id or a list). → true only when every author is on, or the page names
+ * nobody ([]). False when anyone is off or unknown, an entry is not a string (a lookup that failed), there is no reader, or the reader
+ * failed: a doubt is a no. The answer is read on every call, so a person who turned the switch off is a no on the next page.
+ */
+async function authorsMayTrain(aiTraining, authors) {
+    if (authors == null) return false;
+    const list = [...new Set([].concat(authors))];
+    if (!list.length) return true;
+    if (!list.every((a) => typeof a === 'string' && a) || !aiTraining || typeof aiTraining.filter !== 'function') return false;
+    try {
+        const on = await aiTraining.filter(list);
+        return Array.isArray(on) && list.every((a) => on.includes(a));
+    } catch {
+        return false;
+    }
+}
+/** An attribute's text as a browser reads it: content="index,&#32;noai" is "index, noai". */
+function attrText(raw) {
+    raw = String(raw ?? '');
+    if (!raw.includes('&')) return raw;
+    const doc = parseHTML(`<html><head><meta content="${raw.replace(/"/g, '&quot;')}"></head></html>`).document;
+    return doc.querySelector('meta').getAttribute('content') ?? raw;
+}
+/** Which of noai, noimageai a robots value (decoded) does not have yet. */
+const missingAi = (value) => noAi('').split(', ').filter((d) => !String(value).split(',').some((v) => v.trim().toLowerCase() === d));
+// An attribute name starts after a space, a quote or a slash, so data-name="robots" or data-content="…" is not read as one.
+const ROBOTS_META = /<meta\b(?=[^>]*(?<=[\s"'/])name\s*=\s*["']?robots(?=["'\s/>]))[^>]*>/gi;
+const CONTENT_ATTR = /(?<=[\s"'/])content\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/i;
+// Where a new robots meta goes when the page has none: inside <head>, even when the page leaves out </head> or <head> (HTML allows
+// both). In front of <!doctype html> it would put the page in quirks mode.
+const HEAD_SPOTS = [[/<\/head\s*>/i, 'before'], [/<head\b[^>]*>/i, 'after'], [/<html\b[^>]*>/i, 'after'], [/<!doctype\b[^>]*>/i, 'after']];
+/** The page's robots meta with noai, noimageai in it: each robots meta gets them, or one is added in <head>. */
+function noTrainingMeta(html) {
+    let found = false;
+    const out = String(html).replace(ROBOTS_META, (tag) => {
+        const m = tag.match(CONTENT_ATTR);
+        if (!m) return tag;
+        found = true;
+        // The value is HTML as the page wrote it (&amp; stays &amp;), kept in its own quotes; an unquoted one is put in double quotes.
+        // Only what the decoded value lacks is added: content="index,&#32;noai" already says noai.
+        const add = (raw) => { const miss = missingAi(attrText(raw)); return miss.length ? [String(raw).trim(), ...miss].filter(Boolean).join(', ') : raw; };
+        return tag.replace(CONTENT_ATTR, () => (m[2] != null ? `content='${add(m[2])}'` : `content="${add(m[1] ?? m[3])}"`));
+    });
+    if (found) return out;
+    const meta = `<meta name="robots" content="${noAi('')}">`;
+    for (const [spot, side] of HEAD_SPOTS) {
+        const at = out.match(spot);
+        if (at) return side === 'before' ? out.slice(0, at.index) + `${meta}\n` + out.slice(at.index)
+            : out.slice(0, at.index + at[0].length) + meta + out.slice(at.index + at[0].length);
+    }
+    return meta + out;
+}
+/** Did the page say no to AI training itself, by its X-Robots-Tag or its robots meta (noai or noimageai)? */
+function saysNoAi(html, header) {
+    const no = (v) => /(?:^|[\s,:])no(?:image)?ai(?=$|[\s,])/i.test(String(v || ''));
+    if ([].concat(header ?? []).some(no)) return true;
+    return (String(html || '').match(ROBOTS_META) || []).some((tag) => { const m = tag.match(CONTENT_ATTR); return m && no(attrText(m[1] ?? m[2] ?? m[3])); });
+}
+// A robots meta for every crawler or for one (googlebot, bingbot): each one's noindex keeps the page out of an index.
+const ROBOTS_NAME = /^(?:robots|[a-z0-9_-]*bot)$/i;
+const NOINDEX = /(?:^|[\s,;:])(?:noindex|none)(?=$|[\s,;])/i;
+/** Does the page keep itself out of search indexes, by its X-Robots-Tag (for every crawler or one) or a robots meta (noindex or none)?
+ *  The meta is read from the parsed page, as a crawler reads it: one in a comment, a script, a style, a textarea, a <template> or an
+ *  <svg>/<math> is text or inert markup, not the page's robots meta. */
+function saysNoIndex(html, header) {
+    if ([].concat(header ?? []).some((v) => NOINDEX.test(String(v || '')))) return true;
+    html = String(html || '');
+    // No word that could say it anywhere (entities included): nothing to parse.
+    if (!/noindex|none|&/i.test(html)) return false;
+    const { document } = parseHTML(html);
+    return [...document.querySelectorAll('meta[name][content]')].some((m) => !m.closest('template, svg, math')
+        && ROBOTS_NAME.test(String(m.getAttribute('name')).trim()) && NOINDEX.test(m.getAttribute('content')));
+}
 const estimateTokens = (text) => Math.ceil(String(text || '').length / 4);
 // The body both token counts measure: frontmatter plus the blank separator line after it excluded.
 const afterFrontmatter = (body) => String(body).replace(/^---\n[\s\S]*?\n---\n\n?/, '');
@@ -32,7 +143,8 @@ function agentManifest(descriptor = {}, overrides = {}) {
         api: abs(d.api), openapi: abs(d.openapi),
         mcp: d.mcp ? { transport: 'streamable-http', ...d.mcp, url: abs(d.mcp.url) } : undefined,
         docs: abs(d.docs), llms: abs(d.llms || (home && '/llms.txt')),
-        llmsFull: abs(d.llmsFull || (home && '/llms-full.txt')), sitemap: abs(d.sitemap || (home && '/sitemap.xml')),
+        // A site that has no full-text file of its own says so (`llmsFull: false`): nothing is advertised that 404s.
+        llmsFull: d.llmsFull === false ? undefined : abs(d.llmsFull || (home && '/llms-full.txt')), sitemap: abs(d.sitemap || (home && '/sitemap.xml')),
         ...(home && search ? { search: abs(search) } : {}),
         policy: { robots: 'https://openvibe.network/bot.json', ...d.policy },
     };
@@ -48,22 +160,36 @@ function linkHeaderTags(canonical, llms = '/llms.txt') {
     };
 }
 
-function markdownTwin({ html, title, canonical, updated = null, agents = null }) {
+function markdownTwin(input) {
+    let { html, title } = input;
+    const { canonical, updated = null, agents = null } = input;
     const { document } = parseHTML(html);
     title = title || document.querySelector('title')?.textContent || '';
     const walk = node => {
         if (node.nodeType === 3) return md(node.textContent.replace(/\s+/g, ' '));
         if (node.nodeType !== 1) return '';
         const tag = node.localName;
+        // A breadcrumb trail is where the page sits, not a menu: it is kept, as one line below.
+        const isTrail = tag === 'nav' && (/breadcrumb/i.test(node.getAttribute('aria-label') || '') || /\b(?:ov-breadcrumbs|oc-crumbs)\b/.test(node.getAttribute('class') || ''));
+        // What the page hides is hidden here too, a trail included.
+        if (node.hasAttribute('hidden') || node.getAttribute('aria-hidden') === 'true') return '';
         // Controls are not content: buttons, inputs, icons, players, and a card's ⋯ menu (Save, Share) say nothing to a reader.
-        if (['script', 'style', 'template', 'nav', 'footer', 'button', 'svg', 'select', 'input', 'textarea', 'video', 'audio', 'dialog'].includes(tag)
-            || node.hasAttribute('hidden') || node.getAttribute('aria-hidden') === 'true' || (tag === 'details' && /\bovk-more\b/.test(node.getAttribute('class') || ''))) return '';
+        if (!isTrail && (['script', 'style', 'template', 'nav', 'footer', 'button', 'svg', 'select', 'input', 'textarea', 'video', 'audio', 'dialog'].includes(tag)
+            || (tag === 'details' && /\bovk-more\b/.test(node.getAttribute('class') || '')))) return '';
         // Pieces the page sets side by side with no space between them (a card's who · count · when, a tile's name and
         // line) keep a space between them, so "Maticus12 viewsTue" reads "Maticus 12 views Tue".
         const inside = () => Array.from(node.childNodes).reduce((out, child) => {
             const piece = walk(child);
             return out && piece && child.nodeType === 1 && !['sup', 'sub', 'mark', 'wbr', 'abbr'].includes(child.localName) && !/\s$/.test(out) && !/^\s/.test(piece) && !/[([]$/.test(out) ? `${out} ${piece}` : out + piece;
         }, '');
+        // The trail as one line, links and all, so a twin says where the page sits too.
+        if (isTrail) {
+            // Each item by its own words: a trail written as nested lists names every step once, not once per level.
+            const own = (li) => { const c = li.cloneNode(true); for (const sub of Array.from(c.children)) if (sub.localName === 'ul' || sub.localName === 'ol') sub.remove(); return walk(c).trim(); };
+            const items = Array.from(node.querySelectorAll('li')).map(own).filter(Boolean);
+            const line = items.length ? items.join(' / ') : inside().trim();
+            return line ? `\n\n${line}\n\n` : '';
+        }
         if (/^h[1-6]$/.test(tag)) return `\n\n${'#'.repeat(Number(tag[1]))} ${inside().trim()}\n\n`;
         if (tag === 'a') return node.hasAttribute('href') ? `[${inside()}](${destination(node.getAttribute('href'))})` : inside();
         if (tag === 'img') return `![${md(node.getAttribute('alt') || '')}](${destination(node.getAttribute('src') || '')})`;
@@ -105,7 +231,7 @@ function markdownTwin({ html, title, canonical, updated = null, agents = null })
     const content = walk(document.querySelector('main') || document.body).replace(/\n[ \t]+\n/g, '\n\n').replace(/\n{3,}/g, '\n\n').trim();
     const forAgents = agents ? '\n\n' + require('./agent-hospitality').forAgents({ descriptor: agents, canonical, title, updated }) + '\n' : '';
     const rest = `# ${md(title)}\n\nHTML: [${md(title || 'Original page')}](${destination(canonical)})\n\n${content}\n` + forAgents;
-    return `---\ntitle: ${JSON.stringify(title)}\ncanonical: ${JSON.stringify(canonical)}\nupdated: ${JSON.stringify(updated)}\nsignal: ${SIGNAL}\ntokens: ${estimateTokens(rest)}\n---\n\n${rest}`;
+    return `---\ntitle: ${JSON.stringify(title)}\ncanonical: ${JSON.stringify(canonical)}\nupdated: ${JSON.stringify(updated)}\nsignal: ${signalFor(input, mayTrain(input) && !saysNoAi(html))}\ntokens: ${estimateTokens(rest)}\n---\n\n${rest}`;
 }
 
 // Where a page sends someone it wants to know first. It has no public page, so no twin: a crawler was sent on to /auth/login.md (4.370.1).
@@ -140,16 +266,25 @@ function publicPage(req, path) {
             const drop = (value) => { res.resume(); resolve(value); };
             if (status >= 300 && status < 400 && res.headers.location) return drop({ status, location: res.headers.location });
             if (status === 404 || status === 410) return drop({ status });
+            // A page that refuses a visitor refuses its twin the same way (Ask 39): 401 stays 401, not a 404.
+            if (status === 401 || status === 403) return drop({ status, refused: true });
             if (status !== 200 || !/^text\/html\b/i.test(res.headers['content-type'] || '')) return drop(null);
             // Public: the page may be kept by anyone, or it tells search engines to index it (4.370.1: Community and Space send every page
             // "private, no-store" with "index, follow" in it). A page that says neither has no twin.
             const kept = !/\b(?:private|no-store)\b/i.test(res.headers['cache-control'] || 'private');
-            if (!kept && /\bnoindex\b|\bnone\b/i.test(res.headers['x-robots-tag'] || '')) return drop(null);
+            // A page kept out of search indexes has no copy for them either, however it is cached.
+            if (saysNoIndex('', res.headers['x-robots-tag'])) return drop(null);
             const parts = []; let size = 0;
             res.on('data', (c) => { size += c.length; if (size > AUTO_MAX_BYTES) { ask.destroy(); resolve(null); } else parts.push(c); });
             res.on('end', () => {
                 const html = Buffer.concat(parts).toString('utf8');
-                return resolve(!kept && !INDEXED.test(html) ? null : { status, html, kept, updated: res.headers['last-modified'] ? new Date(res.headers['last-modified']).toISOString() : null });
+                if (saysNoIndex(html)) return resolve(null);
+                if (!kept && !INDEXED.test(html)) return resolve(null);
+                // A page that says no to AI training (its header or its robots meta) has a twin that says no too.
+                return resolve({ status, html, kept, updated: res.headers['last-modified'] ? new Date(res.headers['last-modified']).toISOString() : null,
+                    ...(saysNoAi(html, res.headers['x-robots-tag']) ? { train: false } : {}),
+                    // The page's own Content-Signal goes on its copy too.
+                    ...(res.headers['content-signal'] !== undefined ? { signal: res.headers['content-signal'] } : {}) });
             });
             res.on('error', () => resolve(null));
         });
@@ -293,6 +428,12 @@ function searchTwinFor(url, result = null) {
     return twin.href;
 }
 
+/** A hit whose page (or its nested document) passes `train` and anything but true: its person said no to AI training. */
+function searchResultNoTrain(result) {
+    if (!result || typeof result !== 'object') return false;
+    return [result, result.document, result.doc].some((r) => r && typeof r === 'object' && !mayTrain(r));
+}
+
 /** Explain rows by scope: searched (ok, even with no hits), skipped (with Search's reason), failed, and asked-for scopes never reported. */
 function searchExplainNotes(answer, requested = []) {
     const explain = answer && answer.route && Array.isArray(answer.route.explain) ? answer.route.explain : [];
@@ -396,6 +537,7 @@ function searchMarkdown(q, results, answer = null, context = {}) {
             .replace(/</g, '&lt;').replace(/>/g, '&gt;');
         body.push(`## ${target}${score}`, '');
         if (title) body.push(`**${title.replace(/[*_`\[\]]/g, '\\$&')}**`, '');
+        if (searchResultNoTrain(r)) body.push(`> Content-Signal: ${NO_TRAIN_SIGNAL}`, '');
         if (passage) body.push(passage, '');
         body.push('---', '');
     }
@@ -866,7 +1008,68 @@ async function handleSearch(req, res, url, { manifest, descriptor = {}, cfg = {}
     if (!answer || !Array.isArray(answer.results)) return markdown(503, '# Search is unavailable\n\nThe site index answered unexpectedly.\n', { retryAfter: 30 });
     let results = answer.results.filter((r) => r && typeof r === 'object' && typeof r.url === 'string' && r.url);
     if (site) results = results.filter((r) => searchHostMatches(resultHost(r), site));
-    return markdown(200, searchMarkdown(q, results.slice(0, limit), answer, { scopes }));
+    const shown = results.slice(0, limit);
+    // One passage whose person said no to AI training makes the whole answer say no, in its header too. noTraining adds
+    // noai, noimageai beside an X-Robots-Tag the site set before (a noindex stays), as the twins do.
+    if (shown.some(searchResultNoTrain)) {
+        res.setHeader('Content-Signal', NO_TRAIN_SIGNAL);
+        noTraining(res);
+    }
+    return markdown(200, searchMarkdown(q, shown, answer, { scopes }));
+}
+
+/**
+ * One address with two answers says so to every cache (Ask 39): Vary gets Accept when the headers go out, so a page the
+ * site's own route answers (Tools, Video and Help sent their HTML without it on 12-23) carries it too, whatever that route
+ * set or passed to writeHead. `Vary: *` is left alone.
+ */
+const VARY_ACCEPT = Symbol('ovVaryAccept');
+function varyAccept(res) {
+    if (res.headersSent || res[VARY_ACCEPT]) return;
+    res[VARY_ACCEPT] = true;
+    const join = (value) => {
+        const parts = String(value == null ? '' : value).split(',').map((v) => v.trim()).filter(Boolean);
+        return parts.includes('*') || parts.some((v) => v.toLowerCase() === 'accept') ? parts.join(', ') : [...parts, 'Accept'].join(', ');
+    };
+    const isVary = (name) => String(name).toLowerCase() === 'vary';
+    const writeHead = res.writeHead;
+    res.writeHead = function (...args) {
+        const at = args.findIndex((a, i) => i > 0 && a && typeof a === 'object');
+        const given = at > 0 ? args[at] : null;
+        // The route's headers are its own: a frozen or shared object, or an array it reuses, is copied, never changed.
+        if (Array.isArray(given) && given.length && Array.isArray(given[0])) {
+            // [[name, value], …]: Node takes these as they are only while nothing was set before, so Vary goes in here
+            // (a setHeader would make that same writeHead throw; it did, a 500, with x-powered-by off).
+            const last = given.map((p) => isVary(p && p[0])).lastIndexOf(true);
+            args[at] = last < 0 ? [...given, ['Vary', join(this.getHeader('Vary'))]]
+                : given.map((p, i) => (i === last ? [p[0], join(given.filter((q) => isVary(q && q[0])).map((q) => q[1]).join(', '))] : p));
+        } else if (Array.isArray(given) && given.some((v, i) => i % 2 === 0 && isVary(v))) {
+            // [name, value, …]: Node drops what was set before for each name it lists, so a Vary here is the whole Vary.
+            const names = given.map((v, i) => i % 2 === 0 && isVary(v));
+            const last = names.lastIndexOf(true);
+            const all = join(given.filter((_, i) => names[i - 1]).join(', '));
+            args[at] = given.map((v, i) => (i === last + 1 ? all : v));
+        } else if (given && !Array.isArray(given) && Object.keys(given).some(isVary)) {
+            const key = Object.keys(given).find(isVary);
+            args[at] = { ...given, [key]: join(given[key]) };
+        } else if (!this.headersSent) this.setHeader('Vary', join(this.getHeader('Vary')));
+        return writeHead.apply(this, args);
+    };
+}
+
+/** The /docs/agents page as a whole Frame page (Kit rows), or null for a site with no API. */
+function agentDocsPage(manifest, descriptor) {
+    const doc = require('./agent-hospitality').agentDocs(manifest);
+    if (!doc) return null;
+    const kit = require('./kit');
+    const body = `<main class="ovk-page">${kit.pageHead({ icon: 'robot', title: doc.title, lede: doc.lede })}`
+        + doc.sections.map((s) => kit.section({ title: s.title, body: kit.list(s.rows.map((r) => kit.row(r))) })).join('') + '</main>';
+    const html = require('./shell').page({
+        name: manifest.name || 'OpenVibe', service: descriptor.id, title: `${doc.title} · ${manifest.name || 'OpenVibe'}`, description: doc.lede,
+        canonical: new URL(require('./agent-hospitality').DOCS_PATH, manifest.home).href,
+        head: `<link rel="stylesheet" href="${esc(require('./serve').url('kit.css'))}">`, body,
+    });
+    return { html, title: `${doc.title} · ${manifest.name || 'OpenVibe'}` };
 }
 
 /**
@@ -876,13 +1079,30 @@ async function handleSearch(req, res, url, { manifest, descriptor = {}, cfg = {}
  * `search` configures the per-site /.well-known/search facade (defaults to SEARCH_INTERNAL_URL/OV_SEARCH_INTERNAL_URL, scoped to
  * this site's host; pass { crossSite: true } for Network/Search hosts or false to turn the route off). A site's own route for
  * /.well-known/search (a literal path, before or after this mount) keeps the methods it declares; the facade answers the rest.
+ * `aiTraining` is openvibe-sdk/ai-training's reader: a page that render() returns with `authors` (Network user ids) says no to AI training
+ * when any author turned it off or cannot be read (authorsMayTrain). A page that names no `authors` is not asked about.
  */
-function mount(app, { descriptor = {}, render, auto = true, search = null, classifyTwin } = {}) {
+function mount(app, { descriptor = {}, render, auto = true, search = null, classifyTwin, aiTraining = null } = {}) {
+    if (aiTraining != null && typeof aiTraining.filter !== 'function') throw new TypeError('agentLayer.mount: aiTraining must be an openvibe-sdk/ai-training reader');
     const manifest = agentManifest(descriptor, search === false ? { search: false } : {});
     const searchLimiter = createSearchLimiter();
     // Every twin ends with what an agent can do here and where to go next (4.462.0); `forAgents: false` leaves it off.
     const agents = descriptor.forAgents === false ? null : { ...descriptor, home: manifest.home };
     const mcpCard = JSON.stringify(require('./agent-hospitality').mcpCard({ ...descriptor, home: manifest.home }));
+    // /docs/agents on a site with an API (Ask 39); the site's own literal route for it wins, as for /.well-known/search.
+    const DOCS = require('./agent-hospitality').DOCS_PATH;
+    let docsPage;
+    const docsFor = (req, path) => {
+        if (path.replace(/\/+$/, '') !== DOCS || descriptor.forAgents === false) return null;
+        if (docsPage === undefined) docsPage = agentDocsPage(manifest, descriptor);
+        if (!docsPage) return null;
+        const owned = (stack, at) => searchRouteOwned(stack, at, req.method, layer);
+        if (owned(searchStackOf(app), DOCS)) return null;
+        const top = req.app && !req.app.parent ? searchStackOf(req.app) : null;
+        let full = DOCS;
+        try { full = new URL(req.originalUrl || req.url, 'https://agent.invalid').pathname.replace(/\.md$/, ''); } catch { /* the local path */ }
+        return top && top !== searchStackOf(app) && owned(top, full) ? null : docsPage;
+    };
     let running = 0;
     const line = [];
     // Four pages are read at once; the rest wait their turn (4.370.0). Until then the fifth was answered 404, which tells a crawler
@@ -898,14 +1118,15 @@ function mount(app, { descriptor = {}, render, auto = true, search = null, class
         });
     };
     const done = () => { const next = line.shift(); if (next) next.go(); else running -= 1; };
-    // The body with its tag, or a 304 for a reader who has this one already.
-    const tagged = (req, res, kind, body) => {
-        const tag = `W/"${kind}-${crypto.createHash('sha1').update(body).digest('base64url').slice(0, 22)}"`;
+    // The body with its tag, or a 304 for a reader who has this one already. `also` is what the answer says beside its body (an
+    // HTML page's own Content-Signal): a page whose signal changed is not confirmed with a 304 for the copy read before.
+    const tagged = (req, res, kind, body, also = '') => {
+        const tag = `W/"${kind}-${crypto.createHash('sha1').update(body).update(also ? `\n${also}` : '').digest('base64url').slice(0, 22)}"`;
         res.setHeader('ETag', tag);
         if (String(req.headers['if-none-match'] || '').split(/,\s*/).some((t) => t === tag || t === '*')) { res.statusCode = 304; res.removeHeader('Content-Type'); return res.end(); }
         return res.end(req.method === 'HEAD' ? undefined : body);
     };
-    const send = (req, res, body, { negotiated, canonical }) => {
+    const send = (req, res, body, { negotiated, canonical, page }) => {
         // The page itself is the one to index: a twin says so, or search engines count it as a duplicate.
         if (canonical) res.setHeader('Link', [res.getHeader('Link'), `<${canonical.replace(/[<>"\r\n]/g, encodeURIComponent)}>; rel="canonical"`].filter(Boolean).join(', '));
         res.setHeader('Content-Type', 'text/markdown; charset=utf-8');
@@ -913,7 +1134,14 @@ function mount(app, { descriptor = {}, render, auto = true, search = null, class
         // One address with two answers is kept out of shared caches: Cloudflare does not key on Accept.
         res.setHeader('Cache-Control', negotiated ? 'private, max-age=300' : 'public, max-age=300');
         res.setHeader('X-Markdown-Tokens', String(estimateTokens(afterFrontmatter(body))));
-        res.setHeader('Content-Signal', SIGNAL);
+        res.setHeader('Content-Signal', signalFor(page));
+        // A page that keeps itself out of search indexes keeps its copy out too (render() pages; publicPage makes no copy of one).
+        if (page && saysNoIndex(page.html)) {
+            const had = [].concat(res.getHeader('X-Robots-Tag') ?? []).map(String).filter(Boolean);
+            // A value scoped to one crawler ("googlebot: noindex") stays, and every other crawler is told too.
+            if (!had.some((v) => !/^\s*[a-z0-9_-]+\s*:/i.test(v) && NOINDEX.test(v))) res.setHeader('X-Robots-Tag', had.length ? [...had, 'noindex'] : 'noindex');
+        }
+        if (!mayTrain(page)) noTraining(res);
         return tagged(req, res, 'md', body);
     };
     if (search !== false) {
@@ -948,7 +1176,7 @@ function mount(app, { descriptor = {}, render, auto = true, search = null, class
         facade[SEARCH_CAPTURE] = true;
         app.use(facade);
     }
-    app.use((req, res, next) => {
+    const layer = (req, res, next) => {
         const read = isRead(req.method);
         if (!read && !res[TWIN_LIMIT]) return next();
         const url = requestUrl(req);
@@ -967,7 +1195,10 @@ function mount(app, { descriptor = {}, render, auto = true, search = null, class
         const { named, isTwin, path } = twinRequest(req, url, preflight);
         if (!read && (!isTwin || !preflight)) return next();
         url.searchParams.delete('format');
-        if (!render && (!(auto && isTwin) || req.headers['x-ov-twin'] || !mayHaveTwin(path))) return next();
+        const docs = read ? docsFor(req, path) : null;
+        // Whatever answers a page that has a Markdown form, its HTML says the answer depends on Accept.
+        if (read && !named && mayHaveTwin(path) && (render || auto || docs)) varyAccept(res);
+        if (!docs && !render && (!(auto && isTwin) || req.headers['x-ov-twin'] || !mayHaveTwin(path))) return next();
         const notFound = (status = 404) => {
             res.statusCode = status;
             res.setHeader('Content-Type', 'text/markdown; charset=utf-8');
@@ -997,8 +1228,30 @@ function mount(app, { descriptor = {}, render, auto = true, search = null, class
             }
             // Rendering is for reads only. A Markdown selector is not authority to replace a native write.
             if (!read) return next();
-            const page = render ? await render(path, { query: url.searchParams }) : null;
-            if (!render && await answersItself(req, named)) return next();
+            // `host` is the name the reader asked for: a service that answers for more than one site (openvibe.chat and
+            // openvibe.party) renders the twin of the site that was asked for.
+            let page = docs || (render ? await render(path, { query: url.searchParams, host: String(req.headers.host || req.hostname || '').toLowerCase() }) : null);
+            // A page that names its authors (render() → { authors: ['usr_…'] }) says no when any of them turned AI training off.
+            // Named is named also when it comes from the page's class (a getter) or prototype, not only from its own fields.
+            if (page && typeof page === 'object' && 'authors' in page) {
+                const may = await authorsMayTrain(aiTraining, page.authors);
+                if (closed()) return;
+                if (!may) page = { ...page, train: false };
+            }
+            // HTML that says noai already (shell.page({ train: false })) makes the twin and the header say no too.
+            // So does a route that called noTraining(res) before it rendered: the header it set is the person's word too.
+            if (page && mayTrain(page) && saysNoAi(page.html, res.getHeader('X-Robots-Tag'))) page = { ...page, train: false };
+            // The site's own Content-Signal for this page: render()'s `signal` and a header a route set before the layer, read
+            // now (after render), merged into one value the header and the frontmatter both say.
+            const sited = (p) => {
+                const given = [];
+                if (hasSignal(p)) given.push(p.signal);
+                const preset = res.getHeader('Content-Signal');
+                if (preset !== undefined) given.push(preset);
+                return given.length ? { ...p, signal: contentSignal(given, mayTrain(p)) } : p;
+            };
+            if (page) page = sited(page);
+            if (!docs && !render && await answersItself(req, named)) return next();
             const canonical = new URL(path + url.search, manifest.home || 'https://agent.invalid').href;
             if (!page) {
                 if (!isTwin) return next();
@@ -1016,6 +1269,13 @@ function mount(app, { descriptor = {}, render, auto = true, search = null, class
                 }
                 // A named twin that is not there is a plain 404; a page asked for by Accept alone stays the page.
                 if (!own) return none();
+                if (own.refused) {
+                    if (!named) return next();   // by Accept alone the site's own refusal is the answer
+                    res.statusCode = own.status;
+                    res.setHeader('Content-Type', 'text/markdown; charset=utf-8');
+                    res.setHeader('Cache-Control', 'no-store');
+                    return res.end(req.method === 'HEAD' ? undefined : own.status === 401 ? '# Sign-in needed\n\nThis page is not public.\n' : '# Not allowed\n\nThis page is not public.\n');
+                }
                 if (own.location) {
                     const to = new URL(own.location, canonical);
                     const here = to.origin === new URL(canonical).origin;
@@ -1029,19 +1289,26 @@ function mount(app, { descriptor = {}, render, auto = true, search = null, class
                 }
                 if (!own.html) return none(own.status);
                 if (!allowTwin(res, path)) return;
-                return send(req, res, markdownTwin({ html: own.html, canonical, updated: own.updated, agents }), { negotiated: !named || !own.kept, canonical });
+                const ownPage = sited({ html: own.html, canonical, updated: own.updated, agents, ...(own.train === false ? { train: false } : {}),
+                    ...(hasSignal(own) ? { signal: own.signal } : {}) });
+                return send(req, res, markdownTwin(ownPage), { negotiated: !named || !own.kept, canonical, page: ownPage });
             }
             if (isTwin && !allowTwin(res, path)) return;
             const links = linkHeaderTags(path + url.search, manifest.llms || '/llms.txt');
             res.setHeader('Link', [res.getHeader('Link'), links.header].filter(Boolean).join(', '));
-            if (isTwin) return send(req, res, markdownTwin({ ...page, canonical, agents }), { negotiated: !named, canonical });
+            if (isTwin) return send(req, res, markdownTwin({ ...page, canonical, agents }), { negotiated: !named, canonical, page });
             res.setHeader('Vary', [res.getHeader('Vary'), 'Accept'].filter(Boolean).join(', '));
             res.setHeader('Cache-Control', 'public, max-age=300');
             res.setHeader('Content-Type', 'text/html; charset=utf-8');
-            const body = page.html.replace(/<link\b(?=[^>]*\brel=["'](?:alternate|describedby)["'])(?=[^>]*(?:text\/markdown|rel=["']describedby["']))[^>]*>/gi, '').replace(/<\/head>/i, links.head + '\n</head>');
-            return tagged(req, res, 'html', body);   // 4.371.0: without a tag a crawler fetched the whole page again on every visit
+            if (!mayTrain(page)) noTraining(res);
+            const signal = hasSignal(page) ? signalFor(page) : '';
+            if (signal) res.setHeader('Content-Signal', signal);
+            const html = mayTrain(page) ? page.html : noTrainingMeta(page.html);
+            const body = html.replace(/<link\b(?=[^>]*\brel=["'](?:alternate|describedby)["'])(?=[^>]*(?:text\/markdown|rel=["']describedby["']))[^>]*>/gi, '').replace(/<\/head>/i, links.head + '\n</head>');
+            return tagged(req, res, 'html', body, signal);   // 4.371.0: without a tag a crawler fetched the whole page again on every visit
         }).catch(error => { if (!closed()) next(error); });
-    });
+    };
+    app.use(layer);
 }
 
-module.exports = { mount, publicPage, answersItself, agentManifest, markdownTwin, searchMarkdown, linkHeaderTags, twinUrl, mayHaveTwin, estimateTokens, SIGNAL };
+module.exports = { mount, publicPage, answersItself, agentManifest, markdownTwin, searchMarkdown, linkHeaderTags, twinUrl, mayHaveTwin, estimateTokens, SIGNAL, NO_TRAIN_SIGNAL, UNREADABLE_SIGNAL, contentSignal, noTraining, noTrainingMeta, saysNoAi, saysNoIndex, authorsMayTrain };

@@ -8,6 +8,41 @@
 
 (function (root) {
     'use strict';
+    // BEGIN network origin policy (scripts/build-network-origin.js)
+    function ovNetworkQuiet(scope = globalThis) {
+        return scope.OV_LOCAL_QUIET === true || scope.window?.OV_LOCAL_QUIET === true;
+    }
+    function ovNetworkNamed(scope) {
+        return (scope.document || scope.window?.document)?.documentElement?.getAttribute?.('data-ov-network') || scope.OV_NETWORK_ORIGIN;
+    }
+    function ovNetworkBase(value, scope) {
+        const here = scope.location || scope.window?.location;
+        try {
+            const base = new URL(value, here?.href || here?.origin);
+            return /^https?:$/.test(base.protocol) && !base.username && !base.password && !/(^|\.)openvibe\.network$/i.test(base.hostname) ? base : null;
+        } catch { return null; }
+    }
+    function ovNetworkUrl(input, scope = globalThis) {
+        if (!ovNetworkQuiet(scope)) return input;
+        const raw = typeof input === 'string' ? input : input?.url || input?.href;
+        if (typeof raw !== 'string' || !/^(?:https?:)?\/\/openvibe\.network(?::\d+)?(?:[/?#]|$)/i.test(raw)) return input;
+        const named = ovNetworkNamed(scope);
+        const base = typeof named === 'string' && named.trim() && ovNetworkBase(named.trim(), scope);
+        if (!base) return null;
+        try {
+            const asked = new URL(raw, 'https://openvibe.network');
+            const next = base.origin + base.pathname.replace(/\/+$/, '') + asked.pathname + asked.search + asked.hash;
+            if (typeof input === 'string') return next;
+            if (typeof Request === 'function' && input instanceof Request) return new Request(next, input);
+            return new URL(next);
+        } catch { return null; }
+    }
+    function ovNetworkFetch(fetcher, input, ...args) {
+        const url = ovNetworkUrl(input);
+        return url === null ? Promise.reject(new TypeError('Network unavailable on this quiet page')) : fetcher(url, ...args);
+    }
+    function ovFetch(...args) { return ovNetworkFetch((...xs) => fetch(...xs), ...args); }
+    // END network origin policy
     // BEGIN username helpers (scripts/build-usernames.js)
     function ovAccountLabel(p) {
         const u = p?.username, d = p?.display_name;
@@ -190,7 +225,12 @@
     }
 
     function setActiveId(id) {
+        if (String(getActiveId() || '') !== String(id)) dropDrafts();
         localStorage.setItem(ACTIVE_KEY, id);
+    }
+    // The composer's unsent drafts (ov-composer.js keeps them per account): another account or a sign-out drops them all.
+    function dropDrafts() {
+        try { for (let i = localStorage.length - 1; i >= 0; i--) { const k = localStorage.key(i); if (k && k.startsWith('ov:draft:')) localStorage.removeItem(k); } } catch { /* storage unavailable */ }
     }
 
     function addAccount(user, token) {
@@ -234,7 +274,7 @@
         const token = localStorage.getItem(TOKEN_KEY) || getCookieToken();
         const headers = { 'Content-Type': 'application/json', ...opts.headers };
         if (token) headers.Authorization = `Bearer ${token}`;
-        const res = await fetch(`${_config.apiBase}${path}`, { ...opts, headers, credentials: 'include' });
+        const res = await ovFetch(`${_config.apiBase}${path}`, { ...opts, headers, credentials: 'include' });
         if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
         return res.json();
     }
@@ -254,7 +294,7 @@
         // Validate token is still good
         try {
             const headers = { Authorization: `Bearer ${target.token}` };
-            const res = await fetch(`${_config.apiBase}/api/auth/me`, { headers });
+            const res = await ovFetch(`${_config.apiBase}/api/auth/me`, { headers });
             if (!res.ok) throw new Error('Token invalid');
         } catch {
             // Token expired
@@ -263,6 +303,7 @@
             return;
         }
 
+        if (String(getActiveId() || '') !== String(target.id)) forgetSearches();
         localStorage.setItem(TOKEN_KEY, target.token);
         setActiveId(target.id);
         setAuthCookie(target.token);
@@ -277,7 +318,7 @@
      */
     async function switchToAnon(anonId) {
         async function fetchAnonUser(token) {
-            const res = await fetch(`${_config.apiBase}/api/auth/anon/${encodeURIComponent(token)}`, { credentials: 'include' });
+            const res = await ovFetch(`${_config.apiBase}/api/auth/anon/${encodeURIComponent(token)}`, { credentials: 'include' });
             if (!res.ok) throw new Error('Anon session invalid');
             const data = await res.json();
             return data.user || null;
@@ -311,7 +352,7 @@
         // Create new anon session if we don't have a valid one
         if (!anonToken) {
             try {
-                const data = await fetch(`${_config.apiBase}/api/auth/anon-session`, {
+                const data = await ovFetch(`${_config.apiBase}/api/auth/anon-session`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: '{}',
@@ -345,6 +386,7 @@
             // Also keep legacy key for backward compat
             localStorage.setItem(ANON_KEY, anonToken);
 
+            if (String(getActiveId() || '') !== realId) forgetSearches();
             localStorage.removeItem(TOKEN_KEY);
             setActiveId(realId);
             clearAuthCookie();
@@ -360,7 +402,7 @@
      */
     async function createNewAnon() {
         try {
-            const data = await fetch(`${_config.apiBase}/api/auth/anon-session`, {
+            const data = await ovFetch(`${_config.apiBase}/api/auth/anon-session`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ force_new: true }),
@@ -377,6 +419,7 @@
             const realId = anonUser.anon_number ? `anon_${anonUser.anon_number}` : 'anon';
             setAnonToken(realId, anonToken);
 
+            forgetSearches();
             localStorage.removeItem(TOKEN_KEY);
             localStorage.setItem(ANON_KEY, anonToken);
             setActiveId(realId);
@@ -391,12 +434,18 @@
 
     /** Drop the server-held cookies (ov_sso is httpOnly, so only the server can). Best effort. */
     function serverLogout() {
-        try { fetch(`${_config.apiBase}/api/auth/logout`, { method: 'POST', credentials: 'include', keepalive: true }).catch(() => {}); } catch { /* */ }
+        try { ovFetch(`${_config.apiBase}/api/auth/logout`, { method: 'POST', credentials: 'include', keepalive: true }).catch(() => {}); } catch { /* */ }
         try { localStorage.setItem('ov_sso_hint', 'guest'); } catch { /* */ }
+        forgetSearches();
+    }
+    /** This browser's recent searches (search.js's ov_search_recent) go with the person: never shown to the next one. */
+    function forgetSearches() {
+        try { localStorage.removeItem('ov_search_recent'); } catch { /* */ }
     }
 
     function logout() {
         serverLogout();
+        dropDrafts();
         const activeId = getActiveId();
         if (activeId) removeAccount(activeId);
         localStorage.removeItem(TOKEN_KEY);
@@ -408,6 +457,7 @@
 
     function logoutAll() {
         serverLogout();
+        dropDrafts();
         localStorage.removeItem(STORAGE_KEY);
         localStorage.removeItem(TOKEN_KEY);
         localStorage.removeItem(ACTIVE_KEY);
@@ -575,7 +625,7 @@
 
         _refreshInProgress = true;
         try {
-            const res = await fetch(`${_config.apiBase}/api/auth/refresh`, {
+            const res = await ovFetch(`${_config.apiBase}/api/auth/refresh`, {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',

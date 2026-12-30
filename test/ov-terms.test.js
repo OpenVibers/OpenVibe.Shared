@@ -110,4 +110,163 @@ const ms = runs[0];
 assert.ok(ms < 60, `a 5,000-word post with 5,000 terms links in ${ms.toFixed(1)} ms (fastest of ${runs.map((x) => x.toFixed(1)).join(', ')})`);
 assert.ok(r.mentions.length >= 2);
 
+// Click counts (link graph piece 7): following a term link beacons one aggregate count to the
+// registry — once per term per page load, never blocking the navigation, never for a non-term click.
+assert.strictEqual(T.clickBeaconUrl('connect'), 'https://openvibe.network/api/v1/terms/connect/click');
+assert.strictEqual(T.clickBeaconUrl('bad/id'), null, 'a path-shaped id builds no URL');
+assert.strictEqual(T.clickBeaconUrl(''), null);
+{
+    const sent = [];
+    const listeners = {};
+    const fakeDoc = {
+        addEventListener: (type, fn) => { listeners[type] = fn; },
+        removeEventListener: (type, fn) => { if (listeners[type] === fn) delete listeners[type]; },
+    };
+    const uninstall = T.installClickBeacon(fakeDoc, { sendBeacon: (url) => { sent.push(url); return true; } });
+    const clickOn = (termId) => listeners.click({ target: { closest: () => (termId ? { getAttribute: () => termId } : null) } });
+    clickOn('connect');
+    clickOn('connect'); // same term again on this page: already counted
+    clickOn('tailscale-funnel');
+    clickOn(null); // not a term link
+    clickOn('bad/id');
+    assert.deepStrictEqual(sent, [
+        'https://openvibe.network/api/v1/terms/connect/click',
+        'https://openvibe.network/api/v1/terms/tailscale-funnel/click',
+    ], 'one beacon per term per page load, to the registry click route');
+    uninstall();
+    assert.strictEqual(listeners.click, undefined, 'uninstall removes the delegated listener');
+    const again = T.installClickBeacon(fakeDoc, { sendBeacon: (url) => { sent.push(url); return true; } });
+    clickOn('connect');
+    assert.strictEqual(sent.length, 3, 'reinstalling starts a fresh per-page count');
+    again();
+}
+
+// Registry-shaped IDs from every family the registry serves are accepted and one path segment; opt-outs silence both transports;
+// a declined Beacon falls back to a keepalive fetch.
+assert.strictEqual(T.clickBeaconUrl('site:live'), 'https://openvibe.network/api/v1/terms/site%3Alive/click');
+assert.strictEqual(T.clickBeaconUrl('tool:connect'), 'https://openvibe.network/api/v1/terms/tool%3Aconnect/click');
+assert.strictEqual(T.clickBeaconUrl('concept:tailscale-funnel'), 'https://openvibe.network/api/v1/terms/concept%3Atailscale-funnel/click');
+assert.strictEqual(T.clickBeaconUrl('site:'), null);
+assert.strictEqual(T.clickBeaconUrl('other:live'), null, 'a family the registry does not serve builds no URL');
+// Every id shape the Network registry serves counts: products (product:<tld>), harvested docs pages
+// (docs:<site>:<slug>-<hash>) and answered concepts whose slug runs to 80 characters. Before, these links were
+// followed and silently never counted.
+const longConcept = 'concept:' + 'a-very-long-concept-name-that-a-reader-asked-for-and-got-a-page'.padEnd(80, 'x');
+for (const id of ['product:actor', 'docs:live:docs-go-live-in-your-browser-0123456789', 'docs:openvibe.live:docs-whip-abcdef0123', longConcept]) {
+    assert.strictEqual(T.clickBeaconUrl(id), `https://openvibe.network/api/v1/terms/${encodeURIComponent(id)}/click`, `${id} counts`);
+}
+for (const id of ['docs::x', 'docs:live:', ':live', 'site:Live', 'a:b:c:d', 'x'.repeat(121), 'site:live/../admin', 'site:live?x=1']) {
+    assert.strictEqual(T.clickBeaconUrl(id), null, `${id} is not a registry id`);
+}
+// The registry also serves `product:<slug>` and `docs:<siteId>:<slug>-<10 hex>` ids (OpenVibe.Network
+// server/terms/seeds.js), up to its 120-character id limit; review of a924f83b: these sent no beacon at all.
+{
+    const docsId = (siteId, path) => {
+        const slug = path.replace(/^\/+/, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 64) || 'index';
+        return `docs:${siteId}:${slug}-${require('crypto').createHash('sha256').update(path).digest('hex').slice(0, 10)}`;
+    };
+    const whip = docsId('live', '/docs/whip');
+    assert.strictEqual(T.clickBeaconUrl('product:live'), 'https://openvibe.network/api/v1/terms/product%3Alive/click');
+    assert.strictEqual(T.clickBeaconUrl(whip), `https://openvibe.network/api/v1/terms/${encodeURIComponent(whip)}/click`);
+    assert.ok(/^docs%3Alive%3Adocs-whip-[0-9a-f]{10}$/.test(T.clickBeaconUrl(whip).split('/')[6]), 'a docs id is one encoded path segment');
+    // A docs id with a host-shaped site id, and the longest the registry serves (120 characters).
+    assert.ok(T.clickBeaconUrl(docsId('openvibe.live', '/docs/go-live-in-your-browser')));
+    const longest = `docs:${'s'.repeat(39)}:${'a'.repeat(64)}-0123456789`;
+    assert.strictEqual(longest.length, 120);
+    assert.ok(T.clickBeaconUrl(longest), 'a 120-character docs id is counted');
+    assert.strictEqual(T.clickBeaconUrl(`docs:${'s'.repeat(40)}:${'a'.repeat(64)}-0123456789`), null, 'past the registry\'s 120 characters: no URL');
+    // Every family follows the registry's limit, not a shorter one: an 80-character concept slug is served.
+    assert.ok(T.clickBeaconUrl(`concept:${'a'.repeat(80)}`), 'a long concept id is counted');
+    assert.ok(T.clickBeaconUrl('a'.repeat(120)), 'a 120-character plain id is counted');
+    assert.strictEqual(T.clickBeaconUrl('a'.repeat(121)), null);
+    // Still never more than one segment, nor a malformed docs id.
+    for (const bad of ['product:', 'product:live/../x', 'docs:live:docs/whip-0123456789', 'docs:live:docs-whip', 'docs:live:docs-whip-012345678g',
+        'docs::docs-whip-0123456789', 'docs:live/x:docs-whip-0123456789', 'product:live?x=1', 'product:live#x', 'product:%2e%2e']) {
+        assert.strictEqual(T.clickBeaconUrl(bad), null, `${bad} builds no URL`);
+    }
+    // A click on a product or docs link sends its beacon.
+    const sent = [];
+    const listeners = {};
+    const uninstall = T.installClickBeacon({ addEventListener: (type, fn) => { listeners[type] = fn; } },
+        { navigator: {}, sendBeacon: (url) => { sent.push(url); return true; } });
+    for (const id of ['product:live', whip]) listeners.click({ target: { closest: () => ({ getAttribute: () => id }) } });
+    assert.deepStrictEqual(sent, [
+        'https://openvibe.network/api/v1/terms/product%3Alive/click',
+        `https://openvibe.network/api/v1/terms/${encodeURIComponent(whip)}/click`,
+    ], 'product and docs links are counted');
+    uninstall();
+}
+for (const nav of [{ globalPrivacyControl: true }, { doNotTrack: '1' }]) {
+    const sent = [];
+    const fetched = [];
+    const listeners = {};
+    const fakeDoc = {
+        addEventListener: (type, fn) => { listeners[type] = fn; },
+        removeEventListener: (type, fn) => { if (listeners[type] === fn) delete listeners[type]; },
+    };
+    const uninstall = T.installClickBeacon(fakeDoc, {
+        navigator: nav,
+        sendBeacon: (url) => { sent.push(url); return true; },
+        fetchFn: (url) => { fetched.push(url); return Promise.resolve(); },
+    });
+    listeners.click({ target: { closest: () => ({ getAttribute: () => 'site:live' }) } });
+    assert.deepStrictEqual(sent, [], 'opt-out sends no beacon');
+    assert.deepStrictEqual(fetched, [], 'opt-out sends no fetch');
+    uninstall();
+}
+{
+    const fetched = [];
+    const listeners = {};
+    const fakeDoc = {
+        addEventListener: (type, fn) => { listeners[type] = fn; },
+        removeEventListener: (type, fn) => { if (listeners[type] === fn) delete listeners[type]; },
+    };
+    const uninstall = T.installClickBeacon(fakeDoc, {
+        navigator: {},
+        sendBeacon: () => false,
+        fetchFn: (url, opts) => { fetched.push({ url, opts }); return Promise.resolve(); },
+    });
+    listeners.click({ target: { closest: () => ({ getAttribute: () => 'site:live' }) } });
+    assert.deepStrictEqual(fetched.map((x) => x.url), ['https://openvibe.network/api/v1/terms/site%3Alive/click']);
+    assert.strictEqual(fetched[0].opts.keepalive, true);
+    assert.strictEqual(fetched[0].opts.method, 'POST');
+    assert.strictEqual(fetched[0].opts.credentials, 'omit', 'the fetch fallback sends no cookies with a count');
+    uninstall();
+}
+
+// Plan 330: the count says nothing about the person (no body, cookies or referrer), and a page turns it on from the
+// script tag only (data-ov-term-clicks), once per document however often the file loads.
+{
+    const fetched = [];
+    const listeners = {};
+    const fakeDoc = { addEventListener: (type, fn) => { listeners[type] = fn; }, removeEventListener() {} };
+    const uninstall = T.installClickBeacon(fakeDoc, { navigator: {}, fetchFn: (url, opts) => { fetched.push({ url, opts }); return Promise.resolve(); } });
+    listeners.click({ target: { closest: () => ({ getAttribute: () => 'connect' }) } });
+    assert.deepStrictEqual(fetched, [{ url: 'https://openvibe.network/api/v1/terms/connect/click', opts: {
+        method: 'POST', keepalive: true, mode: 'cors', credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store',
+    } }], 'with no Beacon passed in, one keepalive fetch with no body, no cookies and no referrer');
+    uninstall();
+}
+{
+    const pageDoc = (attrs) => {
+        const doc = { listeners: 0, addEventListener() { doc.listeners++; }, removeEventListener() { doc.listeners--; } };
+        doc.currentScript = attrs && {
+            hasAttribute: (n) => Object.prototype.hasOwnProperty.call(attrs, n),
+            getAttribute: (n) => (Object.prototype.hasOwnProperty.call(attrs, n) ? attrs[n] : null),
+        };
+        return doc;
+    };
+    const off = pageDoc({ src: '/shared/ov-terms.js' });
+    assert.strictEqual(T.autoClicks(off), false, 'no attribute: nothing counts');
+    assert.strictEqual(off.listeners, 0);
+    assert.strictEqual(T.autoClicks(pageDoc(null)), false, 'no current script (a module or a later call): nothing counts');
+    const on = pageDoc({ src: '/shared/ov-terms.js', 'data-ov-term-clicks': '' });
+    assert.strictEqual(T.autoClicks(on), true, 'the attribute turns counting on');
+    assert.strictEqual(T.autoClicks(on), false, 'a second copy of the file adds no second listener');
+    assert.strictEqual(on.listeners, 1);
+    const plain = pageDoc({ 'data-ov-term-clicks': 'http://counts.example/terms' });
+    assert.strictEqual(T.autoClicks(plain), false, 'a base that is not https counts nothing');
+    assert.strictEqual(plain.listeners, 0);
+}
+
 console.log(`ov-terms: links our terms once per section, by the rules; quotes and code untouched; 5k terms over a long post in ${ms.toFixed(1)} ms`);

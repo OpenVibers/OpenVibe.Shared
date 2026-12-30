@@ -27,6 +27,41 @@
  * ({ sw: { path: '/my-sw.js' } }) or leave it alone.
  */
 'use strict';
+// BEGIN network origin policy (scripts/build-network-origin.js)
+function ovNetworkQuiet(scope = globalThis) {
+    return scope.OV_LOCAL_QUIET === true || scope.window?.OV_LOCAL_QUIET === true;
+}
+function ovNetworkNamed(scope) {
+    return (scope.document || scope.window?.document)?.documentElement?.getAttribute?.('data-ov-network') || scope.OV_NETWORK_ORIGIN;
+}
+function ovNetworkBase(value, scope) {
+    const here = scope.location || scope.window?.location;
+    try {
+        const base = new URL(value, here?.href || here?.origin);
+        return /^https?:$/.test(base.protocol) && !base.username && !base.password && !/(^|\.)openvibe\.network$/i.test(base.hostname) ? base : null;
+    } catch { return null; }
+}
+function ovNetworkUrl(input, scope = globalThis) {
+    if (!ovNetworkQuiet(scope)) return input;
+    const raw = typeof input === 'string' ? input : input?.url || input?.href;
+    if (typeof raw !== 'string' || !/^(?:https?:)?\/\/openvibe\.network(?::\d+)?(?:[/?#]|$)/i.test(raw)) return input;
+    const named = ovNetworkNamed(scope);
+    const base = typeof named === 'string' && named.trim() && ovNetworkBase(named.trim(), scope);
+    if (!base) return null;
+    try {
+        const asked = new URL(raw, 'https://openvibe.network');
+        const next = base.origin + base.pathname.replace(/\/+$/, '') + asked.pathname + asked.search + asked.hash;
+        if (typeof input === 'string') return next;
+        if (typeof Request === 'function' && input instanceof Request) return new Request(next, input);
+        return new URL(next);
+    } catch { return null; }
+}
+function ovNetworkFetch(fetcher, input, ...args) {
+    const url = ovNetworkUrl(input);
+    return url === null ? Promise.reject(new TypeError('Network unavailable on this quiet page')) : fetcher(url, ...args);
+}
+function ovFetch(...args) { return ovNetworkFetch((...xs) => fetch(...xs), ...args); }
+// END network origin policy
 
 const VERSION = '4.164.0';                                  // the release this worker ships in: a bump replaces the caches
 const CACHE_PREFIX = 'ov-shell-';
@@ -57,9 +92,15 @@ const KILL_URL = params.get('cfg') || KILL_SWITCH;
 // ── The cache's own rules ────────────────────────────────────────────────────────────────────────────────────────────────
 
 /** A URL is content-addressed when it carries ?v=<hash> or a hash in the file name: its bytes cannot change. */
+const DATE_STAMP_RE = /^(?:19|20)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])$/;
 function isHashed(url) {
     if (/[?&]v=[0-9a-f]{8,64}\b/.test(url.pathname + url.search)) return true;
-    return /[.\-_][0-9a-f]{8,64}(?=[.\-_/]|$)/.test(url.pathname);
+    const re = /[.\-_]([0-9a-f]{8,64})(?=[.\-_/]|$)/g;
+    let m;
+    while ((m = re.exec(url.pathname))) {
+        if (!DATE_STAMP_RE.test(m[1])) return true;
+    }
+    return false;
 }
 
 /** True when the response may be written to the cache: public, not private, no cookie, no Vary on the reader. */
@@ -85,10 +126,12 @@ function staticType(res) {
 
 /** Hashed assets: the cache first, the network only when the cache does not have it. */
 async function cacheFirst(req, cache) {
-    const hit = await cache.match(req);
+    let hit = null;
+    try { hit = cache && await cache.match(req); } catch { /* a cache that cannot be read: the network answers */ }
     if (hit) return hit;
-    const res = await fetch(req);
-    if (cacheable(res) && staticType(res)) { try { await cache.put(req, res.clone()); await trim(cache); } catch { /* full or gone */ } }
+    let res;
+    try { res = await ovFetch(req); } catch { res = await ovFetch(req.url, { cache: 'reload', credentials: 'same-origin' }); }   // a connection that went away while the site restarted
+    if (cache && cacheable(res) && staticType(res)) { try { await cache.put(req, res.clone()); await trim(cache); } catch { /* full or gone */ } }
     return res;
 }
 
@@ -106,7 +149,7 @@ async function trim(cache) {
 /** The site's manifest of the shell it serves, by content hash: the site's own answer, when it has one. */
 async function shellUrls() {
     try {
-        const res = await fetch('/ov-sw-manifest.json', { cache: 'no-store' });
+        const res = await ovFetch('/ov-sw-manifest.json', { cache: 'no-store' });
         if (!res.ok) return SHELL;
         const body = await res.json();
         const list = Array.isArray(body && body.shell) ? body.shell.filter((u) => typeof u === 'string' && u.startsWith('/')) : [];
@@ -120,7 +163,7 @@ async function warmShell(cache) {
     const urls = (await shellUrls()).filter((u) => { try { return isHashed(new URL(u, self_.location.origin)); } catch { return false; } });
     await Promise.all(urls.map(async (url) => {
         try {
-            const res = await fetch(new Request(url, { cache: 'reload' }));
+            const res = await ovFetch(new Request(url, { cache: 'reload' }));
             if (cacheable(res) && staticType(res)) await cache.put(url, res);
         } catch { /* that file is not on this site */ }
     }));
@@ -131,7 +174,7 @@ async function warmShell(cache) {
 /** Ask the network whether the worker may keep working. No answer means yes: a hiccup must not take the cache away. */
 async function checkKillSwitch() {
     try {
-        const res = await fetch(KILL_URL, { cache: 'no-store' });
+        const res = await ovFetch(KILL_URL, { cache: 'no-store' });
         if (!res.ok) return false;
         const cfg = await res.json();
         if (!cfg || cfg.enabled !== false) return false;
@@ -172,7 +215,7 @@ self_.addEventListener('fetch', (event) => {
     // does reaches people who never opted in. Kept copies of pages could outlive a sign-out on a shared device, a 3 s
     // cut-off turned slow pages into "offline", and stale unhashed scripts could run against new HTML after a deploy.)
     if (req.destination === 'document' || req.mode === 'navigate' || !isHashed(url)) return;
-    event.respondWith((async () => cacheFirst(req, await caches.open(CACHE_NAME)))());
+    event.respondWith((async () => cacheFirst(req, await caches.open(CACHE_NAME).catch(() => null)))());
 });
 
 self_.addEventListener('message', (event) => {

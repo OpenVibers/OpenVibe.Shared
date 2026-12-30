@@ -293,8 +293,11 @@
     /**
      * 4.417.0: a plain upload form, better. `OVUpload.enhance(form)` (every `form[data-ov-upload]` on load) sends the
      * same fields the browser would (FormData, the pressed button included) with a meter under the form: bytes, speed,
-     * time left, the screen kept awake and "leave this page?" while it goes. A dropped connection or a busy server
-     * (408/425/429/5xx) is retried 1, 2, 4, 8, 15 s apart, Retry-After first. Then it ends where a normal submit would:
+     * time left, the screen kept awake and "leave this page?" while it goes. A busy server (408/425/429/503) or a
+     * connection that dropped before the whole form was sent is retried 1, 2, 4, 8, 15 s apart, Retry-After first.
+     * Another 5xx, or a drop after every byte went, may come after the server saved it (the owner, audit 12-24): a POST
+     * is not sent again by itself then; the meter says it may have been saved and offers Retry. Then it ends where a
+     * normal submit would:
      * a redirect is followed (the page the server sent you to), an HTML answer replaces the page, a JSON answer is an
      * `ov-upload:done` event on the form (and `{ redirect }` or `{ location }` is followed). No file chosen: the form
      * submits as it always did. Without JavaScript nothing changes. Behind Cloudflare a request stays under 100 MB:
@@ -304,7 +307,7 @@
     var SELF = typeof document !== 'undefined' && document.currentScript ? document.currentScript.src : '';
     /** The meter's look, linked from beside this file once (as ov-share.js does) unless the page already has it. */
     function styled() {
-        if (!SELF || document.querySelector('link[href*="ov-upload.css"]')) return;
+        if (!SELF || document.querySelector('link[rel="stylesheet"][href*="ov-upload.css"]')) return;
         var ln = document.createElement('link');
         ln.rel = 'stylesheet'; ln.href = SELF.replace(/ov-upload\.js(\?[^#]*)?.*$/, 'ov-upload.css$1');
         document.head.appendChild(ln);
@@ -347,10 +350,14 @@
             };
             meter.update({ state: 'sending', done: 0, total: total, message: '' });
             (function attempt(n) {
-                var x = new XMLHttpRequest();
+                var x = new XMLHttpRequest(), sentAll = false;
                 x.open(method, action, true);
-                x.upload.onprogress = function (ev) { meter.update({ state: 'sending', done: Math.min(ev.loaded, total || ev.loaded), total: total || ev.total }); };
-                var again = function (why, after) {
+                x.upload.onprogress = function (ev) { if (ev.lengthComputable && ev.loaded >= ev.total) sentAll = true; meter.update({ state: 'sending', done: Math.min(ev.loaded, total || ev.loaded), total: total || ev.total }); };
+                x.upload.onload = function () { sentAll = true; };
+                var again = function (why, after, status) {
+                    // Only what cannot have been saved goes again by itself: a GET, a busy answer, or a form that never all left.
+                    var unsure = method !== 'GET' && (status ? [408, 425, 429, 503].indexOf(status) < 0 : sentAll);
+                    if (unsure) { finish(); meter.update({ state: 'failed', message: why + ' It may have been saved: check before you send it again.' }); return; }
                     if (n >= RETRY.length) { finish(); meter.update({ state: 'failed', message: why + ' Try again.' }); return; }
                     var ms = after > 0 ? Math.min(after * 1000, 60000) : Math.round(RETRY[n] * (0.75 + Math.random() * 0.5));
                     meter.update({ state: 'retrying', done: 0, message: why + ' Trying again in ' + Math.ceil(ms / 1000) + ' s' });
@@ -360,7 +367,8 @@
                 x.ontimeout = function () { again('The connection timed out.', 0); };
                 x.onload = function () {
                     var st = x.status, type = (x.getResponseHeader('content-type') || '').toLowerCase();
-                    if (st === 0 || st === 408 || st === 425 || st === 429 || st >= 500) return again(st === 429 || st === 503 ? 'The server is busy.' : 'The server said ' + st + '.', Number(x.getResponseHeader('retry-after')) || 0);
+                    if (st === 0) return again('The connection dropped.', 0);
+                    if (st === 408 || st === 425 || st === 429 || st >= 500) return again(st === 429 || st === 503 ? 'The server is busy.' : 'The server said ' + st + '.', Number(x.getResponseHeader('retry-after')) || 0, st);
                     meter.update({ state: 'processing', done: total, total: total, message: 'Sent; opening the result' });
                     var final = x.responseURL || action;
                     var redirected = final && final.split('#')[0] !== action.split('#')[0];

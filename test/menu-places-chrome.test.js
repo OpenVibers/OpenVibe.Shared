@@ -166,21 +166,55 @@ const ROW = `Array.from(document.querySelectorAll('.ovs-starttabs .ovs-tab')).ma
             await page.close();
         }
         // Two pages in one browser context share the Feed seen time; the receiving open menu redraws its badge at once.
+        // Both read the same changelog, as from Network: a look marks the newest change the Feed showed (#1000), so a change
+        // stamped at each page's own read would be newer in tab 2 than anything tab 1 showed, and rightly still count there.
+        const shipped = new Date(Date.now() - 10000).toISOString();
         const sharedContext = await browser.newContext();
         const pages = await Promise.all([390, 390].map((width) => h.openPage(browser, sharedContext, { width, height: 780 })));
         for (const p of pages) {
             await p.goto(`http://127.0.0.1:${server.address().port}/`, { maxMs: 6000 });
-            await p.evaluate(`window.fetch = async () => new Response(JSON.stringify({ entries: [{ service: 'live', subject: 'A shipped change', deployed_at: new Date(Date.now() - 10000).toISOString() }] }), { status: 200 });
+            await p.evaluate(`window.fetch = async () => new Response(JSON.stringify({ entries: [{ service: 'live', subject: 'A shipped change', deployed_at: '${shipped}' }] }), { status: 200 });
                 localStorage.setItem('ovs-feed-seen', '1');`);
             await p.evaluate(OPEN(false)); await wait(250);
         }
         const waitBadge = async (p) => { const until = Date.now() + 5000; while (Date.now() < until) { if (await p.evaluate("!!document.querySelector('.ovs-starttabs [data-tab=feed] .ovs-tabnew')")) return true; await wait(60); } return false; };
         assert.ok(await waitBadge(pages[1]), 'tab 2 starts with a Feed count');
-        await pages[0].evaluate("document.querySelector('.ovs-starttabs [data-tab=feed]').click()"); await wait(250);
-        const cleared = await pages[1].evaluate("!document.querySelector('.ovs-starttabs [data-tab=feed] .ovs-tabnew')");
-        assert.equal(cleared, true, 'seeing Feed in tab 1 clears its count in tab 2');
+        await pages[0].evaluate("document.querySelector('.ovs-starttabs [data-tab=feed]').click()");
+        // The look travels tab 1 → localStorage → tab 2's storage event; a slow runner can take longer than a fixed sleep.
+        // Waited for with eventually(), then sampled for 400 ms: it stays clear once the tabs' last messages have arrived
+        // (a change stamped newer in tab 2 would bring the count back).
+        const noBadge = "!document.querySelector('.ovs-starttabs [data-tab=feed] .ovs-tabnew')";
+        await eventually(async () => assert.equal(await pages[1].evaluate(noBadge), true, 'seeing Feed in tab 1 clears its count in tab 2'));
+        for (const end = Date.now() + 400; Date.now() < end;) {
+            assert.equal(await pages[1].evaluate(noBadge), true, 'the Feed count in tab 2 stays clear');
+            await wait(60);
+        }
         for (const p of pages) await p.close();
         await sharedContext.dispose();
+        // Two copies of the changelog: tab 2 read a change newer than anything tab 1 showed. A look in tab 1 marks only
+        // what it showed, so that change still counts in tab 2 whichever tab's message lands last, and tab 1's open Feed
+        // wears no count from tab 2's copy.
+        const older = new Date(Date.now() - 20000).toISOString(), newer = new Date(Date.now() - 5000).toISOString();
+        const copyContext = await browser.newContext();
+        const copies = await Promise.all([390, 390].map((width) => h.openPage(browser, copyContext, { width, height: 780 })));
+        for (const [i, p] of copies.entries()) {
+            const entries = [{ service: 'live', subject: 'A shipped change', deployed_at: older }].concat(i ? [{ service: 'live', subject: 'A later change', deployed_at: newer }] : []);
+            await p.goto(`http://127.0.0.1:${server.address().port}/`, { maxMs: 6000 });
+            await p.evaluate(`window.fetch = async () => new Response(${JSON.stringify(JSON.stringify({ entries }))}, { status: 200 });
+                localStorage.setItem('ovs-feed-seen', '1');`);
+            await p.evaluate(OPEN(false));
+            await eventually(async () => assert.equal(await p.evaluate(`!!document.querySelector('.ovs-starttabs [data-tab=feed] .ovs-tabnew')`), true, `tab ${i + 1} starts with a Feed count`));
+        }
+        await copies[0].evaluate("document.querySelector('.ovs-starttabs [data-tab=feed]').click()");
+        const badge = "(document.querySelector('.ovs-starttabs [data-tab=feed] .ovs-tabnew') || {}).textContent || ''";
+        await eventually(async () => assert.equal(await copies[0].evaluate("localStorage.getItem('ovs-feed-seen')"), String(Date.parse(older)), 'the look in tab 1 marks the newest change it showed'));
+        await eventually(async () => assert.deepEqual([await copies[0].evaluate(badge), await copies[1].evaluate(badge)], ['', '1'], 'tab 1\'s open Feed has no count; tab 2 still counts its later change'));
+        for (const end = Date.now() + 400; Date.now() < end;) {
+            assert.deepEqual([await copies[0].evaluate(badge), await copies[1].evaluate(badge)], ['', '1'], 'and both stay so once the tabs\' messages have landed');
+            await wait(60);
+        }
+        for (const p of copies) await p.close();
+        await copyContext.dispose();
         console.log('menu-places-chrome: avatar notifications at 390/1280 with no bar bell; Feed seen syncs across tabs; one menu; phone Messages and AI search stay in place');
     } finally { await browser.close(); server.close(); fs.rmSync(tmpDir, { recursive: true, force: true }); }
 })().catch((err) => { console.error(err); process.exit(1); });

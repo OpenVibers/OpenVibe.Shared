@@ -106,7 +106,7 @@ console.log('shared modules: all checks passed');
     const rh = rp.OpenVibeFooter.buildHTML({ service: 'live', variant: 'compact' });
     assert.ok(rh.includes(`href="https://openvibe.help/tickets/new?site=openvibe.live&amp;page=${encodeURIComponent('https://www.openvibe.live/@kim')}"`), rh.match(/href="[^"]*tickets\/new[^"]*"/));
     assert.ok(!rh.includes('SECRET'), 'the query never reaches the link');
-    const srv = require('../footer.js').ssr({ service: 'live', variant: 'full' });
+    const srv = require('../footer-server').ssr({ service: 'live', variant: 'full' });
     assert.ok(srv.includes('href="https://openvibe.help/tickets/new" data-ov-report'), 'server-rendered: the plain form');
     for (const [host, id] of [['openvibe.wiki', 'wiki'], ['openvibe.live', 'live'], ['pdf.openvibe.tools', 'pdf'], ['openvibe.tools', 'tools'], ['openre.stream', 'openre']]) {
         const c2 = vm.createContext({ console }); c2.globalThis = c2; c2.window = c2; c2.location = { hostname: host, href: `https://${host}/` }; c2.localStorage = { getItem: () => null, setItem() {} };
@@ -122,5 +122,7 @@ console.log('shared modules: all checks passed');
     assert.strictEqual((withSite.match(/"@type":"Organization"/g) || []).length, 1, 'the Organization joins a WebSite');
     const both = seo.headTags({ title: 'Live', jsonLd: [seo.jsonLd.website({ name: 'Live', url: 'https://openvibe.live/' }), seo.jsonLd.organization({ description: 'x' })] });
     assert.strictEqual((both.match(/"@type":"Organization"/g) || []).length, 1, 'never twice');
-    assert.ok(!seo.headTags({ title: 'T', jsonLd: [{ '@type': 'Thing' }] }).includes('Organization'), 'only beside a WebSite');
+    // Every page carries the organization and its site now (the owner, 12-27); a page that opts out gets neither.
+    assert.ok(seo.headTags({ title: 'T', canonical: 'https://openvibe.chat/x', jsonLd: [{ '@type': 'Thing' }] }).includes('Organization'), 'a page that names neither gets the Organization');
+    assert.ok(!seo.headTags({ title: 'T', jsonLd: [{ '@type': 'Thing' }], siteNodes: false }).includes('Organization'), 'siteNodes: false adds none');
 }

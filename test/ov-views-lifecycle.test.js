@@ -134,6 +134,20 @@ for (const state of ['playing', 'paused', 'ended', 'buffering', 'seeking']) {
     if (state === 'playing') assert.ok(events.slice(0, -1).some(e => e.seconds === 19), 'heartbeat rearmed on restore');
 }
 
+// A stopped clock (waiting/stalled/seeking) sends no heartbeat even while armed; terminal and hiding samples do.
+{
+    const f = fixture();
+    const video = Object.assign(new EventTarget(), { paused: false, ended: false, seeking: false, readyState: 4, currentTime: 0, duration: 120 });
+    f.api.player(video, ref);
+    f.tick(4000);
+    video.dispatchEvent(new Event('waiting'));
+    const before = f.requests.flat().length;
+    f.tick(30000);
+    assert.strictEqual(f.requests.flat().length, before, 'no heartbeat while the clock is stopped');
+    f.page('pagehide');
+    assert.strictEqual(f.requests.flat().at(-1).seconds, 4, 'terminal sample counts without renewing');
+}
+
 {
     const f = fixture();
     for (let i = 0; i < 44; i++) f.api.preview({ ...ref, id: String(i) }).stop();

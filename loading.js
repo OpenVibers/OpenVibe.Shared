@@ -23,7 +23,7 @@
  */
 (function (root) {
     'use strict';
-    const CSS_REV = { 'loading.css': 'addfd924cc30' };
+    const CSS_REV = { 'loading.css': 'd93cabb2d1a7' };
     // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function cssLink(id, file, rev, d) {
@@ -83,7 +83,10 @@
 .ovld-acts button:first-child { background: var(--accent-strong, #2563eb); color: var(--on-accent-strong, #fff); }
 .ovld-line { position: absolute; left: 0; right: 0; bottom: 0; z-index: 1; height: 2px; background: rgba(255,255,255,.08); overflow: hidden; }
 .ovld-line i { position: absolute; left: 0; top: 0; bottom: 0; width: var(--ovld-p, 0%); background: linear-gradient(90deg, var(--accent, #3b82f6), var(--accent-light, #9cc0ff)); box-shadow: 0 0 10px var(--accent-light, #9cc0ff); transition: width .7s cubic-bezier(.2,.7,.2,1); }
-.ovld.is-unknown .ovld-line i { width: 30%; animation: ovld-sweep 1.4s ease-in-out infinite; }
+.ovld.is-unknown .ovld-line i { width: 0; }
+/* While the progress is unknown a short bar sweeps: drawn once and moved (openvibe-shared/endless-animations, ov-band). At rest
+   (motion Off) it stands at the start of the line, as before. */
+.ovld.is-unknown .ovld-line::after { content: ''; position: absolute; top: 0; bottom: 0; left: -47.5%; width: 195%; pointer-events: none; background: linear-gradient(90deg, transparent 42.31%, var(--accent, #3b82f6) 42.31%, var(--accent-light, #9cc0ff) 57.69%, transparent 57.69%); transform: translateX(-17.95%); animation: ov-band 1.4s ease-in-out infinite; }
 .ovld.is-failed .ovld-ring { --ovm-o: var(--danger, #ef4444); --ovm-v: var(--danger, #ef4444); filter: none; animation: ovld-shake .56s ease-in-out 1; }
 .ovld.is-failed .ovld-ring .og, .ovld.is-failed .ovld-ring .vg { animation: none; }
 .ovld.is-failed .ovld-line i { background: var(--danger, #ef4444); box-shadow: none; animation: none; width: 100%; }
@@ -93,14 +96,14 @@
 .ovld-skel-lines { flex: 1; display: grid; gap: 7px; }
 .ovld-skel-line { height: 11px; border-radius: 6px; }
 .ovld-skel-line:last-child { width: 62%; }
-.ovld-skel-mark, .ovld-skel-line { background: linear-gradient(90deg, var(--bg-hover, rgba(255,255,255,.06)) 25%, rgba(255,255,255,.12) 50%, var(--bg-hover, rgba(255,255,255,.06)) 75%); background-size: 300% 100%; animation: ovld-shimmer 1.3s ease-in-out infinite; }
+.ovld-skel-mark, .ovld-skel-line { position: relative; overflow: hidden; }
+.ovld-skel-mark::after, .ovld-skel-line::after { content: ''; position: absolute; inset: 0 -100%; pointer-events: none; background: linear-gradient(90deg, var(--bg-hover, rgba(255,255,255,.06)) 25%, rgba(255,255,255,.12) 50%, var(--bg-hover, rgba(255,255,255,.06)) 75%); transform: translateX(-33.333%); animation: ov-band 1.3s ease-in-out infinite; }
 @keyframes ovld-pop { from { transform: scale(0); } to { transform: scale(1); } }
 @keyframes ovld-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(6px); } } @keyframes ovld-breathe { 0%, 100% { transform: scale(1); } 50% { transform: scale(.88); } }
 @keyframes ovld-shake { 0%, 100% { transform: translateX(0); } 20% { transform: translateX(-4px); } 40% { transform: translateX(4px); } 60% { transform: translateX(-3px); } 80% { transform: translateX(2px); } }
 @keyframes ovld-breathe { 0%, 100% { transform: scale(.72); opacity: .75; } 50% { transform: scale(1); opacity: 1; } }
 @keyframes ovld-drift { from { transform: scale(1.06) translate3d(-1.5%, -1%, 0); } to { transform: scale(1.14) translate3d(1.5%, 1%, 0); } }
-@keyframes ovld-sweep { from { left: -30%; } to { left: 100%; } }
-@keyframes ovld-shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
+@keyframes ov-band { from { transform: translateX(-33.333%); } to { transform: translateX(33.333%); } }
 `;
 
     function styles() { cssLink('openvibe-loading-styles', 'loading.css', CSS_REV['loading.css']); }
@@ -218,6 +221,8 @@
                 if (gone) return;
                 if (swap) show();   // the last words it was given, not a half-faded swap, stay while it fades
                 gone = true;
+                // The line fills: an unknown progress stops sweeping when the thing is there.
+                box.classList.remove('is-unknown');
                 box.style.setProperty('--ovld-p', '100%');
                 // The V becomes a tick and turns green, then the screen fades (Calm keeps it short).
                 if (!box.classList.contains('is-failed')) {

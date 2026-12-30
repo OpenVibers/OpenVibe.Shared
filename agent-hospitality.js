@@ -9,6 +9,7 @@
  *   hosp.nextHops(siteIdOrHost, { seed, count })                → 3 related OpenVibe sites, chosen by topic, varied by page
  *   hosp.robotsGreeting()                                       → comment lines robots.txt opens with
  *   hosp.llmsSection({ descriptor, base })                      → the "For AI agents" section of llms.txt
+ *   hosp.agentDocs(manifest)                                    → the rows of the /docs/agents page (sites with an API)
  *
  * Never cloaking: everything here is in the alternate representations (Markdown twins, llms.txt, robots.txt,
  * .well-known), which describe the same public page people see. Only real, answering addresses are named: the
@@ -165,6 +166,54 @@ function mcpCard(descriptor = {}) {
     };
 }
 
+// A site has an API when its descriptor names one: the base, an OpenAPI document or its own MCP server.
+const hasApi = (d = {}) => Boolean(d.api || d.openapi || (d.mcp && d.mcp.url));
+const DOCS_PATH = '/docs/agents';
+
+const rateText = (r) => (r && typeof r === 'object'
+    ? [r.requestsPerMinute && `${r.requestsPerMinute} requests a minute`, r.burst && `bursts of ${r.burst}`].filter(Boolean).join(', ')
+    : String(r || ''));
+
+/**
+ * The short "For AI agents" page a site with an API answers at /docs/agents (Ask 39, 12-20): how to read the site, how
+ * to act for a person and the rules, in rows. Only what the manifest (agentManifest) names; null for a site with no API.
+ * → { title, lede, sections: [{ title, rows: [{ title, sub, href? }] }] }; a row without href is an address, not a page.
+ */
+function agentDocs(manifest = {}) {
+    if (!manifest.home || !hasApi(manifest)) return null;
+    const at = (p) => new URL(p, manifest.home).href;
+    const name = manifest.name || hostOf(manifest.home);
+    const own = ownMcp(manifest);
+    const policy = manifest.policy || {};
+    const rows = (list) => list.filter(Boolean);
+    return {
+        title: 'For AI agents',
+        lede: `How an AI agent reads ${name} and acts here for a person.`,
+        sections: [
+            { title: 'Read', rows: rows([
+                { title: 'Every page as Markdown', sub: 'Add .md, or send Accept: text/markdown.', href: at('/index.md') },
+                manifest.llms && { title: 'llms.txt', sub: 'The pages and API docs to read.', href: manifest.llms },
+                manifest.sitemap && { title: 'Sitemap', sub: 'Every public page.', href: manifest.sitemap },
+            ]) },
+            { title: 'Act for a person', rows: rows([
+                manifest.openapi && { title: 'OpenAPI', sub: 'Every API call, described.', href: manifest.openapi },
+                manifest.api && { title: 'API', sub: manifest.api },
+                manifest.docs && { title: 'API docs', sub: manifest.docs, href: manifest.docs },
+                own && { title: `${name} MCP server`, sub: own.url },
+                { title: 'OpenVibe network MCP server', sub: NETWORK.mcp.url },
+                { title: 'MCP servers in JSON', sub: '/.well-known/mcp.json', href: at('/.well-known/mcp.json') },
+            ]) },
+            { title: 'Rules', rows: rows([
+                { title: 'Reading', sub: 'Open to all, no sign-in.' },
+                { title: 'Acting for a person', sub: "Needs that person's OpenVibe sign-in." },
+                rateText(policy.rateLimit) && { title: 'Rate limit', sub: rateText(policy.rateLimit) },
+                { title: 'Bot policy', sub: policy.robots || NETWORK.botPolicy, href: policy.robots || NETWORK.botPolicy },
+                { title: 'Agent card', sub: '/.well-known/agent.json', href: at('/.well-known/agent.json') },
+            ]) },
+        ],
+    };
+}
+
 /** The comment lines robots.txt opens with: a hello to agents and the places they should start. */
 function robotsGreeting() {
     return [
@@ -184,9 +233,58 @@ function llmsSection({ descriptor = {}, base } = {}) {
     links.push({ title: 'OpenVibe network MCP server', url: NETWORK.mcp.url, note: 'tools across every OpenVibe site (Streamable HTTP)' });
     if (home) links.push({ title: 'MCP servers for this site', url: new URL('/.well-known/mcp.json', home).href });
     if (home) links.push({ title: 'Agent card', url: new URL('/.well-known/agent.json', home).href, note: 'API, OpenAPI, docs and policy' });
+    // Only where the agent layer answers it: `forAgents: false` leaves the page off, so llms.txt does not name it.
+    if (home && hasApi(descriptor) && descriptor.forAgents !== false) links.push({ title: 'Docs for AI agents', url: new URL(DOCS_PATH, home).href, note: 'how to read this site and act here for a person' });
     links.push({ title: 'The OpenVibe network map', url: NETWORK.map, note: 'every OpenVibe site, for agents' });
     for (const h of nextHops(descriptor.id || home, { seed: 'llms' })) links.push({ title: h.name, url: h.url, note: h.description });
     return { title: 'For AI agents', links };
 }
 
-module.exports = { NETWORK, forAgents, mcpCard, nextHops, robotsGreeting, llmsSection, siteFor };
+const siteName = (s) => (/^Open/.test(s.name) ? s.name : `OpenVibe.${s.name}`);
+const llmsOf = (url) => { try { return new URL('/llms.txt', url).href; } catch { return ''; } };
+const at = (home, p) => { try { return home ? new URL(p, home).href : p; } catch { return p; } };
+
+/**
+ * What an agent can do on this site, in four lines: without signing in, with a key, as a person, and how it hears of
+ * changes. Only addresses the site really answers are named: its own MCP server and API when the descriptor has them,
+ * the agent card and the MCP list otherwise (they say what the site has).
+ */
+function agentAccount({ descriptor = {}, base } = {}) {
+    const home = descriptor.home || base;
+    const own = ownMcp({ ...descriptor, home });
+    const feeds = (Array.isArray(descriptor.feeds) ? descriptor.feeds : []).filter((f) => typeof f === 'string' && /^https:\/\//.test(f));
+    const api = descriptor.openapi ? `the API described at ${descriptor.openapi}` : descriptor.api ? `the API at ${descriptor.api}` : null;
+    return {
+        title: 'What an agent can do here',
+        lines: [
+            `- **Without signing in:** read every page as HTML or as Markdown (add \`.md\` to an address, or send \`Accept: text/markdown\`), and read ${codeSpan(at(home, '/llms.txt'))}, ${codeSpan(at(home, '/sitemap.xml'))} and ${codeSpan(at(home, '/robots.txt'))}.`,
+            `- **With a key:** ${api ? `${api}; ` : ''}what this site offers an API is named in ${codeSpan(at(home, '/.well-known/agent.json'))}. Keys come from an OpenVibe account at ${NETWORK.developers}.`,
+            `- **As a person:** act for a person through ${own ? `this site's MCP server ${own.url} or ` : ''}the OpenVibe network MCP server ${NETWORK.mcp.url}; both are listed at ${codeSpan(at(home, '/.well-known/mcp.json'))}. It needs that person's OpenVibe sign-in.`,
+            `- **Told of changes:** ${feeds.length ? `the feeds ${feeds.join(', ')}; ` : ''}the sitemap carries the date each page last changed, and search engines are told through IndexNow when a page changes.`,
+        ],
+    };
+}
+
+/**
+ * Every other public OpenVibe site, under its group: one plain line saying what the site does and where its own
+ * llms.txt is. Read from crawl-sites.json, the directory the footer prints, so no site keeps a list of its own.
+ */
+function restOfOpenVibe({ descriptor = {}, base } = {}) {
+    const here = siteFor(descriptor.id || descriptor.home || base || '');
+    const groups = require('./crawl-sites.json').groups || [];
+    const lines = ['Every OpenVibe site is public and free to read. Each line says what the site does and where its own map for agents is.'];
+    for (const group of groups) {
+        const members = sites().filter((s) => s.group === group.id && (!here || s.id !== here.id));
+        if (!members.length) continue;
+        lines.push('', `### ${group.name}`, '');
+        for (const s of members) lines.push(`- [${mdText(siteName(s))}](${mdUrl(s.url)}): ${mdText(s.description)}. Map: ${llmsOf(s.url)}`);
+    }
+    return { title: 'The rest of OpenVibe', lines };
+}
+
+/** The last part of every site's llms.txt (seo.llmsTxt adds it; `agents: false` leaves it out). */
+function llmsTail({ descriptor = {}, base } = {}) {
+    return [agentAccount({ descriptor, base }), restOfOpenVibe({ descriptor, base })];
+}
+
+module.exports = { NETWORK, DOCS_PATH, forAgents, agentDocs, mcpCard, nextHops, robotsGreeting, llmsSection, llmsTail, agentAccount, restOfOpenVibe, siteFor };

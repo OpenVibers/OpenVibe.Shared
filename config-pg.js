@@ -563,13 +563,25 @@ async function createPgConfigStore(opts = {}) {
         return toSnapshot(await q.row.get(namespace, revision));
     }
 
+    /**
+     * The revision a change was checked against: o.expectedRevision when the caller passed one (null: nothing was active), else the active
+     * one now. A change checked against a revision that is no longer active is refused at activation (409 config.stale).
+     */
+    function previousOf(o) {
+        if (!has(o, 'expectedRevision')) return current ? current.revision : null;
+        const rev = o.expectedRevision;
+        if (rev !== null && !(Number.isInteger(rev) && rev > 0)) throw new ConfigError('config.bad_request', 'expectedRevision must be a revision number or null', { status: 400 });
+        return rev;
+    }
+
     async function propose(values, o = {}) {
         const actor = actorOf(o.actor);
         const reason = reasonOf(o.reason);
+        const previous = previousOf(o);
         const next = resolve(values, o);
         const errors = problems(next);
         if (errors.length) throw invalid(errors);
-        const row = await insertRow(next, { state: 'proposed', actor, reason, previous: current ? current.revision : null });
+        const row = await insertRow(next, { state: 'proposed', actor, reason, previous });
         await prune();
         log.info(`${tag}: revision ${row.revision} proposed by ${who(actor)}; changes ${listKeys(changedKeys(effectiveNow(), materialize(next).effective))}`);
         return toSnapshot(row);
@@ -591,8 +603,8 @@ async function createPgConfigStore(opts = {}) {
     }
 
     /** The marker of one secret-class key: the active revision's row, or an env pin / default that no row holds. */
-    async function secretMarker(key) {
-        const row = await q.active.get(namespace);
+    async function secretMarker(key, activeRow) {
+        const row = activeRow !== undefined ? activeRow : await q.active.get(namespace);
         const values = row ? JSON.parse(row.values_json) : {};
         let value;
         let fromRow = false;
@@ -713,15 +725,16 @@ async function createPgConfigStore(opts = {}) {
         revision() { return current ? current.revision : null; },
         propose,
         activate(revision, o = {}) { return serialized(async () => await activateNow(Number(revision), { actor: o.actor })); },
-        /** propose + activate, in turn with every other activation of this store. */
+        /** propose + activate, in turn with every other activation of this store; o.expectedRevision as in propose. */
         apply(values, o = {}) { return serialized(async () => await activateNow((await propose(values, o)).revision, { actor: o.actor })); },
-        /** A new revision copying the previous good one (or `to`), activated; the one it replaces becomes rolled_back. */
+        /** A new revision copying the previous good one (or `to`), activated; the one it replaces becomes rolled_back. o.expectedRevision as in propose. */
         rollback(o = {}) {
             return serialized(async () => {
                 const actor = actorOf(o.actor);
+                const previous = previousOf(o);
                 const target = await rollbackTarget(o.to);
                 const values = JSON.parse((await q.row.get(namespace, target)).values_json);
-                const row = await insertRow(values, { state: 'proposed', actor, reason: reasonOf(o.reason) || `rollback to revision ${target}`, previous: current.revision, copiedFrom: target });
+                const row = await insertRow(values, { state: 'proposed', actor, reason: reasonOf(o.reason) || `rollback to revision ${target}`, previous, copiedFrom: target });
                 log.info(`${tag}: revision ${row.revision} rolls back to revision ${target} (by ${who(actor)})`);
                 return await activateNow(row.revision, { actor, rollingBack: true });
             });
@@ -812,10 +825,13 @@ async function createPgConfigStore(opts = {}) {
                 for (const k of Object.keys(schema.properties)) if (!has(classification, k)) classification[k] = classOf(k, undefined);
             }
             const secrets = {};
-            for (const k of Object.keys(classification)) {
-                if (classification[k] !== 'secret' || !has(values, k)) continue;
-                const m = await store.secretMarker(k);
-                if (m) secrets[k] = m;
+            const secretKeys = Object.keys(classification).filter((k) => classification[k] === 'secret' && has(values, k));
+            if (secretKeys.length) {
+                const activeRow = await q.active.get(namespace);
+                for (const k of secretKeys) {
+                    const m = await secretMarker(k, activeRow);
+                    if (m) secrets[k] = m;
+                }
             }
             return {
                 service, namespace,
@@ -843,9 +859,5 @@ async function createPgConfigStore(opts = {}) {
     await boot();
     return store;
 }
-
-// ── /api/admin/config ───────────────────────────────────────────
-
-const TITLES = { 400: 'Bad Request', 403: 'Forbidden', 404: 'Not Found', 409: 'Conflict', 413: 'Payload Too Large', 422: 'Unprocessable Content', 500: 'Internal Server Error' };
 
 module.exports = { createPgConfigStore, configSchema };

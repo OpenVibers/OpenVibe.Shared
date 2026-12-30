@@ -63,22 +63,26 @@ async function until(p, expr, ms = 8000) { const end = Date.now() + ms; while (D
         const errors = []; p.on('pageerror', (e) => errors.push(e.message));
         await p.goto(base, { maxMs: 8000 });
 
-        await check('the hello shows each choice as a tile, and the box is on the screen', async () => {
-            const rows = await until(p, "document.querySelectorAll('.ovse-how.is-tiles .ovse-how-c').length >= 4 && [...document.querySelectorAll('.ovse-how.is-tiles .ovse-how-c')].map((b) => [b.querySelector('small').textContent, b.querySelector('b').textContent, b.getAttribute('aria-label') || '', parseFloat(getComputedStyle(b.querySelector('b')).fontSize)])");
-            assert.deepStrictEqual(rows.map((r) => r[0]).slice(0, 3), ['Who answers', 'Thinks with', 'Runs on'], JSON.stringify(rows));
-            assert.ok(rows.every((r) => r[2].length > r[0].length + r[1].length + 12), `every tile says what it means in its name: ${JSON.stringify(rows)}`);
-            assert.ok(rows.every((r) => r[3] >= 16), `the values are large: ${JSON.stringify(rows)}`);
-            assert.strictEqual(await p.evaluate("document.querySelectorAll('.ovse-how-h, .ovse-how-l, .ovse-starter').length"), 0, 'no paragraph per choice, no stack of starters');
-            const box = await p.evaluate("(() => { const t = document.querySelector('.ovse-compose textarea'); const r = t && t.getBoundingClientRect(); return r ? { top: r.top, bottom: r.bottom, vh: innerHeight, foot: Math.round(document.querySelector('.ovse-foot').getBoundingClientRect().height) } : null; })()");
-            assert.ok(box && box.top >= 0 && box.bottom <= box.vh, `the box is on the screen: ${JSON.stringify(box)}`);
-            assert.ok(box.foot >= 50, `the foot holds the box: ${JSON.stringify(box)}`);
+        await check('the hello gives the writing box priority and shows the four explained choices in one sheet', async () => {
+            await until(p, "!!document.querySelector('.ovse-compose textarea') && document.querySelectorAll('.ovse-starter').length === 4");
+            const r = await p.evaluate(`(() => { const rect = s => document.querySelector(s).getBoundingClientRect();
+                return { hello: rect('.ovse-hello').bottom, box: rect('.ovse-compose').top, bottom: rect('.ovse-compose').bottom,
+                    chip: rect('.ovse-ctx').top, starter: rect('.ovse-starter').top, tiles: document.querySelectorAll('.ovse-how.is-tiles').length }; })()`);
+            assert.equal(r.tiles, 0);
+            assert.ok(r.hello <= r.box && r.bottom <= r.chip && r.chip <= r.starter && r.bottom <= 844, JSON.stringify(r));
+            await p.evaluate("document.querySelector('.ovse-ctx').click()");
+            const groups = await until(p, "[...document.querySelectorAll('.ovp.is-in .ovp-sec')].map(x=>x.textContent).length >= 4 && [...document.querySelectorAll('.ovp.is-in .ovp-sec')].map(x=>x.textContent)");
+            assert.deepStrictEqual(groups, ['Who works on it','How it thinks','Where it runs','Your own AI']);
+            await p.evaluate("document.querySelector('.ovp.is-in .ovp-x').click()");
+            await until(p,"!document.querySelector('.ovp.is-in')");
         });
 
-        await check('the box\'s row is one line at 390 px: the modes, one chip, the road', async () => {
-            const row = await p.evaluate(`(() => { const r = document.querySelector('.ovse-ctxrow'); const kids = [...r.children].filter((x) => !x.hidden && getComputedStyle(x).display !== 'none' && x.getBoundingClientRect().width > 0);
-                const tops = kids.map((x) => Math.round(x.getBoundingClientRect().top)); return { n: kids.length, spread: Math.max(...tops) - Math.min(...tops), h: Math.round(r.getBoundingClientRect().height), chips: r.querySelectorAll('.ovse-ctx').length, engine: r.querySelectorAll('.ovse-engine').length }; })()`);
-            assert.ok(row.spread <= 6 && row.h <= 48, `one line: ${JSON.stringify(row)}`);
-            assert.deepStrictEqual([row.chips, row.engine], [1, 0], 'one chip');
+        await check('the modes are equally spaced and the full summary has its own row at 390px', async () => {
+            const row = await p.evaluate(`(() => {const r=document.querySelector('.ovse-modes').getBoundingClientRect(), a=[...document.querySelectorAll('.ovse-mode')].map(b=>b.getBoundingClientRect());
+                return { pads:[a[0].left-r.left,a[0].top-r.top,r.right-a.at(-1).right,r.bottom-a.at(-1).bottom], widths:a.map(b=>b.width),
+                    chips:document.querySelectorAll('.ovse-ctx').length, engine:document.querySelectorAll('.ovse-engine').length };})()`);
+            assert.ok(row.pads.every(v=>Math.abs(v-4)<=1) && Math.max(...row.widths)-Math.min(...row.widths)<=1, JSON.stringify(row));
+            assert.deepStrictEqual([row.chips,row.engine],[1,0]);
             assert.ok(await p.evaluate('document.documentElement.scrollWidth <= 390'), 'nothing off the screen');
         });
 

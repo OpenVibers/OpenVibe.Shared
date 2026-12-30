@@ -36,6 +36,8 @@ const tools = { id: 'tools', name: 'OpenVibe.Tools', home: 'https://openvibe.too
     assert.ok(md.trim().endsWith(hosp.NETWORK.map));
     const plain = hosp.forAgents({ descriptor: live, canonical: 'https://openvibe.live/' });
     assert.ok(plain.includes('the API at https://openvibe.live/api') && !plain.includes("this site's MCP"), 'no MCP server claimed for a site without one');
+    const followBlock = hosp.forAgents({ descriptor: live, canonical: 'https://openvibe.live/@alex', title: 'Alex is live', actions: ['follow'] });
+    assert.ok(followBlock.includes('channel/alex/follow') && followBlock.includes('npx openvibe follow alex'), 'forAgents names the person from the canonical Live profile');
     assert.ok(!/openvibe\.live\/\)/.test(plain.split('### More of OpenVibe')[1]), 'never sends a reader back to the same site');
 }
 

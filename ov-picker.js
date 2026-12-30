@@ -19,7 +19,7 @@
  */
 (function (root) {
     'use strict';
-    const CSS_REV = { 'ov-picker.css': '9cc9f668b336' };
+    const CSS_REV = { 'ov-picker.css': '49a556619e84' };
     // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function cssLink(id, file, rev, d) {
@@ -72,9 +72,11 @@
         const chosen = new Set((multi ? (Array.isArray(opts.value) ? opts.value : []) : (opts.value != null ? [opts.value] : [])).map(String));
         const asSheet = opts.sheet != null ? !!opts.sheet : phone();
         const anchor = opts.anchor || null;
+        const session = anchor && anchor.closest ? anchor.closest('.ovse') : null;
         const before = doc.activeElement;
         const veil = el('div', `ovp-veil${asSheet ? '' : ' is-pop'}`);
         const box = el('div', `ovp ${asSheet ? 'is-sheet' : 'is-pop'}`);
+        if (session) box.classList.add('is-session');
         box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.tabIndex = -1;
         const titleId = `ovp-t-${Math.random().toString(36).slice(2, 8)}`;
         box.setAttribute('aria-labelledby', titleId);
@@ -253,11 +255,37 @@
         }
         // Where it sits: a sheet from the bottom, or a popover under (or over) its chip, inside the window.
         const place = () => {
+            if (session && session.isConnected) {
+                const v = root.visualViewport, b = session.getBoundingClientRect(), r = anchor.getBoundingClientRect();
+                const vl = v ? v.offsetLeft : 0, vt = v ? v.offsetTop : 0, vw = v ? v.width : root.innerWidth, vh = v ? v.height : root.innerHeight;
+                const leftEdge = Math.max(vl, b.left), rightEdge = Math.min(vl + vw, b.right);
+                const topEdge = Math.max(vt, b.top), bottomEdge = Math.min(vt + vh, b.bottom);
+                const width = Math.max(0, rightEdge - leftEdge), height = Math.max(0, bottomEdge - topEdge);
+                const cap = Math.max(0, Math.floor(height * .6)), gap = 8;
+                box.style.maxHeight = `${cap}px`;
+                if (asSheet) {
+                    box.style.width = box.style.maxWidth = `${Math.floor(width)}px`;
+                    box.style.left = `${leftEdge}px`; box.style.right = 'auto'; box.style.bottom = `${Math.max(0, root.innerHeight - bottomEdge)}px`; box.style.top = 'auto';
+                    return;
+                }
+                const w = Math.max(0, Math.min(360, width - gap * 2));
+                box.style.width = box.style.maxWidth = `${w}px`;
+                const above = r.top - gap - topEdge - gap, below = bottomEdge - gap - r.bottom - gap;
+                const under = below >= above;
+                const room = Math.max(0, under ? below : above);
+                // If neither side fits the header plus some choices, keep it in the panel, with the list scrolling.
+                if (room >= 120) box.style.maxHeight = `${Math.floor(Math.min(cap, room))}px`;
+                const h = box.offsetHeight, left = Math.max(leftEdge + gap, Math.min(r.left, rightEdge - w - gap));
+                const top = Math.max(topEdge + gap, Math.min(under ? r.bottom + gap : r.top - gap - h, bottomEdge - h - gap));
+                box.style.left = `${Math.round(left)}px`; box.style.top = `${Math.round(top)}px`;
+                box.style.transformOrigin = `${Math.round(r.left + r.width / 2 - left)}px ${under ? '0' : '100%'}`;
+                return;
+            }
             if (asSheet || !anchor || !anchor.getBoundingClientRect) { if (!asSheet) { box.style.left = '50%'; box.style.top = '15vh'; box.style.translate = '-50% 0'; } return; }
             const r = anchor.getBoundingClientRect(), w = box.offsetWidth, h = box.offsetHeight, vw = root.innerWidth, vh = root.innerHeight;
             const left = Math.max(12, Math.min(r.left, vw - w - 12));
             const below = r.bottom + 8 + h <= vh - 12 || r.top < vh / 2;
-            const top = below ? Math.min(r.bottom + 8, vh - h - 12) : Math.max(12, r.top - 8 - h);
+            const top = Math.max(12, below ? Math.min(r.bottom + 8, vh - h - 12) : r.top - 8 - h);
             box.style.left = `${Math.round(left)}px`; box.style.top = `${Math.round(top)}px`;
             box.style.transformOrigin = `${Math.round(r.left + r.width / 2 - left)}px ${below ? '0' : '100%'}`;
         };
@@ -265,6 +293,10 @@
         topLayer(veil, true); topLayer(box, true);
         if (anchor && anchor.setAttribute) anchor.setAttribute('aria-expanded', 'true');
         place();
+        // Its stylesheet can arrive after the first measurement. Keep the menu by its
+        // button when styles or loaded rows change its size, including that first open.
+        const placement = !asSheet && typeof root.ResizeObserver === 'function' ? new root.ResizeObserver(place) : null;
+        if (placement) placement.observe(box);
         requestAnimationFrame(() => { veil.classList.add('is-in'); box.classList.add('is-in'); });
         const firstOn = matches.findIndex((e) => chosen.has(String(e.row.id)));
         if (firstOn >= 0) upTo(firstOn);
@@ -291,6 +323,13 @@
             if (input && e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey && doc.activeElement !== input) { input.focus(); }
         };
         box.addEventListener('keydown', onKey);
+        // The session can be inside another modal. Escape belongs to this visible picker before the menu;
+        // even a zero-row picker or a lost input focus has the same close/restore path.
+        const escapeFirst = (e) => { if (!closed && e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); } };
+        if (session) {
+            doc.addEventListener('keydown', escapeFirst, true);
+            requestAnimationFrame(() => { if (!closed && !box.contains(doc.activeElement)) (input && !phone() ? input : rowsEls[firstOn >= 0 ? firstOn : 0] || x).focus({ preventScroll: true }); });
+        }
         // A sheet follows a finger down and closes past a third of its height.
         let drag = null;
         if (asSheet) {
@@ -302,8 +341,20 @@
         veil.addEventListener('click', () => close());
         x.addEventListener('click', () => close());
         if (done) done.addEventListener('click', () => { if (closed) return; const rows = all.filter((r) => chosen.has(String(r.id))); close(true); try { if (typeof opts.onPick === 'function') opts.onPick(rows); } catch (e) { setTimeout(() => { throw e; }); } });
-        const onResize = () => { if (!asSheet) place(); };
+        let geometryFrame = 0, geometryObserver = null;
+        const onResize = () => {
+            if (!session) { if (!asSheet) place(); return; }
+            if (!geometryFrame) geometryFrame = requestAnimationFrame(() => {
+                geometryFrame = 0;
+                if (!closed) { if (!session.isConnected) close(); else place(); }
+            });
+        };
         root.addEventListener('resize', onResize);
+        if (session) {
+            root.addEventListener('scroll', onResize, { capture: true, passive: true });
+            if (root.visualViewport) { root.visualViewport.addEventListener('resize', onResize); root.visualViewport.addEventListener('scroll', onResize); }
+            if (typeof ResizeObserver === 'function') { geometryObserver = new ResizeObserver(onResize); geometryObserver.observe(box); geometryObserver.observe(session); geometryObserver.observe(anchor); }
+        }
         function close(picked) {
             if (closed) return; closed = true;
             topLayer(veil, false); topLayer(box, false);
@@ -311,8 +362,16 @@
             // leave a clickable stale row behind -- picks are rejected once closed.
             box.setAttribute('inert', ''); veil.setAttribute('inert', ''); box.style.pointerEvents = 'none'; veil.style.pointerEvents = 'none';
             if (seen) seen.disconnect();
+            if (placement) placement.disconnect();
             current = current && current.box === box ? null : current;
             root.removeEventListener('resize', onResize);
+            if (geometryFrame) cancelAnimationFrame(geometryFrame);
+            if (geometryObserver) geometryObserver.disconnect();
+            if (session) {
+                doc.removeEventListener('keydown', escapeFirst, true);
+                root.removeEventListener('scroll', onResize, true);
+                if (root.visualViewport) { root.visualViewport.removeEventListener('resize', onResize); root.visualViewport.removeEventListener('scroll', onResize); }
+            }
             if (anchor && anchor.setAttribute) anchor.setAttribute('aria-expanded', 'false');
             const off = doc.documentElement.getAttribute('data-ov-motion') === 'off';
             veil.classList.remove('is-in'); box.classList.remove('is-in');
