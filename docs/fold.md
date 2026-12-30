@@ -131,6 +131,22 @@ head line and no block ends the fold once it is read and loads nothing more.
   `ov-fold.js` has come is not lost), the focus moving with no pointer just before it (a screen
   reader), a link or a jump to an `#anchor` inside the page (the page goes there once it is open), back to the page from the
   back-forward cache, printing.
+- **The end stays the end**: a reader who jumped to the end (End, Ctrl+End, the scroll bar dragged down, a fling, a
+  script's `scrollTo`, a link to the last part) stays there while what is above and below takes its real size, until
+  their own wheel, touch, press or key, a script's scroll a screen up, or 3 s with nothing growing (10 s at most). A reader
+  anywhere else, or who came to the end slowly, is not moved: scroll anchoring is left as it is.
+  The 10 s are counted from the jump and are not moved by the page's own following: the scroll this file makes to keep up with
+  the page is not read as a new jump, so a page that grows again and again is followed until 10 s after the reader's jump
+  (to the millisecond: 10 s less 1 ms still follows, 10 s does not) and then left to scroll anchoring. A jump made while
+  the hold lasts keeps its deadline; a jump after it ended, or after the reader's own move, begins a new one. End is the
+  reader's move and begins a new hold.
+
+  Measured 12-30 on the real homes at 1280 px: End left 73 px below on Rent, 72 on Wiki, 160 on Trade and 127 on News.
+  The browser had already scrolled against the opened page; what grew after it was the "What shipped" strip
+  (`shipped.js` draws its feed, more rows and the devblog card, once the strip opens: +41 to +161 px). The footer's guess
+  at 1280 is 5 to 66 px too tall, which shrinks the page and costs End nothing. A guess cannot know a feed that comes later.
+  At 390 the footer is taller than the screen, so scroll anchoring holds on to it and the end stayed the end; at 1280 the
+  strip is on the screen above a short footer and grows below the node anchoring holds.
 
 ### What Live's readers noted, repaired here
 
@@ -183,6 +199,16 @@ its screen in every frame, before and after `navbar.js` takes over, signed in an
 are readable (4.5:1) before any script, on a page with no theme tokens and on a light theme's; a page
 wider than its phone's screen keeps its places under the screen's width; the shared scripts read and write nothing inside a
 folded block and do it all once it opens; a block as tall as its guess is kept.
+
+`test/ov-fold-end-chrome.test.js`, at 390 (touch), 768, 1280 and 1920 px, on a page `shell.page` builds with the footer and
+several folded blocks, the last drawing more rows a moment after it opens: End, Ctrl+End, a drag of the scroll bar (not
+on a phone), `scrollTo` the end and a link to the footer each end at the end; a slow scroll to the end is not pulled
+down as the page grows below it; a reader in the middle is not moved by a pixel.
+
+The same file, at 1280 px with the page's `performance.now` set by the test (no waiting): after a fast jump
+the page grows by 900 px at +2, 4, 6, 8, 9.999 s (followed: 0 px left below), at +10 s (900 left) and +10.001 s (1800);
+the same with 100 px; one growth 2.999 s after the jump is followed, 3 s and 3.001 s after are not; the wheel after the
+jump leaves the growth at 900.
 
 `test/footer-fold-chrome.test.js`, at 390 (touch) and 1280 px, on pages `shell.page` builds: a long page's footer is
 folded in its guessed place, unstyled and not drawn again, every link in the HTML, shown in print; near the screen it opens
