@@ -5,8 +5,8 @@ const serveCss = require('./helpers/serve-css');
 // which made the browser style them all (Coupons' home: its closed list of the 61 OpenVibe sites). In real Chrome at
 // 390 px (touch) and 1280 px (mouse): the pass reads nothing inside a closed <details> (the shared site list, sc.onenet,
 // in one), reads one a page draws closed, and reads each as it opens: by a tap, a click, Enter, an #anchor or a script (as
-// find in page does). Every link stays in the HTML, the opened list is drawn in its first frame, the page does not move
-// as the boxes are marked, and nothing scrolls sideways. Skipped (exit 0) without Chrome or with OV_SKIP_BROWSER=1.
+// find in page does). One opened under a <details> still closed waits for that one too. Every link stays in the HTML,
+// the opened list is drawn in its first frame, the page does not move as the boxes are marked, and nothing scrolls sideways. Skipped (exit 0) without Chrome or with OV_SKIP_BROWSER=1.
 const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
@@ -35,6 +35,14 @@ const COUNT = `<script>(function () {
         var d = Object.getOwnPropertyDescriptor(Element.prototype, k);
         Object.defineProperty(Element.prototype, k, { configurable: true, get: function () { if (shut(this)) note(); return d.get.call(this); } });
     });
+    // The idle callbacks queued while window.__hold's <details> toggles are held here and run by __pump(n), each slice
+    // given n element reads' worth of idle time: a gap between two slices the test can act in. Every other passes through.
+    var ric = window.requestIdleCallback, q = [], cap = false;
+    window.requestIdleCallback = function (fn, o) { if (!cap) return ric.call(window, fn, o); q.push(fn); return 0; };
+    document.addEventListener('toggle', function (e) { if (window.__hold && e.target === window.__hold) cap = true; }, true);
+    window.__holdOn = function (el) { window.__hold = el; el.addEventListener('toggle', function () { cap = false; }); };
+    window.__queued = function () { return q.length; };
+    window.__pump = function (n) { var fn = q.shift(), left = n; cap = true; try { fn({ didTimeout: false, timeRemaining: function () { return left-- > 0 ? 5 : 0; } }); } finally { cap = false; } };
 })();</script>`;
 const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Closed details</title><link rel="icon" href="data:,">
 ${COUNT}<link rel="stylesheet" href="/shared/showcase.css"><script src="/shared/navbar.js" defer></script>
@@ -47,6 +55,9 @@ ${box('out')}
 <details id="hashd"><summary>By a link</summary>${box('in-hash')}</details>
 <details id="scriptd"><summary>By a script</summary>${box('in-script')}</details>
 <details id="sumd"><summary><span id="in-sum" class="box" style="white-space:pre">${long}</span></summary>${box('in-sumd')}</details>
+<details id="outer"><summary>Outer</summary><div><details id="inner"><summary>Inner</summary>${box('in-inner')}</details><details id="inner2"><summary>Inner 2</summary>${box('in-inner2')}</details></div></details>
+<details id="s1"><summary>Then 1</summary>${box('in-s1')}</details>
+<details id="s2"><summary>Then 2</summary>${box('in-s2')}</details>
 </main>
 <script>document.addEventListener('DOMContentLoaded', function () { OpenVibeNavbar.init({ service: 'site', user: null, links: [{ label: 'Home', href: '/' }] }); });</script>
 </body></html>`;
@@ -114,6 +125,50 @@ const center = (sel) => `(() => { const s = document.querySelector('${sel}'); s.
             await p.evaluate(`document.getElementById('scriptd').open = true`);
             await until(p, marked('in-script'), 5000);
             assert.ok(await p.evaluate(`document.scrollingElement.scrollWidth <= innerWidth`), `${width}: nothing scrolls sideways once opened`);
+
+            // nested-open-under-closed-outer: a <details> opened by a script inside one still closed. Its insides stay
+            // skipped by the browser, so nothing there is read or marked until the outer one opens. A later <details>
+            // opened by script, scanned after it in the same idle queue, says the pass for the inner one has run.
+            const N = 'nested-open-under-closed-outer';
+            const reads = await p.evaluate('window.__inside');
+            await p.evaluate(`document.getElementById('inner').open = true; document.getElementById('s1').open = true`);
+            await until(p, marked('in-s1'), 5000);
+            assert.strictEqual(await p.evaluate('OpenVibeNavbar.focusScrollers()'), 0, `${N} ${width}: the pass in one go finds nothing under the closed outer one either`);
+            let st = await p.evaluate(`({ inside: window.__inside, who: window.__who, inner: ${marked('in-inner')}, t: document.getElementById('in-inner').hasAttribute('tabindex') })`);
+            assert.strictEqual(st.inside - reads, 0, `${N} ${width}: nothing under the closed outer one is read (${st.inside - reads}: ${st.who.join(' | ')})`);
+            assert.strictEqual(st.t, false, `${N} ${width}: its box has no tabindex while the outer one is closed`);
+            // The outer one opens: the inner box is marked; what was marked outside and the one drawn while closed stay so.
+            await p.evaluate(`document.getElementById('outer').open = true`);
+            await until(p, marked('in-inner'), 5000);
+            assert.deepStrictEqual(await p.evaluate(`[${marked('out')}, ${marked('in-drawn')}, ${marked('in-net')}, ${marked('in-inner2')}]`), [true, true, true, false], `${N} ${width}: outside and drawn-closed boxes stay marked, a still-closed inner one waits`);
+            // Changed while it waited: the second inner one opens and the outer one closes in the same task. When the idle
+            // pass for the inner one runs, its outer one is closed again: nothing is read or marked.
+            const reads2 = await p.evaluate('window.__inside');
+            await p.evaluate(`document.getElementById('inner2').open = true; document.getElementById('outer').open = false; document.getElementById('s2').open = true`);
+            await until(p, marked('in-s2'), 5000);
+            st = await p.evaluate(`({ inside: window.__inside, who: window.__who, t: document.getElementById('in-inner2').hasAttribute('tabindex') })`);
+            assert.strictEqual(st.inside - reads2, 0, `${N} ${width}: an outer one closed again before the pass is not read (${st.inside - reads2}: ${st.who.join(' | ')})`);
+            assert.strictEqual(st.t, false, `${N} ${width}: nor marked`);
+            await p.evaluate(`document.getElementById('outer').open = true`);
+            await until(p, marked('in-inner2'), 5000);
+            // Closed in the gap between two idle slices: the outer one opens, its pass reads up to the first inner box, and
+            // the outer one closes before the next slice. The rest is not read, and what was found is not marked.
+            await p.evaluate(`(() => { const o = document.getElementById('outer'); o.open = false; for (const id of ['in-inner', 'in-inner2']) { const b = document.getElementById(id); b.removeAttribute('tabindex'); b.removeAttribute('data-ov-scroll-focus'); } window.__holdOn(o); })()`);
+            await until(p, `!document.getElementById('outer').open`);
+            const reads3 = await p.evaluate('window.__inside');
+            await p.evaluate(`document.getElementById('outer').open = true`);
+            await until(p, 'window.__queued() === 1');
+            await p.evaluate('window.__pump(0)');
+            assert.strictEqual(await p.evaluate('window.__queued()'), 1, `${N} ${width}: the opening queues its pass`);
+            // outer, summary, div, inner, summary, #in-inner: six reads, then the slice's time is up.
+            await p.evaluate('window.__pump(6)');
+            assert.strictEqual(await p.evaluate('window.__queued()'), 1, `${N} ${width}: the pass stops after its first slice`);
+            await p.evaluate(`document.getElementById('outer').open = false`);
+            await p.evaluate('window.__pump(100)');
+            st = await p.evaluate(`({ q: window.__queued(), inside: window.__inside, who: window.__who, t: ['in-inner', 'in-inner2'].map((id) => document.getElementById(id).hasAttribute('tabindex')) })`);
+            assert.strictEqual(st.q, 0, `${N} ${width}: the pass ends`);
+            assert.strictEqual(st.inside - reads3, 0, `${N} ${width}: nothing is read after the outer one closed between slices (${st.inside - reads3}: ${st.who.join(' | ')})`);
+            assert.deepStrictEqual(st.t, [false, false], `${N} ${width}: nothing under it is marked once it closed between slices`);
             await p.close();
             await browser.send('Target.disposeBrowserContext', { browserContextId: context.id }).catch(() => {});
         }

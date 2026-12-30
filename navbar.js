@@ -756,7 +756,12 @@
     // What it hides is each child but its first <summary>: that one is drawn while closed, and a box in it is read now.
     const shut = (el) => el.tagName === 'DETAILS' && !el.open && getComputedStyle(el, '::details-content').contentVisibility !== 'visible';
     const hidden = (el) => { const d = el.parentElement; if (!d || d.tagName !== 'DETAILS' || d.open) return false; let s = el.tagName === 'SUMMARY' && el.previousElementSibling; while (s && s.tagName !== 'SUMMARY') s = s.previousElementSibling; return !(el.tagName === 'SUMMARY' && !s) && shut(d); };
-    const foldedAt = (all, i) => { const b = all[i]; if (!(b.hasAttribute('data-ov-fold') && asleep(b)) && !hidden(b)) return i; while (i + 1 < all.length && b.contains(all[i + 1])) i++; return i + 1; };
+    const waits = (b) => (b.hasAttribute('data-ov-fold') && asleep(b)) || hidden(b);
+    const foldedAt = (all, i) => { const b = all[i]; if (!waits(b)) return i; while (i + 1 < all.length && b.contains(all[i + 1])) i++; return i + 1; };
+    // The outermost block at or above el that still waits, or null. A scan that starts inside the page (a <details> opened
+    // under one still closed) or resumes after an idle gap never saw those ancestors (12-30). Read from the top down: a
+    // style is read only on a <details> no closed one hides.
+    const buried = (el) => { const up = []; for (let a = el; a && a !== document.body; a = a.parentElement) up.push(a); for (let k = up.length - 1; k >= 0; k--) if (waits(up[k])) return up[k]; return null; };
     function ringAlpha(c) {
         if (!c || c === 'transparent') return 0;
         const m = String(c).match(/rgba?\(([^)]+)\)/);
@@ -1006,6 +1011,9 @@
             const until = Date.now() + 8;
             const more = () => (deadline && typeof deadline.timeRemaining === 'function' ? deadline.timeRemaining() > 1 : Date.now() < until);
             try {
+                // Before the first slice and after each gap: what waits above here is read as it opens, not now.
+                const b = i < all.length && buried(all[i]);
+                if (b) while (i < all.length && b.contains(all[i])) i++;
                 for (; i < all.length && more(); i++) {
                     const j = foldedAt(all, i);
                     if (j !== i) { i = j - 1; continue; }
@@ -1013,7 +1021,7 @@
                 }
             } catch { i = all.length; }
             if (i < all.length) { idle(step, 1000); return; }
-            markScrollFocus(found.filter((el) => el.isConnected && !el.hasAttribute('tabindex')));
+            markScrollFocus(found.filter((el) => el.isConnected && !el.hasAttribute('tabindex') && !buried(el)));
         };
         idle(step, 1000);
     }

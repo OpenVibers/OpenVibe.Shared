@@ -76,7 +76,8 @@ The shared scripts already wait: `navbar.js` (a field's ring, a scroller made re
 (a search box's line, and the headings it suggests), `ov-icons.js` and `ov-glyphs.js` read and draw nothing inside a
 folded block, and do it all as the block opens. The navbar's pass also steps over a closed `<details>` whose insides the
 browser skips (`::details-content`), and reads it as it opens: one read there made the browser style them all (12-30,
-Coupons' closed list of the 61 sites, 390 px, CPU 4x: blocked 394 ms, control 351, then 189;
+Coupons' closed list of the 61 sites, 390 px, CPU 4x: blocked 394 ms, control 351, then 189). One a script opens inside a
+closed one waits for every closed one above it, and a pass stops at one that closes between its idle slices (12-30,
 `test/closed-details-scan-chrome.test.js`). A search box's `OVTrending.attach` and `detach` calls made while it waits
 are done as it opens, in order, as with nothing folded: a detach is the last word, and a later attach without a list
 keeps the list its page gave. A site's own script does the same with `OVFold.later` or the opening event.
