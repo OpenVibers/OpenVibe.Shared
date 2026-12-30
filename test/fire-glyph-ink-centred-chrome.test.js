@@ -4,7 +4,7 @@ const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const h = require('../browser-harness');
-const { auditPage, assertAligned } = require('../scripts/icon-alignment');
+const { auditPage, assertAligned, keepRed } = require('../scripts/icon-alignment');
 if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('fire-glyph-ink-centred-chrome: skipped (no Chrome; set CHROME_BIN)'); process.exit(0); }
 
 const html = `<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -31,9 +31,13 @@ const server = http.createServer((req, res) => {
             await page.send('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 2, mobile: width < 700 });
             await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
             await page.goto('http://127.0.0.1:' + server.address().port + '/');
-            const result = await auditPage(page);
-            assert.equal(result.measured, 4, 'outline and solid fire at both 20 and 26 px are painted');
-            assertAligned(result, `fire ${width} ${theme}`);
+            // ICON_AUDIT_RED (the macOS leg): a red state keeps its screenshot and findings, a green one none.
+            const red = process.env.ICON_AUDIT_RED;
+            await keepRed(red, `fire-glyph-${width}-${theme}`, async (seen) => {
+                const result = seen(await auditPage(page, { evidence: !!red }));
+                assert.equal(result.measured, 4, 'outline and solid fire at both 20 and 26 px are painted');
+                assertAligned(result, `fire ${width} ${theme}`);
+            });
             await page.close();
             await context.dispose();
         }

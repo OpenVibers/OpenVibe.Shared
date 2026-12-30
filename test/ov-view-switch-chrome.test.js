@@ -16,7 +16,7 @@ const h = require('../browser-harness');
 const ROOT = path.join(__dirname, '..');
 assert.ok(require('../files').isBrowserFile('ov-view-switch.js') && require('../files').isBrowserFile('ov-view-switch.css'), 'sites serve the switcher and its sheet');
 assert.strictEqual(require('../package.json').exports['./ov-view-switch'], './ov-view-switch.js', 'the package exports it');
-if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('ov-view-switch-chrome: source checks passed; browser part skipped (no Chrome)'); process.exit(0); }
+if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('ov-view-switch-chrome: skipped (source checks passed; no Chrome)'); process.exit(0); }
 
 const page = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,">
 <style>:root{color-scheme:dark;--text-primary:#f0f2f6;--text-secondary:#a7b3c9;--accent:#2dd4bf;--on-accent:#06251f;--bg-card:#151923;--border:#26314d}body{margin:0;padding:20px;background:#0b1220;color:#f0f2f6;font:15px system-ui}</style>

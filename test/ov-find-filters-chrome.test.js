@@ -4,7 +4,7 @@
 const assert = require('assert/strict');
 const fs = require('fs'), os = require('os'), path = require('path'), http = require('http');
 const h = require('../browser-harness'), find = require('../ov-find').OpenVibeFind;
-if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('ov-find-filters-chrome: browser part skipped (no Chrome)'); process.exit(0); }
+if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('ov-find-filters-chrome: skipped (browser part; no Chrome)'); process.exit(0); }
 const ROOT = path.join(__dirname, '..'), opts = { action: '/models', label: 'Search models', resultLabel: 'models', count: 42,
     params: { keep: 'yes' }, views: [{ label: 'Free', icon: 'coin', values: { price: { max: 0 } } }],
     fields: [

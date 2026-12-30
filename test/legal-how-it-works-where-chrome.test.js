@@ -46,7 +46,7 @@ const contrast = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - 
     assert.strictEqual((await fetchRaw('/shared/ov-glyphs.js?v=1'))[0], 200, 'the page\'s own scripts still load');
     if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) {
         await new Promise((resolve) => server.close(resolve));
-        console.log('legal-how-it-works-where-chrome: fixture confined; Chrome part skipped (no Chrome; set CHROME_BIN)');
+        console.log('legal-how-it-works-where-chrome: skipped (fixture confined; no Chrome; set CHROME_BIN)');
         return;
     }
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'legal-how-where-'));

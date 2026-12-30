@@ -1,7 +1,7 @@
 'use strict';
 
 const assert = require('node:assert/strict');
-const { fork } = require('node:child_process');
+const { fork, spawn, spawnSync } = require('node:child_process');
 const { once } = require('node:events');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -54,6 +54,28 @@ if (process.argv[2] === '--owner') {
         });
     }
 
+    // An exited process not yet reaped answers kill(0). On Linux alive() reads /proc; on macOS (no /proc) it asks ps, or
+    // a descendant launchd has not reaped yet reads as live Chrome (12-30 review). A real zombie: `true` exits under a
+    // parent that never waits for it.
+    if (process.platform !== 'win32') {
+        test('a zombie is not counted as alive on darwin', { timeout: 9000 }, async () => {
+            const holder = spawn('sh', ['-c', 'true & echo $!; exec tail -f /dev/null'], { stdio: ['ignore', 'pipe', 'ignore'] });
+            const platform = Object.getOwnPropertyDescriptor(process, 'platform');
+            try {
+                const [line] = await once(holder.stdout, 'data');
+                const zombie = Number(String(line).trim());
+                const stat = () => spawnSync('ps', ['-o', 'stat=', '-p', String(zombie)], { encoding: 'utf8' }).stdout || '';
+                await waitUntil(() => /^\s*Z/.test(stat()), 'the child did not become a zombie', performance.now() + 4000);
+                Object.defineProperty(process, 'platform', { value: 'darwin', configurable: true });
+                assert.equal(alive(zombie), false, 'a zombie cannot run or keep a profile open');
+                assert.equal(alive(holder.pid), true, 'its live parent still counts');
+            } finally {
+                Object.defineProperty(process, 'platform', platform);
+                holder.kill('SIGKILL');
+            }
+        });
+    }
+
     // macOS answers a group kill with EPERM once Chrome's helpers have all exited but are not reaped (12-30: 14 files of the
     // macOS leg ended on "(1)" after their own checks passed). There it means nothing is left; anywhere else it stays a failure.
     if (process.platform !== 'win32') {
@@ -71,11 +93,13 @@ if (process.argv[2] === '--owner') {
                     const child = await waitUntil(() => {
                         try { return Number(fs.readFileSync(path.join(started.profile, 'descendant'), 'utf8')) || null; } catch { return null; }
                     }, 'stand-in descendant did not start', performance.now() + 4000);
+                    const deadline = performance.now() + 5000;
                     keeper.disconnect();
                     const [code] = await exited;
                     assert.equal(code, expected);
-                    assert.ok(!alive(started.pid) && !alive(child), 'the stand-in and its descendant are gone');
-                    assert.ok(!fs.existsSync(started.profile), 'the profile is removed');
+                    // SIGKILL is sent, not waited for: the descendant may take a moment to die and be reaped (12-30 review).
+                    await waitUntil(() => !alive(started.pid) && !alive(child) && !fs.existsSync(started.profile),
+                        'the stand-in, its descendant or the profile survived after five seconds', deadline);
                 } finally {
                     if (keeper.exitCode == null && keeper.signalCode == null) keeper.kill('SIGKILL');
                     await exited.catch(() => {});

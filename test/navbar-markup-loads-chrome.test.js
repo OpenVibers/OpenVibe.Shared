@@ -22,7 +22,7 @@ const ROOT = path.join(__dirname, '..');
 const navbar = fs.readFileSync(path.join(ROOT, 'navbar.js'), 'utf8');
 assert.ok(!/function (load|watch)(Labels|Gate|Emotes|KitWeb)\(/.test(navbar), 'one loader for every markup-loaded file, not one each');
 assert.equal((navbar.match(/const ON_MARKUP = \[/g) || []).length, 1, 'one table');
-if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('navbar-markup-loads-chrome: skipped the browser part (no Chrome; set CHROME_BIN)'); process.exit(0); }
+if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('navbar-markup-loads-chrome: skipped (browser part; no Chrome; set CHROME_BIN)'); process.exit(0); }
 
 const served = [];
 const page = (own) => `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">

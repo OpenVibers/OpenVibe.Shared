@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const kit = require('../kit');
 const h = require('../browser-harness');
-const { auditPage, assertAligned, pseudoStates, stateFindings } = require('../scripts/icon-alignment');
+const { auditPage, assertAligned, pseudoStates, stateFindings, keepRed } = require('../scripts/icon-alignment');
 if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('rail-links-ink-centred-chrome: skipped (no Chrome; set CHROME_BIN)'); process.exit(0); }
 const labels = ['See all', 'All of Pulse', 'Browse games', 'Latest pastes'];
 const html = `<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -39,10 +39,15 @@ const server = http.createServer((req, res) => {
                 const selectors = await page.evaluate('[...document.querySelectorAll(".ovk-rail")].map(el=>"#"+el.id+" .ovk-rail-more")');
                 await pseudoStates(page, selectors.map(selector => ({ selector, states: state === 'default' ? [] : state === 'focus' ? ['focus', 'focus-visible'] : [state] })));
                 await page.settle({ minMs: 200, maxMs: 500 });
-                const result = await auditPage(page, { root: '.ovk-rail-more', fullPage: true, evidence: !!process.env.ICON_AUDIT_EVIDENCE });
-                if (baseline) result.findings.push(...stateFindings(baseline, result)); else baseline = result;
-                assert.equal(result.measured, 8, 'four labels in each font are painted');
-                assertAligned(result, `rail links ${width} ${theme} ${state}`);
+                // ICON_AUDIT_RED (the macOS leg): a red state keeps its screenshots and findings, a green one none.
+                const red = process.env.ICON_AUDIT_RED;
+                const result = await keepRed(red, `rail-links-${width}-${theme}-${state}`, async (seen) => {
+                    const result = seen(await auditPage(page, { root: '.ovk-rail-more', fullPage: true, evidence: !!(process.env.ICON_AUDIT_EVIDENCE || red) }));
+                    if (baseline) result.findings.push(...stateFindings(baseline, result)); else baseline = result;
+                    assert.equal(result.measured, 8, 'four labels in each font are painted');
+                    assertAligned(result, `rail links ${width} ${theme} ${state}`);
+                    return result;
+                });
                 if (process.env.ICON_AUDIT_EVIDENCE && state === 'default') {
                     fs.mkdirSync(process.env.ICON_AUDIT_EVIDENCE, { recursive: true });
                     for (const [index, frame] of result.captures.entries()) fs.writeFileSync(path.join(process.env.ICON_AUDIT_EVIDENCE, `rail-${width}-${theme}-${index + 1}.png`), Buffer.from(frame.screenshot, 'base64'));

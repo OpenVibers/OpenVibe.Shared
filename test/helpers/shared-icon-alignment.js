@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const h = require('../../browser-harness');
 const { BUILTIN_THEMES } = require('../../builtin-themes');
 const { start } = require('./icon-ink-fixture');
-const { auditPage, pseudoStates, stateFindings, assertAligned, writeEvidence } = require('../../scripts/icon-alignment');
+const { auditPage, pseudoStates, stateFindings, assertAligned, keepRed } = require('../../scripts/icon-alignment');
 
 async function run(width, part = '') {
     if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) {
@@ -38,11 +38,10 @@ async function run(width, part = '') {
                     const root = isFrame ? '.openvibe-navbar, .ovs-tabs, #ovs-list, .ovs-foot' : 'body';
                     const label = `${part || 'kit-composer'}-${width}-${theme}-${state}`;
                     // ICON_AUDIT_RED (the macOS leg): a state that fails leaves its screenshots and findings in a folder
-                    // of its own; one that passes, even on a second try, leaves none.
+                    // of its own; one that passes, even on a second try, leaves none (keepRed).
                     const red = process.env.ICON_AUDIT_RED;
-                    let r;
-                    try {
-                        r = await auditPage(p, { root, fullPage: true, evidence: !!(process.env.ICON_AUDIT_EVIDENCE || red) });
+                    return keepRed(red, label, async (seen) => {
+                        const r = seen(await auditPage(p, { root, fullPage: true, evidence: !!(process.env.ICON_AUDIT_EVIDENCE || red) }));
                         if (baseline) r.findings.push(...stateFindings(baseline, r));
                         if (process.env.ICON_AUDIT_EVIDENCE) {
                             fs.mkdirSync(process.env.ICON_AUDIT_EVIDENCE, { recursive: true });
@@ -50,12 +49,8 @@ async function run(width, part = '') {
                             fs.writeFileSync(path.join(process.env.ICON_AUDIT_EVIDENCE, label + '.json'), JSON.stringify({ measured: r.measured, findings: r.findings, unmeasured: r.unmeasured }, null, 2));
                         }
                         assertAligned(r, label);
-                    } catch (error) {
-                        if (red) console.error(`${label}: screenshots kept in ${writeEvidence(red, label, { audit: r, error })}`);
-                        throw error;
-                    }
-                    if (red) writeEvidence(red, label, { keep: false });
-                    return r;
+                        return r;
+                    });
                 };
                 const baseline = await measure('default');
                 if (part === 'frame') {

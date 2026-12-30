@@ -7,7 +7,7 @@ const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
 const h = require('../browser-harness');
-const { auditPage, writeEvidence } = require('../scripts/icon-alignment');
+const { auditPage, writeEvidence, keepRed } = require('../scripts/icon-alignment');
 
 const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ov-ink-red-'));
@@ -29,8 +29,44 @@ const list = (folder) => fs.readdirSync(folder).sort();
         assert.ok(!fs.existsSync(misaligned), 'a state that passes on its second try leaves nothing');
         assert.equal(writeEvidence(dir, 'never-red', { keep: false }), null);
 
+        // A label names a folder inside dir and nothing else: "..", "." or none must not remove dir or its parent.
+        const inner = path.join(dir, 'inner');
+        fs.mkdirSync(inner);
+        fs.writeFileSync(path.join(dir, 'sentinel'), 'kept');
+        fs.writeFileSync(path.join(inner, 'sentinel'), 'kept');
+        for (const label of ['..', '.', '', '../..', 'a/../..']) {
+            writeEvidence(inner, label, { keep: false });
+            assert.ok(fs.existsSync(path.join(dir, 'sentinel')) && fs.existsSync(path.join(inner, 'sentinel')), `label ${JSON.stringify(label)} removed nothing outside its folder`);
+            assert.equal(path.dirname(writeEvidence(inner, label, { audit })), inner, `label ${JSON.stringify(label)} keeps its pictures inside dir`);
+        }
+
+        // keepRed, the one way an ink check keeps its pictures: a red state keeps the audit it saw and throws its own
+        // error, a green one keeps nothing, and without ICON_AUDIT_RED nothing is written at all.
+        const red = path.join(dir, 'red');
+        const quiet = console.error;
+        console.error = () => {};
+        try {
+            const misalignedError = new Error('rail links 390 dark hover: 8 measured, 0 blank, 1 misaligned');
+            await assert.rejects(keepRed(red, 'rail-links-390-dark-hover', async (seen) => { seen(audit); throw misalignedError; }), (e) => e === misalignedError);
+            assert.deepEqual(list(path.join(red, 'rail-links-390-dark-hover')), ['found.json', 'tile-1.png', 'tile-2.png']);
+            assert.equal(await keepRed(red, 'rail-links-390-dark-hover', async (seen) => seen(audit).measured), 3);
+            assert.ok(!fs.existsSync(path.join(red, 'rail-links-390-dark-hover')), 'its second, green try leaves nothing');
+            assert.equal(await keepRed(undefined, 'off', async (seen) => seen(audit)), audit);
+            assert.deepEqual(list(red), [], 'without a folder nothing is written');
+            // Keeping the pictures can fail (here dir is a file); the state's own error is still the one thrown.
+            await assert.rejects(keepRed(path.join(dir, 'sentinel'), 'x', async () => { throw misalignedError; }), (e) => e === misalignedError);
+        } finally { console.error = quiet; }
+
+        // Every test that asserts ink alignment measures through keepRed, so a red run on the Mac leaves its pictures.
+        const tests = path.join(__dirname);
+        const files = [...fs.readdirSync(tests).map((f) => path.join(tests, f)), ...fs.readdirSync(path.join(tests, 'helpers')).map((f) => path.join(tests, 'helpers', f))]
+            .filter((f) => f.endsWith('.js') && f !== __filename);
+        const asserting = files.filter((f) => /\bassertAligned\(/.test(fs.readFileSync(f, 'utf8')));
+        assert.ok(asserting.length >= 3, 'the ink checks are found');
+        assert.deepEqual(asserting.filter((f) => !/\bkeepRed\(/.test(fs.readFileSync(f, 'utf8'))).map((f) => path.relative(tests, f)), [], 'each one keeps its red pictures');
+
         if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) {
-            console.log('icon-audit-evidence-chrome: the writer checked; the Chrome part skipped (no Chrome; set CHROME_BIN)');
+            console.log('icon-audit-evidence-chrome: skipped (the writer checked; no Chrome; set CHROME_BIN)');
             return;
         }
         // A label repainted by a timer (no CSS animation: the audit pauses those) is unstable on both tries.

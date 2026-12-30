@@ -20,7 +20,7 @@ const http = require('http');
 const h = require('../browser-harness');
 
 const ROOT = path.join(__dirname, '..');
-if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('ov-tv-chrome: browser part skipped (no Chrome)'); process.exit(0); }
+if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('ov-tv-chrome: skipped (browser part; no Chrome)'); process.exit(0); }
 
 const page = `<!doctype html><meta charset="utf-8"><link rel="icon" href="data:,">
 <style>body{margin:0;padding:20px} .b{display:block;margin:10px 0;width:300px}</style>
