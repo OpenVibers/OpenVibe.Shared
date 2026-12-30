@@ -148,6 +148,7 @@ view, a hard swipe, every way everything opens, every case that never folds, and
 `test/ov-fold-place-chrome.test.js`: the place follows a resize while folded, negative margins that collapse through a block
 are kept, and a page with no block loads nothing more.
 `test/ov-fold-frame-chrome.test.js`, at 320, 390 and 1280 px: a page with the bar `frame.serverNav` prints is as wide as
-its screen in every frame, before and after `navbar.js` takes over, signed in and out, and nothing below the bar moves; a page
+its screen in every frame, before and after `navbar.js` takes over, signed in and out, and nothing below the bar moves; its name and links
+are readable (4.5:1) before any script, on a page with no theme tokens and on a light theme's; a page
 wider than its phone's screen keeps its places under the screen's width; the shared scripts read and write nothing inside a
 folded block and do it all once it opens; a block as tall as its guess is kept.

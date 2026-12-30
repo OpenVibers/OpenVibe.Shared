@@ -9,6 +9,8 @@
 //     getBoundingClientRect, getClientRects, scroll and client size, getComputedStyle, innerHTML and replaceChildren
 //     there is counted), and do it all once it opens: icons drawn, the search box's line attached, a field's ring
 //     marked, a scroller reachable by keyboard;
+//   - the printed bar's name and links are readable (4.5:1) on its ground before any script, on a page without theme
+//     tokens and on a light theme's tokens;
 //   - a block that opens exactly as tall as its guess is kept for the next visit.
 //   node test/ov-fold-frame-chrome.test.js
 const assert = require('node:assert/strict');
@@ -28,6 +30,12 @@ const LINKS = ['Home', 'Sites', 'Tools', 'Games', 'Updates', 'About'].map((label
 const USER = { id: 'u1', username: 'ada', display_name: 'Ada' };
 const FRAMES = 'new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)))';
 const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
+// WCAG contrast of two computed colours (rgb() or rgba() with no alpha).
+const luminance = (c) => { const [r, g, b] = c.match(/[\d.]+/g).slice(0, 3).map((v) => { const x = Number(v) / 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+const contrast = (a, b) => { const x = luminance(a), y = luminance(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+// The printed bar's ground, and the colour of its name and of each link, before any script.
+const COLOURS = `(() => { const n = document.querySelector('#navbar-mount > nav[data-ov-server-nav]'), c = (el) => getComputedStyle(el).color;
+    return { ground: getComputedStyle(n).backgroundColor, brand: c(n.querySelector('a:not([data-ov-nav-link])')), links: [...n.querySelectorAll('a[data-ov-nav-link]')].map(c) }; })()`;
 
 // Every frame from the first one: how wide the document is against the screen, where the bar and the page are.
 const WATCH = `<script>window.frames_ = []; (function tick() { var d = document.documentElement, n = document.querySelector('#navbar-mount > nav'), m = document.querySelector('main');
@@ -41,8 +49,11 @@ const NAVBAR = (user) => `<script src="/shared/navbar.js" defer></script><script
     user: ${JSON.stringify(user)}, ${user ? "token: 'tok-1', " : ''}links: ${JSON.stringify(LINKS)}, countViews: false, notifications: false, wallet: false, messages: false,
     presence: false, dock: false, releaseWatch: false, networkLinks: false, speculate: false, appBar: false }); });</script>`;
 
-// Network's home as it is printed: its own head (no FRAME_CRITICAL_CSS), the server's bar, a folded page below.
-const BAR_PAGE = (user, wide) => head(WATCH) + NAVBAR(user) + `</head><body>
+// A theme's light tokens, as theme-loader.js sets them on a light theme.
+const LIGHT = '<style>:root { --bg-secondary: #f4f4f7; --border: #d4d4dc; --text-primary: #14141a; }</style>';
+// Network's home as it is printed: its own head (no FRAME_CRITICAL_CSS, no theme tokens unless given), the server's bar,
+// a folded page below.
+const BAR_PAGE = (user, wide, tokens = '') => head(WATCH + tokens) + NAVBAR(user) + `</head><body>
 ${frame.serverNav({ name: 'OpenVibe.Network', service: 'network', home: '/', links: LINKS })}
 <main data-ov-fold-root><h1>Go live, chat, play</h1>${wide ? '<div id="wide" style="width: 600px; height: 20px">A row wider than a phone</div>' : ''}
 <div style="height: 8000px"></div><section data-ov-fold="far" id="far"><div style="height: 300px">Far</div></section></main></body></html>`;
@@ -108,19 +119,24 @@ async function go(page, url, loaded = true) {
     const browser = await h.launch({ tmpDir: fs.mkdtempSync(path.join(os.tmpdir(), 'ov-fold-frame-')) });
     const report = [];
     try {
-        // The server's bar fits the screen before any script, and after navbar.js; nothing below moves.
+        // The server's bar fits the screen before any script, and after navbar.js; nothing below moves. On a white page
+        // with no theme tokens its name and links are readable on its fallback ground, and on a light theme's tokens too.
         for (const width of WIDTHS) {
-            for (const user of [null, USER]) {
-                const label = `${width} px, ${user ? 'signed in' : 'signed out'}`;
+            for (const [user, tokens] of [[null, ''], [USER, ''], ...(width === 390 ? [[null, LIGHT]] : [])]) {
+                const label = `${width} px, ${user ? 'signed in' : 'signed out'}${tokens ? ', light tokens' : ''}`;
                 const { page, done } = await fresh(browser, width);
                 try {
-                    srv.pages.set('bar', BAR_PAGE(user, false));
+                    srv.pages.set('bar', BAR_PAGE(user, false, tokens));
                     await go(page, srv.base + '/other');
                     const release = srv.hold();
                     await go(page, srv.base + '/p/bar', false);
                     await h.eventually(async () => assert.ok(await page.evaluate('(window.frames_ || []).length >= 3 && !!document.querySelector("main")'), `${label}: frames before navbar.js`), { timeout: 10000 });
                     const before = await page.evaluate('frames_.slice()');
                     assert.ok(before.every((f) => !f.took), `${label}: navbar.js was held back`);
+                    const colours = await page.evaluate(COLOURS);
+                    const ratios = [colours.brand, ...colours.links].map((c) => contrast(c, colours.ground));
+                    assert.equal(ratios.length, 1 + LINKS.length, `${label}: the name and every link measured`);
+                    for (const [i, r] of ratios.entries()) assert.ok(r >= 4.5, `${label}: ${i ? `link ${LINKS[i - 1].label}` : 'the name'} is readable before any script (${r.toFixed(2)}:1, ${i ? colours.links[i - 1] : colours.brand} on ${colours.ground})`);
                     release();
                     await h.eventually(async () => assert.ok(await page.evaluate('document.readyState === "complete" && frames_[frames_.length - 1].took && !!document.getElementById("openvibe-navbar-styles")?.sheet'), `${label}: navbar.js took over`), { timeout: 15000 });
                     await page.evaluate(FRAMES); await sleep(300); await page.evaluate(FRAMES);
@@ -134,7 +150,7 @@ async function go(page, url, loaded = true) {
                     assert.equal(taken.bar, printed.bar, `${label}: the bar keeps its height when navbar.js takes over`);
                     assert.equal(taken.main, printed.main, `${label}: the page below the bar does not move`);
                     assert.equal(taken.fold, width, `${label}: the fold reads the screen's width`);
-                    report.push(`${label}: ${all.length} frames as wide as the screen, bar ${printed.bar} → ${taken.bar} px, page at ${printed.main} → ${taken.main} px`);
+                    report.push(`${label}: ${all.length} frames as wide as the screen, bar ${printed.bar} → ${taken.bar} px, page at ${printed.main} → ${taken.main} px, name and links at least ${Math.min(...ratios).toFixed(2)}:1 before any script`);
                 } finally { await done(); }
             }
         }
