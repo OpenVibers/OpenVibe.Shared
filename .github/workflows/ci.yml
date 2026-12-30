@@ -117,7 +117,10 @@ jobs:
       - run: npm test
         if: ${{ env.SKIP_LEG != 'true' }}
         env:
-          OV_SERIAL_PARALLEL: '2'
+          # 12-29: two Chromes per runner fit Linux's 4 cores (2 each); the macOS arm64 runner has 3, and with two at
+          # once each Chrome file took 1.5 to 1.75 times its Linux time, 92 files a run needed their second try (Linux: 1)
+          # and several hit the 90 s limit. One at a time there gives each Chrome all 3.
+          OV_SERIAL_PARALLEL: ${{ matrix.os == 'macos-latest' && '1' || '2' }}
       - run: echo "short path (a pin-only PR, or macOS on a PR); the Linux suite ran, this leg runs on main."
         if: ${{ env.SKIP_LEG == 'true' }}
   # Secret scan (gitleaks) and dependency audit, the workflow every OpenVibers repo calls (Track Q).
