@@ -244,7 +244,7 @@ tracks and no hover pictures (`test/ov-player-core.test.js` holds them to `PLAYE
 
 | Preset | 4.565.0 | Now |
 | --- | --- | --- |
-| `recording`, `clip` | 36,598 | 33,713 |
+| `recording`, `clip` | 36,598 | 33,719 |
 | `live` | 33,083 | 21,820 |
 | `audio` | 23,112 | 21,820 |
 
@@ -256,7 +256,7 @@ the track left to the picture, and loading the one row with `inPlace`, added 14 
 declarations a later rule with the same selector always overrode, so the budgets hold. The one row itself is in
 `ov-player-row.js` and its sheet, which only an `inPlace` player loads. The one row on a phone-wide recording or clip
 added 156 to each preset, in the core (the row's own files load only on such a picture). The preview with no picture
-(the time and its chapter, no box), `repaintPreview()` and its fade under a finger added 202 to `recording` and `clip`,
+(the time and its chapter, no box), `repaintPreview()` and its fade under a finger added 208 to `recording` and `clip`,
 in `ov-timeline.js` and its sheet.
 
 Nothing a site uses today changes: `video[data-ov-player]`, `OpenVibePlayer.enhance`, `OpenVibeTimeline.create`, the

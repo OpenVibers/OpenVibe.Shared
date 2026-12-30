@@ -41,6 +41,8 @@
 .ovtl-preview.is-text { max-width: min(260px, calc(100% - 8px)); }
 .ovtl-preview-c:not(:empty) { display: block; }
 .ovtl-preview.is-tight .ovtl-preview-t { padding: 4px 9px; }
+/* The smallest size is the time alone: a chapter line kept there brought a short player's card down under the finger. */
+.ovtl-preview.is-tight .ovtl-preview-c { display: none; }
 /* Under a finger the card only fades, in its place: rising into it, it would dip toward the finger on its way in. */
 .ovtl-preview.is-finger { transition: opacity var(--ov-dur-2, .16s) ease; }
 .ovtl-thumb { height: 94px; background-color: #0a0f1c; background-repeat: no-repeat; }

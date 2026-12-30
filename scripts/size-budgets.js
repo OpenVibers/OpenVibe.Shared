@@ -59,7 +59,7 @@ const BUDGETS = Object.freeze({
 // preset loads (live and audio still hold, at 21 817).
 // 12-29: 200 more for recording and clip: the rewind bar's preview with no picture shows the time and its chapter without an
 // empty box, a host can have the open one drawn again (repaintPreview), and under a finger it fades in place (OpenVibe.Live
-// #2150): +202 bytes over ov-timeline.js and ov-timeline.css, which only they load before the first press.
+// #2150): +208 bytes over ov-timeline.js and ov-timeline.css, which only they load before the first press.
 const PLAYER_PRESETS = Object.freeze({ recording: 33800, clip: 33800, live: 21900, audio: 21900 });
 
 const kb2 = (n) => (n / KB).toFixed(2);
