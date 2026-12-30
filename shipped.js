@@ -867,13 +867,21 @@
         const r = rootEl || (typeof document !== 'undefined' ? document : null);
         if (!r || !r.querySelectorAll) return [];
         const out = [];
+        // One in a block the shared fold keeps folded (ov-fold-first.js; docs/fold.md) is read and drawn as its block opens.
+        const F = typeof window !== 'undefined' ? window.OVFold : null;
+        const asleep = (n) => !!F && typeof F.isOpen === 'function' && document.documentElement.hasAttribute('data-ov-folding') && !F.isOpen(n);
+        const mount = (n, view) => {
+            if (n.hasAttribute('data-ov-shipped-mounted')) return null;
+            n.setAttribute('data-ov-shipped-mounted', '');
+            const d = n.dataset || {};
+            return view(n, { service: d.service || null, limit: d.limit, title: d.title, href: d.href, more: d.more, api: d.api, posts: d.posts === 'off' ? false : undefined }).catch(() => null);
+        };
         for (const n of r.querySelectorAll('[data-ov-shipped]')) {
             if (n.hasAttribute('data-ov-shipped-mounted')) continue;
             const view = VIEWS[n.getAttribute('data-ov-shipped')];
             if (!view) continue;
-            n.setAttribute('data-ov-shipped-mounted', '');
-            const d = n.dataset || {};
-            out.push(view(n, { service: d.service || null, limit: d.limit, title: d.title, href: d.href, more: d.more, api: d.api, posts: d.posts === 'off' ? false : undefined }).catch(() => null));
+            if (!asleep(n)) out.push(mount(n, view));
+            else if (!n._ovShippedWaits) { n._ovShippedWaits = true; out.push(F.opened(n).then(() => mount(n, view))); }
         }
         return out;
     }

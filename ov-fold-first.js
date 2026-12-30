@@ -13,7 +13,9 @@
     var d = document.documentElement, path = location.pathname, waiting = new Map(), me = document.currentScript;
     // ov-fold.js by its content hash (scripts/sibling-revs.js).
     const FOLD_REV = { 'ov-fold.js': 'd7f0a501755f' };
-    var R = ':is([data-ov-fold-root=""],[data-ov-fold-root="' + path.replace(/["\\\n]/g, '\\$&') + '"])', B = R + ' [data-ov-fold]';
+    var R = ':is([data-ov-fold-root=""],[data-ov-fold-root="' + path.replace(/["\\\n]/g, '\\$&') + '"])';
+    // A block is in a root or is its own (the footer). One in another block is part of that one.
+    var B = ':is(' + R + ' [data-ov-fold],' + R + '[data-ov-fold]):not([data-ov-fold] *)';
     var on = function () { return d.hasAttribute('data-ov-folding'); };
     var blocks = function () { return Array.prototype.slice.call(document.querySelectorAll(B)); };
     var blockOf = function (el) { return el && el.closest ? el.closest(B) : null; };
@@ -63,7 +65,7 @@
             for (k in at) {
                 v = at[k];
                 if (/^[a-z0-9-]{1,32}$/.test(k) && Array.isArray(v) && v.length === 3 && v.every(function (n) { return typeof n === 'number' && n > -2000 && n < 30000; }))
-                    css += H.slice(0, -1) + '="' + k + '"]:not([data-ov-open]){min-height:' + Math.max(0, v[0]) + 'px;margin-top:' + v[1] + 'px;margin-bottom:' + v[2] + 'px}';
+                    css += H + '[data-ov-fold="' + k + '"]:not([data-ov-open]){min-height:' + Math.max(0, v[0]) + 'px;margin-top:' + v[1] + 'px;margin-bottom:' + v[2] + 'px}';
             }
             return css + '}';
         };
