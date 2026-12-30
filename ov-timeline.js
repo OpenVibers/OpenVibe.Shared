@@ -43,8 +43,13 @@
  *       snapMs: 5000,                     // touch scrub snaps to a marker within this many ms
  *       stepKinds: ['highlight'],         // optional: Prev/Next moment steps only these marker kinds
  *                                       // (the highlights track); absent/empty steps every kind
+ *       emptyPicture: 'time',             // optional: a moment with no picture shows the time (and its chapter) with no box;
+ *                                       // 'box' keeps the quiet glyph box. Unset: 'box' when the host gives any picture
+ *                                       // source (frames, thumbs, thumbAt, framesAt, framesUrl), else 'time'
  *   });
  *   tl.setTimeline(next); tl.setPosition(ms); tl.seek(ms); tl.destroy();
+ *   tl.repaintPreview();               // the open preview drawn again in place, its picture asked for again: one that
+ *                                       // failed after it was drawn goes without the pointer moving; false when none is open
  *   const detach = tl.bindVideo(video, { startMs });   // a <video> adapter: currentTime <-> wall clock
  *   tl.bindVideo(video, { startMs, onLanded(r) {} });  // optional (off by default): each seek's first shown frame,
  *                                                       // measured on the wall clock (measureLanding); tl.landing()
@@ -641,9 +646,10 @@
         const pTitle = el('b');
         const pBadge = el('span', 'ovtl-preview-badge');
         const pSub = el('span');
+        const pChap = el('span', 'ovtl-preview-c');
         const pText = el('div', 'ovtl-preview-t');
         pBadge.style.display = '';
-        pText.append(pBadge, pTitle, pSub);
+        pText.append(pBadge, pTitle, pSub, pChap);
         preview.append(thumbEl, pText);
         const times = el('div', 'ovtl-times');
         const tStart = el('span', 'ovtl-t0');
@@ -905,9 +911,19 @@
                 thumbEl.style.display = 'grid';
             }
         }
+        // A moment with no picture: 'box' keeps the picture's place with the quiet glyph, 'time' shows the words alone (and
+        // the chapter the moment is in). Unset, a host that gives any picture source keeps the box, as before; one that
+        // gives none never had a picture to show, so the box is left out.
+        const emptyBox = () => (opts.emptyPicture ? opts.emptyPicture === 'box'
+            : !!(opts.thumbAt || opts.framesAt || opts.framesUrl || frames || thumbs));
+        let shown = null;   // the open preview's arguments, for repaintPreview()
         function showPreview(at, xPx, large, fingerY) {
+            shown = [at, xPx, large, fingerY];
             const inTail = seg.tail && at > seg.tail.from;
             const cell = inTail ? null : previewCell(at, large);
+            const textOnly = !(cell && cell.url) && !emptyBox();
+            preview.classList.toggle('is-text', textOnly);
+            preview.classList.toggle('is-finger', fingerY != null);
             const nearMarker = snapTo(at, markers, opts.snapMs || 5000);
             const hoverGap = gapAt(seg, at);
             if (hoverGap) {
@@ -925,22 +941,25 @@
                     pSub.textContent = `${elapsed(at - seg.start)} · ${inTail ? 'Not recorded yet' : nearMarker && nearMarker.label ? nearMarker.label : behindLabel(at, seg.liveEdge)}`;
                 }
             }
-            fitPreview(xPx, fingerY);
+            const chapter = textOnly ? markers.filter((m) => m.kind === 'chapter' && m.label && m.at <= at).pop() : null;
+            pChap.textContent = chapter && !pSub.textContent.includes(chapter.label) ? chapter.label : '';
+            fitPreview(xPx, fingerY, textOnly);
             paintThumb(cell, at);
             preview.classList.add('is-show');
             root.classList.add('is-previewing');
         }
         // The preview never leaves what clips the bar (a player's box, else the window): above the bar when there is
         // room; else the picture beside the time, then a smaller picture, then the time alone. On touch it ends 24 px
-        // above the finger (a fingertip is about 44 px). Sideways it keeps 4 px inside the bar and that box.
-        function fitPreview(xPx, fingerY) {
+        // above the finger (a fingertip is about 44 px): every smaller size is tried first, and only when not even the time
+        // alone fits that far up does it come down, never out of the box. Sideways it keeps 4 px inside the bar and that box.
+        function fitPreview(xPx, fingerY, textOnly) {
             const r = wrap.getBoundingClientRect();
             const box = clipBox(wrap);
             preview.classList.remove('is-side', 'is-small', 'is-tight');
             preview.style.bottom = '';
             const raise = fingerY == null ? 0 : Math.max(0, Math.ceil((r.top - 8) - (fingerY - 24)));
             const room = r.top - 8 - raise - box.top - 2;
-            for (const step of ['is-side', 'is-small', 'is-tight']) {
+            for (const step of textOnly ? ['is-tight'] : ['is-side', 'is-small', 'is-tight']) {
                 if (preview.offsetHeight <= room) break;
                 preview.classList.add(step);
             }
@@ -952,7 +971,7 @@
             preview.style.marginLeft = `${-half}px`;
             preview.style.left = `${hi < lo ? (lo + hi) / 2 : clamp(xPx, lo, hi)}px`;
         }
-        function hidePreview() { preview.classList.remove('is-show'); root.classList.remove('is-previewing'); }
+        function hidePreview() { shown = null; preview.classList.remove('is-show'); root.classList.remove('is-previewing'); }
 
         let raf = 0, pendingX = null, pendingPointer = null, pendingY = null;
         /** The time under a pointer at xPx; while scrubbing it is also where letting go will land. Null without a width. */
@@ -1126,6 +1145,15 @@
                     const i = seekHooks.indexOf(hook);
                     if (i >= 0) seekHooks.splice(i, 1);
                 };
+            },
+            /**
+             * Draw the open preview again where it is, asking for its picture again (a host's thumbAt that has since seen
+             * the picture fail returns null, and the picture goes). True when a preview was open; nothing is drawn otherwise.
+             */
+            repaintPreview() {
+                if (!shown || destroyed) return false;
+                showPreview(...shown);
+                return true;
             },
             /** The hover pictures' source: 'loading' | 'ready' | 'pending' | 'time' with framesUrl, else null. */
             preview: () => (previewLoad ? previewLoad.state() : null),

@@ -73,6 +73,10 @@ The parts, each a file that works on its own too:
     (`data.framesUrl`, or the timeline's `frames`). Each part's pictures are found from its own 0, and the sheets near the
     pointer are loaded ahead from that part's index. It is an `OpenVibeTimeline.create` option, so a bar without the
     player takes it too. `controls: { timeline: { framesAt: (at) => dvr.picturesAt(at) } }`
+  - The preview above the pointer, at a moment with no picture (see "The preview above the pointer" below):
+    `emptyPicture: 'time'` shows the time and its chapter with no box, `'box'` keeps the quiet glyph box.
+    `controls: { timeline: { emptyPicture: 'time' } }`, and `p.part('timeline').timeline.repaintPreview()` draws the
+    open one again.
 - **float** (`ov-float.js`): off in every preset; `controls: { float: true }` or its `OVFloat.attach` options.
 
 A name no part has is warned about in the console and left out; so is a part whose file did not load. An unknown preset
@@ -207,6 +211,32 @@ or where the hover picture floats, is the picture's: a recording plays or pauses
 host's. Only the track and the buttons take a press. Media and Video keep today's look, at 1280 px and on a phone: the
 strip, the bar and the buttons are where they were.
 
+### The preview above the pointer
+
+The card over the bar says the time under the pointer, with its picture when there is one (`ov-timeline.js`):
+
+- **A moment with no picture.** `emptyPicture: 'time'` shows the time, its words and the chapter the moment is in, with
+  no box. `emptyPicture: 'box'` keeps the quiet glyph box where the picture would be. Unset, a host that gives any
+  picture source (`frames` or `thumbs` in the timeline, `thumbAt`, `framesAt`, `framesUrl`) keeps the box, and one that
+  gives none gets the time alone, as it never had a picture to show.
+- **Under a finger** it ends at least 24 px above the finger and inside the player and the window. It tries its smaller
+  sizes first (the picture beside the time, a smaller picture, the time alone); only when not even the time fits that
+  far up does it come down, never out of the player or the window. Under a finger it fades in place instead of rising
+  into it.
+- **`tl.repaintPreview()`** draws the open card again where it is, and asks for its picture again: a host whose
+  `thumbAt` has since seen that picture fail returns `null`, and the picture goes without the pointer moving. It returns
+  `false` and draws nothing when no card is open. There is no timer: the host calls it when it knows (an image's
+  `error`, a frames answer that changed).
+
+How each host uses it:
+
+| Host | Picture source | Without an option |
+| --- | --- | --- |
+| OpenVibe.Media (`pages.js`, `OVPlayer.create`) | `data.framesUrl` on every item | the box, as before |
+| OpenVibe.Video (its own timeline box) | the source it gives `OpenVibeTimeline.create` today | with a source, the box, as before; `emptyPicture: 'time'` for the time alone |
+| `OVPlayer.create` | `data.framesUrl` | with it, the box, as before; without it, the time alone. `controls: { timeline: { emptyPicture: 'box' } }` keeps the box |
+| OpenVibe.Live (`thumbAt`, its own resolver) | `thumbAt` | the box; `emptyPicture: 'time'` and `repaintPreview()` from its picture's `error` |
+
 ## Bytes before the first press
 
 Minified and brotli, as `/shared` sends them, `ov-player-core.js` and every file its parts load, for a video with no
@@ -214,9 +244,9 @@ tracks and no hover pictures (`test/ov-player-core.test.js` holds them to `PLAYE
 
 | Preset | 4.565.0 | Now |
 | --- | --- | --- |
-| `recording`, `clip` | 36,598 | 33,475 |
-| `live` | 33,083 | 21,817 |
-| `audio` | 23,112 | 21,817 |
+| `recording`, `clip` | 36,598 | 33,713 |
+| `live` | 33,083 | 21,820 |
+| `audio` | 23,112 | 21,820 |
 
 Hover pictures add `ov-seek-preview.js` (1,970), captions `ov-captions.js` and its sheet (3,515), a canvas
 `ov-player-canvas.js` (about 700). The shared bar on a host's picture added 881 to every preset, in the core,
@@ -225,7 +255,9 @@ live host, added 93 to `live` and `audio`, and 138 to `recording` and `clip` (wi
 the track left to the picture, and loading the one row with `inPlace`, added 14 to each preset: player.css lost the
 declarations a later rule with the same selector always overrode, so the budgets hold. The one row itself is in
 `ov-player-row.js` and its sheet, which only an `inPlace` player loads. The one row on a phone-wide recording or clip
-added 156 to each preset, in the core (the row's own files load only on such a picture).
+added 156 to each preset, in the core (the row's own files load only on such a picture). The preview with no picture
+(the time and its chapter, no box), `repaintPreview()` and its fade under a finger added 202 to `recording` and `clip`,
+in `ov-timeline.js` and its sheet.
 
 Nothing a site uses today changes: `video[data-ov-player]`, `OpenVibePlayer.enhance`, `OpenVibeTimeline.create`, the
 class names, the keys and the saved settings are the same, and `OVPlayer` calls them.

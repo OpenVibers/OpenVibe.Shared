@@ -34,9 +34,15 @@
 .ovtl-preview.is-side .ovtl-preview-t { flex: 1; min-width: 0; padding: 5px 9px; }
 .ovtl-preview.is-small { width: 200px; }
 .ovtl-preview.is-small .ovtl-thumb { width: 64px; height: 36px; }
-.ovtl-preview.is-tight { width: max-content; }
-.ovtl-preview.is-tight .ovtl-thumb { display: none !important; }
+/* The time alone (is-tight), and a moment with no picture where the host asks for no box (is-text: emptyPicture 'time', or
+   no picture source at all): the words and the chapter the moment is in. */
+.ovtl-preview.is-tight, .ovtl-preview.is-text { width: max-content; }
+.ovtl-preview.is-tight .ovtl-thumb, .ovtl-preview.is-text .ovtl-thumb { display: none !important; }
+.ovtl-preview.is-text { max-width: min(260px, calc(100% - 8px)); }
+.ovtl-preview-c:not(:empty) { display: block; }
 .ovtl-preview.is-tight .ovtl-preview-t { padding: 4px 9px; }
+/* Under a finger the card only fades, in its place: rising into it, it would dip toward the finger on its way in. */
+.ovtl-preview.is-finger { transition: opacity var(--ov-dur-2, .16s) ease; }
 .ovtl-thumb { height: 94px; background-color: #0a0f1c; background-repeat: no-repeat; }
 .ovtl-thumb.is-empty { display: grid; place-items: center; background: color-mix(in srgb, var(--text-primary, #e6edf7) 8%, transparent); color: var(--text-muted, #7386a3); }
 .ovtl-thumb.is-empty svg { width: 34px; height: 34px; opacity: .55; }
