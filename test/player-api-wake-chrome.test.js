@@ -6,7 +6,10 @@
 //   - a second wake starts the fade anew: the row is still up after the first fade would have hidden it, and hides after;
 //   - a key the host takes (its own keydown calls api.wake()) shows the row, and Tab reaches Play, where Enter pauses;
 //   - paused, wake() shows the row and it stays; wake() returns the player;
-//   - a press on the hidden row itself still only shows it (Play does nothing).
+//   - a press on the hidden row itself still only shows it (Play does nothing), and so does a click on the row with no
+//     press of its own there, right after the host woke it;
+//   - on touch, a tap on Play that began on the whole row still pauses when the row fades out under the finger and comes
+//     back with a 1 px move.
 // Skipped without Chrome or Playwright.
 const assert = require('assert');
 const fs = require('fs');
@@ -111,6 +114,34 @@ const server = http.createServer((req, res) => {
             assert.strictEqual(await paused(), false, `${at}: a press on the hidden row does not pause`);
             assert.strictEqual(await idle(), false, `${at}: it shows the row`);
             await untilIdle();
+
+            // a click that lands on the row just after the host woke it, with no press of its own on the row (Safari's late
+            // click, hit-tested where the finger lifted), only shows it
+            await pg.evaluate(() => { window.api.wake(); document.querySelector('.ov-player-play').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 })); });
+            await wait(80);
+            assert.strictEqual(await paused(), false, `${at}: a click on the row with no press of its own there, right after the host's wake, does not pause`);
+            await untilIdle();
+
+            // a tap on Play that began on the whole row still counts when the row fades out under the held finger and a
+            // 1 px move shows it again (4.588: the show that followed forgot the press, and Play did nothing). Only touch:
+            // with a mouse the faded row lets the pointer through to the host's layer, and the release clicks there.
+            if (touch) {
+                const cdp = await ctx.newCDPSession(pg);
+                await pg.evaluate(() => window.api.wake());
+                await whole();
+                const b = await pg.locator('.ov-player-play').boundingBox();
+                const x = b.x + b.width / 2, y = b.y + b.height / 2;
+                await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+                await untilIdle();
+                await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + 1, y }] });
+                await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+                await wait(120);
+                assert.strictEqual(await paused(), true, `${at}: a tap begun on the whole row pauses though the row faded and came back under it`);
+                await cdp.detach();
+                await pg.evaluate(() => document.activeElement && document.activeElement.blur());
+                await play();
+                await untilIdle();
+            }
 
             // the keyboard: a key the host takes wakes the row, then Tab reaches Play and Enter pauses
             await pg.focus('#stage');

@@ -157,7 +157,8 @@ p.setMedia(nextVideo);
   pointer moving over the player does. A host that keeps the picture's presses for itself calls it on its own pointer,
   touch or key, so it does not have to send a made-up `pointermove`. A press on a row that is still fading in only
   shows it, as before, and so does a press that began on the host's layer while the row was hidden and is let go over
-  a button that has since appeared. It returns the player. `test/player-api-wake-chrome.test.js` covers it.
+  a button that has since appeared. A press that began on the whole row still counts when the row fades out under it
+  and a small move shows it again. It returns the player. `test/player-api-wake-chrome.test.js` covers it.
 - The row's glyphs (play, pause, the sound in all its states, captions, picture in picture, full screen) are the
   registry's solid drawings, 22 px in a 40 px button (44 px on touch), with the time's shadow centred under them. A
   host's own registry glyphs in the row (Live's quality and clip) show their solid drawing too, unless the person chose

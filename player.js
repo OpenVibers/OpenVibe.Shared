@@ -1097,9 +1097,11 @@
         // The owner, 12-21: "too easy to accidentally seek … when the controls aren't visible … make it wait": the bar takes
         // presses only once it has finished fading in (its own transition time after shownAt); before that a press only
         // shows it.
-        let shownAt = 0, pressedSinceShown = false;
+        // barHeld: the pointer of a press that began on the bar and has not lifted. The row can fade out under it (the idle
+        // timer does not wait for a press) and a 1 px move shows it again: that press began on a whole row, so it still counts.
+        let shownAt = 0, pressedSinceShown = false, barHeld = null;
         function setIdle(on) {
-            if (!on && root.classList.contains('is-idle')) { shownAt = performance.now(); pressedSinceShown = false; }
+            if (!on && root.classList.contains('is-idle')) { shownAt = performance.now(); if (barHeld === null) pressedSinceShown = false; }
             root.classList.toggle('is-idle', on);
             liftCaptions(!on);
         }
@@ -1244,6 +1246,7 @@
         bar.addEventListener('pointerdown', (e) => {
             ownClick = null;
             pressedSinceShown = true;
+            barHeld = e.pointerId;
             if (!settling()) return;
             heldPointer = e.pointerId;
             if (bar.setPointerCapture && e.pointerId != null) { try { bar.setPointerCapture(e.pointerId); } catch { /* */ } }
@@ -1256,6 +1259,10 @@
             ownClick = e.type === 'pointerup' ? { id: e.pointerId, t: performance.now() } : null;
             stop(e);
         };
+        // wherever it lifts, even off the bar
+        const lifted = (e) => { if (e.pointerId === barHeld) barHeld = null; };
+        document.addEventListener('pointerup', lifted, true);
+        document.addEventListener('pointercancel', lifted, true);
         bar.addEventListener('pointerup', release, true);
         bar.addEventListener('pointercancel', release, true);
         bar.addEventListener('click', (e) => {
