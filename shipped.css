@@ -39,3 +39,8 @@
 /* A list without real changes leaves neither its wrapper nor its dedicated fold behind. */
 .ov-shipped-home[hidden],[data-ov-shipped-host][hidden],.ov-shipped-split-panel[hidden]{display:none!important}
 .ov-shipped-split-grid:has(> .ov-shipped-split-panel[hidden]){grid-template-columns:minmax(0,1fr)}
+/* The place a folded strip keeps before it was ever seen at this width (frame.shipped; docs/fold.md): its height on Quest's and
+   Blog's homes (12-29), then the height last seen. */
+.ov-shipped-home[data-ov-fold]{--ov-fold-guess:590px}
+@media(min-width:561px){.ov-shipped-home[data-ov-fold]{--ov-fold-guess:325px}}
+@media(min-width:1200px){.ov-shipped-home[data-ov-fold]{--ov-fold-guess:210px}}

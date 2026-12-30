@@ -78,6 +78,30 @@ block, and do it all as the block opens. A search box's `OVTrending.attach` and 
 done as it opens, in order, as with nothing folded: a detach is the last word, and a later attach without a list keeps the
 list its page gave. A site's own script does the same with `OVFold.later` or the opening event.
 
+## The footer and the "What shipped" strip, on every page
+
+12-29, measured on the real homes of openvibe.blog, openvibe.tools and openvibe.wiki at 390 px with the processor 4x slower
+(7 runs each, against a control that removes nothing): taking the shared footer away saved 87, 238 and 197 ms of style work,
+where the control moved by 62, 24 and 22 ms. Blocking `footer.js` or `shipped.js` alone saved less than the control's own
+difference: the cost is the footer's styling, then footer.js drawing it again (1,300 more nodes on every page). The compact
+footer of a Blog post cost less than a run's noise.
+
+So `shell.page` puts the head line on every page it builds (`fold: false` leaves it out), and the server prints:
+
+- **the full footer as a block of its own:** `<footer id="ov-footer" class="ovf" data-ov-fold-root data-ov-fold="ov-footer">`
+  (`frame.footer`; `fold: false` prints none, and the compact footer is never a block). An element that is a root and a
+  block at once folds on every path. Its every link stays in the HTML, for search engines, readers without scripts, the
+  page's text version, find and print. `footer.js` starts it at once but draws it again (the site order, the phone's
+  groups, the account row, the pulse, the "shipped" line) only as it opens. Its place before it was ever seen is guessed
+  per width in `footer.css` (1060 px on a phone, 1330 px up to 1199 px, 520 px wider), then the height last seen.
+- **the strip as a block of the page's root:** `frame.shipped` marks a strip that has rows `data-ov-fold="ov-shipped"`. It is
+  folded only inside a page's fold root (Quest's home); outside a root nothing happens. A block inside another block is part
+  of that one (Wiki's home holds the strip in its own `shipped` block), so a page's own block around it still works.
+  `shipped.js` mounts an element in a folded block as the block opens. Its guess is in `shipped.css` (590, 325, 210 px).
+
+A page without the head line, or with an older one that does not know a block of its own, shows and starts the footer as
+before: `footer.js` waits only while the fold really keeps its footer folded.
+
 ## What it does
 
 The page is folded only on a fresh visit to that page: never without scripts, on a reload, on an `#anchor`, on back or
@@ -127,7 +151,7 @@ margins itself.
   folded.
 - **Content added by a script after the page is read.** The part watches the blocks that are in the HTML; a block added
   later stays folded until the page is still or something opens all.
-- **Sticky or fixed elements, and blocks inside blocks.** A block must be a box in the page's flow (not `display: contents`),
+- **Sticky or fixed elements.** (A block inside a block is part of the outer one: only the outer one folds.) A block must be a box in the page's flow (not `display: contents`),
   and its insides must be elements (text right inside a block is not hidden).
 - **A page that moves focus by itself as it starts** (other than with `autofocus`): that focus has no pointer, so it opens
   everything.
@@ -154,6 +178,13 @@ its screen in every frame, before and after `navbar.js` takes over, signed in an
 are readable (4.5:1) before any script, on a page with no theme tokens and on a light theme's; a page
 wider than its phone's screen keeps its places under the screen's width; the shared scripts read and write nothing inside a
 folded block and do it all once it opens; a block as tall as its guess is kept.
+
+`test/footer-fold-chrome.test.js`, at 390 (touch) and 1280 px, on pages `shell.page` builds: a long page's footer is
+folded in its guessed place, unstyled and not drawn again, every link in the HTML, shown in print; near the screen it opens
+and `footer.js` draws it (its groups tap targets on a phone); the next visit keeps the height last seen and nothing moves as
+it opens; Tab, a link to an anchor in it and a Boost swap to a short page open it; a short page shows it in every frame;
+`fold: false` starts it at once; the strip is mounted by `shipped.js` as it opens. `test/footer-fold.test.js`: the markup
+and the guesses the server prints, and the block selector.
 
 `test/trending-fold-chrome.test.js`: a search box in a folded block, detached while it waits, stays detached as the block
 opens; a page's own list given before the file's scan attaches it again keeps showing; a box taken off the page is attached

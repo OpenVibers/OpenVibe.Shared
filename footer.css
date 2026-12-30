@@ -270,3 +270,8 @@ html[data-ov-motion=reduced] .ovf-network-pulse .ovf-who::details-content{transi
 .ovf-context .ovf-own,.ovf-context .ovf-related{margin:0}
 .ovf-context .ovf-guest{margin-left:auto}
 @media(max-width:560px){.ovf-context{display:block}.ovf-context .ovf-guest{margin-left:0}}
+/* The place a folded footer keeps before it was ever seen at this width (docs/fold.md): its height on the network's homes
+   (12-29: Blog, Tools, Wiki, Quest at 390, 768 and 1280 px). After one visit the height last seen is used instead. */
+.ovf[data-ov-fold]{--ov-fold-guess:1060px}
+@media(min-width:561px){.ovf[data-ov-fold]{--ov-fold-guess:1330px}}
+@media(min-width:1200px){.ovf[data-ov-fold]{--ov-fold-guess:520px}}

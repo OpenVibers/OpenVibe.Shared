@@ -35,7 +35,7 @@ assert.match(home, /<div class="ov-shipped-links"><a href="\/updates">All update
 assert.match(home, /<a class="ov-shipped-notes" href="https:\/\/openvibe\.blog\/@openvibe\/december">Patch notes: December/);
 // The stylesheet is printed before the box, not in it (shipped.js empties the box when it redraws the list and uses this
 // link instead of adding its own), and from the site's own /shared, which csp.js's default style-src 'self' allows.
-assert.match(home, /^<section class="ov-shipped-home" aria-label="What shipped"><link id="ov-shipped-style" rel="stylesheet" href="\/shared\/shipped\.css\?v=[0-9a-f]+"><div data-ov-shipped="list"/, 'the rows come with their stylesheet, before the box');
+assert.match(home, /^<section class="ov-shipped-home" aria-label="What shipped" data-ov-fold="ov-shipped"><link id="ov-shipped-style" rel="stylesheet" href="\/shared\/shipped\.css\?v=[0-9a-f]+"><div data-ov-shipped="list"/, 'the rows come with their stylesheet, before the box');
 assert.ok(!home.slice(home.indexOf('<div data-ov-shipped=')).includes('ov-shipped-style'), 'the box itself holds no stylesheet');
 const stylePolicy = /(?:^|; )style-src ([^;]*)/.exec(require('../csp').policy())[1].split(' ');
 assert.ok(!stylePolicy.some((s) => s.includes('openvibe.network')) && stylePolicy.includes("'self'"), 'the default policy allows only this site\'s own stylesheets');

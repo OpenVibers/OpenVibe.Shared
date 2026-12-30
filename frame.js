@@ -150,7 +150,7 @@ const NETWORK = 'https://openvibe.network';
 const SERVICE_RE = /^[a-z][a-z0-9-]{1,39}$/;
 const svc = (s) => (SERVICE_RE.test(String(s || '')) ? String(s) : '');
 
-function shipped({ service, updates = '/updates', title = null, limit = 5, items, base = NETWORK, now } = {}) {
+function shipped({ service, updates = '/updates', title = null, limit = 5, items, base = NETWORK, now, fold = true } = {}) {
     const id = svc(service);
     const n = Math.min(Math.max(parseInt(limit, 10) || 5, 1), 20);
     // 12-27 (the owner: nothing only in scripts): the rows shipped.js draws are printed here too, from the newest
@@ -163,7 +163,10 @@ function shipped({ service, updates = '/updates', title = null, limit = 5, items
     // same change, and the footer shows it too.
     // The rows' stylesheet goes before the box, not in it: shipped.js empties the box when it redraws the list and uses
     // this link (by id) instead of adding its own.
-    return `<section class="ov-shipped-home" aria-label="What shipped">`
+    // 12-29: a block of the shared fold (docs/fold.md) inside a page's fold root, drawn when somebody comes near it (on
+    // Quest's home it cost a slow phone as much again as the footer). Inside a page's own block it is part of that one;
+    // outside a root, or with fold: false, nothing is folded.
+    return `<section class="ov-shipped-home" aria-label="What shipped"${rows && fold !== false ? ' data-ov-fold="ov-shipped"' : ''}>`
         + (rows ? ssr.styleHtml(shippedCssRev()) : '')
         + `<div data-ov-shipped="list" data-service="${esc(id)}" data-limit="${n}" data-more="${esc(updates)}"${title ? ` data-title="${esc(title)}"` : ''}${rows ? '' : ' hidden'}>${rows}</div>`
         + (rows ? '' : `<noscript><p><a href="${esc(updates)}">What shipped recently</a></p></noscript>`)
