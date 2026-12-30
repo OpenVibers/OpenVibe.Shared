@@ -12,7 +12,7 @@
     if (window.OVFold) return;
     var d = document.documentElement, path = location.pathname, waiting = new Map(), me = document.currentScript;
     // ov-fold.js by its content hash (scripts/sibling-revs.js).
-    const FOLD_REV = { 'ov-fold.js': '4bec2e89e59c' };
+    const FOLD_REV = { 'ov-fold.js': 'd7f0a501755f' };
     var R = ':is([data-ov-fold-root=""],[data-ov-fold-root="' + path.replace(/["\\\n]/g, '\\$&') + '"])', B = R + ' [data-ov-fold]';
     var on = function () { return d.hasAttribute('data-ov-folding'); };
     var blocks = function () { return Array.prototype.slice.call(document.querySelectorAll(B)); };
