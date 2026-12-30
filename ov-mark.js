@@ -237,14 +237,29 @@
         const rb = bar && bar.getBoundingClientRect();
         const floor = rb && rb.bottom > y0 + 8 ? rb.bottom - y0 - 4 : 0;
         const colors = id === 'winter' ? ['#f4fbff', '#d8f3ff', '#ffffff'] : ['#ff7a1a', '#f5a524', '#d9481f', '#7fd04e'];
+        const leaves = [];
         for (let i = 0; i < (calm ? 3 : 7); i++) {
             const s = document.createElement('i');
             const dx = Math.max(8 - x0, Math.min((window.innerWidth || 0) - 8 - x0, Math.round((Math.random() - 0.3) * (calm ? 70 : 200))));
             const dy = floor ? Math.round(floor - Math.random() * 3) : Math.round(36 + Math.random() * 28);
-            s.style.cssText = `--x:${dx}px;--y:${dy}px;--r:${Math.round((Math.random() * 540 - 270) * (calm ? 0.35 : 1))}deg;animation-delay:${(i * 0.18 + Math.random() * 0.2).toFixed(2)}s;animation-duration:${(2.4 + Math.random() * 1.2).toFixed(2)}s;background:${colors[i % colors.length]}`;
+            const r = Math.round((Math.random() * 540 - 270) * (calm ? 0.35 : 1)), d = +(i * 0.18 + Math.random() * 0.2).toFixed(2), u = +(2.4 + Math.random() * 1.2).toFixed(2);
+            s.style.cssText = `--x:${dx}px;--y:${dy}px;--r:${r}deg;animation-delay:${d}s;animation-duration:${u}s;background:${colors[i % colors.length]}`;
+            leaves.push({ s, to: `translate(${dx}px,${dy}px) rotate(${r}deg)`, d, u });
             box.appendChild(s);
         }
         document.body.appendChild(box);
+        // 12-30: one clock for every leaf. With its own delay and length each, Chrome restyled the page on every frame while
+        // leaves started and ended (about 70 of the bar's 200 style passes in a phone's first 8 s at 4x). The same fall, as
+        // ovmFall draws it (each step eased the same), is each leaf's delay and length placed inside one shared animation.
+        if (typeof box.animate === 'function') {
+            const all = Math.max(...leaves.map((l) => l.d + l.u)), E = 'cubic-bezier(.3,.1,.5,1)';
+            for (const { s, to, d, u } of leaves) {
+                const at = (p) => Math.min(1, (d + p * u) / all);
+                s.style.animation = 'none';
+                s.animate([{ offset: 0, opacity: 0, transform: 'none' }, { offset: at(0), opacity: 0, transform: 'none', easing: E }, { offset: at(0.12), opacity: 1, easing: E },
+                    { offset: at(0.72), opacity: 1, transform: to, easing: E }, { offset: at(1), opacity: 0, transform: to }, { offset: 1, opacity: 0, transform: to }], { duration: all * 1000, fill: 'forwards' });
+            }
+        }
         setTimeout(() => box.remove(), 5200);
     }
     const bound = new WeakSet();

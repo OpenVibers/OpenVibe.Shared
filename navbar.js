@@ -3381,16 +3381,28 @@
     let _fitWatch = null, _fitSeen = null;
     // 12-29: fitted in the Frame's read phase (it writes and reads only the bar's links, so later reads stay cheap), not as
     // the bar is drawn: there the first read restyled the whole page being built.
+    // 12-30: a fit again (a resize, a change in the bar, the fonts) is in the Frame's read phase too, where the frame styles
+    // the page anyway; from its own timer it styled and laid out the page once more. And document.fonts.ready is read
+    // there: reading it makes Chrome style and lay out the page at once, which in the middle of the bar's first draw cost
+    // a phone at 4x about 60 ms of a 230 ms task.
     function hookFit(nav) {
-        OVFrame.measure('navbar-links', () => { fitLinks.call(nav); });
-        if (typeof ResizeObserver !== 'function' || typeof MutationObserver !== 'function') return;
+        const watch = typeof ResizeObserver === 'function' && typeof MutationObserver === 'function';
+        let t = 0, fonts = !watch;
+        const fit = () => OVFrame.measure('navbar-links', () => {
+            fitLinks.call(nav);
+            if (fonts || !nav.isConnected) return;
+            fonts = true;
+            if (document.fonts && document.fonts.ready && document.fonts.ready.then) document.fonts.ready.then(soon, () => {});
+        });
+        // A bar that was replaced asks nothing more: every bar's fit shares one key, so its late timer (a resize, the
+        // fonts) would take the place of the new bar's fit in the frame, and the new bar would keep every link and overflow.
+        const soon = () => { clearTimeout(t); t = setTimeout(() => { if (nav.isConnected !== false) fit(); }, 60); };
+        fit();
+        if (!watch) return;
         if (_fitWatch) { _fitWatch.disconnect(); _fitSeen.disconnect(); }
-        let t = 0;
-        const soon = () => { clearTimeout(t); t = setTimeout(() => fitLinks.call(nav), 60); };
         _fitWatch = new ResizeObserver(soon); _fitWatch.observe(nav);
         _fitSeen = new MutationObserver((list) => { if (list.some((m) => !(m.target.closest && m.target.closest('.openvibe-navbar-links')))) soon(); });
         _fitSeen.observe(nav, { childList: true, subtree: true, characterData: true });
-        if (document.fonts && document.fonts.ready && document.fonts.ready.then) document.fonts.ready.then(soon, () => {});
     }
     function hookSwitcher(nav) {
         const b = nav.querySelector('#openvibe-switch-btn, #openvibe-brand-btn');

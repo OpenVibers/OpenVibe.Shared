@@ -76,6 +76,10 @@
             body.ov-nav-overlay .openvibe-navbar.ovnav-top::before { opacity: 1; }
             /* In-page links stop below the bar (4.429.0, note #758); a site's own value wins. */
             :where(html) { scroll-padding-top: calc(var(--ovnav-h, 56px) + 12px); }
+            /* The bar's height before navbar.js measures it (12-30): the 52 px it then writes on a page that sizes boxes
+               border-box (News, Rent, Tools …), so that first write changes nothing. A custom property that changes on
+               <html> restyles every element that uses any var(). */
+            :where(html) { --ovnav-real-h: 52px; }
             body.ov-nav-overlay > #navbar-mount, body.ov-nav-overlay > .openvibe-navbar { margin-bottom: calc(-1 * var(--ovnav-real-h, 52px)); }
             body.ov-panel-open .openvibe-navbar.ovnav-top { background-color: var(--bg-secondary, #252530); border-bottom-color: var(--border, #333340); }
             /* While one of the bar's menus is open the bar is solid (4.436.0, the owner on Live with the OpenVibe menu open:
