@@ -44,8 +44,9 @@ const BUDGETS = Object.freeze({
     // is 3.25 KB with notes; this one is smaller (OVFold moved to the head piece) and keeps the margins a block meets its
     // neighbours with. 3.4 KB (3.40 with notes): only the margins that collapse are kept (not inside a flex or grid item, a
     // box with a height of its own, or its own formatting context). 3.6 KB (3.50 with notes, about 50 B more sent): a block
-    // that opens exactly as tall as its guess is kept too, and under the screen's width.
-    'ov-fold.js': 3.6 * KB,
+    // that opens exactly as tall as its guess is kept too, and under the screen's width. 4.2 KB (4.19 with notes, 2.2 KB
+    // sent, +410 B): a reader who jumped to the end stays there while the page grows (End stopped 72 to 160 px short, 12-30).
+    'ov-fold.js': 4.2 * KB,
 });
 
 // What OVPlayer.create costs before the first press, per preset, with no tracks and no hover pictures: ov-player-core.js

@@ -149,6 +149,36 @@
         addEventListener('pointerdown', () => { pointerAt = performance.now(); }, { capture: true, passive: true });
         document.addEventListener('focusin', (e) => { if (performance.now() - pointerAt > 1000 && !(e.target.hasAttribute && e.target.hasAttribute('autofocus'))) F.openAll(); });
         addEventListener('beforeprint', F.openAll);
+
+        // The end stays the end (12-30): after End, a fast scroll or drag or a one-step jump, the page is followed as it grows,
+        // until the reader's move, a script's scroll a screen up, 3 s with no growth or 10 s from the jump. Our own scroll is no new jump.
+        const se = document.scrollingElement || root, endY = () => se.scrollHeight - se.clientHeight, atEnd = () => se.scrollTop >= endY() - 2;
+        let pinAt = 0, grewAt = 0, endKey = -1e9, own = -1e9, busy = 0, prevY = se.scrollTop, prevT = -1e9, runY = 0, runT = 0;
+        const now = () => performance.now(), letGo = () => { pinAt = 0; endKey = -1e9; };
+        const holding = () => pinAt && now() - pinAt < 10000 && now() - grewAt < 3000;
+        const pin = () => { if (endY() > 0) { if (!holding()) pinAt = now(); grewAt = now(); } };
+        const toEnd = () => { if (!atEnd()) se.scrollTo({ top: own = endY(), behavior: 'instant' }); };
+        function settled() {   // a smooth jump ends short of the grown page: on to the new end
+            clearTimeout(busy); busy = 0;
+            if (now() - endKey < 1500) pin();
+            if (holding()) toEnd();
+        }
+        addEventListener('scroll', () => {
+            const t = now(), y = se.scrollTop, mine = Math.abs(y - own) < 3;
+            own = -1e9;
+            if (t - prevT > 250) { runY = prevY; runT = t - 16; }
+            if (atEnd()) { if (!mine && (t - endKey < 1500 || (y - runY >= se.clientHeight && (y - runY) / (t - runT) >= 1.5))) pin(); } else if (y < prevY && endY() - y > se.clientHeight) letGo();
+            prevY = y; prevT = t;
+            clearTimeout(busy); busy = setTimeout(settled, 150);
+        }, { passive: true });
+        document.addEventListener('scrollend', () => { if (busy) settled(); });
+        addEventListener('keydown', (e) => {
+            const el = e.target;
+            if (e.key === 'End' && !e.altKey && !e.defaultPrevented && !(el.isContentEditable || (el.closest && el.closest('input,textarea,select')))) { letGo(); endKey = now(); if (atEnd()) pin(); } else if (!/^(Shift|Control|Alt|Meta)$/.test(e.key)) letGo();
+        });
+        ['pointerdown', 'wheel', 'touchstart'].forEach((ev) => addEventListener(ev, letGo, { passive: true, capture: true }));
+        const grew = new ResizeObserver(() => { if (holding()) { grewAt = now(); if (!busy) toEnd(); } });
+        [root, document.body].concat(roots).forEach((el) => { if (el) grew.observe(el); });
     }
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start, { once: true }); else start();
 })();
