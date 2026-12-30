@@ -1,5 +1,10 @@
 # Changelog
 
+## 4.586.0 — 2026-12-30
+
+- End takes you to the end of a folded page again (#1425)
+- A closed <details> costs nothing until it opens: the navbar's scan steps over it (#1427)
+
 ## 4.585.0 — 2026-12-30
 
 - One shared check that no test loads from a developer's home folder (#1423)
