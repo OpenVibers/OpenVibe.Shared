@@ -1,5 +1,10 @@
 # Changelog
 
+## 4.587.0 — 2026-12-30
+
+- The bar costs a page fewer style passes while it opens: the season's leaves on one clock (#1429)
+- Main is red: the bar's leaves test checks one clock, the video card test reads after a frame (#1431)
+
 ## 4.586.0 — 2026-12-30
 
 - End takes you to the end of a folded page again (#1425)
