@@ -30,6 +30,8 @@ const ALL = 180, QUIET = 25;
 const SETTLED = 900, INTRO = 1800, GONE = 5300, MS = 6500;
 const ROOT = path.join(__dirname, '..');
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+// A bar whose links do not fit in one row at 390 or at 1280 px until fitLinks sends some to the menu.
+const MANY = Array.from({ length: 14 }, (_, i) => ({ label: `Topic number ${i + 1}`, href: `/topics/${i + 1}` }));
 const CARD = '<article class="card"><h2>A story</h2><p>Something <b>new</b> with <i>a picture</i> and <a href="/x">a link</a>.</p></article>';
 const PAGE = (q) => `<!doctype html><html lang="en" data-ov-season-mark="winter"${q.motion ? ` data-ov-motion="${q.motion}"` : ''}><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>The bar · OpenVibe.News</title><link rel="icon" href="data:,">
@@ -37,7 +39,8 @@ const PAGE = (q) => `<!doctype html><html lang="en" data-ov-season-mark="winter"
 <style>*,*::before,*::after{box-sizing:border-box}html,body{background:var(--bg-primary,#0b0f17);color:var(--text-primary,#e6edf7)}body{margin:0;font:16px/1.5 system-ui}main{display:grid;gap:12px;padding:16px}
 .card{padding:12px;border:1px solid var(--border,#334);border-radius:12px;background:var(--bg-card,#111827)}.card a{color:var(--accent,#60a5fa)}</style>
 <script>
-  localStorage.clear();
+  localStorage.clear();${q.fonts === 'held' ? `
+  { const held = new Promise((ok) => { window.__fontsGo = ok; }); Object.defineProperty(document.fonts, 'ready', { configurable: true, get: () => held }); }` : ''}
   window.fetch = async () => new Response('{}', { status: 404 });
   window.__early = null;
   window.__leaves = { seen: 0, at: 0, intro: 0 };
@@ -50,7 +53,7 @@ const PAGE = (q) => `<!doctype html><html lang="en" data-ov-season-mark="winter"
 <script src="/shared/navbar.js"></script>
 <script>
   window.__early = getComputedStyle(document.documentElement).getPropertyValue('--ovnav-real-h').trim();
-  OpenVibeNavbar.init({ service: 'news', mount: '#navbar-mount', brandName: 'OpenVibe.News', links: [{ label: 'Home', href: '/' }, { label: 'Topics', href: '/topics' }],
+  OpenVibeNavbar.init({ service: 'news', mount: '#navbar-mount', brandName: 'OpenVibe.News', links: ${q.links === 'many' ? JSON.stringify(MANY) : `[{ label: 'Home', href: '/' }, { label: 'Topics', href: '/topics' }]`},
     user: null, countViews: false, notifications: false, presence: false, dock: false, wallet: false, messages: false, releaseWatch: false });
 </script></body></html>`;
 
@@ -95,6 +98,42 @@ async function why(p, url) {
     return Object.entries(by).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k, n]) => `${n} ${k}`).join(', ');
 }
 
+// The bar's links fit in one row, read as fitLinks reads it, and the page does not scroll sideways.
+const FIT = `(() => { const nav = document.querySelector('.openvibe-navbar'), box = nav.querySelector('.openvibe-navbar-links');
+    const shown = [...box.children].filter((k) => !k.classList.contains('ovnav-out') && k.offsetWidth > 0).length;
+    const fits = nav.scrollWidth <= nav.clientWidth + 1 && box.scrollWidth <= box.clientWidth + 1 && document.documentElement.scrollWidth <= innerWidth;
+    return { shown, of: box.children.length, scroll: Math.max(nav.scrollWidth, box.scrollWidth), fits }; })()`;
+// replacement-fit-then-stale-font-ready (12-30, the review on f37127e8): bar A is fitted and its fit waits for the fonts;
+// setLinks replaces it with bar B, whose links overflow until they are fitted. Every bar's fit has one key in the Frame's
+// read phase, and one frame is held while the timers run: with `stale` last, B's own timer asks for B's fit and then A's
+// timer from the fonts asks after it; with `stale` first, A's comes before B's. Then the frame runs and B must fit.
+async function replaced(p, base, stale) {
+    await p.send('Page.navigate', { url: `${base}/page?fonts=held` });
+    await h.eventually(async () => { if (!(await p.evaluate(`!!(window.OpenVibeNavbar && window.__fontsGo && document.querySelector('.openvibe-navbar .openvibe-navbar-links'))`))) throw new Error('no bar yet'); }, { timeout: 15000 });
+    return p.evaluate(`(async () => {
+        const stale = ${JSON.stringify(stale)};
+        const frame = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
+        await frame(); await frame();
+        const A = document.querySelector('.openvibe-navbar'), real = window.requestAnimationFrame, held = [], measure = OpenVibeFrame.measure;
+        let calls = 0, wake = null;
+        const after = (n) => new Promise((r) => { wake = () => { if (calls >= n) { wake = null; r(); } }; wake(); });
+        OpenVibeFrame.measure = function (key) { if (key === 'navbar-links') { calls += 1; if (wake) wake(); } return measure.apply(this, arguments); };
+        // A's fonts callback runs first (it was registered first) and starts its 60 ms timer; one of 60 ms started after it
+        // fires after it.
+        const fonts = () => { __fontsGo(); return new Promise((r) => document.fonts.ready.then(() => setTimeout(r, 60))); };
+        window.requestAnimationFrame = (cb) => { held.push(cb); return held.length; };
+        OpenVibeNavbar.setLinks(${JSON.stringify(MANY)});
+        const B = document.querySelector('.openvibe-navbar');
+        if (stale === 'last') { await after(calls + 1); await fonts(); }
+        else { await fonts(); const n = calls; B.appendChild(document.createElement('span')); await after(n + 1); }
+        const replaced = B !== A && !A.isConnected, waiting = held.length;
+        window.requestAnimationFrame = real;
+        for (const cb of held.splice(0)) cb(performance.now());
+        OpenVibeFrame.measure = measure;
+        return Object.assign(${FIT}, { replaced, waiting, calls });
+    })()`, 15000);
+}
+
 (async () => {
     await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
     const base = `http://127.0.0.1:${server.address().port}`;
@@ -102,6 +141,25 @@ async function why(p, url) {
     const browser = await h.launch({ tmpDir });
     const report = [];
     try {
+        for (const [width, height] of [[390, 844], [1280, 860]]) {
+            const ctx = await browser.newContext();
+            const p = await h.openPage(browser, ctx, { width, height });
+            try {
+                await p.send('Page.navigate', { url: `${base}/page?links=many` });
+                // Up to 860 px the links row is not shown (navbar.css), so a phone has no link to fit: there the bar must fit too.
+                const row = width > 860;
+                await h.eventually(async () => { if (!(await p.evaluate(`!!document.querySelector('.openvibe-navbar .openvibe-navbar-links${row ? ' .ovnav-out' : ''}')`))) throw new Error('not fitted yet'); }, { timeout: 15000 });
+                const only = await p.evaluate(FIT);
+                assert.ok(only.fits && (row ? only.shown > 0 && only.shown < only.of : only.shown === 0), `${width}px: bar B alone fits, ${row ? 'some' : 'none'} of its links in the bar (${JSON.stringify(only)})`);
+                for (const stale of ['first', 'last']) {
+                    const v = await replaced(p, base, stale);
+                    const label = `${width}px replacement-fit-then-stale-font-ready, A's timer ${stale}`;
+                    report.push(`${label}: ${v.shown} of ${v.of} links shown, ${v.scroll} px wide`);
+                    assert.ok(v.replaced && v.waiting > 0, `${label}: A is replaced by B while a frame waits (${JSON.stringify(v)})`);
+                    assert.ok(v.fits && (row ? v.shown > 0 : v.shown === 0), `${label}: the bar on the page fits in one row (${JSON.stringify(v)})`);
+                }
+            } finally { await p.close(); await ctx.dispose(); }
+        }
         for (const [width, height, motion] of [[390, 844, ''], [1280, 860, ''], [390, 844, 'reduced']]) {
             const label = `${width}px${motion ? ' ' + motion : ''}`;
             const url = `${base}/page?motion=${motion}`;

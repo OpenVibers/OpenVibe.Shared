@@ -3394,7 +3394,9 @@
             fonts = true;
             if (document.fonts && document.fonts.ready && document.fonts.ready.then) document.fonts.ready.then(soon, () => {});
         });
-        const soon = () => { clearTimeout(t); t = setTimeout(fit, 60); };
+        // A bar that was replaced asks nothing more: every bar's fit shares one key, so its late timer (a resize, the
+        // fonts) would take the place of the new bar's fit in the frame, and the new bar would keep every link and overflow.
+        const soon = () => { clearTimeout(t); t = setTimeout(() => { if (nav.isConnected !== false) fit(); }, 60); };
         fit();
         if (!watch) return;
         if (_fitWatch) { _fitWatch.disconnect(); _fitSeen.disconnect(); }
