@@ -1,5 +1,9 @@
 # Changelog
 
+## 4.580.0 — 2026-12-29
+
+- Rewind bar: the preview is never an empty box, and never under a finger (#1414)
+
 ## 4.579.0 — 2026-12-29
 
 - Shared: the printed bar fits a phone before any script, and folded blocks are left alone (#1413)
