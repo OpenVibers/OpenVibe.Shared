@@ -32,7 +32,7 @@ console.log('navbar-ask-vibe: link ok');
 // ── The selection, in Chrome ──
 const h = require('../browser-harness');
 if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) {
-    console.log('navbar-ask-vibe: browser part skipped (no Chrome; set CHROME_BIN)');
+    console.log('navbar-ask-vibe: skipped (browser part; no Chrome; set CHROME_BIN)');
     process.exit(0);
 }
 

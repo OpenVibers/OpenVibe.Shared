@@ -27,7 +27,7 @@ for (const f of EVERYWHERE) {
         assert.ok(/[.#[]/.test(last.replace(/:has\(.*$/, '')), `${f}: "${sel}" ends in a bare tag: every such tag on the page is restyled after any change :has() may care about`);
     }
 }
-if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('has-rules-cost: the rules read well; skipped the measuring (no Chrome)'); process.exit(0); }
+if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('has-rules-cost: skipped (the rules read well; the measuring needs Chrome)'); process.exit(0); }
 
 const page = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>t</title><link rel="icon" href="data:,">${EVERYWHERE.map((f) => `<link rel="stylesheet" href="/${f}">`).join('')}</head>
 <body><div id="navbar-mount"><nav class="openvibe-navbar ovnav-top"><button aria-expanded="false">Menu</button></nav></div>

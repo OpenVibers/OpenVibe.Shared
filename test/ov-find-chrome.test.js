@@ -16,7 +16,7 @@ const http = require('http');
 const h = require('../browser-harness');
 
 const ROOT = path.join(__dirname, '..');
-if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('ov-find-chrome: browser part skipped (no Chrome)'); process.exit(0); }
+if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('ov-find-chrome: skipped (browser part; no Chrome)'); process.exit(0); }
 
 const SOURCES = [
     { n: 1, url: 'https://www.timberland.co.jp/sonic', title: 'Timberland Japan' },

@@ -3,7 +3,7 @@
 const assert = require('assert/strict');
 const fs = require('fs'), path = require('path'), http = require('http'), os = require('os');
 const h = require('../browser-harness'), serveCss = require('./helpers/serve-css');
-if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('vibe-panel-straight-chrome: browser skipped (no Chrome)'); process.exit(0); }
+if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('vibe-panel-straight-chrome: skipped (browser part; no Chrome)'); process.exit(0); }
 const ROOT = path.join(__dirname, '..');
 const page = (theme) => `<!doctype html><html data-theme-mode="${theme === 'light' ? 'light' : 'dark'}" data-theme="${theme}" data-ov-motion="off"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,"><style>
 :root{--text-primary:#e6edf7;--text-secondary:#a8b3c4;--text-muted:#93a0b4;--bg-primary:#111723;--bg-secondary:#192231;--bg-card:#1f2a3e;--border:#536176;--accent:#5b8cff;--on-accent:#081226}

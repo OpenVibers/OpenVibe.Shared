@@ -121,6 +121,16 @@ jobs:
           # once each Chrome file took 1.5 to 1.75 times its Linux time, 92 files a run needed their second try (Linux: 1)
           # and several hit the 90 s limit. One at a time there gives each Chrome all 3.
           OV_SERIAL_PARALLEL: ${{ matrix.os == 'macos-latest' && '1' || '2' }}
+          # 12-30: on the Mac, label icons measured about 1 px off where Linux and a face with the Mac font's metrics
+          # measure 0.1 to 0.6. A red ink check there keeps its screenshots, so the next run can be looked at.
+          ICON_AUDIT_RED: ${{ matrix.os == 'macos-latest' && format('{0}/ink-red', runner.temp) || '' }}
+      - uses: actions/upload-artifact@v4
+        if: ${{ failure() && matrix.os == 'macos-latest' && env.SKIP_LEG != 'true' }}
+        with:
+          name: mac-ink-red-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ink-red
+          if-no-files-found: ignore
+          retention-days: 14
       - run: echo "short path (a pin-only PR, or macOS on a PR); the Linux suite ran, this leg runs on main."
         if: ${{ env.SKIP_LEG == 'true' }}
   # Secret scan (gitleaks) and dependency audit, the workflow every OpenVibers repo calls (Track Q).

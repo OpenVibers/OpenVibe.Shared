@@ -1,6 +1,8 @@
 'use strict';
 // Real rendered pixels, not SVG getBBox(): hidden solid paths, transforms, strokes, clipping and font icons count.
 // Paint subtraction isolates glyphs and adjacent words; a restored capture rejects motion. No control is clicked.
+const fs = require('fs');
+const path = require('path');
 const zlib = require('zlib');
 
 function png(data) {
@@ -336,7 +338,9 @@ async function capturePage(page, { root = 'body', limit = 1, evidence = false, v
             for (const e of members) {
                 const r = e.symbol ? e.box : { x: e.rect.x - 4, y: e.rect.y - 4, width: e.rect.width + 8, height: e.rect.height + 8 };
                 if (restored && (ink(before, restored, relative(r), scale) || e.texts.some((t) => ink(before, restored, relative(t), scale)))) {
-                    throw new Error('Icon capture unstable: painted content changed between captures at ' + e.selector);
+                    // The two pictures that differ go with the error: a red run can leave them for a look (writeEvidence).
+                    throw Object.assign(new Error('Icon capture unstable: painted content changed between captures at ' + e.selector),
+                        { region: r, captures: [{ name: 'before', screenshot: baseline }, { name: 'restored', screenshot: restoredShot }] });
                 }
                 e.ink = absolute(ink(before, after, relative(r), scale));
                 // The middle of a multiline block is between its first and last optical line centres.
@@ -449,6 +453,44 @@ function stateFindings(before, after) {
     return out;
 }
 
+// One folder per measured state, `dir/label`: the screenshots (each tile of a full-page audit, or the two captures an
+// unstable error carries) and what was found. keep false removes the folder, so a state that passes on a second try
+// leaves nothing behind. The folder name keeps letters, digits, _ and - only: a label of "." or ".." (or none) would
+// name dir itself or its parent, and the rmSync below would remove it.
+function writeEvidence(dir, label, { audit = null, error = null, keep = true } = {}) {
+    const folder = path.join(dir, String(label ?? '').replace(/[^\w-]+/g, '-') || '-');
+    fs.rmSync(folder, { recursive: true, force: true });
+    if (!keep) return null;
+    fs.mkdirSync(folder, { recursive: true });
+    const frames = error?.captures || audit?.captures?.map((frame, index) => ({ ...frame, name: 'tile-' + (index + 1) }))
+        || (audit?.screenshot ? [{ name: 'tile-1', screenshot: audit.screenshot }] : []);
+    for (const frame of frames) if (frame.screenshot) fs.writeFileSync(path.join(folder, frame.name + '.png'), Buffer.from(frame.screenshot, 'base64'));
+    fs.writeFileSync(path.join(folder, 'found.json'), JSON.stringify({
+        label, error: error ? error.message : null, region: error?.region || null,
+        tiles: audit?.captures?.map((frame) => frame.capture) || null,
+        measured: audit?.measured ?? null, findings: audit?.findings || [], unmeasured: audit?.unmeasured || [],
+    }, null, 2));
+    return folder;
+}
+
+// One measured state under ICON_AUDIT_RED (dir; unset: measure runs alone). measure gets seen(audit), which notes the
+// audit it measured and hands it back: when anything after it throws (a misaligned state, an unstable capture, a count
+// that is off), dir/label keeps that audit's screenshots and findings; when measure passes the folder is removed.
+async function keepRed(dir, label, measure) {
+    if (!dir) return measure((audit) => audit);
+    let audit = null;
+    try {
+        const out = await measure((seen) => (audit = seen));
+        writeEvidence(dir, label, { keep: false });
+        return out;
+    } catch (error) {
+        // Keeping the pictures may fail too (a full disk); the state's own error is still the one that is thrown.
+        try { console.error(`${label}: screenshots kept in ${writeEvidence(dir, label, { audit, error })}`); }
+        catch (kept) { console.error(`${label}: screenshots not kept (${kept.message})`); }
+        throw error;
+    }
+}
+
 function assertAligned(audit, label = 'Icon alignment') {
     // A transparent/covered drawing has no measurable centre. Keep it in coverage, never call it aligned.
     const missing = audit.unmeasured.filter((e) => e.reason === 'no painted ink');
@@ -457,4 +499,4 @@ function assertAligned(audit, label = 'Icon alignment') {
     }
 }
 
-module.exports = { auditPage, findings, pseudoState, pseudoStates, stateFindings, assertAligned, screenshotCrops };
+module.exports = { auditPage, findings, pseudoState, pseudoStates, stateFindings, assertAligned, screenshotCrops, writeEvidence, keepRed };

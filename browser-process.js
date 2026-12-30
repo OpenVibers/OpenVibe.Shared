@@ -14,7 +14,7 @@ async function waitFor(promise, ms) {
 }
 const WINDOWS = process.platform === 'win32';
 // The keeper's exit says what was left (12-29: the macOS leg ended 13 to 17 files a run on a bare "(1)").
-const LEFT = { 2: 'Chrome still running', 3: 'its profile not removed' };
+const LEFT = { 1: 'Chrome could not be signalled', 2: 'Chrome still running', 3: 'its profile not removed' };
 
 async function start(exe, args, tmpDir) {
     const keeper = fork(__filename, [], {
@@ -63,7 +63,12 @@ async function start(exe, args, tmpDir) {
 function killGroup(browser, signal) {
     if (!browser?.pid) return;
     try { process.kill(-browser.pid, signal); } catch (error) {
-        if (error.code !== 'ESRCH') throw error;
+        if (error.code === 'ESRCH') return;
+        // macOS leaves zombies out of killpg and answers EPERM, not ESRCH, when nobody else is left: Chrome's helpers have
+        // all exited and wait for launchd to reap them. Nothing in the group can run any more (12-30: the macOS leg ended
+        // 14 files on that "(1)", each after its own checks had passed).
+        if (error.code === 'EPERM' && process.platform === 'darwin') return;
+        throw error;
     }
 }
 

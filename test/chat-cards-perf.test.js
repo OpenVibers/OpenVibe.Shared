@@ -50,7 +50,7 @@ const SKIP = process.env.OV_SKIP_BROWSER === '1' || !h.findChrome();
     await assert.rejects(probe({ width: 390.5 }), /--width needs a whole number/, 'a fractional width is refused');
     if (SKIP) {
         if (process.env.OV_REQUIRE_BROWSER === '1' || process.env.OV_REQUIRE_CHROME === '1') { console.error('chat-cards-perf: Chrome required (OV_REQUIRE_BROWSER/OV_REQUIRE_CHROME=1) but none found — failing instead of skipping'); process.exit(1); }
-        console.log('chat-cards-perf: browser half skipped (no Chrome)');
+        console.log('chat-cards-perf: skipped (browser half; no Chrome)');
         process.exit(0);
     }
     const t0 = Date.now();
