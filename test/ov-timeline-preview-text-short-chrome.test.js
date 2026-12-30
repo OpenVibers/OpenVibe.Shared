@@ -16,7 +16,7 @@ const root = path.join(__dirname, '..');
 if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('ov-timeline-preview-text-short-chrome: skipped (no Chrome)'); process.exit(0); }
 
 const D = 50 * 60000;   // a 50 minute recording, chapters at 0 and 20 min
-const page = (height) => `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+const page = (height, middle) => `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="/ov-timeline.css"><style>
 body { margin: 0; background: #0b1120; font-family: sans-serif; }
 .player { position: relative; overflow: hidden; width: 360px; height: ${height}px; margin: 200px auto 0; background: #000; }
@@ -26,14 +26,14 @@ body { margin: 0; background: #0b1120; font-family: sans-serif; }
 <script src="/ov-timeline.js"></script>
 <script>
 window.tl = OpenVibeTimeline.create(document.querySelector('.bar'), { mode: 'vod', timeline: { start: 0, ranges: [{ from: 0, to: ${D} }],
-    liveEdge: ${D}, windowEnd: ${D}, chapters: [{ at: 0, title: 'Hello' }, { at: ${D * 0.4}, title: 'The middle part' }] } });
+    liveEdge: ${D}, windowEnd: ${D}, chapters: [{ at: 0, title: 'Hello' }, { at: ${D * 0.4}, title: ${JSON.stringify(middle)} }] } });
 window.__track = () => { const r = document.querySelector('.ovtl-track').getBoundingClientRect(); return { left: r.left, width: r.width, y: r.top + r.height / 2 }; };
 window.__frames = (n) => new Promise((ok) => {
     const out = [];
     const step = () => {
         const p = document.querySelector('.ovtl-preview'), r = p.getBoundingClientRect(), b = document.querySelector('.player').getBoundingClientRect();
         const c = p.querySelector('.ovtl-preview-c');
-        out.push({ shown: p.classList.contains('is-show'), top: r.top, bottom: r.bottom, ptop: b.top, cls: p.className, chapter: c ? c.textContent : '', chapterH: c ? c.offsetHeight : 0 });
+        out.push({ shown: p.classList.contains('is-show'), top: r.top, bottom: r.bottom, ptop: b.top, cls: p.className, chapter: c ? c.textContent : '', sub: c && c.previousElementSibling ? c.previousElementSibling.textContent : '', chapterH: c ? c.offsetHeight : 0 });
         if (out.length >= n) ok(out); else requestAnimationFrame(step);
     };
     requestAnimationFrame(step);
@@ -46,13 +46,13 @@ const server = http.createServer((req, res) => {
         res.writeHead(200, { 'content-type': u.pathname.endsWith('.css') ? 'text/css' : 'application/javascript' });
         return res.end(fs.readFileSync(path.join(root, u.pathname.slice(1))));
     }
-    res.writeHead(200, { 'content-type': 'text/html' }); res.end(page(+u.searchParams.get('h') || 220));
+    res.writeHead(200, { 'content-type': 'text/html' }); res.end(page(+u.searchParams.get('h') || 220, u.searchParams.get('c') || 'The middle part'));
 });
 
-async function touchCard(browser, base, height) {
+async function touchCard(browser, base, height, middle) {
     const p = await h.openPage(browser, await browser.newContext(), { width: 390, height: 844 });
     try {
-        await p.goto(`${base}/?h=${height}`, { maxMs: 8000 });
+        await p.goto(`${base}/?h=${height}${middle ? `&c=${encodeURIComponent(middle)}` : ''}`, { maxMs: 8000 });
         await h.eventually(async () => assert.ok(await p.evaluate(`!!window.tl && !!document.querySelector('#ovt-timeline-css').sheet && document.querySelector('.ovtl-track').getBoundingClientRect().width > 0`), `${height} px: the bar is there`), { timeout: 8000 });
         const t = await p.evaluate('window.__track()');
         const x = t.left + t.width * 0.7;   // 35 min: in "The middle part", no marker near
@@ -86,7 +86,12 @@ async function touchCard(browser, base, height) {
         const { frames } = await touchCard(browser, base, 220);
         const last = frames[frames.length - 1];
         assert.ok(last.chapter === 'The middle part' && last.chapterH > 0 && !/\bis-tight\b/.test(last.cls), `220 px player: the chapter line shows (${JSON.stringify(last)})`);
-        console.log('ov-timeline-preview-text-short-chrome: in a 90 to 120 px player the card without a picture drops its chapter line at its smallest and ends 24 px above the finger, in the player; with room the chapter shows');
+        // numeric-chapter-at-220px: a chapter titled '0' is not hidden because '35:09 of 50:00' happens to hold a 0; only
+        // the same name on the second line (a chapter marker under the pointer) leaves the chapter line out.
+        const numeric = (await touchCard(browser, base, 220, '0')).frames;
+        const n = numeric[numeric.length - 1];
+        assert.ok(n.chapter === '0' && n.chapterH > 0 && / of 50:00$/.test(n.sub), `220 px player, chapter '0': the chapter line shows beside '${n.sub}' (${JSON.stringify(n)})`);
+        console.log('ov-timeline-preview-text-short-chrome: in a 90 to 120 px player the card without a picture drops its chapter line at its smallest and ends 24 px above the finger, in the player; with room the chapter shows, a numeric one too');
     } finally {
         await browser.close().catch(() => {});
         server.close();

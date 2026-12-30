@@ -926,6 +926,8 @@
             preview.classList.toggle('is-finger', fingerY != null);
             const nearMarker = snapTo(at, markers, opts.snapMs || 5000);
             const hoverGap = gapAt(seg, at);
+            // The marker label the second line names, if any: the chapter line is left out only when it is that same name.
+            const named = !hoverGap && (vod || !inTail) && nearMarker && nearMarker.label ? nearMarker.label : null;
             if (hoverGap) {
                 pBadge.textContent = markerBadge('gap');
                 pTitle.textContent = vod ? elapsed(at - seg.start) : clock(at);
@@ -942,7 +944,7 @@
                 }
             }
             const chapter = textOnly ? markers.filter((m) => m.kind === 'chapter' && m.label && m.at <= at).pop() : null;
-            pChap.textContent = chapter && !pSub.textContent.includes(chapter.label) ? chapter.label : '';
+            pChap.textContent = chapter && chapter.label !== named ? chapter.label : '';
             fitPreview(xPx, fingerY, textOnly);
             paintThumb(cell, at);
             preview.classList.add('is-show');
