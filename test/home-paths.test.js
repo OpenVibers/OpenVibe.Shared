@@ -62,6 +62,17 @@ const caught = [
     `const lib = require('C:\\\\Users\\\\kim\\\\work\\\\lib');`,
     `const where = require.resolve('${home('Users')}/index.js');`,
     `import '${home('home')}/side-effect.js';`,
+    // #1423 review: where a loader is given its place in an object, a shell's home, Windows in any case, the homes' folder.
+    `await page.addScriptTag({ path: '${home('home')}/axe.min.js' });`,
+    `await page.addStyleTag({ content: 'b{}', path: path.join(${homedir}, 'a.css') });`,
+    `const { chromium } = require(require.resolve('playwright', { paths: [process.cwd(), '${home('home')}'] }));`,
+    `execSync('$HOME/bin/tool --version');`,
+    `execSync(\`~/bin/tool \${flag}\`);`,
+    `exec('%USERPROFILE%\\\\bin\\\\tool.exe');`,
+    `require('child_process').exec('${home('home')}/bin/tool');`,
+    `const lib = require('c:\\\\users\\\\kim\\\\work\\\\lib');`,
+    `const lib = require(path.join('/${ROOTS[0]}', os.userInfo().username, 'work/lib'));`,
+    `const lib = require(path.join('/${ROOTS[1]}/', 'kim', 'work/lib'));`,
 ];
 // Only text: must not be caught.
 const textOnly = [
@@ -100,6 +111,13 @@ const textOnly = [
     `const url = 'https://example.com/a'; // require('${home('home')}')`,
     `const re = /require\\('\\/home\\/kim'\\)/; assert.match(out, re);`,
     `const r = await t.get('/home'); assert.equal(r.status, 200);`,
+    // #1423 review: the new forms leave text alone.
+    `await page.addScriptTag({ url: 'https://example.com/a.js', id: '${home('home')}' });`,
+    `require.resolve('playwright', { paths: [__dirname] }); const where = { paths: ['${home('home')}'] };`,
+    `assert.equal(path.join('/${ROOTS[0]}', 'kim'), '${home('home')}');`,
+    `execFileSync('ssh', ['host', '~/bin/tool']);`,
+    `const re = /x/; re.exec('~/bin/tool');`,
+    `require(path.join('/${ROOTS[0]}'));`,
 ];
 for (const src of caught) assert.ok(homeLoads(src).length >= 1, 'caught: ' + src);
 for (const src of caught.slice(0, 12)) assert.equal(homeLoads(src).length, 1, 'caught once: ' + src);
@@ -135,17 +153,25 @@ try {
     fs.writeFileSync(path.join(test, 'page.html'), `<script>require('${home('home')}')</script>`);
     fs.writeFileSync(path.join(test, 'broken.js'), 'const s = `never closed');
     fs.writeFileSync(path.join(test, 'binary.js'), Buffer.from([0, 1, 2]));
+    // Node runs a script with a byte that is not UTF-8 (here Latin-1's é in a comment), so it is read, not skipped.
+    fs.writeFileSync(path.join(test, 'latin1.js'), Buffer.concat([Buffer.from('// caf'), Buffer.from([0xe9]),
+        Buffer.from(`\nconst lib = require('${home('home')}');\n`)]));
     fs.writeFileSync(path.join(tmp, 'scripts', 'tool.mjs'), `import x from '${home('Users')}';\n`);
     fs.symlinkSync(home('home'), path.join(test, 'lib'));
     fs.symlinkSync('../scripts', path.join(test, 'scripts'));
 
     const r = scanHomeLoads(test);
-    assert.deepEqual(r.violations, ['test/helpers/chrome.js:3 loaded or started', 'test/lib links to a home folder']);
-    assert.equal(r.scanned, 2);
+    assert.deepEqual(r.violations, ['test/helpers/chrome.js:3 loaded or started', 'test/latin1.js:2 loaded or started',
+        'test/lib links to a home folder']);
+    assert.equal(r.scanned, 3);
     assert.deepEqual(r.unreadable, ['test/binary.js', 'test/broken.js']);
     assert.equal(r.symlinks, 2);
-    assert.deepEqual(scanHomeLoads([test, test + '/../scripts', path.join(tmp, 'gone')]).violations,
-        ['test/helpers/chrome.js:3 loaded or started', 'test/lib links to a home folder', 'scripts/tool.mjs:1 imported']);
+    assert.deepEqual(scanHomeLoads([test, test + '/../scripts']).violations, ['test/helpers/chrome.js:3 loaded or started',
+        'test/latin1.js:2 loaded or started', 'test/lib links to a home folder', 'scripts/tool.mjs:1 imported']);
+    // A folder that is not there (a typo, a copied line) fails: a scan of nothing would pass.
+    assert.throws(() => scanHomeLoads([test, path.join(tmp, 'gone')]), /no folder .*gone/);
+    assert.throws(() => assertNoHomeLoads(path.join(tmp, 'tset')), /no folder .*tset/);
+    assert.throws(() => scanHomeLoads(path.join(test, 'ok.test.js')), /is not a folder/);
     assert.deepEqual(scanHomeLoads(path.join(test, 'helpers'), { root: tmp }).violations, ['test/helpers/chrome.js:3 loaded or started']);
 
     const log = console.log;
@@ -155,10 +181,11 @@ try {
         assert.throws(() => assertNoHomeLoads(test), (err) => err instanceof assert.AssertionError
             && err.message.includes('test/helpers/chrome.js:3 loaded or started') && err.message.includes('browser-harness'));
         fs.rmSync(path.join(test, 'helpers'), { recursive: true });
+        fs.rmSync(path.join(test, 'latin1.js'));
         fs.rmSync(path.join(test, 'lib'));
         assert.equal(assertNoHomeLoads(test).violations.length, 0);
     } finally { console.log = log; }
-    assert.match(said, /home-path guard: 2 scripts, 2 not JavaScript, 2 symlinks; 2 loads from a home folder/);
+    assert.match(said, /home-path guard: 3 scripts, 2 not JavaScript, 2 symlinks; 3 loads from a home folder/);
     assert.match(said, /1 scripts, 2 not JavaScript, 1 symlinks; 0 loads from a home folder/);
 } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 

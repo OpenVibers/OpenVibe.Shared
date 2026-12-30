@@ -28,9 +28,13 @@ Only a call in code, and only what it is given first: what is loaded or started.
 - `require(…)`, `require.resolve(…)`, `import(…)`, `import … from '…'`, `import '…'`
 - `readFile`, `readFileSync`, `createReadStream`, `readdir(Sync)`, `existsSync`, `stat(Sync)`
 - `spawn(Sync)`, `execFile(Sync)`, `execSync`, `exec` (not a regular expression's `.exec`), `fork`,
-  `loadScript`, `addScriptTag`, and `executablePath:`
+  `loadScript`, and `executablePath:`
+- where the place is an option: `page.addScriptTag({ path })` and `addStyleTag({ path })`,
+  `require.resolve(id, { paths: […] })`
+- a shell command (`exec`, `execSync`) that starts in the home: `$HOME/…`, `${HOME}/…`, `~/…`, `%USERPROFILE%\…`
 - the default of an environment variable: `process.env.CHROME_BIN || '/home/<name>/chrome'`
-- a path built from the home: `path.join(os.homedir(), …)`, `` `${process.env.HOME}/…` ``
+- a path built from the home: `path.join(os.homedir(), …)`, `` `${process.env.HOME}/…` ``,
+  `path.join('/home', name, …)`; a Windows home in any case (`c:\users\<name>`), as Windows reads it
 - a name that holds a home path and is loaded later: `const LIB = '/home/<name>/lib'; require(LIB)`,
   also through an array and a `for … of` loop over it
 - a symbolic link in the folder that points into a home folder (links are never followed), also as Windows
@@ -44,8 +48,10 @@ comment (`//` or `/* */`) or inside a string or template that a page shows loads
 reported. The source is read with acorn's tokenizer, so `//` inside a string (`'https://…'`) or a
 regular expression is not taken for a comment.
 
-`node_modules` and `.git` are left out. A file that is not text, or not JavaScript a tokenizer can read,
-is counted as "not JavaScript" and not read further.
+`node_modules` and `.git` are left out. A script is read as Node reads it, so a byte that is not UTF-8
+(a Latin-1 `é`) does not hide it. A file with a NUL byte, or one a tokenizer cannot read (Node could not run
+it either), is counted as "not JavaScript" and not read further. A folder named that does not exist, or is
+not a folder, fails the check: a scan of nothing would pass.
 
 ## Also
 

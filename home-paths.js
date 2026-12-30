@@ -19,22 +19,31 @@
  * scanHomeLoads(dirs, { root }) → { scanned, unreadable, symlinks, violations: ['test/x.test.js:12 loaded or started'] }
  *                                 every .js/.cjs/.mjs under dirs (node_modules and .git left out, links never
  *                                 followed: a link into a home folder is itself a violation); paths are relative to
- *                                 root (default: the folder above the first dir, the repository for test/)
+ *                                 root (default: the folder above the first dir, the repository for test/);
+ *                                 a dir that is not there, or not a folder, throws (a scan of nothing passes nothing)
  * assertNoHomeLoads(dirs, opts) → logs one summary line, throws an AssertionError naming every violation
  * linksHome(target)             → does a symbolic link's target (as fs.readlinkSync gives it) point into a home folder
  */
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { TextDecoder } = require('node:util');
 const acorn = require('acorn');
 
-// A named home: /home/<name>, /Users/<name> or C:\Users\<name> (a bare "/home" route is not one).
-const HOME = /^(?:\/(?:home|Users)\/|[A-Za-z]:[\\/]Users[\\/])[^\\/\s'"`]/;
+// A named home: /home/<name>, /Users/<name> or C:\Users\<name> (a bare "/home" route is not one). Windows reads
+// c:\users\<name> as the same folder, so its form is matched in any case.
+const HOME = /^(?:\/(?:home|Users)\/|[A-Za-z]:[\\/][Uu][Ss][Ee][Rr][Ss][\\/])[^\\/\s'"`]/;
+// The folder that holds the homes, joined with a name after it: path.join('/home', user, …).
+const HOMES = /^(?:\/(?:home|Users)|[A-Za-z]:[\\/][Uu][Ss][Ee][Rr][Ss])[\\/]?$/;
+// A shell command that starts in the home: '$HOME/bin/tool', '${HOME}/…', '~/…', '%USERPROFILE%\…'.
+const SHELL_HOME = /^\s*(?:\$HOME|\$\{HOME\}|~|%USERPROFILE%)[\\/]/;
+// What runs its first argument through a shell.
+const SHELLS = new Set(['exec', 'execSync']);
+// Playwright's and Puppeteer's page.addScriptTag({ path }) / addStyleTag({ path }): the file is the object's path.
+const TAGS = new Set(['addScriptTag', 'addStyleTag']);
 // What loads or starts the path in its first argument: modules, files read, processes started.
 const LOADERS = new Set(['require', 'import', 'readFile', 'readFileSync', 'createReadStream', 'readdir', 'readdirSync',
     'existsSync', 'stat', 'statSync', 'spawn', 'spawnSync', 'execFile', 'execFileSync', 'execSync', 'exec', 'fork',
-    'loadScript', 'addScriptTag']);
+    'loadScript', 'addScriptTag', 'addStyleTag']);
 // exec after a dot is a regular expression's, unless it is child_process's.
 const PROCESS_OBJECTS = new Set(['child_process', 'childProcess', 'cp']);
 const HOME_ENV = new Set(['HOME', 'USERPROFILE']);
@@ -88,12 +97,15 @@ function homeLoads(source) {
     // consume: the argument of a loader, whose environment default is reported as the load itself.
     function startsHome(i, consume = false) {
         let j = i;
+        let joined = false;
         for (let e; (e = envDefault(j)) >= 0;) { if (consume) consumed.add(j); j = e; }
         for (;;) {   // path.join( / path.resolve( / join( / resolve( : its first argument is where it starts
             if (isName(j, 'path') && label(j + 1) === '.' && (isName(j + 2, 'join') || isName(j + 2, 'resolve')) && label(j + 3) === '(') j += 4;
             else if ((isName(j, 'join') || isName(j, 'resolve')) && label(j - 1) !== '.' && label(j + 1) === '(') j += 2;
             else break;
+            joined = true;
         }
+        if (joined && label(j) === 'string' && HOMES.test(String(value(j))) && label(j + 1) === ',') return { at: null };
         if (label(j) === 'string') return homeText(j) ? { at: null } : null;
         if (label(j) === '`') {
             if (homeText(j + 1)) return { at: null };
@@ -118,12 +130,50 @@ function homeLoads(source) {
         }
         return null;
     }
+    // The object literal at i ('{'): does its property key start in a home folder (a list of them for an array)?
+    function propHome(i, key) {
+        if (label(i) !== '{') return null;
+        for (let j = i + 1, depth = 0; j < n; j++) {
+            const l = label(j);
+            if (depth === 0) {
+                if (l === '}') return null;
+                if ((l === 'name' || l === 'string') && value(j) === key && label(j + 1) === ':'
+                    && (label(j - 1) === '{' || label(j - 1) === ',')) {
+                    return label(j + 2) === '[' ? arrayHome(j + 2) : startsHome(j + 2);
+                }
+            }
+            if (OPEN.has(l)) depth++;
+            else if (CLOSE.has(l)) depth--;
+        }
+        return null;
+    }
+    // The call's '(' at i → the index of its second argument, or -1
+    function secondArg(i) {
+        for (let j = i + 1, depth = 0; j < n; j++) {
+            const l = label(j);
+            if (depth === 0 && l === ')') return -1;
+            if (depth === 0 && l === ',') return label(j + 1) === ')' ? -1 : j + 1;
+            if (OPEN.has(l)) depth++;
+            else if (CLOSE.has(l)) depth--;
+        }
+        return -1;
+    }
+    // A shell command at i that starts in the home ('$HOME/…', '~/…')
+    function shellHome(i) {
+        if (label(i) === 'string') return SHELL_HOME.test(String(value(i)));
+        return label(i) === '`' && SHELL_HOME.test(String(value(i + 1) || ''));
+    }
+    // require('child_process') / require('node:child_process') ending at the ')' at i
+    function requiresProcess(i) {
+        return label(i) === ')' && label(i - 1) === 'string' && /^(?:node:)?child_process$/.test(String(value(i - 1)))
+            && label(i - 2) === '(' && isName(i - 3, 'require');
+    }
     // A loader call at i → the index of its '(', or -1
     function loaderCall(i) {
         const l = label(i);
         if (l === 'import') return label(i + 1) === '(' ? i + 1 : -1;
         if (l !== 'name' || !LOADERS.has(value(i))) return -1;
-        if (value(i) === 'exec' && label(i - 1) === '.' && !PROCESS_OBJECTS.has(value(i - 2))) return -1;
+        if (value(i) === 'exec' && label(i - 1) === '.' && !PROCESS_OBJECTS.has(value(i - 2)) && !requiresProcess(i - 2)) return -1;
         if (value(i) === 'require' && label(i + 1) === '.' && isName(i + 2, 'resolve') && label(i + 3) === '(') return i + 3;
         return label(i + 1) === '(' ? i + 1 : -1;
     }
@@ -132,7 +182,14 @@ function homeLoads(source) {
         const l = label(i);
         const call = loaderCall(i);
         if (call >= 0) {
-            const hit = startsHome(call + 1, true);
+            const name = value(i);
+            let hit = startsHome(call + 1, true);
+            if (!hit && SHELLS.has(name) && shellHome(call + 1)) hit = { at: null };
+            if (!hit && TAGS.has(name)) hit = propHome(call + 1, 'path');
+            if (!hit && name === 'require' && call === i + 3) {   // require.resolve(id, { paths: [...] }) loads from paths
+                const second = secondArg(call);
+                if (second >= 0) hit = propHome(second, 'paths');
+            }
             if (hit) report(hit.at || line(i), hit.at ? 'named, then loaded or started' : 'loaded or started');
         }
         if ((l === 'import' || isName(i, 'from')) && homeText(i + 1)) report(line(i), 'imported');
@@ -170,9 +227,17 @@ function linksHome(target) {
 function scanHomeLoads(dirs, { root } = {}) {
     const list = (Array.isArray(dirs) ? dirs : [dirs]).map((d) => path.resolve(String(d)));
     if (!list.length) throw new TypeError('home-paths: name at least one folder to scan');
+    // A folder that is not there is a mistake in the site's test, not a clean one: scanning nothing passes nothing.
+    for (const dir of list) {
+        let stat;
+        try { stat = fs.statSync(dir); } catch (err) {
+            if (err.code === 'ENOENT') throw new Error('home-paths: there is no folder ' + dir + ' to scan');
+            throw err;
+        }
+        if (!stat.isDirectory()) throw new Error('home-paths: ' + dir + ' is not a folder');
+    }
     const base = root ? path.resolve(root) : path.dirname(list[0]);
     const rel = (file) => path.relative(base, file).split(path.sep).join('/');
-    const decoder = new TextDecoder('utf-8', { fatal: true });
     const result = { scanned: 0, unreadable: [], symlinks: 0, violations: [] };
     const walk = (dir) => {
         let entries;
@@ -193,7 +258,7 @@ function scanHomeLoads(dirs, { root } = {}) {
             let loads;
             try {
                 if (bytes.includes(0)) throw new Error('not text');
-                loads = homeLoads(decoder.decode(bytes));
+                loads = homeLoads(bytes.toString('utf8'));   // as Node reads a script: a byte that is not UTF-8 runs too
             } catch { result.unreadable.push(rel(full)); continue; }
             result.scanned++;
             for (const { line, why } of loads) result.violations.push(rel(full) + ':' + line + ' ' + why);
