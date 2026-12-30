@@ -38,6 +38,7 @@
     "./brand": "./brand.js",
     "./bottom": "./bottom.js",
     "./browser-harness": "./browser-harness.js",
+    "./home-paths": "./home-paths.js",
     "./icon-alignment": "./scripts/icon-alignment.js",
     "./says-anon": "./test/helpers/says-anon.js",
     "./field-rings": "./field-rings.js",

@@ -150,7 +150,6 @@ function sampleStrings() {
 function findBwip() {
     const candidates = [
         process.env.OV_BWIP_JS,
-        path.join(process.env.HOME || '', 'openvibe/work/OpenVibe.Tools/apps/gateway/node_modules/bwip-js'),
         'bwip-js',
     ].filter(Boolean);
     for (const candidate of candidates) {
