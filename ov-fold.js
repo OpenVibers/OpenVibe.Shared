@@ -149,6 +149,36 @@
         addEventListener('pointerdown', () => { pointerAt = performance.now(); }, { capture: true, passive: true });
         document.addEventListener('focusin', (e) => { if (performance.now() - pointerAt > 1000 && !(e.target.hasAttribute && e.target.hasAttribute('autofocus'))) F.openAll(); });
         addEventListener('beforeprint', F.openAll);
+
+        // The end stays the end (12-30): a reader who jumped there (End, a fast scroll or drag, a jump in one step) stays there
+        // while the page grows, until their own move, a script's scroll a screen up, or 3 s with no growth (10 s at most).
+        // Anyone else is left to scroll anchoring.
+        const se = document.scrollingElement || root, endY = () => se.scrollHeight - se.clientHeight, atEnd = () => se.scrollTop >= endY() - 2;
+        let pinAt = 0, grewAt = 0, endKey = -1e9, busy = 0, prevY = se.scrollTop, prevT = -1e9, runY = 0, runT = 0;
+        const now = () => performance.now(), pin = () => { if (endY() > 0) pinAt = grewAt = now(); }, letGo = () => { pinAt = 0; endKey = -1e9; };
+        const holding = () => pinAt && now() - pinAt < 10000 && now() - grewAt < 3000;
+        const toEnd = () => { if (!atEnd()) se.scrollTo({ top: endY(), behavior: 'instant' }); };
+        function settled() {   // a smooth jump the page grew under ends short: it goes on to the new end
+            clearTimeout(busy); busy = 0;
+            if (now() - endKey < 1500) pin();
+            if (holding()) toEnd();
+        }
+        addEventListener('scroll', () => {
+            const t = now(), y = se.scrollTop;
+            if (t - prevT > 250) { runY = prevY; runT = t - 16; }
+            if (atEnd()) { if (t - endKey < 1500 || (y - runY >= se.clientHeight && (y - runY) / (t - runT) >= 1.5)) pin(); } else if (y < prevY && endY() - y > se.clientHeight) letGo();
+            prevY = y; prevT = t;
+            clearTimeout(busy); busy = setTimeout(settled, 150);
+        }, { passive: true });
+        document.addEventListener('scrollend', () => { if (busy) settled(); });
+        addEventListener('keydown', (e) => {
+            const el = e.target;
+            if (e.key === 'End' && !e.altKey && !e.defaultPrevented && !(el.isContentEditable || (el.closest && el.closest('input,textarea,select')))) { endKey = now(); if (atEnd()) pin(); } else if (!/^(Shift|Control|Alt|Meta)$/.test(e.key)) letGo();
+        });
+        ['pointerdown', 'wheel', 'touchstart'].forEach((ev) => addEventListener(ev, letGo, { passive: true, capture: true }));
+        // Sizes are read before the frame is drawn: no frame short of the end is shown.
+        const grew = new ResizeObserver(() => { if (holding()) { grewAt = now(); if (!busy) toEnd(); } });
+        [root, document.body].concat(roots).forEach((el) => { if (el) grew.observe(el); });
     }
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start, { once: true }); else start();
 })();
