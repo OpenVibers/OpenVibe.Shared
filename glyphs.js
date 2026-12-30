@@ -607,11 +607,14 @@
         // alone, with no stylesheet to give it one (ov-glyphs.js does it in CSS, the sprite inline, the same way).
         // Without it the line was filled as a shape, or not drawn at all.
         const solidPath = solid(name).replace(/class="ln"/g, 'class="ln" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"');
-        const drawing = style === 'solid' && solidPath ? solidPath : d;
-        const extra = style === 'solid' && solidPath ? ' stroke="none"' : ` stroke-width="${weights[style]}"`;
+        const filled = style === 'solid' && !!solidPath;
+        const drawing = filled ? solidPath : d;
+        // A solid svg says stroke="none" once: it also said stroke="currentColor" first, and a parser keeps the first of
+        // two, so every filled shape had a hairline outline (its line parts carry their own stroke above).
+        const paint = filled ? 'fill="currentColor" stroke="none"' : `fill="none" stroke="currentColor" stroke-width="${weights[style]}" stroke-linecap="round" stroke-linejoin="round"`;
         const layered = style === 'duotone' && solidPath ? `<g fill="currentColor" stroke="none" opacity=".2">${solidPath}</g>${d}` : drawing;
         const label = title ? ` role="img" aria-label="${esc(title)}"><title>${esc(title)}</title>` : ' aria-hidden="true">';
-        return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="${Number(size) || 24}" height="${Number(size) || 24}" fill="${style === 'solid' && solidPath ? 'currentColor' : 'none'}" stroke="currentColor"${extra} stroke-linecap="round" stroke-linejoin="round"${label}${layered}</svg>`;
+        return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="${Number(size) || 24}" height="${Number(size) || 24}" ${paint}${label}${layered}</svg>`;
     }
     // 4.287.0 (the owner, 11-16: "there was use cases where you had like item icons and stuff as emojis or buttons …
     // the chat one, emoji's fine"): an emoji or symbol a page used as an icon, and the glyph that stands for it. Emoji

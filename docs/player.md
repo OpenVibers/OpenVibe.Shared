@@ -153,6 +153,15 @@ p.setMedia(nextVideo);
   (it keeps its own end even when the new element's clock starts again at 0), the timeline. The old element is left with no listener. An element another player already drives is refused, and nothing on it
   changes. `OpenVibePlayer`'s own `api.setMedia(next)` moves only the
   controls.
+- `p.part('player').wake()` (`OpenVibePlayer`'s `api.wake()`): shows the row and starts its fade anew, just as a
+  pointer moving over the player does. A host that keeps the picture's presses for itself calls it on its own pointer,
+  touch or key, so it does not have to send a made-up `pointermove`. A press on a row that is still fading in only
+  shows it, as before, and so does a press that began on the host's layer while the row was hidden and is let go over
+  a button that has since appeared. It returns the player. `test/player-api-wake-chrome.test.js` covers it.
+- The row's glyphs (play, pause, the sound in all its states, captions, picture in picture, full screen) are the
+  registry's solid drawings, 22 px in a 40 px button (44 px on touch), with the time's shadow centred under them. A
+  host's own registry glyphs in the row (Live's quality and clip) show their solid drawing too, unless the person chose
+  line icons. `test/player-row-solid-chrome.test.js` measures the contrast over a white, a green and a black picture.
 
 `docs/player-demo.html?preset=live&host=1&bar=1` is such a host (add `&canvas=1` for a canvas).
 `?preset=live&host=1&feed=1` feeds the bar as Live's rewind does: its ranges come a moment later (`ranges()`), its

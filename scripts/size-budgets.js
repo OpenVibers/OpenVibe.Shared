@@ -64,7 +64,11 @@ const BUDGETS = Object.freeze({
 // 12-29: 200 more for recording and clip: the rewind bar's preview with no picture shows the time and its chapter without an
 // empty box, a host can have the open one drawn again (repaintPreview), and under a finger it fades in place (OpenVibe.Live
 // #2150): +208 bytes over ov-timeline.js and ov-timeline.css, which only they load before the first press.
-const PLAYER_PRESETS = Object.freeze({ recording: 33800, clip: 33800, live: 21900, audio: 21900 });
+// 12-30: 300 more for recording and clip, 200 for live and audio: the row's glyphs are the registry's solid drawings
+// (OpenVibe.Live #2164, "consistent means bolder"), whose filled shapes take longer paths than two hairlines, and
+// api.wake() for a host that keeps the picture's presses: +194 bytes in player.js and player.css, which every preset loads
+// (recording 33 984, live 22 059).
+const PLAYER_PRESETS = Object.freeze({ recording: 34100, clip: 34100, live: 22100, audio: 22100 });
 
 const kb2 = (n) => (n / KB).toFixed(2);
 // The smallest budget, in tenths of a KB, that holds `bytes`.

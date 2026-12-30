@@ -22,7 +22,9 @@ function run(check = false) {
         ['navbar.js', 'CHIP BUSY', `    const CHIP_BUSY = '${glyphs.svg('busy')}';`],
         ['notification-ui.js', 'NOTIFICATION KINDS', object('GLYPH', notices)],
         ['notification-ui.js', 'NOTIFICATION CONTROLS', object('ICON', controls)],
-        ['player.js', 'PLAYER', '    const ICON = {\n' + Object.entries(player).map(([k, n]) => `        ${k}: '${glyphs.svg(n)}',`).join('\n') + '\n    };'],
+        // The player's glyphs are the registry's solid drawings (the owner, 12-30: "consistent means bolder"): a hairline
+        // pause or an outlined speaker is lost over a bright picture, Live's own solid row is not.
+        ['player.js', 'PLAYER', '    const ICON = {\n' + Object.entries(player).map(([k, n]) => `        ${k}: '${glyphs.svg(n, { style: 'solid' })}',`).join('\n') + '\n    };'],
         ['ov-composer.js', 'COMPOSER', '    const SHARED_ICONS = new Map([\n' + Object.entries(composer).map(([k, n]) => `        [IC.${k}, '${glyphs.path(n)}'],`).join('\n') + '\n    ]);'],
         ['ov-composer.js', 'PLUS', `    const PLUS_MARK = '${plus}';`],
         ['ov-composer.js', 'EMOJI', '    ' + glyphs.emojiCanvas.toString()],

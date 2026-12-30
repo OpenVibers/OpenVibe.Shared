@@ -21,9 +21,10 @@ const COMPONENTS = {
         { selector: '.openvibe-nv-actions button, .openvibe-nv-actions a', size: '34px', glyph: '20px', touch: true },
         { selector: '.openvibe-nv-search .clear', size: '34px', glyph: '20px', touch: true, motion: false, display: false },
     ],
-    'player.css': { selector: '.ov-player-btn:not(.ov-player-big)', size: '40px', glyph: '24px', touch: true, display: false },
+    // The player's glyphs are solid: 22 px beside the time, on touch too (Live's row; 24 and 26 px solids crowded it).
+    'player.css': { selector: '.ov-player-btn:not(.ov-player-big)', size: '40px', glyph: '22px', touch: true, touchGlyph: '22px', display: false },
 };
-function cell({ selector, size, glyph, touch, motion = true, display = true }) {
+function cell({ selector, size, glyph, touch, touchGlyph = '26px', motion = true, display = true }) {
     const list = selector.split(',').map((x) => x.trim());
     const each = (suffix) => list.map((x) => x + suffix).join(', ');
     const all = list.join(', ');
@@ -33,7 +34,7 @@ function cell({ selector, size, glyph, touch, motion = true, display = true }) {
     ];
     if (motion) out.push(`${each(':is(:hover, :active, :focus-visible)')} { transform: none; translate: none; scale: none; }`);
     out.push(`${each('[hidden]')} { display: none; }`);
-    if (touch) out.push(`@media (pointer: coarse) { ${all} { --ov-icon-cell: 44px; --ov-icon-glyph: 26px; } }`);
+    if (touch) out.push(`@media (pointer: coarse) { ${all} { --ov-icon-cell: 44px; --ov-icon-glyph: ${touchGlyph}; } }`);
     return out.join('\n');
 }
 function run(check = false) {
