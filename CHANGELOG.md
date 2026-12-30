@@ -1,5 +1,9 @@
 # Changelog
 
+## 4.584.0 — 2026-12-30
+
+- Mac check: Chrome cleanup no longer fails on reaped helpers; a red ink check keeps its screenshots (#1422)
+
 ## 4.583.0 — 2026-12-30
 
 - composer: a smooth suggestion list, floating tools, Post as an icon, a folded profile row (12-17) (#821)
