@@ -1,5 +1,10 @@
 # Changelog
 
+## 4.583.0 — 2026-12-30
+
+- composer: a smooth suggestion list, floating tools, Post as an icon, a folded profile row (12-17) (#821)
+- The footer is drawn when somebody comes near it (#1420)
+
 ## 4.582.0 — 2026-12-30
 
 - Browser checks start as on Linux on a Mac too; the macOS leg runs one Chrome at a time (#1417)
