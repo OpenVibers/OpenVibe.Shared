@@ -277,7 +277,32 @@ const PROBE = `(() => {
 async function openPage(browser, context, { width = 1280, height = 900, js = true, probe = false, block = null } = {}) {
     const { targetId } = await browser.send('Target.createTarget', { url: 'about:blank', browserContextId: context.id });
     const { sessionId } = await browser.send('Target.attachToTarget', { targetId, flatten: true });
-    const send = (m, p, t) => browser.send(m, m === 'Emulation.setEmulatedMedia' ? withDeviceMedia(p) : p, sessionId, t);
+    // A cross-site frame runs in a renderer of its own (site isolation) and does not take the page's media: on the Mac an
+    // embed from another origin still had Reduce motion, and a test's own setting never reached it. Each such frame is
+    // attached before its first script runs and given the page's media, and every later setting goes to it too.
+    const frames = new Set();
+    let media = withDeviceMedia({});
+    const send = (m, p, t) => {
+        if (m !== 'Emulation.setEmulatedMedia') return browser.send(m, p, sessionId, t);
+        media = withDeviceMedia(p);
+        for (const child of frames) browser.send(m, media, child).catch(() => {});
+        return browser.send(m, media, sessionId, t);
+    };
+    const AUTO_ATTACH = { autoAttach: true, waitForDebuggerOnStart: true, flatten: true };
+    const followFrames = (parent) => {
+        browser.on(parent, 'Target.attachedToTarget', ({ sessionId: child, targetInfo, waitingForDebugger }) => {
+            const run = () => { if (waitingForDebugger) browser.send('Runtime.runIfWaitingForDebugger', {}, child).catch(() => {}); };
+            if (!targetInfo || targetInfo.type !== 'iframe') { run(); return; }
+            frames.add(child);
+            followFrames(child);
+            Promise.all([browser.send('Emulation.setEmulatedMedia', media, child), browser.send('Target.setAutoAttach', AUTO_ATTACH, child)])
+                .catch(() => {}).finally(run);
+        });
+        browser.on(parent, 'Target.detachedFromTarget', ({ sessionId: child }) => {
+            if (frames.delete(child)) browser.off(child);
+        });
+    };
+    followFrames(sessionId);
     const on = (m, fn) => browser.on(sessionId, m, fn);
     const st = { errors: [], scripts: new Map(), doc: null, redirects: [], inflight: new Map(), lastActivity: Date.now(), loading: false, requests: 0, bytes: 0, mainFrame: null, urls: [] };
     const activity = () => { st.lastActivity = Date.now(); };
@@ -332,6 +357,7 @@ async function openPage(browser, context, { width = 1280, height = 900, js = tru
     const ua = width < 700 ? browser.userAgent.replace(/\([^)]*\)/, '(Linux; Android 10; K)').replace(/ Safari\//, ' Mobile Safari/') : browser.userAgent;
     await send('Network.setUserAgentOverride', { userAgent: ua + USER_AGENT_SUFFIX, ...(width < 700 ? { platform: PHONE_PLATFORM } : {}) });
     await send('Emulation.setEmulatedMedia', {});
+    await send('Target.setAutoAttach', AUTO_ATTACH);
     if (!js) await send('Emulation.setScriptExecutionDisabled', { value: true });
     // Requests matching these patterns fail as if the host were down (checkUnreachable).
     if (Array.isArray(block) && block.length) await send('Network.setBlockedURLs', { urls: block });
@@ -369,6 +395,8 @@ async function openPage(browser, context, { width = 1280, height = 900, js = tru
     };
     const close = async () => {
         browser.off(sessionId);
+        for (const child of frames) browser.off(child);
+        frames.clear();
         await browser.send('Target.closeTarget', { targetId }).catch(() => {});
     };
     return { send, on, evaluate, settle, goto, metrics, close, state: st };
