@@ -68,7 +68,10 @@ const BUDGETS = Object.freeze({
 // (OpenVibe.Live #2164, "consistent means bolder"), whose filled shapes take longer paths than two hairlines, and
 // api.wake() for a host that keeps the picture's presses: +194 bytes in player.js and player.css, which every preset loads
 // (recording 33 984, live 22 059).
-const PLAYER_PRESETS = Object.freeze({ recording: 34100, clip: 34100, live: 22100, audio: 22100 });
+// 12-30: 100 more for live and audio: that change left PARTS_REV naming the old player.js and player.css, and their new
+// content hashes (openvibe-sdk v0.264.0 pin bump, scripts/sibling-revs.js) take 11 more bytes in ov-player-core.js, which
+// every preset loads (live and audio 22 092 to 22 103).
+const PLAYER_PRESETS = Object.freeze({ recording: 34100, clip: 34100, live: 22200, audio: 22200 });
 
 const kb2 = (n) => (n / KB).toFixed(2);
 // The smallest budget, in tenths of a KB, that holds `bytes`.
