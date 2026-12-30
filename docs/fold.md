@@ -74,7 +74,9 @@ places are kept under (below).
 
 The shared scripts already wait: `navbar.js` (a field's ring, a scroller made reachable by keyboard), `ov-trending.js` (a
 search box's line, and the headings it suggests), `ov-icons.js` and `ov-glyphs.js` read and draw nothing inside a folded
-block, and do it all as the block opens. A site's own script does the same with `OVFold.later` or the opening event.
+block, and do it all as the block opens. A search box's `OVTrending.attach` and `detach` calls made while it waits are
+done as it opens, in order, as with nothing folded: a detach is the last word, and a later attach without a list keeps the
+list its page gave. A site's own script does the same with `OVFold.later` or the opening event.
 
 ## What it does
 
@@ -152,3 +154,7 @@ its screen in every frame, before and after `navbar.js` takes over, signed in an
 are readable (4.5:1) before any script, on a page with no theme tokens and on a light theme's; a page
 wider than its phone's screen keeps its places under the screen's width; the shared scripts read and write nothing inside a
 folded block and do it all once it opens; a block as tall as its guess is kept.
+
+`test/trending-fold-chrome.test.js`: a search box in a folded block, detached while it waits, stays detached as the block
+opens; a page's own list given before the file's scan attaches it again keeps showing; a box taken off the page is attached
+once it is back.
