@@ -54,6 +54,37 @@ if (process.argv[2] === '--owner') {
         });
     }
 
+    // macOS answers a group kill with EPERM once Chrome's helpers have all exited but are not reaped (12-30: 14 files of the
+    // macOS leg ended on "(1)" after their own checks passed). There it means nothing is left; anywhere else it stays a failure.
+    if (process.platform !== 'win32') {
+        for (const [platform, expected] of [['darwin', 0], ['linux', 1]]) {
+            test(`a group kill answered with EPERM on ${platform} exits ${expected}`, { timeout: 9000 }, async () => {
+                const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ov-owned-unit-'));
+                const keeper = fork(path.join(__dirname, '..', 'browser-process.js'), [], {
+                    execArgv: ['--require', path.join(__dirname, 'fixtures', 'killpg-eperm.js')],
+                    env: { ...process.env, OV_KILLPG_PLATFORM: platform }, stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
+                });
+                const exited = once(keeper, 'exit');
+                try {
+                    keeper.send({ exe: process.execPath, args: [fixture], tmpDir: root });
+                    const [started] = await once(keeper, 'message');
+                    const child = await waitUntil(() => {
+                        try { return Number(fs.readFileSync(path.join(started.profile, 'descendant'), 'utf8')) || null; } catch { return null; }
+                    }, 'stand-in descendant did not start', performance.now() + 4000);
+                    keeper.disconnect();
+                    const [code] = await exited;
+                    assert.equal(code, expected);
+                    assert.ok(!alive(started.pid) && !alive(child), 'the stand-in and its descendant are gone');
+                    assert.ok(!fs.existsSync(started.profile), 'the profile is removed');
+                } finally {
+                    if (keeper.exitCode == null && keeper.signalCode == null) keeper.kill('SIGKILL');
+                    await exited.catch(() => {});
+                    fs.rmSync(root, { recursive: true, force: true, maxRetries: 3, retryDelay: 40 });
+                }
+            });
+        }
+    }
+
     const kinds = ['closed', 'exit', 'uncaught', 'SIGTERM', 'SIGINT', 'SIGKILL'];
     for (const kind of process.platform === 'win32' ? kinds.filter((k) => k !== 'SIGINT') : kinds) {
         test(`keeper removes the owned process tree and profile after ${kind}`, { timeout: 9000 }, async () => {
