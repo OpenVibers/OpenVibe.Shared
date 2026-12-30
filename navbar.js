@@ -753,8 +753,10 @@
     // A closed <details> is the same (12-30): the browser skips its insides (content-visibility: hidden on ::details-content)
     // until a read there makes it style them all. Coupons' home, its closed list of the 61 sites, 390 px, 4x CPU: blocked
     // 394 ms (control 351) → 189. Read as it opens; one a page draws while closed (content-visibility: visible) is read now.
+    // What it hides is each child but its first <summary>: that one is drawn while closed, and a box in it is read now.
     const shut = (el) => el.tagName === 'DETAILS' && !el.open && getComputedStyle(el, '::details-content').contentVisibility !== 'visible';
-    const foldedAt = (all, i) => { const b = all[i]; if (!(b.hasAttribute('data-ov-fold') ? asleep(b) : shut(b))) return i; while (i + 1 < all.length && b.contains(all[i + 1])) i++; return i + 1; };
+    const hidden = (el) => { const d = el.parentElement; if (!d || d.tagName !== 'DETAILS' || d.open) return false; let s = el.tagName === 'SUMMARY' && el.previousElementSibling; while (s && s.tagName !== 'SUMMARY') s = s.previousElementSibling; return !(el.tagName === 'SUMMARY' && !s) && shut(d); };
+    const foldedAt = (all, i) => { const b = all[i]; if (!(b.hasAttribute('data-ov-fold') && asleep(b)) && !hidden(b)) return i; while (i + 1 < all.length && b.contains(all[i + 1])) i++; return i + 1; };
     function ringAlpha(c) {
         if (!c || c === 'transparent') return 0;
         const m = String(c).match(/rgba?\(([^)]+)\)/);

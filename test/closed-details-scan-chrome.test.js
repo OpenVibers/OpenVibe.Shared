@@ -46,6 +46,7 @@ ${box('out')}
 <details id="keyd"><summary>By keyboard</summary>${box('in-key')}</details>
 <details id="hashd"><summary>By a link</summary>${box('in-hash')}</details>
 <details id="scriptd"><summary>By a script</summary>${box('in-script')}</details>
+<details id="sumd"><summary><span id="in-sum" class="box" style="white-space:pre">${long}</span></summary>${box('in-sumd')}</details>
 </main>
 <script>document.addEventListener('DOMContentLoaded', function () { OpenVibeNavbar.init({ service: 'site', user: null, links: [{ label: 'Home', href: '/' }] }); });</script>
 </body></html>`;
@@ -76,11 +77,14 @@ const center = (sel) => `(() => { const s = document.querySelector('${sel}'); s.
             // The bar runs the pass once the page settles (idle, at most 3 s); then once more by hand, in one go.
             await until(p, marked('out'), 8000);
             assert.strictEqual(await p.evaluate('OpenVibeNavbar.focusScrollers()'), 0, `${width}: a second pass finds nothing new`);
-            const at = await p.evaluate(`({ inside: window.__inside, who: window.__who, net: ${marked('in-net')}, drawn: ${marked('in-drawn')}, links: document.querySelectorAll('#net a.sc-onenet-site').length,
+            const at = await p.evaluate(`({ inside: window.__inside, who: window.__who, net: ${marked('in-net')}, drawn: ${marked('in-drawn')}, sum: ${marked('in-sum')}, sumd: ${marked('in-sumd')}, links: document.querySelectorAll('#net a.sc-onenet-site').length,
                 found: window.find('OpenVibe.Tools') || window.find('Tools'), wide: document.scrollingElement.scrollWidth - innerWidth })`);
             assert.strictEqual(at.inside, 0, `${width}: nothing inside a closed <details> is read (read ${at.inside} times: ${at.who.join(' | ')})`);
             assert.strictEqual(at.net, false, `${width}: a box in a closed <details> waits for it to open`);
             assert.strictEqual(at.drawn, true, `${width}: a box a page draws while its <details> is closed is made reachable`);
+            // Its <summary> is drawn while it is closed: a box there is made reachable now, as before (the rest still waits).
+            assert.strictEqual(at.sum, true, `${width}: a box in the <summary> of a closed <details> is made reachable`);
+            assert.strictEqual(at.sumd, false, `${width}: a box past that <summary> waits for it to open`);
             assert.ok(at.links >= 50, `${width}: every site of the list stays a link in the HTML (${at.links})`);
             assert.ok(at.found, `${width}: find in page finds a site in the closed list`);
             assert.ok(at.wide <= 0, `${width}: nothing scrolls sideways (${at.wide} px)`);
