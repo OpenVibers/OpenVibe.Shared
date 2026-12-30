@@ -85,7 +85,9 @@ html[data-ov-motion=off] .ovse-agents.is-turning > .ovse-actor, html[data-ov-mot
 .ovse-row { position: relative; display: flex; align-items: center; gap: 10px; width: 100%; min-height: 56px; padding: 8px 10px; border: 0; border-radius: 14px; background: transparent; text-align: left; cursor: pointer; animation: ovse-in .32s cubic-bezier(.2,.8,.2,1) both; animation-delay: calc(var(--i, 0) * 22ms); transition: background .15s; }
 .ovse-row:hover { background: color-mix(in srgb, var(--ovse-fg) 6%, transparent); }
 .ovse-row.is-on { background: color-mix(in srgb, var(--ovse-acc) 16%, transparent); }
-.ovse-row.is-ghost { height: 56px; background: linear-gradient(90deg, var(--ovse-card), color-mix(in srgb, var(--ovse-fg) 7%, transparent), var(--ovse-card)); background-size: 200% 100%; animation: ovse-shim 1.4s linear infinite; margin-bottom: 4px; }
+.ovse-row.is-ghost { height: 56px; overflow: hidden; background: none; animation: none; margin-bottom: 4px; }
+/* The light is drawn once and moved (openvibe-shared/endless-animations, ov-band): the same wave, two passes a beat. */
+.ovse-row.is-ghost::after { content: ''; position: absolute; inset: 0 -300% 0 -200%; pointer-events: none; background: linear-gradient(90deg, var(--ovse-card), color-mix(in srgb, var(--ovse-fg) 7%, transparent), var(--ovse-card)) 0 0 / 33.333% 100%; transform: translateX(-33.333%); animation: ov-band 1.4s linear infinite; }
 .ovse-row-t { flex: 1; min-width: 0; display: grid; gap: 1px; }
 .ovse-row-top { display: flex; gap: 8px; align-items: baseline; min-width: 0; }
 .ovse-row-top b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14.5px; font-weight: 600; }
@@ -808,11 +810,12 @@ html[data-ov-motion="off"] .ovse-road { animation: none; transition: none; }
 @keyframes ovse-in { from { opacity: 0; transform: translateY(calc(8px * var(--ov-move, 1))); } }
 @keyframes ovse-pop { from { opacity: 0; transform: scale(.94); } }
 @keyframes ovse-shim { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+@keyframes ov-band { from { transform: translateX(-33.333%); } to { transform: translateX(33.333%); } }
 @keyframes ovse-beat { 0%, 100% { opacity: .45; transform: scale(.85); } 50% { opacity: 1; transform: scale(1); } }
 @keyframes ovse-caret { 50% { opacity: 0; } }
 @keyframes ovse-float { 50% { transform: translateY(calc(-4px * var(--ov-move, 1))); } }
 .ovse-flash { animation-name: ovse-flash-in; } @keyframes ovse-flash-in { from { opacity: 0; transform: translate(-50%, 10px); } }
-html[data-ov-motion="off"] .ovse *, html[data-ov-motion="off"] .ovse-sheet, html[data-ov-motion="off"] .ovse-veil, html[data-ov-motion="off"] .ovse-flash, html[data-ov-motion="off"] .ovse-spent { animation: none !important; transition: none !important; }
+html[data-ov-motion="off"] .ovse *, html[data-ov-motion="off"] .ovse .ovse-row.is-ghost::after, html[data-ov-motion="off"] .ovse-sheet, html[data-ov-motion="off"] .ovse-veil, html[data-ov-motion="off"] .ovse-flash, html[data-ov-motion="off"] .ovse-spent { animation: none !important; transition: none !important; }
 .ovse-chg b { font-weight: 700; color: var(--ovse-fg); } .ovse-chg span { margin-left: -4px; }
 @media (max-width: 899px) { .ovse-chg span { display: none; } .ovse-chg { padding: 0 10px; } }
 /* Plan 126, agents.step@1 1.4.0: a helper's own state in its row (status, what it does or waits for, its answer, spend). */

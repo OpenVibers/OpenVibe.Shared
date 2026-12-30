@@ -5,12 +5,17 @@
  * It runs for as long as the page is open, so it must be one the browser plays beside the page (transform, opacity).
  * One box-shadow that pulsed without end kept a page 10 to 37 % busy with nobody touching it (2026-12-28). The repair
  * is the shared ring: draw the ring or glow once in a ::before or ::after and animate only its opacity and transform,
- * with one of the two keyframes below (the same text in every stylesheet that uses them):
+ * with one of the keyframes below (the same text in every stylesheet that uses them):
  *
  *   ov-ring    the ring breathes: at the middle of a beat it is at --ov-ring-o (opacity, 1) and --ov-ring-s (scale, 1);
  *              at the ends it is what the pseudo-element is at rest (usually opacity: 0).
  *   ov-ripple  the ring goes out: from opacity 1 at its own size to --ov-ring-s and opacity 0 at 70 % of the beat (at rest
  *              it has opacity: 0, so a page with motion Off shows no ring).
+ *   ov-band    a light crosses a placeholder while it loads: a ::after three times as wide as its box (inset: 0 -100%)
+ *              carries the band in its middle third, and goes from a third of its width left to a third right. The box
+ *              clips it (position: relative; overflow: hidden). At rest it is at translateX(-33.333%), the band out of
+ *              sight, so motion Off shows the placeholder still. The band replaces what it passes, as a moving
+ *              background did: the outer thirds carry the box's own colour, or nothing when the box keeps its own.
  *
  * The ring must not sit inside an element that is animated itself (a dot that grows): Chrome then plays both on the page.
  * Draw what grows in the same pseudo-element instead.
@@ -22,7 +27,7 @@
  *   require('openvibe-shared/endless-animations').check(path.join(__dirname, '..', 'public'), [ ... what is still allowed ... ]);
  *
  * check() fails on an endless animation that repaints and is not on the list, on a name on the list that is gone (the
- * list may shrink, never grow), and on a stylesheet that uses or defines ov-ring or ov-ripple without their one text
+ * list may shrink, never grow), and on a stylesheet that uses or defines ov-ring, ov-ripple or ov-band without their one text
  * (keyframes are the page's, not the sheet's: another text in any sheet changes every ring on the page).
  * Within one rule it reads animation, animation-name and animation-iteration-count (and their -webkit- names, which
  * Chrome plays as the same) in order, as the browser does; a name and a count set in two different rules for the same
@@ -36,6 +41,7 @@ const LIGHT = new Set(['transform', 'opacity', 'translate', 'scale', 'rotate', '
 const KEYFRAMES = Object.freeze({
     'ov-ring': '@keyframes ov-ring { 50% { opacity: var(--ov-ring-o, 1); transform: scale(var(--ov-ring-s, 1)); } }',
     'ov-ripple': '@keyframes ov-ripple { from { opacity: 1; } 70%, to { opacity: 0; transform: scale(var(--ov-ring-s, 1)); } }',
+    'ov-band': '@keyframes ov-band { from { transform: translateX(-33.333%); } to { transform: translateX(33.333%); } }',
 });
 const SKIP = /(^|\/)(node_modules|test|tests|vendor|dist|coverage)(\/|$)|(^|\/)\.|\.min\.css$/;
 // A comma list split at its own commas, not those inside cubic-bezier() or var().

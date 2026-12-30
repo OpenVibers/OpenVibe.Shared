@@ -8,19 +8,14 @@ const path = require('path');
 const { check } = require('../endless-animations');
 
 const ALLOWED = [
-    // Shimmers while something loads: they end when it is there or has failed. Next: a light band moved with transform.
-    'kit.css ovkShimmer: background-position',
-    'loading.css ovld-shimmer: background-position',
-    'loading.css ovld-sweep: left',
-    'machines.css ovmc-wait: background-position',
-    'ov-combo.css ovcombo-shine: background-position',
-    'ov-forms.css ov-btn-busy: background-position',
-    'ov-fx.css ovfxShim: background-position',
-    'ov-home.css ovfd-shimmer: background-position',
+    // 12-28: the loading shimmers are each a band drawn once in a ::after and moved (ov-band, test shimmers-end-chrome).
+    // These two run the light through the letters themselves (background-clip: text), and a band moved with transform
+    // cannot be clipped to letters. Each ends with what it says: the session's Thinking and Working with the run, the
+    // thread's live line with the turn (data-open).
     'ov-session.css ovse-shim: background-position',
-    'search.css ovs-scan: background-position',
-    'search.css ovs-shimmer: background-position',
     'thread.css ovt-shimmer: background-position',
+    // Three dots rise in turn in the agent's empty picture while the turn is open: three moves need three boxes, and the
+    // picture has one ::before for them.
     'thread.css ovt-think: background-position',
     // Spinners: a stroke runs round a small SVG while something is on its way, and stops with it.
     'ov-icons.css oviSpin: stroke-dashoffset',

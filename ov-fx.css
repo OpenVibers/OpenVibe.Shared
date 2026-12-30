@@ -64,15 +64,16 @@ html:not([data-ov-motion]) :is(.ovfx-head,.ovfx-card).ovfx-in:not([data-fx-demo]
 }
 html[data-ov-motion=off] :is(.ovfx-head):not([data-fx-demo] *),html[data-ov-motion=off] :is(.ovfx-card):not([data-fx-demo] *),html[data-ov-motion=off] :is(.ovfx-rule):not([data-fx-demo] *),html[data-ov-motion=off] :is(.ovfx-fade):not([data-fx-demo] *){animation:none!important;transition:none!important}
 html[data-ov-motion=off] :is(.ovfx-head,.ovfx-card,.ovfx-rule,.ovfx-fade).ovfx-wait:not([data-fx-demo] *){opacity:1!important;transform:none!important;filter:none!important}
-.ovfx-shimmer{background:linear-gradient(100deg,color-mix(in srgb,var(--text-muted,#8b93ad) 12%,transparent) 30%,color-mix(in srgb,var(--text-muted,#8b93ad) 22%,transparent) 50%,color-mix(in srgb,var(--text-muted,#8b93ad) 12%,transparent) 70%) 0 0/300% 100%;animation:ovfxShim 1.4s linear infinite;color:transparent!important;border-radius:8px}
-@keyframes ovfxShim{from{background-position:100% 0}
-to{background-position:0 0}
-}
+/* A placeholder while data-fx says shimmer: when the page takes the word away, its text shows and the light stops. The light is
+   drawn once and moved (openvibe-shared/endless-animations, ov-band); clip-path clips it in a line of text too. */
+.ovfx-shimmer[data-fx~=shimmer i]{position:relative;overflow:hidden;clip-path:inset(0 round 8px);color:transparent!important;border-radius:8px}
+.ovfx-shimmer[data-fx~=shimmer i]::after{content:"";position:absolute;inset:0 -100%;pointer-events:none;background:linear-gradient(100deg,color-mix(in srgb,var(--text-muted,#8b93ad) 12%,transparent) 30%,color-mix(in srgb,var(--text-muted,#8b93ad) 22%,transparent) 50%,color-mix(in srgb,var(--text-muted,#8b93ad) 12%,transparent) 70%);transform:translateX(-33.333%);animation:ov-band 1.4s linear infinite}
+@keyframes ov-band { from { transform: translateX(-33.333%); } to { transform: translateX(33.333%); } }
 .ovfx-confetti{position:fixed;inset:0;pointer-events:none;z-index:2147483000}
 html[data-ov-motion=reduced] .ovfx-glint:not([data-fx-demo] *)::after{opacity:.55}
 html[data-ov-motion=reduced] .ovfx-glint:not([data-fx-demo] *):is(:hover,:focus-visible)::after{transition-duration:1.1s}
 html[data-ov-motion=reduced] .ovfx-rip:not([data-fx-demo] *){opacity:.14}
 html[data-ov-motion=off] .ovfx-glint:not([data-fx-demo] *)::after{display:none}
-html[data-ov-motion=off] .ovfx-shimmer:not([data-fx-demo] *){animation:none}
+html[data-ov-motion=off] .ovfx-shimmer:not([data-fx-demo] *)::after{animation:none}
 html[data-ov-motion=off] :is(.ovfx-in):not([data-fx-demo] *),html[data-ov-motion=off] :is(.ovfx-lift):not([data-fx-demo] *),html[data-ov-motion=off] :is(.ovfx-press):not([data-fx-demo] *),html[data-ov-motion=off] :is(.ovfx-tilt):not([data-fx-demo] *){transition:none!important}
 

@@ -166,8 +166,9 @@ html[data-ov-motion=off] .ovk-btn--primary, html[data-ov-motion=off] .ovk-btn--p
 /* A toggle says it is on (aria-pressed): filled tint and a check-weight border. */
 .ovk-btn[aria-pressed="true"], .ovk-icon-btn[aria-pressed="true"] { color: var(--ovk-accent); background: color-mix(in srgb, var(--ovk-accent) 16%, transparent); border-color: color-mix(in srgb, var(--ovk-accent) 45%, transparent); }
 
-/* The one next step (data-attention): a soft ring goes out from it now and then, until it is pressed. */
-.ovk-btn[data-attention]:not([disabled])::after, .ovk-icon-btn[data-attention]:not([disabled])::after {
+/* The one next step (data-attention): a soft ring goes out from it now and then, until it is pressed. While it works
+   (aria-busy) its ::after is the busy light instead (ov-forms.css). */
+.ovk-btn[data-attention]:not([disabled]):not([aria-busy="true"])::after, .ovk-icon-btn[data-attention]:not([disabled]):not([aria-busy="true"])::after {
     content: ""; position: absolute; inset: -1px; border-radius: inherit; pointer-events: none;
     opacity: 0; box-shadow: 0 0 0 calc(8px * var(--ov-move, 1)) color-mix(in srgb, var(--ovk-accent) 14%, transparent); animation: ovkAttention 3.2s var(--ov-ease-out, ease-out) infinite; }
 /* The ring is drawn once and only fades in and out: a box-shadow that grows is painted again every frame (openvibe-shared/endless-animations). */
@@ -703,8 +704,10 @@ html[data-ov-motion=off] .ovk-gone-card .ovk-gone-ring::before, html[data-ov-mot
 /* ── Placeholders shaped like the content (4.70.0, kit.skeleton; plan L52) ── A soft light passes over grey shapes the size of
    what is coming; nothing spins; still under reduced motion and Calm. A list paints these in its first HTML and fills them in
    place. */
-.ovk-skel { display: block; border-radius: max(0px, calc(var(--ov-radius-1) - 2px)); background: color-mix(in srgb, var(--text-primary, #e8edf3) 7%, transparent); background-image: linear-gradient(100deg, transparent 30%, color-mix(in srgb, var(--text-primary, #e8edf3) 9%, transparent) 50%, transparent 70%); background-size: 220% 100%; background-repeat: no-repeat; animation: ovkShimmer 1.6s ease-in-out infinite; }
-@keyframes ovkShimmer { from { background-position: 120% 0; } to { background-position: -120% 0; } }
+.ovk-skel { display: block; position: relative; overflow: hidden; border-radius: max(0px, calc(var(--ov-radius-1) - 2px)); background: color-mix(in srgb, var(--text-primary, #e8edf3) 7%, transparent); }
+/* The light is drawn once and moved (openvibe-shared/endless-animations, ov-band): a moving background was painted again every frame. */
+.ovk-skel::after { content: ""; position: absolute; inset: 0 -100%; pointer-events: none; background: linear-gradient(100deg, transparent 35%, color-mix(in srgb, var(--text-primary, #e8edf3) 9%, transparent) 50%, transparent 65%); transform: translateX(-33.333%); animation: ov-band 1.6s ease-in-out infinite; }
+@keyframes ov-band { from { transform: translateX(-33.333%); } to { transform: translateX(33.333%); } }
 .ovk-skels { display: grid; gap: 12px; }
 .ovk-skels-card { grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr)); }
 .ovk-skels-tile { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); }

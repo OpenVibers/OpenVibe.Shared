@@ -60,13 +60,16 @@ assert.deepStrictEqual(ends.scan(spelled).heavy, ['a.css pulse: box-shadow', 'b.
 const light = site({
     'a.css': `.dot::after { animation: ov-ring 2s ease-in-out infinite; }\n.b { animation: flash .4s; }\n@keyframes flash { 50% { box-shadow: 0 0 4px red; } }\n${ends.KEYFRAMES['ov-ring']}`,
     'b.css': `.c::after{animation:ov-ripple 1.8s ease-out infinite}@keyframes ov-ripple{from{opacity:1}70%,to{opacity:0;transform:scale(var(--ov-ring-s,1))}}`,
+    // A loading shimmer: the band drawn once in a ::after and moved (12-28).
+    'c.css': `.skel::after { animation: ov-band 1.4s ease-in-out infinite; }\n${ends.KEYFRAMES['ov-band']}`,
 });
 assert.deepStrictEqual(ends.check(light, [], quiet), []);
 const drift = site({
     'a.css': '.dot::after { animation: ov-ring 2s infinite; }\n@keyframes ov-ring { 50% { opacity: 1; } }',
     'b.css': '.dot::after { animation: ov-ripple 2s infinite; }',
+    'c.css': '.skel::after { animation: ov-band 1s linear infinite; }\n@keyframes ov-band { to { transform: translateX(100%); } }',
 });
-assert.deepStrictEqual(ends.scan(drift).faults.map((f) => f.split(':')[0]), ['a.css ov-ring', 'b.css ov-ripple']);
+assert.deepStrictEqual(ends.scan(drift).faults.map((f) => f.split(':')[0]), ['a.css ov-ring', 'b.css ov-ripple', 'c.css ov-band']);
 assert.throws(() => ends.check(drift, [], quiet), /carries its one text/);
 // Keyframes are the page's: another ov-ring in a sheet that does not use it still replaces the ring of every sheet that does.
 const elsewhere = site({

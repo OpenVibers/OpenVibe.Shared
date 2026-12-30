@@ -183,8 +183,15 @@
       if (dropped) host.dispatchEvent(new CustomEvent('change', { bubbles: true, detail: { id: '', machine: null, offer: null } }));
     }
     let waited = false;
+    // Only the newest load paints (12-29): a reload (after a sign-in, another account) supersedes the one still out, so
+    // an older token call that fails late, or an older account's list, never replaces what the newer one drew.
+    let loads = 0;
     async function load() {
-      const token = options.getToken ? await options.getToken() : sessionToken();
+      const mine = ++loads;
+      // A page's own token call that fails says so, never "Loading" for good (12-28).
+      let token;
+      try { token = options.getToken ? await options.getToken() : sessionToken(); } catch (_) { if (mine === loads) { state = 'unreachable'; paint(); } return; }
+      if (mine !== loads) return;
       // 4.261.0 (the owner's shot of openvibe.actor/you: "Sign in to choose a computer" while signed in): the bar resolves
       // the person a moment after the page, so a picker that asked first waits for it (its auth event, then a few
       // tries) before saying "Sign in".
@@ -206,10 +213,11 @@
         const response = await ovNetworkFetch(options.fetch || fetch, `${api.replace(/\/$/, '')}/api/v1/machines`, { headers: { authorization: `Bearer ${token}`, accept: 'application/json' }, credentials: 'omit' });
         if (!response.ok) throw new Error(`Link returned ${response.status}`);
         const data = await response.json();
+        if (mine !== loads) return;
         machines = (Array.isArray(data.machines) ? data.machines : []).filter((m) => m && typeof m.id === 'string' && needsMachine(m, needs));
         listed = true;
         state = 'ready';
-      } catch (_) { state = 'unreachable'; }
+      } catch (_) { if (mine !== loads) return; state = 'unreachable'; }
       paint();
     }
     // A page that learns its offers late (a fetch after the page) sets data-offers again, or calls setOffers.
