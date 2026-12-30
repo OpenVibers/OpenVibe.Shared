@@ -205,9 +205,10 @@ const KEY = { Tab: 9, Enter: 13, Escape: 27, ArrowDown: 40, ArrowUp: 38, ArrowLe
         const narrowInit = await p.evaluate(`window.narrowBox.text.placeholder`);
         assert.match(narrowInit, /…$/);
         await p.evaluate(`document.querySelector('#narrow').style.width = '100%'`);
-        // Use an independently resizable post card so its textarea can really fit the entire placeholder.
+        // Use an independently resizable reply card so its textarea can really fit the entire placeholder. (An empty post
+        // box at rest is the folded row (polish F1), which keeps its words whole: feed-composer-fold-chrome.)
         await p.evaluate(`(() => { const a = document.createElement('div'); a.style.width = '150px'; document.body.append(a);
-            window.resizeBox = OpenVibeComposer.mount(a, { preset: 'post', tools: [], noPlus: true, examples: [], placeholder: 'Fixture words must return after resize' });
+            window.resizeBox = OpenVibeComposer.mount(a, { preset: 'comment', tools: [], noPlus: true, examples: [], placeholder: 'Fixture words must return after resize' });
             window.resizeHost = a; })()`);
         assert.ok(await until(`window.resizeBox.text.placeholder.endsWith('…')`));
         await p.evaluate(`window.resizeHost.style.width = '100%'`);

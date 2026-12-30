@@ -98,6 +98,17 @@ const outside = "document.getElementById('outside').focus()";
                 const idle=await checkGeometry();
                 assert.ok(idle.oneRow && idle.rows===1 && idle.tools.length===2 && !idle.tools.includes('Poll'));
                 assert.equal(await read('post.text.placeholder'),'Ask your followers a question');
+                // Shared#821 fitted to this fold: an open box cuts words too wide for it with an ellipsis; the folded
+                // row keeps them whole for its CSS ellipsis, also after the open box had cut them.
+                const long = 'Ask your followers a question about the thing you made this week, '.repeat(4).trim();
+                await read(`post.text.placeholder=${JSON.stringify(long)}`);
+                await until(`post.text.placeholder===${JSON.stringify(long)} && ${f}`,'the folded row keeps the long words');
+                await focus('#f1 textarea');
+                await until(`!${f} && post.text.placeholder.endsWith('…') && post.text.placeholder.length < ${long.length}`,'the open box cuts them to fit');
+                await read(outside);
+                await until(`${f} && post.text.placeholder===${JSON.stringify(long)}`,'folded again, the long words come back whole');
+                await read("post.text.placeholder='Ask your followers a question'");
+                await until("post.text.placeholder==='Ask your followers a question'");
 
                 for (const mode of ['touch','mouse','keyboard']) {
                     await page.send('Emulation.setTouchEmulationEnabled',{enabled:mode==='touch',maxTouchPoints:1});
