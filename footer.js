@@ -305,6 +305,7 @@
         shipped: true,               // the "shipped X ago" line (openvibe-shared/shipped.js)
         pulse: true,                 // the network-right-now line (openvibe.network/api/frame/pulse)
         updates: null,               // this site's update log; default: openvibe.network/updates?site=<host>
+        fold: true,                  // ssr: the footer is a block of the shared fold (docs/fold.md); false: never folded
     };
 
     // A site's options over the defaults. An option the site left undefined (a config object passed through with a
@@ -604,7 +605,7 @@
 
     // ── Mount ──────────────────────────────────────────────────
     function render() {
-        if (!_mounted) return;
+        if (!_mounted || _asleep) return;
         const variant = shownVariant(_cfg.variant);
         // An opened "More from OpenVibe" stays open through a re-render (a claim, the Frame's first answer).
         const open = !!(_mounted.querySelector && _mounted.querySelector('details.ovf-expand[open]'));
@@ -1046,7 +1047,13 @@
             const said = [...document.querySelectorAll('script[type="application/ld+json"]')].some(s => s.textContent.includes(`"${ORG_ID}"`) && s.textContent.includes('"WebSite"'));
             if (_cfg.structuredData !== false && !said && !document.querySelector('[data-ovf-ld]')) el.insertAdjacentHTML('afterend', structuredData(_cfg));
         } catch { /* a page without the DOM API needed: no structured data */ }
-        render();
+        // A footer the shared fold keeps folded (ov-fold-first.js; docs/fold.md) is drawn again as it opens, near the screen, a
+        // Tab, a find or an #anchor: until then its printed links stand as the server wrote them, and nothing in it is read,
+        // rewritten or styled (12-29: its style alone was 90 to 240 ms of a slow phone's start on Blog, Tools and Wiki).
+        const F = root.OVFold;
+        _asleep = !!(F && typeof F.isOpen === 'function' && document.documentElement.hasAttribute('data-ov-folding') && !F.isOpen(el));
+        if (_asleep) F.opened(el).then(() => { if (!_asleep || _mounted !== el) return; _asleep = false; render(); floor(el); });
+        else render();
         if (!_authWatch) {
             _authWatch = true;
             document.addEventListener('openvibe-navbar-auth', e => {
@@ -1055,7 +1062,7 @@
                 _mounted?.querySelectorAll('[data-ovf-guest]').forEach(g => { g.hidden = !!member; });
             });
         }
-        floor(el);
+        if (!_asleep) floor(el);
         // 'auto' on a single-page site follows its routes: back and forward re-read the path (a route the site pushes
         // itself calls setVariant or render).
         if (_cfg.variant === 'auto' && !_routeWatch && typeof window !== 'undefined' && window.addEventListener) {
@@ -1064,7 +1071,7 @@
         }
         return el;
     }
-    let _routeWatch = false, _authWatch = false;
+    let _routeWatch = false, _authWatch = false, _asleep = false;
 
     /**
      * 4.386.0 (the owner, 12-09, on OpenRestream's "Stream not found": "kinda ugly if the page height isnt tall enough …
@@ -1181,7 +1188,11 @@
         // The look comes from the browser's cache too (28 KB that every page carried): a stylesheet right before the footer holds back only what
         // stands after it, so nothing shows undressed. footer.js finds it by its id and loads no second one.
         const sheet = String(cfg.sharedBase || '/shared/').replace(/\/*$/, '/') + 'footer.css?v=' + FOOTER_REV['footer.css'];
-        return `<link id="ovf-css" rel="stylesheet" href="${esc(sheet)}"><footer id="${id}" class="ovf" data-variant="${c.variant === 'compact' ? 'compact' : 'full'}">${buildHTML(c)}</footer>${c.structuredData === false ? '' : structuredData(c)}`;
+        // The full footer is a block of the shared fold of its own (docs/fold.md): on a page with ov-fold-first.js in its head,
+        // it is drawn when somebody comes near it; without that line these attributes do nothing. fold: false prints none. The
+        // compact one is left alone: it cost less than a run's own noise (12-29, a Blog post at 390 px, CPU 4x).
+        const fold = c.fold === false || c.variant === 'compact' ? '' : ' data-ov-fold-root data-ov-fold="ov-footer"';
+        return `<link id="ovf-css" rel="stylesheet" href="${esc(sheet)}"><footer id="${id}" class="ovf" data-variant="${c.variant === 'compact' ? 'compact' : 'full'}"${fold}>${buildHTML(c)}</footer>${c.structuredData === false ? '' : structuredData(c)}`;
     }
 
     return { forServer(given) { onServer = given; }, init, ssr, setVariant, claim, buildHTML, render, structuredData, siteUrlOf, get CSS() { return footerCSS(); }, NETWORK, LEGAL, SOCIAL, detectService, pulseHTML, onlineHTML, cleanOnline, accountHTML, autoFor, get config() { return { ..._cfg }; }, get variant() { return shownVariant(_cfg.variant); } };

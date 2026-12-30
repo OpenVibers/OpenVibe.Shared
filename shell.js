@@ -81,6 +81,9 @@ function scripts(o = {}) {
     if (o.versions) boot.versions = o.versions;
     return [
         firstPaint(),
+        // The shared fold (docs/fold.md): what is far below the first screen, the footer on every page first, is drawn when
+        // somebody comes near it. After the site's own stylesheets (o.head comes before this block). fold: false leaves it out.
+        o.fold === false ? '' : `<script src="${esc(serve.url('ov-fold-first.js'))}"></script>`,
         `<script src="${esc(serve.url('theme-loader.js'))}" defer></script>`,
         `<script src="${esc(serve.url('web-runtime.js'))}" defer></script>`,
         `<script src="${esc(serve.url('navbar.js'))}" defer></script>`,
@@ -88,7 +91,7 @@ function scripts(o = {}) {
         // The footer this page renders (frame.footer) is started here too, a moment after the site's own scripts: a site
         // that starts it itself (OpenVibeFooter.init) keeps its own; one that does not gets its phone folds and its line.
         `<script>window.addEventListener('DOMContentLoaded', function () { OpenVibeNavbar.init(${json(navbar)}); OVWebRuntime.create(${json(boot)}).boot(); setTimeout(function () { var f = document.getElementById('ov-footer'); if (window.OpenVibeFooter && f && !f.hasAttribute('data-ovf-live')) OpenVibeFooter.init(${json(footer)}); }, 0); });</script>`,
-    ].join('\n');
+    ].filter(Boolean).join('\n');
 }
 
 /**
@@ -110,6 +113,7 @@ function scripts(o = {}) {
  *   navLinks, home      the `frame.noscriptNav` no-JavaScript navigation
  *   footer              `frame.footer` config; defaults to { service: name, variant: 'compact' }
  *   navbar, features, routes, versions   the runtime boot (see `scripts`)
+ *   fold                false: no ov-fold-first.js in the head, so nothing on the page is folded (docs/fold.md)
  */
 // Most sites name their service on the navbar and footer configs rather than on the page itself.
 function serviceOf(o) {
