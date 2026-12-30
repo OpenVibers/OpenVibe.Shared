@@ -305,7 +305,10 @@ html[data-ov-motion=off] .ov-icon .ovi-comet{display:none}`;
         prog.style.strokeDashoffset = String(125.7 * (1 - p));
     }
 
+    // A folded block's icons (ov-fold-first.js, docs/fold.md) are filled as it opens, not before: its insides are not styled.
+    const asleep = (el) => !!root.OVFold && typeof document !== 'undefined' && document.documentElement.hasAttribute('data-ov-folding') && !root.OVFold.isOpen(el);
     function mountOne(el) {
+        if (asleep(el)) return;
         const name = resolve(el.getAttribute('data-icon'));
         if (el.getAttribute('data-ovi') === name) { applyProgress(el); return; }
         el.setAttribute('data-ovi', name);
@@ -323,6 +326,7 @@ html[data-ov-motion=off] .ov-icon .ovi-comet{display:none}`;
     // and nothing else is touched (somebody may have a group open or a link focused).
     function drawPlaces(rootEl) {
         rootEl.querySelectorAll('.ovf-glyph[data-ovf-pending]').forEach((el) => {
+            if (asleep(el)) return;
             const mark = bareGlyph(el.dataset.icon);
             if (mark) { el.innerHTML = mark; el.removeAttribute('data-ovf-pending'); }
         });
@@ -339,7 +343,7 @@ html[data-ov-motion=off] .ov-icon .ovi-comet{display:none}`;
      * OpenVibeIcons.app('live', { size: 64, label: 'Live' }). Without a label it is decoration (aria-hidden). */
     function fillApp(el) {
         const name = String(el.getAttribute('data-icon') || 'ov');
-        if (el.getAttribute('data-ova') === name) return;
+        if (el.getAttribute('data-ova') === name || asleep(el)) return;
         el.setAttribute('data-ova', name);
         el.style.setProperty('--ova-h', String(el.hasAttribute('data-hue') ? Number(el.getAttribute('data-hue')) % 360 : hue(name)));
         const size = parseInt(el.getAttribute('data-size'), 10);
@@ -395,6 +399,7 @@ html[data-ov-motion=off] .ov-icon .ovi-comet{display:none}`;
     function init() {
         cssLink('ov-icons-css', 'ov-icons.css', CSS_REV['ov-icons.css']);
         mount();
+        document.addEventListener('ov-fold-open', (e) => mount(e.target));
         if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function' && typeof Event === 'function') window.dispatchEvent(new Event('openvibe-icons-ready'));
         try {
             new MutationObserver((muts) => {

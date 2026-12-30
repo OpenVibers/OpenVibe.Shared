@@ -432,8 +432,9 @@ async function run({ motionOff = false, fallbackTheme = null, fallbackScripts = 
                 assert.ok(before.widestSvg <= 64, `${label}: before CSS the widest SVG was ${before.widestSvg}px`);
                 assert.equal(before.overflow, 0, `${label}: no early horizontal overflow`);
                 assert.equal(before.markStyles || before.glyphStyles, false, `${label}: captured before CSS`);
-                assert.equal(before.navHeight, 52, `${label}: server nav height`);
-                assert.equal(before.mountHeight, 52, `${label}: reserved mount height`);
+                // 12-29: as tall as navbar.js's bar, 52 px and its 1 px line, so nothing below moves when it takes over.
+                assert.equal(before.navHeight, 53, `${label}: server nav height`);
+                assert.equal(before.mountHeight, 53, `${label}: reserved mount height`);
                 assert.equal(before.oneRow, true, `${label}: server nav links stay inside a single row`);
                 assert.ok(before.targetSize >= 44, `${label}: server nav targets are at least 44px`);
                 assert.equal(before.desktopLinkVisible, true, `${label}: phone links are reachable during first paint`);

@@ -747,6 +747,10 @@
     // drew a second ring around 15 sites' search boxes). The same measure is openvibe-shared/field-rings, which the
     // browser check runs as its `rings` check.
     const RING_FIELD = 'input:not([type=checkbox],[type=radio],[type=range],[type=file],[type=color],[type=hidden],[type=button],[type=submit],[type=reset],[type=image]),textarea,select,.ov-sel,[contenteditable=""],[contenteditable="true"]';
+    // A folded block (ov-fold-first.js, docs/fold.md) is read as it opens, not before: its insides are not styled, and a
+    // read there measures nothing. A pass over the page steps over a folded block's insides (they follow it in order).
+    const asleep = (el) => !!root.OVFold && document.documentElement.hasAttribute('data-ov-folding') && !root.OVFold.isOpen(el);
+    const foldedAt = (all, i) => { const b = all[i]; if (!b.hasAttribute('data-ov-fold') || !asleep(b)) return i; while (i + 1 < all.length && b.contains(all[i + 1])) i++; return i + 1; };
     function ringAlpha(c) {
         if (!c || c === 'transparent') return 0;
         const m = String(c).match(/rgba?\(([^)]+)\)/);
@@ -843,7 +847,7 @@
         const seen = new Set();
         const observed = later && ringWaiting && typeof IntersectionObserver === 'function';
         const take = (el) => {
-            if (plans.length >= 300 || seen.has(el) || el.hasAttribute('data-ov-field')) return;
+            if (plans.length >= 300 || seen.has(el) || el.hasAttribute('data-ov-field') || asleep(el)) return;
             seen.add(el);
             if (observed) { if (!ringWaiting.has(el) && !(el.closest && el.closest('[data-ov-native]'))) ringLater(el); return; }
             const p = ringPlan(el); if (p) plans.push(p);
@@ -878,6 +882,7 @@
         });
         ringWatch.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden', 'open', 'class'] });
         document.addEventListener('focusin', (e) => { const t = e.target; if (t && t.matches && t.matches(RING_FIELD)) markRing(t); }, true);
+        document.addEventListener('ov-fold-open', (e) => markRings([e.target], true));
     }
     // 4.277.0 (§AD.13 (1)): a site's own search shows what is trending (ov-trending.js), loaded once a page has one. A site
     // turns it off with <html data-ov-trending="off">; a box with data-ov-trending="off". 4.283.0: only a site's own search
@@ -977,7 +982,7 @@
         // Every box is read before any is given a tabindex (4.322.0): a write between reads forced the page's style again.
         const found = [];
         const all = document.body.getElementsByTagName('*');
-        for (let i = 0; i < all.length; i++) if (needsScrollFocus(all[i])) found.push(all[i]);
+        for (let i = 0; i < all.length; i++) { const j = foldedAt(all, i); if (j !== i) { i = j - 1; continue; } if (needsScrollFocus(all[i])) found.push(all[i]); }
         markScrollFocus(found);
         return found.length;
     }
@@ -986,16 +991,20 @@
      * one long task on a phone (Network's home, 266 ms at 4x CPU). It reads while the idle time lasts, hands the page
      * back between slices, and marks what it found at the end.
      */
-    function focusScrollersIdle(idle) {
+    function focusScrollersIdle(idle, within) {
         if (!document.body || !document.body.getElementsByTagName) return;
-        const all = Array.prototype.slice.call(document.body.getElementsByTagName('*'));
+        const all = within ? [within, ...within.getElementsByTagName('*')] : Array.prototype.slice.call(document.body.getElementsByTagName('*'));
         const found = [];
         let i = 0;
         const step = (deadline) => {
             const until = Date.now() + 8;
             const more = () => (deadline && typeof deadline.timeRemaining === 'function' ? deadline.timeRemaining() > 1 : Date.now() < until);
             try {
-                for (; i < all.length && more(); i++) if (all[i].isConnected && needsScrollFocus(all[i])) found.push(all[i]);
+                for (; i < all.length && more(); i++) {
+                    const j = foldedAt(all, i);
+                    if (j !== i) { i = j - 1; continue; }
+                    if (all[i].isConnected && needsScrollFocus(all[i])) found.push(all[i]);
+                }
             } catch { i = all.length; }
             if (i < all.length) { idle(step, 1000); return; }
             markScrollFocus(found.filter((el) => el.isConnected && !el.hasAttribute('tabindex')));
@@ -1012,6 +1021,7 @@
         setTimeout(() => idle(run, 2000), 4000);
         let soon = 0;
         if (typeof window.addEventListener === 'function') window.addEventListener('resize', () => { clearTimeout(soon); soon = setTimeout(run, 400); }, { passive: true });
+        document.addEventListener('ov-fold-open', (e) => idle(() => { try { focusScrollersIdle(idle, e.target); } catch { /* */ } }, 1000));
     }
     function sibling(name) {
         const m = /^(https?:\/\/[^?#]*\/)navbar\.js(?:[?#]|$)/.exec(_selfSrc);
