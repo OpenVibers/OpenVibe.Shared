@@ -40,15 +40,22 @@
             runs.set(key, function () { fn.apply(self, args); });
         };
     }
+    /** The width a place is kept under: the window's, or on a phone whose page is wider than its screen (the layout
+     *  viewport grows to the page; media queries keep the screen's), the visual one. Never the scrollbar's coming and going. */
+    function width() {
+        var v = window.visualViewport, w = innerWidth;
+        try { if (v && matchMedia('(max-width: ' + (w - 1) + 'px)').matches) return Math.round(v.width * v.scale); } catch (e) { /* as the window */ }
+        return w;
+    }
     var F = window.OVFold = { later: later, opened: function (el) { return new Promise(function (ok) { later(el, {}, ok)(); }); },
         isOpen: function (el) { return !folded(blockOf(el)); }, open: function (el) { open(blockOf(el)); }, openAll: openAll,
-        blocks: blocks, root: R, watching: false };
+        blocks: blocks, root: R, width: width, watching: false };
     function unfold() { openAll(); d.removeAttribute('data-ov-folding'); }
 
     try {
         var nav = performance.getEntriesByType('navigation')[0];
         if (location.hash || !nav || nav.type !== 'navigate' || !window.IntersectionObserver || !window.ResizeObserver) return;
-        var kept = {}, H = 'html[data-ov-folding] ' + B, width = innerWidth;
+        var kept = {}, H = 'html[data-ov-folding] ' + B, now = width();
         try { kept = (JSON.parse(localStorage.getItem('ov_fold') || '{}') || {})[path] || {}; } catch (e) { /* none kept */ }
         // The rules for a width: each block's place open at it (height, margins; ov-fold.js), or the guess.
         var rules = function (w) {
@@ -62,13 +69,14 @@
         };
         // A constructed sheet: no <style> element, so a strict style-src shows it too. A browser without one folds nothing.
         var sheet = new CSSStyleSheet();
-        sheet.replaceSync(rules(width));
+        sheet.replaceSync(rules(now));
         document.adoptedStyleSheets = document.adoptedStyleSheets.concat(sheet);
         d.setAttribute('data-ov-folding', '');
         // Resized while folded: what is still folded takes its place at the new width.
         var resized = function () {
-            if (innerWidth === width || !on()) return;
-            try { sheet.replaceSync(rules(width = innerWidth)); } catch (e) { unfold(); }
+            var w = width();
+            if (w === now || !on()) return;
+            try { sheet.replaceSync(rules(now = w)); } catch (e) { unfold(); }
         };
         addEventListener('resize', resized);
         // Keys that go to what is not drawn yet open everything: Tab, Ctrl+F, F3, End, Page Up/Down. Here, not in ov-fold.js,
