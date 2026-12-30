@@ -135,8 +135,12 @@ function reachable(source) {
 function serverNav({ name, service, home = '/', links } = {}) {
     const source = Array.isArray(links) ? links : navbarModule._defaults.linksFor(service);
     const own = reachable(source).map(l => `<a data-ov-nav-link="true" href="${esc(l.href)}">${esc(l.label)}</a>`).join('');
-    const brand = `<a href="${esc(home)}" style="font-weight:700;color:inherit;text-decoration:none">${esc(name || 'OpenVibe')}</a>`;
-    return `<div id="navbar-mount"><nav class="openvibe-navbar" aria-label="Site" data-ov-server-nav="true" style="box-sizing:border-box;display:flex;align-items:center;gap:8px;padding:0 16px;min-height:52px;font:500 14px/1.4 system-ui,sans-serif">${brand}${own}</nav></div>`;
+    const brand = `<a href="${esc(home)}" style="flex:none;font-weight:700;color:inherit;text-decoration:none">${esc(name || 'OpenVibe')}</a>`;
+    // 12-29 (Network's home at 390 px): the links that do not fit scroll inside the bar, never widen the page. A page
+    // wider than its screen is drawn zoomed out on a phone until navbar.js takes over, and the fold read the wrong width.
+    // Inline, so it holds on a page without FRAME_CRITICAL_CSS too. As tall as navbar.js's bar (52 px and its 1 px line,
+    // with no scrollbar at any width), on the same ground, so nothing below moves when it takes over.
+    return `<div id="navbar-mount"><nav class="openvibe-navbar" aria-label="Site" data-ov-server-nav="true" style="box-sizing:border-box;display:flex;align-items:center;gap:8px;padding:0 16px;min-height:53px;max-width:100%;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;white-space:nowrap;background:var(--bg-secondary,#252530);border-bottom:1px solid var(--border,#333340);font:500 14px/1.4 system-ui,sans-serif">${brand}${own}</nav></div>`;
 }
 
 const NETWORK = 'https://openvibe.network';

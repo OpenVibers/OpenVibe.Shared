@@ -156,7 +156,10 @@
         // ovg-draw draws each line in: every shape measures 1 along its length.
         if (el.classList.contains('ovg-draw')) el.firstChild.childNodes.forEach((n) => { if (n.setAttribute) n.setAttribute('pathLength', '1'); });
     }
+    // A folded block's icons (ov-fold-first.js, docs/fold.md) are drawn as it opens, not before: its insides are not styled.
+    const asleep = (el) => !!window.OVFold && document.documentElement.hasAttribute('data-ov-folding') && !window.OVFold.isOpen(el);
     function draw(el) {
+        if (asleep(el)) return;
         // Drawn by the server (frame.inlineIcons): kept while the element still names that drawing, else drawn again.
         const done = el.getAttribute('data-ov-drawn');
         if (done != null) {
@@ -190,6 +193,7 @@
     function start() {
         cssLink('ov-glyphs-css', 'ov-glyphs.css', CSS_REV['ov-glyphs.css']);
         swap(document);
+        document.addEventListener('ov-fold-open', (e) => swap(e.target));
         try {
             new MutationObserver((records) => {
                 for (const r of records) {

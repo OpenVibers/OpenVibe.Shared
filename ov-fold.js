@@ -16,6 +16,7 @@
     if (!F || F.watching || !root.hasAttribute('data-ov-folding')) return;
     F.watching = true;
     const folded = (b) => !F.isOpen(b);
+    const width = () => (F.width ? F.width() : innerWidth);
 
     function start() {
         if (!root.hasAttribute('data-ov-folding')) return;   // the head piece found nothing to fold once the page was read
@@ -62,7 +63,7 @@
             if (!showing) return;
             for (const { target: b } of entries) {
                 if (!all.has(b) || b.hidden || folded(b) || atOpen.has(b) || !b.getClientRects().length) continue;
-                atOpen.set(b, { w: 'w' + innerWidth, v: [Math.round(b.getBoundingClientRect().height), margin(b, 'Top'), margin(b, 'Bottom')] });
+                atOpen.set(b, { w: 'w' + width(), v: [Math.round(b.getBoundingClientRect().height), margin(b, 'Top'), margin(b, 'Bottom')] });
             }
         });
         function keep() {
@@ -71,7 +72,7 @@
                 const store = JSON.parse(localStorage.getItem(KEY) || '{}') || {}, mine = Object.assign({}, store[path]);
                 atOpen.forEach(({ w, v }, b) => { (mine[w] = Object.assign({}, mine[w]))[b.dataset.ovFold] = v; });
                 // The width showing now, then this page, go last: four widths per page and eight pages are kept.
-                const now = 'w' + innerWidth, page = {};
+                const now = 'w' + width(), page = {};
                 Object.keys(mine).filter((k) => k !== now).concat(mine[now] ? [now] : []).slice(-4).forEach((k) => { page[k] = mine[k]; });
                 delete store[path];
                 store[path] = page;
@@ -82,6 +83,9 @@
         addEventListener('pagehide', keep);
         document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') keep(); });
 
+        // A block that opens as tall as its place (the guess was right) changes no size: watched again from here, the
+        // observer reports it once more as it is open, and its place is kept (Network's home, 12-29: guessed every visit).
+        document.addEventListener('ov-fold-open', (e) => { if (all.has(e.target)) { ro.unobserve(e.target); ro.observe(e.target); } });
         roots.forEach((r) => ro.observe(r));
         all.forEach((b) => { ro.observe(b); if (folded(b)) io.observe(b); });
 

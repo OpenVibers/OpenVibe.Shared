@@ -212,6 +212,10 @@
     }
     const NOT_CONTENT = 'nav, header, footer, aside, dialog, [role="navigation"], [role="dialog"], [aria-hidden="true"], .ovs, .ovt-chips, .ovt-ghost, [hidden]';
     const CHROME_WORDS = /^(sign in|log in|sign up|menu|more|loading|search|settings|share|close|back)\b/i;
+    // A box in a folded block (ov-fold-first.js, docs/fold.md) is attached as the block opens, and a heading there is not
+    // one of the page's items yet: nothing in it is measured or added to before, as its insides are not styled.
+    // OVFold.later keeps the newest call for each box.
+    const asleep = (el) => !!root.OVFold && document.documentElement.hasAttribute('data-ov-folding') && !root.OVFold.isOpen(el);
     function pageItems(input) {
         const purpose = String(input && input.getAttribute('data-ov-trending') || '');
         const sel = PURPOSE[purpose] || PAGE_TITLES;
@@ -220,7 +224,7 @@
         try { nodes = Array.prototype.slice.call(document.querySelectorAll(sel), 0, 200); } catch { nodes = []; }
         for (const e of nodes) {
             if (out.length >= 4) break;
-            if (e.closest(NOT_CONTENT) || (input && (e === input || e.contains(input)))) continue;
+            if (e.closest(NOT_CONTENT) || (input && (e === input || e.contains(input))) || asleep(e)) continue;
             if (!e.getClientRects().length) continue;   // not shown
             const t = String(e.getAttribute('data-ov-title') || ownText(e) || '').replace(/\s+/g, ' ').trim().replace(/^@/, '');
             const k = t.toLowerCase();
@@ -621,6 +625,7 @@
     }
     function attach(input, opts) {
         if (!input || input.getAttribute('data-ov-trending') === 'off' || input.type === 'password') return;
+        if (asleep(input)) { root.OVFold.later(input, input, attach)(input, opts); return; }
         const own = ownOf(opts || markupList(input));
         if (boxes.has(input)) {
             if (own) { const b = boxes.get(input); b.own = own; if (own.prefix != null) b.prefix = String(own.prefix); update(input); }

@@ -69,7 +69,12 @@ beltEl.addEventListener('ov-fold-open', (e) => startBelt(e.detail.name));   // b
 ```
 
 `OVFold.open(el)` and `OVFold.openAll()` open one block or all of them. `OVFold` is there on every visit, folded or not: on
-a visit that does not fold, `later` calls straight through and `opened` resolves at once.
+a visit that does not fold, `later` calls straight through and `opened` resolves at once. `OVFold.width()` is the width
+places are kept under (below).
+
+The shared scripts already wait: `navbar.js` (a field's ring, a scroller made reachable by keyboard), `ov-trending.js` (a
+search box's line, and the headings it suggests), `ov-icons.js` and `ov-glyphs.js` read and draw nothing inside a folded
+block, and do it all as the block opens. A site's own script does the same with `OVFold.later` or the opening event.
 
 ## What it does
 
@@ -83,8 +88,10 @@ head line and no block ends the fold once it is read and loads nothing more.
 - **A folded block keeps its place**: the height it took when it opened at the last visit at this width, and the margins it
   met its neighbours with (a child's margin that reaches through its edge too, negative or not; one that does not collapse,
   inside a flex or grid item or above a parent with a height of its own, is not counted), so the page below moves by nothing
-  when it opens. Kept in `localStorage` `ov_fold`, per page path and per width (four widths per page, eight pages). Resized
-  while folded (a phone turned, a window widened), what is still folded takes the place kept for the new width.
+  when it opens, even when that is exactly its guess. Kept in `localStorage` `ov_fold`, per page path and per width (four
+  widths per page, eight pages). The width is the window's; on a phone whose page is wider than its screen (the window
+  grows to the page there, media queries do not), the screen's. Resized while folded (a phone turned, a window widened),
+  what is still folded takes the place kept for the new width.
 - **Opened near**: within about one screen of the viewport, and further ahead the way a fast scroll goes (as far as it
   travels in 400 ms), so a hard swipe never meets an empty block.
 - **Opened when still**: 10 s after load with nothing moving, one block per idle moment, in the page's order. A scroll, a
@@ -140,3 +147,7 @@ Chrome at 390 (touch), 768 and 1280 px: the first frame, what stays folded, the 
 view, a hard swipe, every way everything opens, every case that never folds, and the four repairs.
 `test/ov-fold-place-chrome.test.js`: the place follows a resize while folded, negative margins that collapse through a block
 are kept, and a page with no block loads nothing more.
+`test/ov-fold-frame-chrome.test.js`, at 320, 390 and 1280 px: a page with the bar `frame.serverNav` prints is as wide as
+its screen in every frame, before and after `navbar.js` takes over, signed in and out, and nothing below the bar moves; a page
+wider than its phone's screen keeps its places under the screen's width; the shared scripts read and write nothing inside a
+folded block and do it all once it opens; a block as tall as its guess is kept.
