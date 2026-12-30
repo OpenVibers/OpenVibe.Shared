@@ -135,6 +135,11 @@ head line and no block ends the fold once it is read and loads nothing more.
   script's `scrollTo`, a link to the last part) stays there while what is above and below takes its real size, until
   their own wheel, touch, press or key, a script's scroll a screen up, or 3 s with nothing growing (10 s at most). A reader
   anywhere else, or who came to the end slowly, is not moved: scroll anchoring is left as it is.
+  The 10 s are counted from the jump and are not moved by the page's own following: the scroll this file makes to keep up with
+  the page is not read as a new jump, so a page that grows again and again is followed until 10 s after the reader's jump
+  (to the millisecond: 10 s less 1 ms still follows, 10 s does not) and then left to scroll anchoring. A jump made while
+  the hold lasts keeps its deadline; a jump after it ended, or after the reader's own move, begins a new one. End is the
+  reader's move and begins a new hold.
 
   Measured 12-30 on the real homes at 1280 px: End left 73 px below on Rent, 72 on Wiki, 160 on Trade and 127 on News.
   The browser had already scrolled against the opened page; what grew after it was the "What shipped" strip
@@ -199,6 +204,11 @@ folded block and do it all once it opens; a block as tall as its guess is kept.
 several folded blocks, the last drawing more rows a moment after it opens: End, Ctrl+End, a drag of the scroll bar (not
 on a phone), `scrollTo` the end and a link to the footer each end at the end; a slow scroll to the end is not pulled
 down as the page grows below it; a reader in the middle is not moved by a pixel.
+
+The same file, at 1280 px with the page's `performance.now` set by the test (no waiting): after a fast jump
+the page grows by 900 px at +2, 4, 6, 8, 9.999 s (followed: 0 px left below), at +10 s (900 left) and +10.001 s (1800);
+the same with 100 px; one growth 2.999 s after the jump is followed, 3 s and 3.001 s after are not; the wheel after the
+jump leaves the growth at 900.
 
 `test/footer-fold-chrome.test.js`, at 390 (touch) and 1280 px, on pages `shell.page` builds: a long page's footer is
 folded in its guessed place, unstyled and not drawn again, every link in the HTML, shown in print; near the screen it opens

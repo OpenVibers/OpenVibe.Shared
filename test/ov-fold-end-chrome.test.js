@@ -7,6 +7,7 @@
 //     a link to the last section (#ov-footer) each end at the end, after everything took its real size;
 //   - a slow scroll down to the end is not pulled down when the page grows below it;
 //   - a reader in the middle is not moved by a pixel when the page grows below and above.
+//   - the hold ends 10 s after the jump however often the page grows (a clock set by the test), 3 s after the last growth, and at the reader's wheel;
 //   node test/ov-fold-end-chrome.test.js
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -132,6 +133,48 @@ const STATE = `(() => { const s = document.scrollingElement, f = document.getEle
                 report.push(`${width}: px left below at the end: ${ends.join(', ')}; a slow scroll stays at ${slow.y}; the middle stays (scrolled ${y0} → ${(await page.evaluate(STATE)).y} by anchoring)`);
             } finally { await page.close(); await ctx.dispose(); }
         }
+    // The hold has a deadline of its own, 10 s from the jump, that following the page does not move (the page's own scroll
+    // to the end is not a new jump). The clock is the page's own performance.now, set by the test: no waiting, no timing luck.
+    //   - 900 px more every 2 s after a fast jump at t=1000 s: followed up to 10999, left alone from 11000 (1000 + 10 s);
+    //   - the same with 100 px; one growth 2999 / 3000 / 3001 ms after the jump: followed only while the page is not quiet 3 s;
+    //   - the reader's wheel after the jump: nothing is followed.
+    const clockSrc = `(() => { const real = performance.now.bind(performance); window.__clock = null; performance.now = () => window.__clock === null ? real() : window.__clock; })()`;
+    const BASE = 1e6;
+    {
+        const ctx = await browser.newContext();
+        const page = await h.openPage(browser, ctx, { width: 1280, height: 860, block: ['*://openvibe.network/*', '*://*.openvibe.network/*', '*://openvibe.report/*'] });
+        await page.send('Page.addScriptToEvaluateOnNewDocument', { source: clockSrc });
+        const frames = () => page.evaluate('new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(ok))))');
+        const left = async () => (await page.evaluate(STATE)).left;
+        // A fresh page, jumped to the end in one step at BASE + 1000 and everything open there.
+        const jumped = async () => {
+            const url = `${srv.base}/end?visit=${++visit}&late=never`;
+            await page.send('Page.navigate', { url });
+            await h.eventually(async () => assert.ok(await page.evaluate(`location.href === ${JSON.stringify(url)} && document.readyState === 'complete' && !!OVFold.watching`)), { timeout: 15000 });
+            await page.evaluate(`window.__clock = ${BASE + 1000}; scrollTo(0, document.scrollingElement.scrollHeight)`);
+            await h.eventually(async () => { const s = await page.evaluate(STATE); assert.ok(s.folded === 0 && s.left <= 1, `everything open at the end (${s.folded} folded, ${s.left} left)`); }, { timeout: 15000 });
+            await frames();
+        };
+        const grow = async (at, px) => {
+            await page.evaluate(`window.__clock = ${BASE + at}; (() => { const li = document.createElement('li'); li.style.height = '${px}px'; document.getElementById('feed').appendChild(li); })()`);
+            await frames();
+            return left();
+        };
+        try {
+            for (const px of [900, 100]) {
+                await jumped();
+                const got = [];
+                for (const at of [3000, 5000, 7000, 9000, 10999, 11000, 11001]) got.push(await grow(at, px));
+                assert.deepEqual(got, [0, 0, 0, 0, 0, px, 2 * px], `repeated +${px} px growth: followed to the deadline 10 s after the jump (t=11000 is not), then left alone`);
+            }
+            const quiet = [];
+            for (const after of [2999, 3000, 3001]) { await jumped(); quiet.push(await grow(1000 + after, 100)); }
+            assert.deepEqual(quiet, [0, 100, 100], 'a growth 2999 ms after the last one is followed, 3000 and 3001 ms are not');
+            await jumped();
+            await page.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 640, y: 400, deltaX: 0, deltaY: 0 });
+            assert.equal(await grow(3000, 900), 900, 'after the reader moves (the wheel) the page is not followed');
+        } finally { await page.close(); await ctx.dispose(); }
+    }
     } finally { await browser.close(); srv.close(); }
     for (const line of report) console.log('  ' + line);
     console.log('ov-fold-end-chrome: ok');
