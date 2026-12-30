@@ -1820,33 +1820,36 @@
                 async onSubmit(v, api) {
                     const images = v.files.filter((f) => /^image\//.test(f.type));
                     if (images.length > 4) { api.ctx.note('Choose up to four pictures.'); return false; }
-                    // 4.228.0: words and descriptions are optional (the owner, 11-12: a picture alone, as on any social
-                    // app). A picture nobody described is described by AI as it posts (Network /api/frame/caption, the
-                    // person's own allowance); if that cannot be done it posts without, never stops the post.
-                    for (const f of images) {
-                        const field = pics.get(f);
-                        if (!field || field.value.trim()) continue;
-                        c.send.textContent = 'Describing your picture';
-                        try { await api.ctx.caption(f); } catch { /* posts without */ }
-                        if (!field.value.trim() && api.ctx.alt(f)) field.value = api.ctx.alt(f);
-                    }
-                    const pictures = [], attachments = [];
-                    for (const f of v.files) {
-                        c.send.textContent = `Uploading ${f.name || 'file'}`;
-                        if (/^image\//.test(f.type)) {
-                            const prepared = await preparePicture(f);
-                            const media_id = await upload(`${o.frameBase || FRAME}/attachments`, prepared.file);
-                            const alt = ((pics.get(f) && pics.get(f).value) || '').trim().slice(0, 300);
-                            // Who wrote it (plan 115): 'ai' when it is Caption it's words, unchanged, so Community can say
-                            // an AI description is AI's; 'person' when they are the poster's; none without a description.
-                            const source = api.ctx.altSource ? api.ctx.altSource(f, alt) : '';
-                            pictures.push(source ? { media_id, alt, alt_source: source } : { media_id, alt });
-                        } else attachments.push(await upload('https://openvibe.media/api/v1/attachments', f));
-                    }
-                    c.send.textContent = 'Posting';
-                    const url = v.files.length ? `${o.frameBase || FRAME}/posts` : `${o.frameBase || FRAME}/status`;
-                    const body = v.files.length ? { text: v.text, pictures, attachments } : { text: v.text };
+                    // Announce work without replacing the shared submit button's children (its icon).
+                    const restingLabel = c.send.getAttribute('aria-label');
+                    const progress = (label) => { c.send.setAttribute('aria-label', label); c.send.title = label; api.ctx.note(label, 'busy'); };
                     try {
+                        // 4.228.0: words and descriptions are optional (the owner, 11-12: a picture alone, as on any social
+                        // app). A picture nobody described is described by AI as it posts (Network /api/frame/caption, the
+                        // person's own allowance); if that cannot be done it posts without, never stops the post.
+                        for (const f of images) {
+                            const field = pics.get(f);
+                            if (!field || field.value.trim()) continue;
+                            progress('Describing your picture');
+                            try { await api.ctx.caption(f); } catch { /* posts without */ }
+                            if (!field.value.trim() && api.ctx.alt(f)) field.value = api.ctx.alt(f);
+                        }
+                        const pictures = [], attachments = [];
+                        for (const f of v.files) {
+                            progress(`Uploading ${f.name || 'file'}`);
+                            if (/^image\//.test(f.type)) {
+                                const prepared = await preparePicture(f);
+                                const media_id = await upload(`${o.frameBase || FRAME}/attachments`, prepared.file);
+                                const alt = ((pics.get(f) && pics.get(f).value) || '').trim().slice(0, 300);
+                                // Who wrote it (plan 115): 'ai' when it is Caption it's words, unchanged, so Community can say
+                                // an AI description is AI's; 'person' when they are the poster's; none without a description.
+                                const source = api.ctx.altSource ? api.ctx.altSource(f, alt) : '';
+                                pictures.push(source ? { media_id, alt, alt_source: source } : { media_id, alt });
+                            } else attachments.push(await upload('https://openvibe.media/api/v1/attachments', f));
+                        }
+                        progress('Posting');
+                        const url = v.files.length ? `${o.frameBase || FRAME}/posts` : `${o.frameBase || FRAME}/status`;
+                        const body = v.files.length ? { text: v.text, pictures, attachments } : { text: v.text };
                         const r = await ovFetch(url, { method: 'POST', credentials: 'omit', headers: Object.assign({ 'Content-Type': 'application/json' }, auth), body: JSON.stringify(body) });
                         const j = await r.json().catch(() => ({}));
                         if (!r.ok) throw new Error(j.detail || 'It did not post. Try again in a moment.');
@@ -1854,7 +1857,10 @@
                         // added while this one went keeps its description for the next post.
                         api.ctx.note('Posted. It is on your profile and in the Feed.');
                         if (o.onPosted) o.onPosted(j);
-                    } finally { c.send.textContent = 'Post'; }
+                    } finally {
+                        c.send.setAttribute('aria-label', restingLabel);
+                        c.send.title = restingLabel;
+                    }
                     return true;
                 },
             });
