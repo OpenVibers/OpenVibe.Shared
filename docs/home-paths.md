@@ -33,7 +33,8 @@ Only a call in code, and only what it is given first: what is loaded or started.
 - a path built from the home: `path.join(os.homedir(), …)`, `` `${process.env.HOME}/…` ``
 - a name that holds a home path and is loaded later: `const LIB = '/home/<name>/lib'; require(LIB)`,
   also through an array and a `for … of` loop over it
-- a symbolic link in the folder that points into a home folder (links are never followed)
+- a symbolic link in the folder that points into a home folder (links are never followed), also as Windows
+  reads one back: a link to `/home/<name>` comes back as `D:\home\<name>` (`linksHome(target)`)
 
 ## What does not count
 

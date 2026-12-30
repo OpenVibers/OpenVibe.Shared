@@ -6,7 +6,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { homeLoads, scanHomeLoads, assertNoHomeLoads } = require('../home-paths');
+const { homeLoads, scanHomeLoads, assertNoHomeLoads, linksHome } = require('../home-paths');
 
 const ROOTS = ['home', 'Users'];
 const home = (root) => ['', root, 'dev', 'work', 'Other', 'node_modules', 'lib'].join('/');
@@ -112,6 +112,16 @@ assert.deepEqual(homeLoads(`/*\n require('${home('home')}')\n*/\nconst b = proce
 assert.deepEqual(homeLoads(`#!/usr/bin/env node\nimport x from '${home('home')}';`), [{ line: 2, why: 'imported' }], 'a module with a hash-bang');
 assert.throws(() => homeLoads('const s = `never closed'), SyntaxError);
 
+// A link's target as fs.readlinkSync gives it back. On Windows Node stores a link to /home/<name> as \\?\D:\home\<name>
+// and reads it back as D:\home\<name> (the windows-latest leg on #1423): still a home folder, on every system.
+for (const target of [home('home'), home('Users'), 'D:\\home\\dev\\work\\Other\\node_modules\\lib',
+    '\\\\?\\D:\\home\\dev\\lib', '\\home\\dev\\lib', 'C:\\Users\\kim\\lib', 'c:/Users/kim', 'D:/home/dev/lib',
+    '\\\\?\\C:\\Users\\kim\\lib']) assert.ok(linksHome(target), 'links home: ' + target);
+for (const target of ['../scripts', '..\\scripts', 'D:\\a\\OpenVibe.Shared\\test', '/home', '/home/', 'D:\\home',
+    'C:\\Users\\', '/tmp/ov-home-paths-x/scripts', 'helpers/home/kim', 'node_modules\\Users\\kim']) {
+    assert.equal(linksHome(target), false, 'not a home: ' + target);
+}
+
 // The folder scan: relative paths, comments left out, links never followed, unreadable files counted, not read.
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ov-home-paths-'));
 try {
@@ -151,6 +161,14 @@ try {
     assert.match(said, /home-path guard: 2 scripts, 2 not JavaScript, 2 symlinks; 2 loads from a home folder/);
     assert.match(said, /1 scripts, 2 not JavaScript, 1 symlinks; 0 loads from a home folder/);
 } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+
+// The scan with a link stored the Windows way: reported here as on the windows-latest leg.
+const winTmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ov-home-paths-win-'));
+try {
+    fs.mkdirSync(path.join(winTmp, 'test'));
+    fs.symlinkSync('D:\\home\\dev\\work\\Other\\node_modules\\lib', path.join(winTmp, 'test', 'lib'));
+    assert.deepEqual(scanHomeLoads(path.join(winTmp, 'test')).violations, ['test/lib links to a home folder']);
+} finally { fs.rmSync(winTmp, { recursive: true, force: true }); }
 
 // This library's own tests hold to the rule too.
 assertNoHomeLoads(__dirname);

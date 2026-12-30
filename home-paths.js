@@ -21,6 +21,7 @@
  *                                 followed: a link into a home folder is itself a violation); paths are relative to
  *                                 root (default: the folder above the first dir, the repository for test/)
  * assertNoHomeLoads(dirs, opts) → logs one summary line, throws an AssertionError naming every violation
+ * linksHome(target)             → does a symbolic link's target (as fs.readlinkSync gives it) point into a home folder
  */
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -39,6 +40,10 @@ const PROCESS_OBJECTS = new Set(['child_process', 'childProcess', 'cp']);
 const HOME_ENV = new Set(['HOME', 'USERPROFILE']);
 const OPEN = new Set(['(', '[', '{', '${']);
 const CLOSE = new Set([')', ']', '}']);
+// Windows keeps a link's target as it resolved it: Node makes /home/<name> into D:\home\<name> (behind \\?\), and a
+// checkout's link can come back as \home\<name>. Without its namespace prefix and drive, and with / for \, it is a home.
+const NAMESPACE = /^\\\\[?.]\\/;
+const DRIVE = /^[A-Za-z]:(?=[\\/])/;
 const OPTIONS = { ecmaVersion: 'latest', locations: true, allowHashBang: true, allowReturnOutsideFunction: true,
     allowImportExportEverywhere: true, allowAwaitOutsideFunction: true };
 
@@ -155,6 +160,12 @@ function homeLoads(source) {
     return [...found].sort((a, b) => a[0] - b[0]).map(([at, why]) => ({ line: at, why }));
 }
 
+/** Does a symbolic link's target point into a home folder, on any system it was read on? */
+function linksHome(target) {
+    const raw = String(target).replace(NAMESPACE, '');
+    return HOME.test(raw) || HOME.test(raw.replace(DRIVE, '').replace(/\\/g, '/'));
+}
+
 /** Every script under dirs that loads or starts something from a home folder. */
 function scanHomeLoads(dirs, { root } = {}) {
     const list = (Array.isArray(dirs) ? dirs : [dirs]).map((d) => path.resolve(String(d)));
@@ -173,7 +184,7 @@ function scanHomeLoads(dirs, { root } = {}) {
             const full = path.join(dir, entry.name);
             if (entry.isSymbolicLink()) {   // never follow a path outside the tree; a link into a home folder is one
                 result.symlinks++;
-                if (HOME.test(fs.readlinkSync(full))) result.violations.push(rel(full) + ' links to a home folder');
+                if (linksHome(fs.readlinkSync(full))) result.violations.push(rel(full) + ' links to a home folder');
                 continue;
             }
             if (entry.isDirectory()) { if (entry.name !== 'node_modules' && entry.name !== '.git') walk(full); continue; }
@@ -202,4 +213,4 @@ function assertNoHomeLoads(dirs, options) {
     return r;
 }
 
-module.exports = { homeLoads, scanHomeLoads, assertNoHomeLoads, HOME };
+module.exports = { homeLoads, scanHomeLoads, assertNoHomeLoads, linksHome, HOME };
