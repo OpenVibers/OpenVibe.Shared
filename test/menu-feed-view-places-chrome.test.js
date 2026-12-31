@@ -45,7 +45,13 @@ window.fetch = (u,o) => {
     if (url.pathname === '/api/frame') return J(${JSON.stringify(frame)});
     if (url.pathname === '/api/frame/feed') {
         const k = url.searchParams.get('kind');
-        if (k === 'clip') return new Promise(r => { window.releaseClip = () => r(J({ items: [${JSON.stringify(late)}], next_cursor: null })); });
+        // The held reply marks when the Feed has read it and the page has had a frame and a task to act on it.
+        if (k === 'clip') return new Promise(r => { window.releaseClip = () => {
+            const res = new Response(JSON.stringify({ items: [${JSON.stringify(late)}], next_cursor: null }), { headers: { 'content-type': 'application/json' } });
+            const read = res.json.bind(res);
+            res.json = () => read().then(v => { requestAnimationFrame(() => setTimeout(() => { window.clipSettled = true; })); return v; });
+            r(res);
+        }; });
         if (k === 'post') return J({ items: [${JSON.stringify(filter)}], next_cursor: null });
         return J({ items: ${JSON.stringify(items)}, next_cursor: null });
     }
@@ -138,7 +144,8 @@ const places = `[...document.querySelectorAll('.ovs.is-open .ovfd-list > [data-o
                 assert.ok(await until(p,'typeof window.releaseClip==="function"'),'clips response held');
                 await p.evaluate(`[...document.querySelectorAll('.ovfd-chip')].find(b=>b.textContent==='Posts').click(),true`);
                 assert.ok(await until(p,`${places}[0]?.ref==='community:post:current'`),'newer filter paints');
-                await p.evaluate('window.releaseClip(),true'); await wait(250);
+                await p.evaluate('window.releaseClip(),true');
+                assert.ok(await until(p,'window.clipSettled===true'),'held clips reply was read and settled');
                 assert.deepEqual((await p.evaluate(places)).map(r=>r.ref),['community:post:current'],'late reply cannot add a stale count place');
                 assert.deepEqual(await p.evaluate('window.countReads'),[]);
                 console.log(`${theme} ${width}: ${JSON.stringify(rows)} targets ${metric.w} × ${metric.h}, stale held reply discarded`);
