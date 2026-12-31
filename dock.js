@@ -526,7 +526,10 @@
         panel.append(wrap);
         Object.assign(chatApp_, { wrap, frame, origin, sent: false });
         clearTimeout(chatApp_.timer);
-        chatApp_.timer = setTimeout(() => chatAppFallback('no answer'), CHAT_APP_WAIT_MS);
+        // The deadline is this frame's: one the menu threw away (another place, the menu closed, the list drawn over it) can
+        // never answer, and its deadline passing is no reason to keep Chat's app away; Chat opened again is a new frame
+        // with its own clock.
+        chatApp_.timer = setTimeout(() => { if (chatApp_.wrap === wrap && wrap.isConnected) chatAppFallback('no answer'); }, CHAT_APP_WAIT_MS);
         if (!chatApp_.listening) { chatApp_.listening = true; window.addEventListener('message', chatAppMessage); }
     }
     async function chatAppMessage(e) {
