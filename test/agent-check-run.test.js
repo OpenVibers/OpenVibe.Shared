@@ -3,7 +3,8 @@
  * One run over the estate asks the shared Network MCP server once, not once per host: the Network server allows
  * 60 requests a minute, and 55 hosts × 3 MCP requests went far over it. checkHosts (and checkHost with one
  * mcpProbes Map) reuse the answer per endpoint; two hosts at once share the probe in flight; a failure is
- * reused as a failure; and a host whose trust differs for an origin that exchange met is probed for itself.
+ * reused as a failure; and a host whose trust, transport or timeout differs is probed for itself, with every
+ * variant kept so a later host of any of them reuses its own.
  */
 const assert = require('node:assert/strict');
 const { checkHost, checkHosts } = require('../agent-check');
@@ -109,6 +110,13 @@ const approvedOrigins = [NETWORK];
         assert.deepEqual(mcpRows(strict), ['mcp FAIL', 'mcp-tools FAIL'], 'a redirect to an unapproved origin is refused');
         const wide = await checkHost('openvibe.chat', { fetch: e.fetch, approvedOrigins: [NETWORK, 'https://mcp.openvibe.network'], mcpProbes });
         assert.deepEqual(mcpRows(wide), ['mcp ok', 'mcp-tools ok'], 'a host that trusts the new origin is probed for itself');
+        const before = e.posts.length;
+        const wideAgain = await checkHost('openvibe.games', { fetch: e.fetch, approvedOrigins: [NETWORK, 'https://mcp.openvibe.network'], mcpProbes });
+        assert.deepEqual(mcpRows(wideAgain), ['mcp ok', 'mcp-tools ok']);
+        assert.equal(e.posts.length, before, 'that second answer is kept too: the next host trusting alike reuses it');
+        const strictAgain = await checkHost('openvibe.network', { fetch: e.fetch, approvedOrigins, mcpProbes });
+        assert.deepEqual(mcpRows(strictAgain), ['mcp FAIL', 'mcp-tools FAIL']);
+        assert.equal(e.posts.length, before, 'and the first refusal is still there for a host trusting like the first');
     }
     {
         // The other way round: a pass reached through an origin the next host does not trust is not reused for it.
@@ -162,8 +170,29 @@ const approvedOrigins = [NETWORK];
         const mcpProbes = new Map();
         const hurried = await checkHost('openvibe.tools', { fetch: e.fetch, approvedOrigins, mcpProbes, timeoutMs: 1 });
         assert.deepEqual(mcpRows(hurried), ['mcp FAIL', 'mcp-tools FAIL']);
+        const afterHurried = e.posts.length;
         const patient = await checkHost('openvibe.chat', { fetch: e.fetch, approvedOrigins, mcpProbes, timeoutMs: 5000 });
         assert.deepEqual(mcpRows(patient), ['mcp ok', 'mcp-tools ok'], 'a longer timeout is probed for itself');
+        assert.equal(e.posts.length, afterHurried + 3, 'the first 5000 ms host after the 1 ms one runs its own handshake');
+        // second-variant: both variants stay in the Map; neither replaces the other.
+        const before = e.posts.length;
+        const patientAgain = await checkHost('openvibe.games', { fetch: e.fetch, approvedOrigins, mcpProbes, timeoutMs: 5000 });
+        assert.deepEqual(mcpRows(patientAgain), ['mcp ok', 'mcp-tools ok']);
+        assert.equal(e.posts.length, before, 'a second 5000 ms host reuses the 5000 ms answer');
+        const hurriedAgain = await checkHost('openvibe.network', { fetch: e.fetch, approvedOrigins, mcpProbes, timeoutMs: 1 });
+        assert.deepEqual(mcpRows(hurriedAgain), ['mcp FAIL', 'mcp-tools FAIL']);
+        assert.equal(e.posts.length, before, 'a second 1 ms host still reuses the first failure');
+    }
+
+    // The same with every host at once: a variant still in flight is kept and shared, not only a finished one.
+    {
+        const e = estate({ delay: 15 });
+        const mcpProbes = new Map();
+        const reports = await Promise.all([[1, 'openvibe.tools'], [5000, 'openvibe.chat'], [5000, 'openvibe.games'], [1, 'openvibe.network']]
+            .map(([timeoutMs, host]) => checkHost(host, { fetch: e.fetch, approvedOrigins, mcpProbes, timeoutMs })));
+        assert.deepEqual(reports.map(mcpRows), [['mcp FAIL', 'mcp-tools FAIL'], ['mcp ok', 'mcp-tools ok'],
+            ['mcp ok', 'mcp-tools ok'], ['mcp FAIL', 'mcp-tools FAIL']]);
+        assert.equal(e.posts.length, 1 + 3, 'one 1 ms attempt and one 5000 ms handshake for four hosts');
     }
 
     // A bad host anywhere in the list is refused before the run sends anything, not after it spent its requests.

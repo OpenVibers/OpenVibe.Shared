@@ -602,17 +602,28 @@ async function checkHost(host, { fetch: fetchImpl, mcp = true, approvedOrigins =
                     }
                     return out;
                 };
-                // The answer is this host's only when it was made through the same transport and timeout, too.
-                const fits = (found) => found.fetch === fetchImpl && found.timeoutMs === timeoutMs
-                    && [...found.seen].every(([origin, was]) => trusted.has(origin) === was);
-                let found = mcpProbes?.get(endpoint.href);
-                if (found && !fits(await found)) found = undefined;
-                if (!found) {
-                    found = probe().catch((error) => [row('mcp', false, 'MCP probe failed: ' + (error?.message || error)),
-                        row('mcp-tools', false, 'tools/list not probed: MCP handshake incomplete')]).then((out) => ({ rows: out, seen, fetch: fetchImpl, timeoutMs }));
-                    if (mcpProbes && !mcpProbes.has(endpoint.href)) mcpProbes.set(endpoint.href, found);
+                // The answer is this host's only when it was made through the same transport and timeout, too. Every
+                // distinct variant of an endpoint is kept, in flight or done, so a later host of any variant already
+                // asked reuses it; the list is re-read after each wait, so a variant added meanwhile is seen as well.
+                let variants = mcpProbes?.get(endpoint.href);
+                if (!variants) {
+                    variants = [];
+                    mcpProbes?.set(endpoint.href, variants);
                 }
-                for (const item of (await found).rows) rows.push({ ...item });
+                let found;
+                for (let i = 0; !found && i < variants.length; i++) {
+                    const entry = variants[i];
+                    if (entry.fetch !== fetchImpl || entry.timeoutMs !== timeoutMs) continue;
+                    const done = await entry.done;
+                    if ([...done.seen].every(([origin, was]) => trusted.has(origin) === was)) found = done;
+                }
+                if (!found) {
+                    const done = probe().catch((error) => [row('mcp', false, 'MCP probe failed: ' + (error?.message || error)),
+                        row('mcp-tools', false, 'tools/list not probed: MCP handshake incomplete')]).then((out) => ({ rows: out, seen }));
+                    variants.push({ fetch: fetchImpl, timeoutMs, done });
+                    found = await done;
+                }
+                for (const item of found.rows) rows.push({ ...item });
             }
         }
     }
