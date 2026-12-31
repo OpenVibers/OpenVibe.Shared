@@ -102,6 +102,57 @@ assert.ok(!row(23).querySelector('.ovm-actions'), 'a deleted line offers nothing
 row(19).querySelector('.ovm-act-reply').dispatchEvent(new window.Event('click', { bubbles: true }));
 assert.deepStrictEqual(pressed, ['reply:19']);
 
+// 7. The server's own inputs (the review of the server code). Each check is one input, what was wrong and what is right.
+const one = (m, o) => { host.innerHTML = server.rowHtml(m, o); return host.firstElementChild; };
+const listOne = (m, o) => { host.innerHTML = server.listHtml([m], o); return host.firstElementChild.firstElementChild; };
+// A database row's time is a Date (pg's timestamptz): it was drawn as an empty <time>, it is the line's time.
+const dated = one({ id: 40, username: 'pg', user_id: 40, created_at: new Date('2026-12-30T18:01:00Z'), edited_at: new Date('2026-12-30T18:02:00Z'), message: 'from a Date' });
+assert.strictEqual(dated.querySelector('time').getAttribute('datetime'), '2026-12-30T18:01:00.000Z', 'a Date is the line\'s time');
+assert.strictEqual(dated.querySelector('time').textContent, '18:01');
+assert.strictEqual(dated.querySelector('.ovm-edited').getAttribute('title'), 'Edited at 18:02', 'a Date is the edit\'s time');
+// Chat's tzOf() is null without ?tz=: { timeZone: null } threw for every line, and undefined drew the server's own zone and
+// words. Both are UTC in en-GB words, as with no option.
+const zone = process.env.TZ;
+process.env.TZ = 'America/New_York';
+try {
+    const plain = { id: 41, username: 'tz', user_id: 41, created_at: '2026-12-30 18:01:00', edited_at: '2026-12-30 18:02:00', message: 'zone' };
+    for (const o of [{ timeZone: null, locale: null }, { timeZone: undefined, locale: undefined }, { timeZone: '' }]) {
+        const r = listOne(plain, o);
+        assert.strictEqual(r.querySelector('time').textContent, '18:01', `${JSON.stringify(o)}: UTC, 24-hour`);
+        assert.strictEqual(r.querySelector('.ovm-edited').getAttribute('title'), 'Edited at 18:02', `${JSON.stringify(o)}: the edit in UTC`);
+    }
+} finally { if (zone === undefined) delete process.env.TZ; else process.env.TZ = zone; }
+// Cards: three are drawn, counted after the ones that cannot be. The server sliced first ([bad, 1, 2, 3] → 2 cards), the
+// chat's ov-linkcard.js render() draws 3; both draw 3 now.
+window.OVLinkCard = linkcard;
+const cardMsg = { id: 42, username: 'cards', user_id: 42, message: 'four links', embeds: [{ url: 'javascript:alert(1)', title: 'bad' }, ...[1, 2, 3, 4].map((n) => ({ url: `https://openvibe.today/${n}`, title: `Story ${n}` }))] };
+const inPage = document.createElement('ol');
+M.render(inPage, { messages: [cardMsg], ...TIME });
+assert.strictEqual(inPage.querySelectorAll('.ovm-cards > .ovlc').length, 3, 'the chat draws three cards');
+assert.deepStrictEqual([...one(cardMsg).querySelectorAll('.ovm-cards > .ovlc .ovlc-title')].map((a) => a.textContent), ['Story 1', 'Story 2', 'Story 3'], 'the server draws the same three');
+delete window.OVLinkCard;
+// Emotes handed over as a Map: an http picture (a reader's address to any host) was drawn; only https or same-site is.
+const tracker = new Map([['px', { url: 'http://tracker.test/p.gif', title: 'px' }], ['ok', { url: 'https://openvibe.media/o/ok.png', title: 'ok' }]]);
+for (const r of [listOne({ id: 43, username: 'em', user_id: 43, message: 'px ok' }, { emotes: tracker }), one({ id: 43, username: 'em', user_id: 43, message: 'px ok' }, { emotes: tracker })]) {
+    assert.deepStrictEqual([...r.querySelectorAll('img.ovem')].map((i) => i.getAttribute('src')), ['https://openvibe.media/o/ok.png'], 'a Map\'s http picture is not drawn');
+}
+const pageMap = document.createElement('ol');
+M.render(pageMap, { messages: [{ id: 43, username: 'em', user_id: 43, message: 'px ok' }], emotes: tracker, ...TIME });
+assert.strictEqual(pageMap.querySelectorAll('img.ovem').length, 1, 'nor in the page');
+// adopt(): a line whose id is not a plain token printed data-id="", a line without an id "undefined"; the first then took the
+// actions of the message without an id (yours: edit and delete on someone else's words, and onAction got your message).
+// A line that cannot be matched gets no actions.
+const mixed = [{ id: 'a.1', username: 'bob', user_id: 5, message: 'bob\'s words' }, { username: 'me', user_id: 1, message: 'mine, still sending' }];
+host.innerHTML = server.listHtml(mixed);
+const mixedList = host.firstElementChild;
+assert.deepStrictEqual([...mixedList.children].map((r) => r.getAttribute('data-id')), ['', ''], 'no id is printed as one');
+const got = [];
+M.adopt(mixedList, { messages: mixed, me: 1, actions: ['reply', 'edit', 'delete'], onAction: (a, m) => got.push(`${a}:${m.username}`) });
+assert.deepStrictEqual([...mixedList.querySelectorAll('.ovm-act')].map((b) => b.dataset.action), [], 'an unmatched line offers nothing');
+// The takeover in docs/message-row.md loads brands.js, so a line render() draws later wears the drawing the server's do.
+const doc = require('fs').readFileSync(require('path').join(__dirname, '..', 'docs', 'message-row.md'), 'utf8');
+assert.match(doc.split('## Taking it over in the page')[1], /`brands\.js`/, 'the takeover loads brands.js');
+
 // 5. The CSS has every new part, in theme tokens.
 const css = require('fs').readFileSync(require('path').join(__dirname, '..', 'messages.css'), 'utf8');
 for (const sel of ['.ovm-from', '.ovm-rank', '.ovm-bar', '.ovm-deleted', '.ovm-room .ovem', '.ovm-room .ovm-reply']) assert.ok(css.includes(`${sel} {`), `messages.css styles ${sel}`);

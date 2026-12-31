@@ -17,13 +17,14 @@ const { roomRow } = require('./messages');
 let page = null;
 const doc = () => (page || (page = parseHTML('<!doctype html><html><body></body></html>').document));
 const esc = (v) => String(v).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const opts = (o = {}) => ({ locale: 'en-GB', timeZone: 'UTC', ...o, doc: doc(), brands, card: (e) => linkcard.html(e) });
+// A locale or zone left empty (null, undefined: Chat's tzOf() without ?tz=) is en-GB and UTC, never the server's own.
+const opts = (o = {}) => ({ ...o, locale: o.locale || 'en-GB', timeZone: o.timeZone || 'UTC', doc: doc(), brands, card: (e) => linkcard.html(e) });
 
 function rowHtml(message, o) { return roomRow(message, opts(o)).outerHTML; }
 
 function listHtml(messages, o = {}) {
     const { label, emotes, ...rest } = o;
-    const shared = { ...rest, emotes: emotes instanceof Map ? emotes : roomRow.emoteMap(emotes) };
+    const shared = { ...rest, emotes: roomRow.emoteMap(emotes) };
     const rows = (Array.isArray(messages) ? messages : []).map((m) => rowHtml(m, shared)).join('');
     return `<ol class="ovm-messages" data-view="room"${label ? ` aria-label="${esc(label)}"` : ''}>${rows}</ol>`;
 }

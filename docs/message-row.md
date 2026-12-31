@@ -44,8 +44,8 @@ name, and nothing scrolls sideways.
 ## Taking it over in the page
 
 Nothing has to run: the page is complete without script. A page that wants the chat's actions (reply, copy…) loads
-`messages.js` (and `ov-linkcard.js`, which takes away a card's picture that does not load) and hands over the same
-messages:
+`messages.js` (with `ov-linkcard.js`, which takes away a card's picture that does not load, and `brands.js`, so a relayed
+line drawn later wears its platform's drawing as the server's do, not its letters) and hands over the same messages:
 
 ```js
 OVMessages.adopt(document.querySelector('.ovm-messages'), { messages, me, actions: ['reply', 'copy'], onAction });

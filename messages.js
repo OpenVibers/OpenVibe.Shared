@@ -88,7 +88,12 @@ function ovmCardBox(parent, message) {
     const box = document.createElement('div'); box.className = 'ovm-cards'; parent.appendChild(box);
     ovmCards(box, message.embeds);
 }
-function timeValue(message) { let raw = String(message.created_at || message.at || message.timestamp || '').replace(' ', 'T'); if (raw && !/(?:Z|[+-]\d{2}:?\d{2})$/i.test(raw)) raw += 'Z'; const d = new Date(raw); return Number.isNaN(d.getTime()) ? null : d; }
+// A time as Chat sends it ('2026-12-30 18:01:00', UTC when it names no zone), or a Date (a server's database row).
+function ovmDate(value) {
+    if (Object.prototype.toString.call(value) === '[object Date]') return Number.isNaN(value.getTime()) ? null : value;
+    let raw = String(value || '').replace(' ', 'T'); if (!raw) return null; if (!/(?:Z|[+-]\d{2}:?\d{2})$/i.test(raw)) raw += 'Z'; const d = new Date(raw); return Number.isNaN(d.getTime()) ? null : d;
+}
+function timeValue(message) { return ovmDate(message.created_at || message.at || message.timestamp); }
 function safeAvatar(value) { try { const u = new URL(String(value || '')); return u.protocol === 'https:' && !u.port && u.hostname.toLowerCase() === 'openvibe.media' ? u.href : ''; } catch { return ''; } }
 // §Z.3: a person's subject (usr_…), the only key a name effect hangs on. Never invented: what the message carries is what is used.
 // The names carry an ovm- prefix: this file is a plain browser script, so a top-level const of a plain name would
@@ -163,9 +168,8 @@ function edited(after, at, { locale, timeZone } = {}) {
     let mark = after.nextElementSibling && after.nextElementSibling.classList.contains('ovm-edited') ? after.nextElementSibling : null;
     if (!mark) { mark = after.ownerDocument.createElement('small'); mark.className = 'ovm-edited'; after.after(mark); }
     mark.textContent = 'edited';
-    const raw = String(at || '');
-    const d = raw ? new Date(/(?:Z|[+-]\d{2}:?\d{2})$/i.test(raw.replace(' ', 'T')) ? raw.replace(' ', 'T') : raw.replace(' ', 'T') + 'Z') : null;
-    mark.title = d && !isNaN(d) ? `Edited at ${new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit', timeZone }).format(d)}` : 'Edited';
+    const d = ovmDate(at);
+    mark.title = d ? `Edited at ${new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit', timeZone }).format(d)}` : 'Edited';
     return mark;
 }
 /** A phone has no hover: a tap on a message shows its actions, a tap elsewhere hides them. */
@@ -191,13 +195,20 @@ const OVM_FROM = { __proto__: null, twitch: 'Twitch', kick: 'Kick', youtube: 'Yo
 const OVM_FROM_MARK = { __proto__: null, rs: 'RS', youtube: 'YT' };
 const ovmSlug = (v) => { const s = String(v || '').toLowerCase(); return { __proto__: null, yt: 'youtube', robotstreamer: 'rs' }[s] || s; };
 const OVM_RANK = { __proto__: null, admin: 'staff', global_mod: 'mod' };
-/** OVEmotes' list ([{ code, url, title }]) as a map of code → emote; only https or same-site pictures. */
+/** OVEmotes' list ([{ code, url, title }]), or a Map of code → emote, as a map of code → emote; only https or same-site
+ *  pictures, a Map a caller hands over too (only a map made here is taken as it is). */
+const ovmEmoteMaps = new WeakSet();
 function emoteMapOf(list) {
-    if (list instanceof Map) return list;
+    if (ovmEmoteMaps.has(list)) return list;
     const map = new Map();
-    for (const e of Array.isArray(list) ? list : []) if (e && typeof e.code === 'string' && /^(?:https:\/\/|\/(?!\/))[^\s"'<>]+$/.test(String(e.url)) && !map.has(e.code)) map.set(e.code, e);
+    const add = (code, e) => { if (e && typeof code === 'string' && /^(?:https:\/\/|\/(?!\/))[^\s"'<>]+$/.test(String(e.url)) && !map.has(code)) map.set(code, e); };
+    if (list instanceof Map) list.forEach((e, code) => add(code, e));
+    else for (const e of Array.isArray(list) ? list : []) add(e && e.code, e);
+    ovmEmoteMaps.add(map);
     return map;
 }
+// A line's data-id: its id when that is a plain token, else '' (and a line with '' is never matched to a message).
+const ovmRowId = (m) => (m && m.id != null && /^[\w-]{1,64}$/.test(String(m.id)) ? String(m.id) : '');
 // The words after links and mentions: whole-word emote codes become pictures (ov-emotes.js's), ██ bars stay as given.
 function ovmWords(body, map) {
     const doc = body.ownerDocument;
@@ -224,7 +235,7 @@ function roomRow(message, { doc = document, emotes = null, brands = null, card =
     const m = message || {}, el = (tag, cls) => { const n = doc.createElement(tag); n.className = cls; return n; };
     const B = brands || (typeof window !== 'undefined' && window.OVBrands) || null;
     const gone = !!(m.is_deleted || m.deleted_at), date = timeValue(m), sender = ovmSender(m);
-    const row = el('li', 'ovm-room' + (gone ? ' is-deleted' : '')); row.setAttribute('data-id', /^[\w-]{1,64}$/.test(String(m.id)) ? String(m.id) : '');
+    const row = el('li', 'ovm-room' + (gone ? ' is-deleted' : '')); row.setAttribute('data-id', ovmRowId(m));
     const r = m.reply_to;
     if (r && typeof r === 'object') {
         const quote = el('span', 'ovm-reply'); quote.setAttribute('dir', 'auto');
@@ -259,16 +270,16 @@ function roomRow(message, { doc = document, emotes = null, brands = null, card =
     if (m.edited_at) edited(body, m.edited_at, { locale, timeZone });
     if (Array.isArray(m.embeds) && m.embeds.length) {
         const box = el('div', 'ovm-cards'); row.appendChild(box);
-        if (typeof card === 'function') { box.innerHTML = m.embeds.slice(0, 3).map((e) => card(e) || '').join(''); if (!box.childNodes.length) box.remove(); }
+        if (typeof card === 'function') { box.innerHTML = m.embeds.map((e) => card(e) || '').filter(Boolean).slice(0, 3).join(''); if (!box.childNodes.length) box.remove(); }
     }
     return row;
 }
 /** Takes over a list a server drew (messages-server.js): the actions, a tap, the cards and the names; no line is drawn again. */
 function adopt(root, { messages = [], me = null, actions: offer = null, onAction = null } = {}) {
     if (!root || !root.querySelectorAll) throw new TypeError('A message list element is required');
-    const byId = new Map(messages.map((m) => [String(m.id || ''), m]));
+    const byId = new Map(messages.map((m) => [ovmRowId(m), m]).filter(([id]) => id));
     root.querySelectorAll(':scope > .ovm-room[data-id]').forEach((row) => {
-        const m = byId.get(row.getAttribute('data-id'));
+        const m = row.getAttribute('data-id') ? byId.get(row.getAttribute('data-id')) : null;
         if (!m) return;
         const box = row.querySelector(':scope > .ovm-cards');
         if (box && !box.children.length) ovmCards(box, m.embeds);
