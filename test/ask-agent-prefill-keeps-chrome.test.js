@@ -3,8 +3,7 @@ const serveCss = require('./helpers/serve-css');
 // Ask your agent, filled in and unsent, keeps who it named (plan card 122). A page's agent button that asks first
 // (data-ov-agent-who="codes" data-ov-agent-approve="first", through OVAgent.spawn → OpenVibeSearch.ask → askAgent)
 // fills the question into Vibe's box without sending it. The agent and the page it was asked on must go with the
-// person's send. In a real headless Chrome at 390 and 1280 px, signed in, against a stand-in Frame, once the menu has
-// been opened on the page:
+// person's send. In a real headless Chrome at 390 and 1280 px, signed in, against a stand-in Frame, starting with a cold menu:
 //   • the box holds the words, nothing is sent, and Codes is shown as who answers (its row, its hello);
 //   • the send's POST /runs names Codes and the page (site, url, title, kind);
 //   • pressed again while that session is open, the words wait in a new session, and its send names Codes again (not a
@@ -24,6 +23,8 @@ const ROOT = path.join(__dirname, '..');
 const FRAME = { nav: [{ id: 'live', name: 'Live', url: 'https://openvibe.live/', icon: 'live', group: 'play' }], groups: [{ id: 'play', name: 'Play' }], soon: [], footer: {} };
 const page = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Night streams in Lisbon</title><link rel="icon" href="data:,">
 <script>
+  window.__spawns = 0; document.addEventListener('ov-agent:spawned', () => window.__spawns++);
+  window.__tabs = []; window.open = (url) => window.__tabs.push(url);
   window.__calls = []; window.__fail = 0; window.__n = 0;
   const J = (b, ok = true, status = 200) => Promise.resolve({ ok, status, json: async () => b, text: async () => JSON.stringify(b), headers: new Headers({ 'content-type': 'application/json' }) });
   const realFetch = window.fetch;
@@ -47,11 +48,16 @@ const page = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta n
 <script>document.addEventListener('DOMContentLoaded', function () { try { localStorage.clear(); sessionStorage.clear(); } catch (e) {} OpenVibeNavbar.init({ service: 'site', user: { id: 'u1', username: 'ada', display_name: 'Ada' }, token: 'tok-1', countViews: false, notifications: false }); });</script>
 </body></html>`;
 
-const server = http.createServer((req, res) => {
+let holdMenu = null, failMenu = false;
+const server = http.createServer(async (req, res) => {
     if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://x');
     const m = /^\/shared\/([a-z0-9-]+\.(?:js|css|woff2))$/.exec(u.pathname);
     if (m) {
+        if (m[1] === 'search.js') {
+            if (failMenu) { res.writeHead(503); return res.end(); }
+            await holdMenu;
+        }
         if (!fs.existsSync(path.join(ROOT, m[1]))) { res.writeHead(404); return res.end(); }
         res.writeHead(200, { 'content-type': m[1].endsWith('.js') ? 'application/javascript' : 'application/octet-stream' }); return res.end(fs.readFileSync(path.join(ROOT, m[1])));
     }
@@ -74,11 +80,7 @@ const server = http.createServer((req, res) => {
     const load = async (p) => {
         await p.goto(`${base}/`, { maxMs: 8000 });
         await until(p, `!!(window.OpenVibeDock && window.OpenVibeDock.mountInto) && !!window.OVAgent && !window.OVAgent._stub && document.getElementById('ask').hasAttribute('data-ov-agent-drawn')`, 'the Dock and the agent button');
-        // The person has opened the menu once on this page (search.js is loaded on first use), then closed it.
-        await p.evaluate(`(document.getElementById('openvibe-burger') || document.getElementById('openvibe-search-btn')).click(), 1`);
-        await until(p, `!!document.querySelector('.ovs.is-open .ovs-input') && !!window.OpenVibeSearch`, 'the menu opened');
-        await p.evaluate(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })), 1`);
-        await until(p, `!document.querySelector('.ovs.is-open')`, 'the menu closed');
+        assert.strictEqual(await p.evaluate('!!window.OpenVibeSearch'), false, 'first use, no menu yet');
     };
     const press = async (p) => {
         await until(p, `document.getElementById('ask').getAttribute('aria-busy') !== 'true'`, 'the button ready again');
@@ -102,7 +104,17 @@ const server = http.createServer((req, res) => {
             await load(p);
 
             // The button fills the box, unsent, with Codes shown as who answers.
-            await press(p);
+            let release;
+            holdMenu = new Promise((ok) => { release = ok; });
+            try {
+                await p.evaluate("document.getElementById('ask').click(), 1");
+                await until(p, "getComputedStyle(document.getElementById('ask')).cursor === 'progress' || window.__tabs.length", 'visible loading state');
+                await holds(p, "getComputedStyle(document.getElementById('ask')).cursor === 'progress' && document.getElementById('ask').getAttribute('aria-busy') === 'true' && !window.__tabs.length", 'busy here while the menu is held', 1000);
+                await p.evaluate("document.getElementById('ask').click(), 1");
+            } finally { release(); holdMenu = null; }
+            await boxHas(p, 'Make a map of this walk', 'the first press opens Vibe here');
+            assert.deepStrictEqual(await p.evaluate('window.__tabs'), [], 'no new tab');
+            assert.strictEqual(await p.evaluate('window.__spawns'), 1, 'a second press while busy does not ask twice');
             await holds(p, `${POSTS}.length === 0`, `${width}: the question waits: nothing is sent`, 300);
             assert.ok(await p.evaluate(`!!document.querySelector('.ovs-door-host .ovse-hello-face.is-code')`), `${width}: the hello is Codes'`);
             assert.ok(await p.evaluate(`document.querySelector('.ovs-door-host .ovse-codes').classList.contains('is-on')`), `${width}: Codes' row is marked`);
@@ -146,6 +158,13 @@ const server = http.createServer((req, res) => {
             const own = await sendNth(p, 6);
             assert.deepStrictEqual([own.agent, own.context && own.context.kind], ['actor', undefined], `${width}: the person's pick, and no page context left over`);
         }
+        // A failed download is different from an unopened menu: keep the no-menu fallback.
+        failMenu = true;
+        const failed = await h.openPage(browser, await browser.newContext(), { width: 390, height: 844 });
+        await load(failed);
+        await failed.evaluate("document.getElementById('ask').click(), 1");
+        await until(failed, "window.__tabs.length === 1 && !document.getElementById('ask').hasAttribute('aria-busy')", 'failed menu falls back once');
+        assert.match(await failed.evaluate('window.__tabs[0]'), /^https:\/\/openvibe\.chat\/vibe\?ask=Make%20a%20map/);
         console.log('ask-agent-prefill-keeps-chrome: a button\'s unsent question keeps the agent and page it named, in a new session, after a failed send, and the later of two asks; the person\'s own pick takes over (390, 1280 px)');
     } finally {
         await browser.close().catch(() => {});

@@ -172,8 +172,14 @@
         const who = squash(o.agent || o.harness || '') || null;
         const runContext = { site: clip(location.hostname, 60), url: pageUrl().slice(0, 2000), title: clip(document.title, 300), kind: ctx.kind === 'given' ? 'page' : ctx.kind };
         if (!runContext.title) delete runContext.title;
+        // A first press is also the first use of the menu. Let the navbar load and initialise
+        // it, keeping the original question and page. Do not toggle a menu already in use.
+        let S = root.OpenVibeSearch;
+        if (!S && root.OpenVibeNavbar?.toggleMenu) {
+            try { if (await root.OpenVibeNavbar.toggleMenu()) S = root.OpenVibeSearch; }
+            catch { /* no menu: keep the tab fallback below */ }
+        }
         const h = handle(o.onEvent);
-        const S = root.OpenVibeSearch;
         if (S && typeof S.ask === 'function') {
             S.ask(text, { agent: who && who !== 'auto' ? who : null, model: o.model ? String(o.model).slice(0, 160) : null, context: runContext, prefill: o.approve === 'first' || o.approve === true });
         } else {
