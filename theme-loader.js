@@ -659,6 +659,7 @@
             const base = m ? m[1] : ovNetworkAsset('https://openvibe.network/shared/');
             const sc = document.createElement('script');
             sc.id = 'ov-theme-try-loader';
+            sc.setAttribute('data-ov-added', '');   // the library's own: boost.js does not count it (a theme being tried)
             sc.src = base + 'theme-try.js' + (TRY_REV['theme-try.js'] ? '?v=' + TRY_REV['theme-try.js'] : '');
             sc.async = true;
             sc.onerror = function () { _tryLoading = false; if (sc.parentNode) sc.parentNode.removeChild(sc); };

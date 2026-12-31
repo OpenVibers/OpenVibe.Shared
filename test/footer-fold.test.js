@@ -54,7 +54,7 @@ assert.match(fs.readFileSync(path.join(root, 'shipped.css'), 'utf8'), /\.ov-ship
 
 // ov-fold-first.js's block selector, run on a document (linkedom matches :is and :not with a list).
 const src = fs.readFileSync(path.join(root, 'ov-fold-first.js'), 'utf8');
-const B = new Function('path', /var R = [^\n]+\n/.exec(src)[0] + /var B = [^\n]+\n/.exec(src)[0] + 'return B;')('/');
+const B = new Function('path', 'var R, B;' + /\n\s*R = [^\n]+\n/.exec(src)[0] + /\n\s*B = [^\n]+\n/.exec(src)[0] + 'return B;')('/');
 const page = parseHTML(`<!doctype html><body><main data-ov-fold-root="/"><section data-ov-fold="a"></section>
 <section data-ov-fold="b"><section class="ov-shipped-home" data-ov-fold="ov-shipped"></section></section></main>
 <section data-ov-fold="outside"></section><footer data-ov-fold-root data-ov-fold="ov-footer"></footer></body>`).document;

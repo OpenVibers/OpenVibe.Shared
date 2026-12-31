@@ -166,6 +166,27 @@ Live kept the place as the block's height plus what the gaps around it gained wh
 together gave one's heading margin to the other (24 px off on the demo page at 390 px). The folded block now carries the
 margins itself.
 
+## Pages that boost.js swaps in
+
+`boost.js` swaps a page in place only when its scripts are the same as the next page's. `ov-fold.js` is added by the fold
+itself, so it carries `data-ov-added` where it is added, and boost leaves out every script marked so. Until 12-30 it was not
+marked, and every click on a folded page was a full load (Network, Trade, Wiki, Quest, Rent, Tools, Blog). A tap on a slow
+phone (CPU 4x, 150 ms network), to the next page painted: Wiki 1165 to 869 ms, Quest 1830 to 1150 ms, 47 to 14 requests.
+A script the library adds by itself is marked where it is added, never kept in a list of names.
+
+As it swaps, boost calls `OVFold.page({ fold })`. The old page's watcher lets go: its places are kept, and its observers,
+listeners and timers are let go. Then a page reached forward folds again from its top: its first screen opens before the
+paint, and the rest opens as the reader comes near, as on a fresh visit. Back, forward and a link to another page's
+`#part` show the page open, as a full load does. A visit that did not fold (a reload) still folds the pages swapped in after it.
+Boost's focus on the `<main>` it swapped in does not open everything: boost sets `OVFold.handoff` to that `<main>` only while
+it focuses it, and `ov-fold.js` lets that one focus pass. Until 12-30 it let pass a focus on anything that held a whole root, so
+on a page whose only folded block is the footer beside its `<main>` boost's focus opened the footer at once, and a later focus
+on a `<main>` that is a root (a skip link, a screen reader) opened nothing. Every other focus with no pointer just before it
+is the reader's and opens everything. Boost also asks for the next page once, while the transition's file comes, and uses that
+answer after it, however long the file took. `test/boost-fold-chrome.test.js` covers it at 390 and 1280 px (also a page whose
+only fold is the footer, and one whose `<main>` is a root too), with ten changes in a row that do not grow;
+`test/boost-one-fetch.test.js` covers the one request.
+
 ## What must not be folded
 
 - **The first screen's content and the page's main picture.** They are opened before the first paint anyway; marking them
