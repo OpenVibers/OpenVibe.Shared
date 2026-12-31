@@ -136,7 +136,7 @@
     const TABS = [['vibe', 'Vibe', G.spark], ['code', 'Code', G.code], ['agent', 'Agents', ROBOT], ['chats', 'Chat', G.chat]];
     const DEFAULT_STATE = { tab: 'vibe', agent: null, chat: null, vibe: null };
 
-    let bodyEl = null, inline = null, panelEpoch = 0, o = {}, doc = null, tab = 'vibe', saveT = 0, pending = {};
+    let bodyEl = null, inline = null, panelEpoch = 0, o = {}, doc = null, tab = 'vibe', saveT = 0, pending = {}, stateGen = 0;
     let part = null;   // 'top': only the top of the Agents panel is lent (mountInto … part: 'top', 4.225.0)
     let partOpen = null;   // 4.405.0: what a tap on the live line opens (the menu's Vibe opens the session)
     const mounts = {};
@@ -178,11 +178,13 @@
         saveT = setTimeout(flush, 700);
     }
     async function flush() {
-        const body = pending, who = reader(); pending = {};
+        // gen: forgetState advances it, so an answer to a PUT sent before a switch (even a switch back to the same
+        // account, whose fresh read is newer) is dropped; the identity alone would let it overwrite that read.
+        const body = pending, who = reader(), gen = stateGen; pending = {};
         if (!Object.keys(body).length) return;
         try {
             const r = await call('/api/v1/me/dock', { method: 'PUT', body: JSON.stringify(body) });
-            if (r && r.state && !Object.keys(pending).length && who === reader()) { doc = { ...doc, state: r.state, counts: r.counts || counts() }; notify(); }
+            if (r && r.state && !Object.keys(pending).length && who === reader() && gen === stateGen) { doc = { ...doc, state: r.state, counts: r.counts || counts() }; notify(); }
         } catch { /* offline, or no route yet: the copy stands and the next change tries again */ }
     }
 
@@ -1964,7 +1966,7 @@
     }
     /** Another account: the one before's state, its unsent change, its read still out and its timer's "time's up" go. */
     function forgetState() {
-        doc = null; pending = {}; clearTimeout(saveT); clearTimeout(readT); readSeq += 1;
+        doc = null; pending = {}; clearTimeout(saveT); clearTimeout(readT); readSeq += 1; stateGen += 1;
         if (timerMod) { timerMod.stop(); timerMod = null; timerLoading = null; }
     }
     /** A signed-in person's state and counts (navbar.js), or none (null: signed out, or the site turned it off). */

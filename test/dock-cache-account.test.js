@@ -203,6 +203,51 @@ function page(stored) {
         assert.ok(!(c && c.who === B && c.state && c.state.timer), 'nor kept as B\'s');
     }
 
+    // 9. switch-back-before-put: A's change was sent, B signed in, A came back and A's fresh read shows a newer timer;
+    // the answer to the old PUT then arrives. It belongs to A's session before the switch and must not replace it.
+    {
+        const p = page();
+        p.mount(A);
+        await flush();
+        p.reads[0].answer(docOf(timerOf('Old')));
+        await flush();
+        p.seen.ctx.save({ timer: timerOf(LABEL) });
+        p.runTimeouts(700);
+        await flush();
+        assert.strictEqual(p.puts.length, 1);
+        p.mount(B);
+        await flush();
+        p.mount(A);
+        await flush();
+        assert.strictEqual(p.reads.length, 3, 'A, B and A again each read');
+        p.reads[2].answer(docOf(timerOf('Fresh')));
+        await flush();
+        assert.strictEqual(p.cached().state.timer.label, 'Fresh', 'A\'s fresh read is kept');
+        p.painted.length = 0;
+        p.puts[0].answer(docOf(timerOf(LABEL)));
+        await flush();
+        assert.strictEqual(p.cached().state.timer.label, 'Fresh', 'the old PUT\'s answer does not replace the newer timer in storage');
+        assert.ok(!p.painted.some((s) => s && String(s.label || '').includes(LABEL)), 'nor on the dot');
+    }
+
+    // 10. Uninterrupted A: the answer to A's own PUT is still taken (the Network's word on the state).
+    {
+        const p = page();
+        p.mount(A);
+        await flush();
+        p.reads[0].answer(docOf(timerOf('Old')));
+        await flush();
+        p.seen.ctx.save({ timer: timerOf(LABEL) });
+        p.runTimeouts(700);
+        await flush();
+        p.mount(A);   // the same account mounted again (navbar refresh) is no switch
+        await flush();
+        p.puts[0].answer(docOf(timerOf('Saved')));
+        await flush();
+        assert.strictEqual(p.cached().state.timer.label, 'Saved', 'A\'s own PUT answer is kept');
+        assert.strictEqual(p.cached().who, A);
+    }
+
     console.log('dock cache account: the kept copy, a late read and an unsent change stay with the account they belong to');
     console.log('all passed');
 })().catch((e) => { console.error(e); process.exit(1); });
