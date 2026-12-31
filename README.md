@@ -775,6 +775,9 @@ site:
 - what needs saying is a status on the bar's menu button: a breathing dot while agents work, an amber one when one
   needs you (the button then opens on Agents), a timer's minutes in a small label under it;
 - a 404 from a Network without the route keeps the status away for a day.
+- the browser keeps a copy of the state (`ov-dock` in localStorage) that names its account, and paints it before the
+  read returns only for that account; another person signing in on the same browser sees none of it, and a switch
+  drops the one before's unsent change, late answers and timer, even when it switches back to that account.
 - `dockReportBadge: true` (off by default) adds your newest unread session report to that status: its number in the
   accent, and the button then opens on Agents, where the report's row is. OpenVibe.Report keeps the one unread mark
   (read through Network's `/api/frame/session-reports/unread`); a 404 there keeps the badge away for an hour.
