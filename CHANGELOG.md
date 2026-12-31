@@ -1,5 +1,12 @@
 # Changelog
 
+## 4.591.0 — 2026-12-31
+
+- Fix run message ownership, queue draining and streaming updates (#1457)
+- Ask your agent opens here, not in a new tab (#1453)
+- Agent layer: a copy that is not for AI training does not invite it in words (#1454)
+- Agent check: one MCP probe per server for a whole run (#1461)
+
 ## 4.590.0 — 2026-12-31
 
 - A chat line looks the same when the server draws it (#1451)
