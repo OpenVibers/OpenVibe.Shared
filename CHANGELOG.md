@@ -1,5 +1,11 @@
 # Changelog
 
+## 4.592.0 — 2026-12-31
+
+- Composer Tools: Run again after a lost answer is the same run (#1458)
+- Make ov-related.js (the "Elsewhere on OpenVibe" list on a post) put (#1464)
+- Dock DM: older messages load as you scroll up, and are read once shown (#1455)
+
 ## 4.591.0 — 2026-12-31
 
 - Fix run message ownership, queue draining and streaming updates (#1457)
