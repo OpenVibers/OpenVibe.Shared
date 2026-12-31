@@ -41,6 +41,62 @@ const tools = { id: 'tools', name: 'OpenVibe.Tools', home: 'https://openvibe.too
     assert.ok(!/openvibe\.live\/\)/.test(plain.split('### More of OpenVibe')[1]), 'never sends a reader back to the same site');
 }
 
+// A page whose person said no to AI training: the block does not invite training (seo.mayTrain's reading of `train`).
+{
+    const page = { descriptor: live, canonical: 'https://openvibe.live/@alex', title: 'Alex' };
+    const invites = (md) => md.includes('AI answers and AI training');
+    const refuses = (md) => /It is not for (?:[^.\n]*, |[^.\n]* or )?AI training\./.test(md);
+    assert.ok(invites(hosp.forAgents(page)) && !refuses(hosp.forAgents(page)), 'no `train`: the default yes');
+    assert.ok(invites(hosp.forAgents({ ...page, train: true })), 'train: true says yes');
+    for (const train of [false, null, undefined, 'no', 0]) {
+        const md = hosp.forAgents({ ...page, train });
+        assert.ok(!invites(md) && refuses(md) && !md.includes('and so is the rest'), `train: ${String(train)} says no, for this page only`);
+        assert.ok(md.includes('search and AI answers') && md.includes('Cite this page'), 'the rest of the block stays');
+    }
+    // The twin's block says what its frontmatter says, whichever way the page said no.
+    const twin = (extra) => agent.markdownTwin({ html: '<title>Alex</title><main><p>Hi</p></main>', canonical: page.canonical, agents: live, ...extra });
+    for (const extra of [{ train: false }, { signal: 'search=yes, ai-input=yes, ai-train=no' }, { signal: null },
+        { html: '<head><meta name="robots" content="index, noai"><title>Alex</title></head><main><p>Hi</p></main>' }]) {
+        const md = twin(extra);
+        assert.match(md, /^signal: .*ai-train=no$/m);
+        assert.ok(refuses(md) && !invites(md), `the twin's block says no too (${JSON.stringify(extra)})`);
+    }
+    assert.ok(invites(twin({})) && invites(twin({ signal: 'search=yes, ai-input=yes, ai-train=yes' })), 'a page that may train keeps the words');
+    // Every use the copy's signal refuses is refused in words too: ai-input=no (or a signal that could not be read, which
+    // is UNREADABLE_SIGNAL, ai-input=no) is not offered for AI answers, search=no not for search.
+    const answers = (md) => /use for [^.\n]*AI answers/.test(md);
+    for (const extra of [{ signal: null }, { signal: 'search=yes, ai-input=no, ai-train=no' }, { signal: 'garbled' }]) {
+        const md = twin(extra);
+        assert.match(md, /^signal: .*ai-input=no/m);
+        assert.ok(!answers(md) && md.includes('It is not for AI answers or AI training.') && md.includes('use for search.'), `ai-input=no is said in words (${JSON.stringify(extra)})`);
+    }
+    {
+        const md = twin({ signal: 'search=no, ai-input=yes, ai-train=no' });
+        assert.ok(md.includes('use for AI answers. It is not for search or AI training.') && !/use for [^.\n]*search/.test(md), 'search=no is said in words');
+        const all = hosp.forAgents({ ...page, signal: 'search=no, ai-input=no, ai-train=no' });
+        assert.ok(all.includes('free to read and quote. It is not for search, AI answers or AI training.'), 'all three refused');
+        assert.ok(hosp.forAgents({ ...page, signal: 'ai-input=no' }).includes('free to read and quote. It is not for AI answers.'), 'a use not named is neither invited nor refused');
+        assert.ok(invites(hosp.forAgents({ ...page, signal: 'search=yes, ai-input=yes, ai-train=yes' })), 'a signal that says yes to all keeps the words');
+        assert.ok(!invites(hosp.forAgents({ ...page, signal: 'search=yes, ai-input=yes, ai-train=yes', train: false })), 'train: false wins over a yes signal');
+    }
+    // direct-signal-parity: a signal given straight to forAgents is read whole, as the twin reads it (contentSignal). A part
+    // that cannot be read makes it UNREADABLE_SIGNAL: search only, no AI answers or training, never "the rest of the site".
+    {
+        const searchOnly = 'free to read, quote and use for search. It is not for AI answers or AI training.';
+        for (const signal of ['search=yes, ai-input=yes, ai-train=y es', 'search=yes, ai-input=yes, ai-train=yes,', 'search=yes, ai-input=yes, ai-train=yes, ,',
+            'search=yes, ai-input=yes, ai-train=maybe', 'search=yes, ai-input=yes, ai-train', '']) {
+            const md = hosp.forAgents({ ...page, signal });
+            assert.ok(!invites(md) && !answers(md) && md.includes(searchOnly) && !md.includes('and so is the rest'), `unreadable ${JSON.stringify(signal)}: search only`);
+            assert.ok(twin({ signal }).includes(searchOnly), `the twin says the same for ${JSON.stringify(signal)}`);
+        }
+        const spaced = hosp.forAgents({ ...page, signal: 'search = yes, ai-input = yes, ai-train = yes' });
+        assert.ok(invites(spaced) && spaced.includes('and so is the rest'), 'a valid signal with spaces around = invites all');
+        assert.ok(!invites(hosp.forAgents({ ...page, signal: 'search=yes, ai-input=yes, ai-train=yes, ai-train=no' })), 'a duplicate no wins');
+        assert.ok(!invites(hosp.forAgents({ ...page, signal: 'search = yes, ai-input = yes, ai-train = yes', train: false })), 'train: false still wins');
+        assert.ok(invites(hosp.forAgents(page)), 'no signal: the default yes');
+    }
+}
+
 // /.well-known/mcp.json: the site's own server first, then the network's, never twice.
 {
     const card = hosp.mcpCard(tools);
@@ -78,9 +134,19 @@ const tools = { id: 'tools', name: 'OpenVibe.Tools', home: 'https://openvibe.too
     const quiet = express();
     agent.mount(quiet, { descriptor: { ...live, forAgents: false } });
     quiet.get('/', (_req, res) => res.set('Cache-Control', 'public, max-age=60').type('html').send('<!doctype html><title>Home</title><main><p>Hi</p></main>'));
-    const servers = [app, quiet].map((a) => a.listen(0, '127.0.0.1'));
+    // A person who said no: by render() (`train: false`, or an author the ai-training reader says no for) and by the
+    // site's own page (its noai header), the copy's block says no.
+    const aiTraining = { filter: async (ids) => ids.filter((id) => id !== 'usr_no') };
+    const people = express();
+    agent.mount(people, { descriptor: live, aiTraining, render: async (path) => (path === '/@no' ? { html: '<title>No</title><main><p>Mine</p></main>', train: false }
+        : path === '/@author' ? { html: '<title>Author</title><main><p>Mine</p></main>', authors: ['usr_no'] }
+            : path === '/@yes' ? { html: '<title>Yes</title><main><p>Mine</p></main>', authors: ['usr_yes'] }
+                : path === '/@lost' ? { html: '<title>Lost</title><main><p>Mine</p></main>', signal: null } : null) });
+    people.get('/@own', (_req, res) => res.set({ 'Cache-Control': 'public, max-age=60', 'X-Robots-Tag': 'noai, noimageai' }).type('html').send('<!doctype html><title>Own</title><main><p>Mine</p></main>'));
+    people.get('/@input', (_req, res) => res.set({ 'Cache-Control': 'public, max-age=60', 'Content-Signal': 'search=yes, ai-input=no' }).type('html').send('<!doctype html><title>Input</title><main><p>Mine</p></main>'));
+    const servers = [app, quiet, people].map((a) => a.listen(0, '127.0.0.1'));
     await Promise.all(servers.map((s) => new Promise((r) => s.once('listening', r))));
-    const [base, quietBase] = servers.map((s) => `http://127.0.0.1:${s.address().port}`);
+    const [base, quietBase, peopleBase] = servers.map((s) => `http://127.0.0.1:${s.address().port}`);
     try {
         const card = await fetch(base + '/.well-known/mcp.json');
         assert.equal(card.status, 200);
@@ -94,6 +160,23 @@ const tools = { id: 'tools', name: 'OpenVibe.Tools', home: 'https://openvibe.too
         assert.ok(!html.includes('For AI agents'), 'the HTML page is the site\'s own, unchanged');
         const quietTwin = await (await fetch(quietBase + '/index.md')).text();
         assert.ok(quietTwin.includes('Hi') && !quietTwin.includes('For AI agents'), 'forAgents: false leaves it off');
+        for (const path of ['/@no', '/@author', '/@own']) {
+            const res = await fetch(peopleBase + path + '.md');
+            const text = await res.text();
+            assert.equal(res.status, 200, path);
+            assert.match(res.headers.get('content-signal'), /ai-train=no/, path);
+            assert.ok(text.includes('Mine') && text.includes('It is not for AI training.') && !text.includes('AI answers and AI training'), `${path}.md: the block says no`);
+        }
+        // A copy whose signal says ai-input=no, from render() (a signal lookup that failed) or from the site's own page header.
+        for (const path of ['/@lost', '/@input']) {
+            const res = await fetch(peopleBase + path + '.md');
+            const text = await res.text();
+            assert.equal(res.status, 200, path);
+            assert.match(res.headers.get('content-signal'), /ai-input=no/, path);
+            assert.ok(text.includes('Mine') && text.includes('It is not for AI answers') && !/use for [^.\n]*AI answers/.test(text), `${path}.md: the block does not offer AI answers`);
+        }
+        const yes = await (await fetch(peopleBase + '/@yes.md')).text();
+        assert.ok(yes.includes('AI answers and AI training'), 'an author who said nothing keeps the default');
         console.log('agent-hospitality: ok');
     } finally {
         for (const s of servers) s.close();
