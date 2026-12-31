@@ -68,7 +68,7 @@ window.__away = OVFind.mount(document.getElementById('away'), { endpoint: 'https
 const got = [];
 const server = http.createServer((req, res) => {
     const url = req.url.split('?')[0];
-    if (/^\/(ov-find|ov-mark)\.(js|css)$/.test(url)) {
+    if (/^\/(ov-find|ov-find-core|ov-mark)\.(js|css)$/.test(url)) {
         res.writeHead(200, { 'content-type': url.endsWith('.js') ? 'application/javascript' : 'text/css' });
         return res.end(fs.readFileSync(path.join(ROOT, url.slice(1))));
     }
