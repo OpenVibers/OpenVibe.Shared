@@ -45,11 +45,21 @@
  * the device asking for less motion) keeps the intro, the hover and every state, drops the linger after a hover and
  * lets fewer leaves fall a shorter way.
  *
- * The season (theme-loader.js sets <html data-ov-season-mark="halloween|winter"> for anyone who has not turned seasonal
- * themes off, on any theme): the mark wears it, the O a pumpkin with its stem and leaf in October, caps of snow in
- * December. Now and then (every 4 to 8 minutes) a mark on screen flickers for a moment, and on the first visit of the
- * day a few leaves (snowflakes in December) drift down from the first mark seen: seven in full, three under Calm, none
- * with motion off.
+ * The season (theme-loader.js sets <html data-ov-season-mark="halloween|winter|new-year"> for anyone who has not turned
+ * seasonal themes off, on any theme): the mark wears it, the O a pumpkin with its stem and leaf in October, caps of snow
+ * in December, a sparkler at New Year (below). Now and then (every 4 to 8 minutes) a mark on screen flickers for a
+ * moment, and on the first visit of the day a few leaves (snowflakes in December) drift down from the first mark seen:
+ * seven in full, three under Calm, none with motion off.
+ *
+ * New Year (12-31 and 01-01, "new-year", winter's colours): a sparkler stands on the O instead of the snow, and the flakes
+ * are slow sparks. When the visitor's clock passes midnight into 01-01 with a page open and visible, the bar's mark sets
+ * off one firework of about 4 s in the bar (four bursts, one clock, transform and opacity only) and "Happy New Year 2027"
+ * shows for a moment where the site's name is, said once to screen readers. Once per site on a device (localStorage is
+ * per origin, like the day's drift: somebody on two of our sites that day meets it on each, by design, with nothing sent
+ * anywhere to count it). Somebody who comes later on 01-01 (or whose device slept over midnight) gets three small bursts
+ * and the words for screen readers only. Calm: no bursts but the day's three slow sparks, a slow sparkler, the words.
+ * Motion off: the mark and the words. Never in a frame, in full screen, on a pop-out, embed, overlay or studio page, or
+ * in OBS. Seasonal themes off: none of it.
  */
 (function () {
     'use strict';
@@ -104,6 +114,8 @@
         const stem = `M${f(G.cx + 0.6)} ${f(top + 2.5)}c.3-4.6 1.6-8 5-10.6`, leaf = `M${f(G.cx + 5.2)} ${f(top - 7.4)}c4.4-4.8 11-5.2 15.8-2.4-3.6 5.2-10.4 6.8-15.8 2.4z`;
         const capR = f(G.r + G.sw / 2 - 1.6), at = (deg) => [f(G.cx + capR * Math.cos(deg * Math.PI / 180)), f(G.cy + capR * Math.sin(deg * Math.PI / 180))];
         const c0 = at(-150), c1 = at(-40);
+        // New Year: a sparkler planted in the O's top, its star at the tip.
+        const sx = G.cx + 10.5, sy = top - 8, star = (x, y, r, q = r * 0.3) => `M${f(x)} ${f(y - r)}L${f(x + q)} ${f(y - q)}L${f(x + r)} ${f(y)}L${f(x + q)} ${f(y + q)}L${f(x)} ${f(y + r)}L${f(x - q)} ${f(y + q)}L${f(x - r)} ${f(y)}L${f(x - q)} ${f(y - q)}Z`;
         const height = wide ? f(size * 57 / 94) : size;
         return `<svg viewBox="${wide ? G.wideBox : G.box}" width="${size}" height="${height}" aria-hidden="true"><defs>
 <mask id="${id}h" maskUnits="userSpaceOnUse" x="-20" y="-20" width="140" height="140"><rect x="-20" y="-20" width="140" height="140" fill="#fff"/><g class="vg" style="${vc}"><path class="ha" fill="none" stroke="#000" stroke-linecap="round" d="${seg(p, 0)}" stroke-width="${G.halo}"/><path class="hb" fill="none" stroke="#000" stroke-linecap="round" d="${seg(p, 4)}" stroke-width="${G.halo}"/></g></mask>
@@ -119,6 +131,7 @@
 <g mask="url(#${id}s)"><rect class="gr" display="none" x="38" y="-10" width="24" height="120" fill="url(#${id}gg)"/></g>
 <circle class="nd" opacity="0" cx="${f(G.B[0] + 5.5)}" cy="${f(G.B[1] - 9)}" r="${f(G.vsw * 0.55)}"/>
 <g class="sh" display="none"><path class="ss" d="${stem}"/><path class="sl" d="${leaf}"/></g>
+<g class="sny" display="none"><path class="sks" d="M${f(G.cx + 2)} ${f(top + 3)}L${f(sx - 1.5)} ${f(sy + 2)}"/><path class="sk" d="${star(sx, sy, 5.5)}"/><circle class="skd" cx="${f(sx + 6)}" cy="${f(sy - 4)}" r="1.2"/><circle class="skd" cx="${f(sx - 5)}" cy="${f(sy - 5)}" r="1"/></g>
 <g class="sw2" display="none"><circle class="sd" cx="${f(G.cx - 12)}" cy="${f(top - 6)}" r="1.8"/><circle class="sd" cx="${f(G.B[0] - 6)}" cy="${f(G.B[1] - 12)}" r="1.5"/></g></g></svg>`;
     }
 
@@ -177,7 +190,11 @@
         const may = !el.hasAttribute('data-static') && !document.hidden && st.onScreen === true;
         if (may && !off(el) && !st.firstVisible) {
             st.firstVisible = true;
-            if (season()) setTimeout(() => { if (stylesReady(el)) fallOnce(el); }, 900);
+            if (season()) setTimeout(() => { if (stylesReady(el) && !nyMoment(0)) fallOnce(el); }, 900);
+        } else if (may && off(el) && !st.nyLook && season() === 'new-year') {
+            // Motion off: no drift, but 01-01's words still come at the first look (nyMoment draws nothing under Off).
+            st.nyLook = true;
+            setTimeout(() => { if (stylesReady(el)) nyMoment(0); }, 900);
         }
         if (introOnPage && st.firstVisible && !st.introEnd) st.introEnd = introDeadline(now);
         const s = el.getAttribute('data-state');
@@ -210,6 +227,7 @@
     let flourishTimer = 0;
     function scheduleFlourish() {
         clearTimeout(flourishTimer); flourishTimer = 0;
+        nyArm();
         if (!season()) return;
         flourishTimer = setTimeout(() => {
             if (season() && !off() && !document.hidden) {
@@ -236,13 +254,14 @@
         const bar = el.closest('.openvibe-navbar,header,nav');
         const rb = bar && bar.getBoundingClientRect();
         const floor = rb && rb.bottom > y0 + 8 ? rb.bottom - y0 - 4 : 0;
-        const colors = id === 'winter' ? ['#f4fbff', '#d8f3ff', '#ffffff'] : ['#ff7a1a', '#f5a524', '#d9481f', '#7fd04e'];
+        const colors = id === 'winter' ? ['#f4fbff', '#d8f3ff', '#ffffff'] : id === 'new-year' ? ['#ffd76a', '#fff3c4', '#ffb347'] : ['#ff7a1a', '#f5a524', '#d9481f', '#7fd04e'];
+        const slow = id === 'new-year' ? 1.4 : 1;   // sparks drift down slower than leaves
         const leaves = [];
         for (let i = 0; i < (calm ? 3 : 7); i++) {
             const s = document.createElement('i');
             const dx = Math.max(8 - x0, Math.min((window.innerWidth || 0) - 8 - x0, Math.round((Math.random() - 0.3) * (calm ? 70 : 200))));
             const dy = floor ? Math.round(floor - Math.random() * 3) : Math.round(36 + Math.random() * 28);
-            const r = Math.round((Math.random() * 540 - 270) * (calm ? 0.35 : 1)), d = +(i * 0.18 + Math.random() * 0.2).toFixed(2), u = +(2.4 + Math.random() * 1.2).toFixed(2);
+            const r = Math.round((Math.random() * 540 - 270) * (calm ? 0.35 : 1)), d = +(i * 0.18 + Math.random() * 0.2).toFixed(2), u = +((2.4 + Math.random() * 1.2) * slow).toFixed(2);
             s.style.cssText = `--x:${dx}px;--y:${dy}px;--r:${r}deg;animation-delay:${d}s;animation-duration:${u}s;background:${colors[i % colors.length]}`;
             leaves.push({ s, to: `translate(${dx}px,${dy}px) rotate(${r}deg)`, d, u });
             box.appendChild(s);
@@ -260,7 +279,90 @@
                     { offset: at(0.72), opacity: 1, transform: to, easing: E }, { offset: at(1), opacity: 0, transform: to }, { offset: 1, opacity: 0, transform: to }], { duration: all * 1000, fill: 'forwards' });
             }
         }
-        setTimeout(() => box.remove(), 5200);
+        setTimeout(() => box.remove(), 5200 * slow);
+    }
+    // ── New Year's midnight ──
+    // Once per site on this device: localStorage is per origin, so each of our sites plays it once (no network-wide
+    // signal on purpose: nothing about who saw it leaves the device).
+    const NY_KEY = 'ov-new-year';
+    let nyTimer = 0, nyAt = 0, nyPlayed = false;
+    // On 12-31 one timer waits for the visitor's own midnight; a timer that wakes early waits again. Once midnight has
+    // passed, a timer still waiting for it (it wakes 50 ms late) is kept: a flourish rescheduled then must not drop it.
+    function nyArm() {
+        const d = new Date();
+        if (nyTimer && d.getTime() >= nyAt) return;
+        clearTimeout(nyTimer); nyTimer = 0;
+        if (season() !== 'new-year' || d.getMonth() !== 11) return;
+        nyAt = new Date(d.getFullYear() + 1, 0, 1).getTime();
+        nyTimer = setTimeout(() => { nyTimer = 0; nyMoment(nyAt); }, nyAt - d.getTime() + 50);
+    }
+    // Never over what somebody watches or reads: a frame, full screen, picture in picture, OBS, a pop-out, embed, overlay
+    // or studio page.
+    function nyPlace() {
+        try { if (window.top !== window.self) return false; } catch { return false; }
+        if (document.fullscreenElement || document.webkitFullscreenElement || document.pictureInPictureElement || window.obsstudio) return false;
+        return !/^\/(?:popout|embed|overlay|studio|obs)(?:[/.]|$)/i.test(loc().pathname || '/');
+    }
+    // `at`: the midnight a timer waited for (0 for a page opened or shown on 01-01). → true when the moment played.
+    function nyMoment(at) {
+        // This page had its moment: every later caller skips the day's drift too.
+        if (nyPlayed) return true;
+        const d = new Date();
+        if (season() !== 'new-year') return false;
+        if (d.getMonth() === 11) { nyArm(); return false; }
+        // 01-01 only: a season mark kept from then (a paint record, a tab never hidden) is not New Year on another 1st.
+        if (document.hidden || d.getMonth() !== 0 || d.getDate() !== 1) return false;
+        // A first look or a tab shown in the 50 ms before the midnight timer wakes is that timer's call: the full moment.
+        if (!at && nyTimer && d.getTime() >= nyAt) { clearTimeout(nyTimer); nyTimer = 0; at = nyAt; }
+        const el = navMarks().find((m) => m.isConnected && stylesReady(m));
+        if (!el || !nyPlace()) return false;
+        const year = String(d.getFullYear());
+        try { const ls = window.localStorage; if (ls.getItem(NY_KEY) === year) return false; ls.setItem(NY_KEY, year); } catch { return false; }
+        // There at midnight (not a device that slept over it, not a later visit): the full moment, the words shown.
+        const live = at > 0 && Date.now() - at < 60000;
+        const bar = el.closest('.openvibe-navbar,header,nav') || el, rb = bar.getBoundingClientRect();
+        const inView = rb.bottom > 0 && rb.height > 0;
+        const m = motion(el);
+        if (m === 'full' && inView) nyBurst(rb, !live);
+        // Calm reduces, only Off removes: no bursts, but the day's three slow sparks, as on every other day of the season
+        // (the callers skip the drift when the moment played).
+        else if (m === 'calm' && inView) fallOnce(el);
+        nySay(el, `Happy New Year ${year}`, live && inView);
+        nyPlayed = true;
+        return true;
+    }
+    function nyBurst(rb, small) {
+        const box = document.createElement('div'); box.className = 'ovm-fw'; box.setAttribute('aria-hidden', 'true');
+        document.body.appendChild(box);
+        // Inside the bar's own band (never over the page below it), one shared clock: every spark one animation of the same
+        // length, its burst's start placed inside it.
+        const all = small ? 3 : 4, R = small ? 13 : Math.min(24, rb.height * 0.4), y = rb.top + rb.height / 2, E = 'cubic-bezier(.2,.7,.3,1)';
+        const colors = ['#ffd76a', '#fff3c4', '#ff9ec7', '#9be7ff'];
+        (small ? [0.3, 0.62, 0.46] : [0.24, 0.52, 0.78, 0.38]).forEach((fx, b) => {
+            const t0 = b * 0.75, at = (p) => Math.min(1, (t0 + p * 1.6) / all), x = Math.round(rb.left + fx * rb.width);
+            for (let k = 0; k < 10; k++) {
+                const a = (k / 10 + b * 0.05) * 2 * Math.PI, dx = Math.round(Math.cos(a) * R), dy = Math.round(Math.sin(a) * R * 0.8);
+                const s = document.createElement('i');
+                s.style.cssText = `left:${x}px;top:${Math.round(y)}px;background:${colors[(b + k) % colors.length]}`;
+                box.appendChild(s);
+                if (typeof s.animate === 'function') s.animate([{ offset: 0, opacity: 0, transform: 'scale(.3)' }, { offset: at(0), opacity: 0, transform: 'scale(.3)', easing: E },
+                    { offset: at(0.12), opacity: 1 }, { offset: at(0.7), opacity: 1, transform: `translate(${dx}px,${dy}px)` },
+                    { offset: at(1), opacity: 0, transform: `translate(${dx}px,${dy + 4}px) scale(.5)` }, { offset: 1, opacity: 0, transform: `translate(${dx}px,${dy + 4}px) scale(.5)` }], { duration: all * 1000, fill: 'forwards' });
+            }
+        });
+        setTimeout(() => box.remove(), all * 1000 + 200);
+    }
+    // The words: shown for a moment where the site's name is, or for screen readers only; said once (a live region whose
+    // text arrives after it is in the page).
+    function nySay(el, text, show) {
+        const p = document.createElement('div'); p.className = show ? 'ovm-ny' : 'ovm-sr'; p.setAttribute('role', 'status');
+        if (show) {
+            const r = el.getBoundingClientRect(), left = Math.round(r.right + 6);
+            p.style.cssText = `left:${left}px;top:${Math.round(r.top + r.height / 2)}px;max-width:calc(100vw - ${left + 8}px)`;
+        }
+        document.body.appendChild(p);
+        setTimeout(() => { p.textContent = text; }, 100);
+        setTimeout(() => p.remove(), 6500);
     }
     const bound = new WeakSet();
     function track(el) {
@@ -317,7 +419,7 @@
             }));
         } catch { io = null; }
         try { rm = window.matchMedia('(prefers-reduced-motion: reduce)'); rm.addEventListener('change', updateAll); } catch { rm = null; }
-        document.addEventListener('visibilitychange', updateAll);
+        document.addEventListener('visibilitychange', () => { updateAll(); if (!document.hidden && season() === 'new-year') nyMoment(0); });
         mount();
         hookNav();
         scheduleFlourish();

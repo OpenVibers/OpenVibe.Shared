@@ -110,8 +110,8 @@ const CASES = [
     { label: 'a custom theme', day: DEC29, store: { ov_theme: { id: 'mine', custom: true, variables: { ...DEFAULT_VARS, '--bg-primary': '#101418', '--accent': '#ff00aa' }, at: 1 } }, want: { accent: '#ff00aa', bg: rgb('#101418') } },
     { label: 'seasons off', day: DEC29, store: { ov_display: { seasonal: 'off', at: 1 } }, want: VIBE },
     { label: 'larger text and OLED', day: DEC29, store: { ov_display: { text: '125', oled: 'on', at: 1 } }, want: { accent: FROST.accent, bg: 'rgb(0, 0, 0)', size: '20px' } },
-    // The page and its stylesheet from the season's last second; the first day after it, the same page again.
-    { label: 'the first day after a season, yesterday\'s page and stylesheet', day: at(2026, 12, 31, 23, 59, 58), next: at(2027, 1, 1, 0, 0, 1), want: VIBE },
+    // The page and its stylesheet from the season's last second (New Year's, 01-01); the first day after it, the same page again.
+    { label: 'the first day after a season, yesterday\'s page and stylesheet', day: at(2027, 1, 1, 23, 59, 58), next: at(2027, 1, 2, 0, 0, 1), want: VIBE },
     { label: 'theme-first.js blocked', day: DEC29, store: { ov_theme: { id: 'forest', at: 1 } }, block: true, want: FROST, end: { accent: '#4ade80', bg: rgb('#0a120a') } },
 ];
 

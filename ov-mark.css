@@ -34,14 +34,19 @@ a:active>.ov-mark .m,button:active>.ov-mark .m,.ov-mark:active .m{transform:scal
 .ov-mark[data-tone=ink]{--ovm-o:currentColor;--ovm-v:currentColor}
 .ov-mark[data-tone=white]{--ovm-o:#fff;--ovm-v:#fff}
 /* The season: the O is a pumpkin in October (states below still colour it). */
-.ov-mark .sh,.ov-mark .sw2{display:none}
-html[data-ov-season-mark=halloween] .ov-mark .sh,html[data-ov-season-mark=winter] .ov-mark .sw2{display:inline}
+.ov-mark .sh,.ov-mark .sw2,.ov-mark .sny{display:none}
+html[data-ov-season-mark=halloween] .ov-mark .sh,html[data-ov-season-mark=winter] .ov-mark .sw2,html[data-ov-season-mark=new-year] .ov-mark .sny{display:inline}
 /* As weak as the base rule, so a state, a tone or a page's own colour (a brand page) wins over the season. */
 :where(html[data-ov-season-mark=halloween]) .ov-mark{--ovm-o:#f97316}
 .ov-mark .ss{fill:none;stroke:#5fae3c;stroke-width:4.4;stroke-linecap:round}
 .ov-mark .sl{fill:#7fd04e;transform-box:fill-box;transform-origin:0 80%}
 .ov-mark .sc{fill:none;stroke:#f4fbff;stroke-width:5.6;stroke-linecap:round}
 .ov-mark .sd{fill:#f4fbff}
+/* New Year (12-30): a sparkler on the O; its star twinkles with the intro and the flourish, and stands still under Calm. */
+.ov-mark .sks{fill:none;stroke:#b8a27a;stroke-width:2.6;stroke-linecap:round}
+.ov-mark .sk,.ov-mark .skd{fill:#ffd76a;transform-box:fill-box;transform-origin:center}
+html[data-ov-season-mark] .ov-mark[data-ovm-intro] .sk,.ov-mark[data-ovm-flourish] .sk,.ov-mark[data-ovm-flourish] .skd{animation:ovmSpark .5s ease-in-out .5s 3}
+html[data-ov-motion=reduced] .ov-mark .sny *{animation-duration:9s!important}
 /* Hover and focus: the V leans back and the O hops. */
 a:hover>.ov-mark:not([data-state]) .vg,button:hover>.ov-mark:not([data-state]) .vg,.ov-mark:not([data-state]):hover .vg,a:focus-visible>.ov-mark:not([data-state]) .vg{animation:ovmLean .62s ease-out 1}
 a:hover>.ov-mark:not([data-state]) .og,button:hover>.ov-mark:not([data-state]) .og,.ov-mark:not([data-state]):hover .og,a:focus-visible>.ov-mark:not([data-state]) .og{animation:ovmHopO .62s ease-out 1}
@@ -134,10 +139,18 @@ html[data-ov-season-mark] .ov-mark[data-ovm-intro] .sl{animation:ovmLeaf .9s cub
 .ovm-fall{position:fixed;width:0;height:0;pointer-events:none;z-index:10010}
 .ovm-fall i{position:absolute;left:-4px;top:-4px;width:9px;height:9px;border-radius:0 70% 0 70%;opacity:0;animation:ovmFall 3s cubic-bezier(.3,.1,.5,1) forwards}
 html[data-ov-season-mark=winter] .ovm-fall i{width:6px;height:6px;border-radius:50%}
+html[data-ov-season-mark=new-year] .ovm-fall i{width:4px;height:4px;border-radius:50%;box-shadow:0 0 4px #ffd76a}
+/* New Year's midnight: the bursts in the bar, the words where the site's name is (ov-mark.js nyMoment). */
+.ovm-fw{position:fixed;left:0;top:0;width:0;height:0;pointer-events:none;z-index:10010}
+.ovm-fw i{position:absolute;width:4px;height:4px;margin:-2px 0 0 -2px;border-radius:50%;opacity:0;box-shadow:0 0 5px #ffd76a}
+.ovm-ny{position:fixed;z-index:10011;transform:translateY(-50%);box-sizing:border-box;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:3px 10px;border-radius:999px;font-size:13px;font-weight:600;line-height:1.3;background:var(--bg-card,#0f1c2b);color:var(--text-primary,#eef1f6);border:1px solid var(--border,#1c2b3d);pointer-events:none;opacity:0;animation:ovmNy 6s ease forwards}
+.ovm-sr{position:fixed;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+@keyframes ovmNy{0%{opacity:0}8%,85%{opacity:1}100%{opacity:0}}
+@keyframes ovmSpark{0%,100%{transform:none;opacity:1}50%{transform:scale(.55) rotate(45deg);opacity:.6}}
 @keyframes ovmLeaf{from{transform:scale(0) rotate(-50deg)}to{transform:none}}
 @keyframes ovmWiggle{0%,100%{transform:none}25%{transform:rotate(-18deg)}60%{transform:rotate(12deg)}}
 @keyframes ovmTwinkle{0%,100%{opacity:1}50%{opacity:.3}}
 @keyframes ovmFall{0%{opacity:0;transform:none}12%{opacity:1}72%{opacity:1;transform:translate(var(--x),var(--y)) rotate(var(--r))}100%{opacity:0;transform:translate(var(--x),var(--y)) rotate(var(--r))}}
-html[data-ov-motion=off] .ov-mark:not([data-fx-demo] *) *{animation-iteration-count:1!important}html[data-ov-motion=off] .ovm-fall{display:none}
+html[data-ov-motion=off] .ov-mark:not([data-fx-demo] *) *{animation-iteration-count:1!important}html[data-ov-motion=off] .ovm-fall,html[data-ov-motion=off] .ovm-fw{display:none}html[data-ov-motion=off] .ovm-ny{animation:none;opacity:1}
 .ov-busy{cursor:progress;pointer-events:none}
 .ov-busy-mark{display:inline-block;vertical-align:-.2em;margin-right:.45em;flex:none}
