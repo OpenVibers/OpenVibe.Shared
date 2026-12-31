@@ -1407,14 +1407,20 @@ or `brand` from the shared registries. IDs in `order` come first. The default or
 GitHub, Discord and All apps have the IDs `github`, `discord` and `all`. A sideways wheel or Shift+wheel moves the row.
 Vertical scrolling belongs to the page. Focusing a link glides it to the center by the shortest route, or centers it immediately with motion Off.
 The buttons beside the name step one app at a time, and Pause stops the drift until it is pressed again. They appear once
-the script runs; without it the row scrolls natively. The device's reduced-motion setting counts only when motion is Auto.
+the script runs (on a `data-pose` row, from the first frame); without scripting the row scrolls natively. The device's reduced-motion setting counts only when motion is Auto.
 The row steps on by itself only while someone is there: the first 8 seconds after opening, or a pointer, touch,
 scroll, wheel or key in the last 8 seconds. Then it finishes its step and rests on the app it shows, with nothing
 running; the next sign of a person starts it again at once. Off the screen and in a background tab it does nothing.
 
 Include `ov-icons.css` and `ov-app-row.css` in the head and defer `ov-app-row.js`, using `serve.url()` for
-each asset. The script mounts server-rendered rows automatically. For a row inserted later,
-`window.OVAppRow.mount(rowElement)` returns a function that releases its listeners and restores native scrolling.
+each asset. The script mounts server-rendered rows automatically. A row of 15 apps or more is marked `data-pose`: from
+the first frame the stylesheet shows it as the script will draw it (the first app in the middle and larger, its name and
+the buttons), so nothing moves when the script mounts it; without scripting it stays a plain scroller, and a row its script has
+not mounted 8 seconds after it appeared becomes one too. Before the script, its buttons are out of the Tab order (where the
+browser cannot do that they appear with the script), and a key that focuses one of its apps makes it a plain scroller while
+the focus is there, so the browser brings that app into view; mounted, the focused app moves to the middle. For a row inserted later,
+`window.OVAppRow.mount(rowElement)` returns a function that releases its listeners and restores native scrolling (a
+released `data-pose` row loses the mark).
 
 **Chat's AI viewer disclosure.** The server subpath `openvibe-shared/chat-ai-mark` and the paired
 browser asset `/shared/chat-ai-mark-client.js` (`window.ovChatAiMark`) use the same implementation.

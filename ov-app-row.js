@@ -140,7 +140,8 @@
             stop();
             width = newWidth;
             step = newStep;
-            const needed = Math.ceil(width / (2 * step)) + 1;
+            // A row in its first pose (ov-app-row.css) has --row-k apps on the left already: as many copies, so nothing moves.
+            const needed = Math.max(Math.ceil(width / (2 * step)) + 1, parseInt(getComputedStyle(row).getPropertyValue('--row-k'), 10) || 0);
             if (needed !== padding) {
                 lit.forEach((i) => resetCell(cells[i]));
                 lit = [];
@@ -407,6 +408,8 @@
             if (count > 1) captions[1].firstElementChild.textContent = captions[1].lastElementChild.textContent = '';
             row.removeAttribute('data-fade');
             if (pause) pause.removeAttribute('aria-pressed');
+            // Released, the row scrolls natively: its first pose (ov-app-row.css, until data-mounted) would clip it again.
+            row.removeAttribute('data-pose');
             delete row.dataset.mounted;
             mounted.delete(row);
         }
