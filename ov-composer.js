@@ -1946,12 +1946,31 @@
         let mine = null, making = false;
         const running = new Set();   // `${person} ${tool}` with a run out: a second press never pays twice
         const late = new Map();      // an answer that came after the person moved on, shown when they open that tool again
+        // One key for one run (the owner, audit 12-24), as ov-run.js and ov-session.js send a start. When a run's answer is
+        // lost (a dropped connection, a 502 on the way back) and the same person presses Run again on the same tool with
+        // the same input, the same key goes along, so Tools answers with the run it already did (Idempotent-Replayed)
+        // instead of running, and charging, a second one. An answer that comes back (any state), a plain refusal (4xx), or
+        // another input, tool or account makes a new key. Kept in memory for this box only.
+        const sent = new Map();      // slot → { sig, key }
+        const keyFor = (slot, value) => {
+            const sig = JSON.stringify(value);
+            let s = sent.get(slot);
+            if (!s || s.sig !== sig) {
+                s = { sig, key: `ovt-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}${Math.random().toString(36).slice(2, 10)}` };
+                sent.delete(slot); sent.set(slot, s); if (sent.size > 20) sent.delete(sent.keys().next().value);
+            }
+            return s;
+        };
+        const settled = (slot, s, status, j) => {
+            if (sent.get(slot) !== s) return;
+            if ((j && typeof j.state === 'string') || (status >= 400 && status < 500 && ![408, 425, 429].includes(status))) sent.delete(slot);
+        };
         /** A request as the person signed in now; `as` (a subject) refuses it before it is sent when the account changed. */
         const asMe = async (path, init = {}, as = null) => {
             const t = token(), sub = personOf(t);
             if (!t || !sub) throw new Error('Sign in to use the tools people make.');
             if (as && sub !== as) throw new Error('You switched accounts: open the tool again.');
-            const r = await ovFetch(base + path, { ...init, credentials: 'omit', headers: { accept: 'application/json', authorization: `Bearer ${t}`, ...(init.body ? { 'content-type': 'application/json' } : {}) } });
+            const r = await ovFetch(base + path, { ...init, credentials: 'omit', headers: { accept: 'application/json', authorization: `Bearer ${t}`, ...(init.body ? { 'content-type': 'application/json' } : {}), ...(init.headers || {}) } });
             const j = await r.json().catch(() => null);
             return { r, j, sub, said: String((j && ((j.error && (j.error.detail || j.error.title)) || j.detail || j.title)) || `It did not work (${r.status})`).slice(0, 300) };
         };
@@ -2140,10 +2159,18 @@
                 const missing = [...req].filter((k) => keys.includes(k) && value[k] === undefined);
                 if (missing.length) { say2(`Fill in ${missing.map((k) => (props[k] && props[k].title) || human(k)).join(', ')}.`); return; }
                 if (d.made) { runMade(d, value, at, go, slot); return; }
-                go.disabled = true; go.textContent = 'Running…'; say2('');
+                // The key rides in the body (tools.run-request@1 idempotency_key): the Frame lets only Content-Type and
+                // Accept through, and passes the body on as it is. A run of this tool still out: no second one beside it.
+                if (running.has(slot)) { say2('It is still running. Try again in a moment.'); return; }
+                const once = keyFor(slot, value);
+                running.add(slot); go.disabled = true; go.textContent = 'Running…'; say2('');
                 try {
-                    const r = await ovFetch(`${base}/tools/${encodeURIComponent(d.id)}/run`, { method: 'POST', credentials: 'omit', headers: { 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify({ input: value, wait_ms: 20000 }) });
-                    const j = await r.json().catch(() => null);
+                    let r, j;
+                    try {
+                        r = await ovFetch(`${base}/tools/${encodeURIComponent(d.id)}/run`, { method: 'POST', credentials: 'omit', headers: { 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify({ input: value, wait_ms: 20000, idempotency_key: once.key }) });
+                        j = await r.json().catch(() => null);
+                        settled(slot, once, r.status, j);
+                    } finally { running.delete(slot); }
                     go.disabled = false; go.textContent = 'Run';
                     if (at !== view) return;
                     if (j && j.state === 'succeeded') { answer(d, toolAnswer(j.result)); return; }
@@ -2159,9 +2186,11 @@
         /** One run of a made tool as the person who opened it: one at a time, and an answer that comes late is kept. */
         async function runMade(d, value, at, go, slot) {
             if (running.has(slot)) { say2('It is still running: its answer comes here.'); return; }
+            const once = keyFor(slot, value);
             running.add(slot); go.disabled = true; go.textContent = 'Running…'; say2('');
             try {
-                const m = await asMe(`/made-tools/${encodeURIComponent(d.id)}/run`, { method: 'POST', body: JSON.stringify({ input: value }) }, d.as);
+                const m = await asMe(`/made-tools/${encodeURIComponent(d.id)}/run`, { method: 'POST', headers: { 'idempotency-key': once.key }, body: JSON.stringify({ input: value }) }, d.as);
+                settled(slot, once, m.r.status, m.j);
                 const ok = m.j && m.j.state === 'succeeded';
                 if (ok && at !== view) { late.set(slot, toolAnswer(m.j.result)); if (late.size > 20) late.delete(late.keys().next().value); }
                 if (at !== view) return;
