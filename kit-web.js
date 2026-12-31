@@ -104,13 +104,14 @@
                 const hit = addedScroller(records);
                 if (hit) { watchFound(hit); return; }
                 if (watchFullTimer) return;
+                // At most WATCH_FULL_MS away: a clock set back while the watch waits must not hold the read off for as long.
                 watchFullTimer = setTimeout(() => {
                     watchFullTimer = 0;
                     if (!scrollWatch) return;
                     watchFullAt = Date.now();
                     const whole = wholeScroller();
                     if (whole) watchFound(whole);
-                }, Math.max(0, watchFullAt + WATCH_FULL_MS - Date.now()));
+                }, Math.min(WATCH_FULL_MS, Math.max(0, watchFullAt + WATCH_FULL_MS - Date.now())));
             });
             scrollWatch.observe(document.documentElement, { childList: true, subtree: true });
         } catch { /* late strips stay native */ }
