@@ -814,7 +814,7 @@ have its `@view-transition` opt-in before it first renders):
 <script src="/shared/soft.js"></script>
 ```
 
-It prefetches a same-origin link on intent — pointer down, or 80 ms of hover on a computer — and never on Save-Data or a
+It prefetches a same-origin link on intent — pointer down, or 80 ms of hover on a computer — and never on Save-Data (or Data: Saver; Data: Full lifts Save-Data) or a
 2G/3G connection, never sign-in/out, auth/API, a download, a query URL, an in-page anchor or `data-ov-no-prefetch`, at
 most four at a time. Chrome/Edge get a `conservative` Speculation Rule for the press (the navbar's cross-site
 `[data-ov-net-link]` warm-up is kept); other browsers use `<link rel=prefetch>`, and no prerender is ever added. The
@@ -840,8 +840,9 @@ OpenVibe.Live's public/js/ov-loader.js so every OpenVibe site loads its code the
                             → a page while its route loads: hidden (keeping its space) until its styles and code are in;
                               route-transition.js (loaded on the first move) adds the top bar, a "Loading <label>…" line
                               after 150 ms with the phase, and the fade-in. rt.status(text) changes that line.
-  rt.prefetch('channel')    → download only (link rel=prefetch), never execute; skipped on Save-Data, 2g and < 2 GB
-                              of memory, and within a budget (count, and bytes where sizes are known).
+  rt.prefetch('channel')    → download only (link rel=prefetch), never execute; skipped on Save-Data or Data: Saver
+                              (Full lifts Save-Data), 2g and < 2 GB of memory, and within a budget (count, and bytes
+                              where sizes are known).
   rt.nextRoute() / rt.gen() / rt.isCurrent(gen)
                             → route generations: a loader that awaited something can tell whether the visitor moved on.
   rt.scope()                → timers, listeners, observers, fetches (AbortSignal) and child scopes owned by the current
@@ -1449,7 +1450,7 @@ rt.boot({ initial: ['player'] });     // adopt the server's tags, load these, pr
 - **Loading.** `load(name)` puts in the feature's fragment first, then its dependencies, then its stylesheets and scripts (injected together, run in order), then calls `after` once. It fires `ov:feature` (and `ov:fragment` on the section). One promise per feature; tags already in the document count as loaded. `route(path)` loads every feature its routes name. `loadScript(src, { integrity, crossOrigin })` and `loadStyle(href)` load single files once, another origin's included.
 - **Transactional groups.** A feature is loaded only when every script loaded. When one fails, the attempt's own stylesheets leave the document (unless another feature wants them), the failed tag is removed, no hook runs, and a retry fetches only what is missing. A script that ran is never fetched or run again. A missing stylesheet never blocks: it waits at most 4 s.
 - **Route scopes.** `nextRoute()` starts a generation (`gen()`, `isCurrent(gen)`) and ends the previous route's scope. `scope()` owns `interval`, `timeout`, `listen`, `observe`, `onDispose`, `fetch` (its `signal` aborts when the route ends) and `child()` scopes for one component. Anything registered on an ended scope is refused and counted, never left running (`debug: true` also warns).
-- **Prefetch.** `prefetch(name)` and `prefetchRoute(path)` download without running (`link rel=prefetch`). Hover, focus and touch on in-site links prefetch their route. They skip Save-Data, 2g and devices under 2 GB of memory, and stop at the budget: a count, and bytes where `sizes` are known.
+- **Prefetch.** `prefetch(name)` and `prefetchRoute(path)` download without running (`link rel=prefetch`). Hover, focus and touch on in-site links prefetch their route. They skip Save-Data (and Data: Saver; Data: Full lifts Save-Data), 2g and devices under 2 GB of memory, and stop at the budget: a count, and bytes where `sizes` are known.
 - **Diagnostics.** `diagnostics()` lists loaded, loading and failed features, failed and rolled-back assets, duplicate tags in the document, late registrations, what the current scope holds and the prefetch budget spent. `leaks()` returns the problems as sentences, or `[]`. Browser smoke tests can compare them across navigations.
 - **Ready (next release).** A feature may name `ready`, a global its scripts define (`ready: 'loadHome'`). A tag the server sent counts as loaded even when it failed, so when `ready` is still missing after the scripts "loaded", they are fetched once more; still missing fails the feature (`feature.not_ready`) and the route shows its retry box instead of rendering against a missing script (12-11, Live's "loadHome is not defined").
 - **Also:** `installStubs()` (global functions that load their feature, then call the real one, for inline handlers) and `showRouteError(pageId, err, retry)` (a retry box built from DOM nodes).

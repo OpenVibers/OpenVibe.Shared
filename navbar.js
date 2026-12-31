@@ -1951,13 +1951,23 @@
     // most 24 a page), so the next page is already here when it is pressed. Never sign-in, sign-out, API, a download,
     // a new tab, a link that opts out (data-no-prefetch, rel=nofollow), or the page itself; not on a saving connection.
     const _prefetched = new Set();
+    // Not now: a saving connection, or the person's Data choice (html[data-ov-data], theme-loader.js) asked at each call:
+    // Saver holds every fetch ahead as Save-Data does; Full lifts Save-Data (a 2G link still waits).
+    function savingData(slow) {
+        try {
+            const pick = document.documentElement && document.documentElement.getAttribute('data-ov-data');
+            if (pick === 'saver') return true;
+            const c = root.navigator && root.navigator.connection;
+            return !!c && ((!!c.saveData && pick !== 'full') || slow.test(String(c.effectiveType || '')));
+        } catch { return true; }   // a hint only: in doubt, nothing ahead
+    }
     function prefetchHere(a, u) {
         try {
             if (_prefetched.size >= 24 || a.target === '_blank' || a.hasAttribute('download') || a.hasAttribute('data-no-prefetch') || /\bnofollow\b/.test(a.rel || '')) return;
             if (/^\/(auth|api|internal|logout|login|signout|sign-out)\b/i.test(u.pathname) || /logout|sign-?out/i.test(u.pathname)) return;
             const key = u.pathname + u.search;
             if (key === root.location.pathname + root.location.search || _prefetched.has(key)) return;
-            const c = root.navigator && root.navigator.connection; if (c && (c.saveData || /2g/.test(String(c.effectiveType || '')))) return;
+            if (savingData(/2g/)) return;
             _prefetched.add(key);
             const l = document.createElement('link'); l.rel = 'prefetch'; l.href = u.href; l.as = 'document'; document.head.appendChild(l);
         } catch { /* a hint only */ }
@@ -3267,8 +3277,8 @@
         }
     }
     function warmMenuLater() {
-        try { const c = root.navigator && root.navigator.connection; if (c && (c.saveData || /(^|-)2g$/.test(c.effectiveType || ''))) return; } catch { /* */ }
-        const go = () => warmMenu();
+        // Asked at idle, when it would fetch: Saver may be picked while it waits.
+        const go = () => { if (!savingData(/(^|-)2g$/)) warmMenu(); };
         if (typeof root.requestIdleCallback === 'function') root.requestIdleCallback(go, { timeout: 8000 }); else setTimeout(go, 6000);
     }
     /** The OpenVibe menu (search.js, loaded on first use): search, every site and every tool. tab: 'you' | 'sites' | 'tools'. */

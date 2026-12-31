@@ -75,7 +75,7 @@ function element(tag) {
 }
 
 function browser({ rules = true, transitions = true, motion = 'full', externalRules = false, connection = null,
-    marks = false, storage = null, hover = false, reduced = false } = {}) {
+    marks = false, storage = null, hover = false, reduced = false, data = null } = {}) {
     const head = element('head');
     head.appendChild = function (el) {
         if (el.parentNode) el.remove();
@@ -106,6 +106,9 @@ function browser({ rules = true, transitions = true, motion = 'full', externalRu
         dispatch(type, event = {}) { for (const fn of doc.listeners[type] || []) fn(Object.assign({ button: 0 }, event)); },
     };
     doc.documentElement.attrs = { 'data-ov-motion': motion };
+    if (data) doc.documentElement.attrs['data-ov-data'] = data;
+    // The page's attribute watchers, held so a test can say "this attribute changed".
+    const observers = [];
     if (externalRules) {
         const external = element('script');
         external.type = 'speculationrules';
@@ -129,13 +132,19 @@ function browser({ rules = true, transitions = true, motion = 'full', externalRu
         listeners: {},
         dispatch(type, event = {}) { for (const fn of ctx.listeners[type] || []) fn(event); },
         setTimeout, clearTimeout,
+        MutationObserver: class { constructor(fn) { this.fn = fn; } observe(el, o) { observers.push({ fn: this.fn, names: (o && o.attributeFilter) || [] }); } },
     };
     if (transitions) ctx.CSSViewTransitionRule = function CSSViewTransitionRule() {};
     ctx.window = ctx;
     ctx.globalThis = ctx;
     vm.createContext(ctx);
     vm.runInContext(SRC, ctx);
-    return { ctx, doc, head, storage: store };
+    // Set (or, with null, remove) an attribute on <html> and tell the watchers of that attribute.
+    const mark = (name, value) => {
+        if (value == null) delete doc.documentElement.attrs[name]; else doc.documentElement.attrs[name] = value;
+        for (const o of observers) if (o.names.includes(name)) o.fn([{ attributeName: name }]);
+    };
+    return { ctx, doc, head, storage: store, mark };
 }
 
 const link = (href, attrs = {}) => { const a = element('a'); a.setAttribute('href', href); for (const [k, v] of Object.entries(attrs)) a.setAttribute(k, v); return a; };
@@ -234,6 +243,38 @@ const prefetches = (doc) => doc.head.children.filter((el) => el.rel === 'prefetc
     {
         const { doc } = browser({ connection: { effectiveType: '4g' } });
         assert.ok(rulesIn(doc), 'a fast connection gets the rule set');
+    }
+
+    // The person's Data choice (html[data-ov-data]): Saver is a data saver here too, Full lifts Save-Data (2G/3G still
+    // wait), and a pick on an open page takes the rule set away or puts it back.
+    {
+        const fetches = async (data, connection) => {
+            const { doc } = browser({ rules: false, connection, hover: true, data });
+            press(doc, link('/two'));
+            hoverIn(doc, link('/three'));
+            await wait(120);
+            return prefetches(doc).length;
+        };
+        assert.strictEqual(await fetches('saver', { effectiveType: '4g' }), 0, 'Saver: no prefetch on a fast link');
+        assert.strictEqual(await fetches('saver', null), 0, 'Saver: none where the browser tells nothing');
+        assert.strictEqual(await fetches('full', { saveData: true, effectiveType: '4g' }), 2, 'Full lifts Save-Data: the press and the hover');
+        assert.strictEqual(await fetches('full', { effectiveType: '3g' }), 0, 'Full: a 3G link still waits');
+        assert.strictEqual(await fetches(null, { saveData: true }), 0, 'Auto follows the browser');
+        assert.strictEqual(rulesIn(browser({ data: 'saver', connection: { effectiveType: '4g' } }).doc), null, 'Saver: no rule set');
+        assert.ok(rulesIn(browser({ data: 'full', connection: { saveData: true, effectiveType: '4g' } }).doc), 'Full under Save-Data: the rule set');
+
+        const b = browser({ connection: { effectiveType: '4g' } });
+        assert.ok(rulesIn(b.doc), 'Auto on a fast link: the rule set');
+        b.mark('data-ov-data', 'saver');
+        assert.strictEqual(rulesIn(b.doc), null, 'Saver picked on an open page takes it away');
+        b.mark('data-ov-data', null);
+        assert.ok(rulesIn(b.doc), 'and Auto puts it back');
+        b.ctx.HTMLScriptElement = { supports: () => false };
+        b.mark('data-ov-data', 'saver');
+        hoverIn(b.doc, link('/four'));
+        press(b.doc, link('/five'));
+        await wait(120);
+        assert.strictEqual(prefetches(b.doc).length, 0, 'Saver picked on an open page: the next press and hover fetch nothing');
     }
 
     // At most four in flight; a finished fetch frees its slot.

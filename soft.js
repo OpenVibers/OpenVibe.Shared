@@ -86,11 +86,15 @@
     }
 
     // A data saver or a slow mobile connection never gets a speculative fetch: the page would arrive either way.
+    // The person's Data choice (html[data-ov-data], theme-loader.js) comes first: Saver acts as Save-Data, Full lifts
+    // Save-Data (a 2G or 3G link still waits).
     function frugal() {
+        const pick = html && html.getAttribute ? html.getAttribute('data-ov-data') : null;
+        if (pick === 'saver') return true;
         let c = null;
         try { c = (root.navigator && (root.navigator.connection || root.navigator.mozConnection || root.navigator.webkitConnection)) || null; } catch { c = null; }
         if (!c) return false;
-        if (c.saveData) return true;
+        if (c.saveData && pick !== 'full') return true;
         return /(^|-)[23]g$/.test(String(c.effectiveType || ''));
     }
     // Hover is a computer's signal; a finger's pointerdown is handled everywhere.
@@ -358,6 +362,8 @@
     applyRules();
     // theme-loader.js may set the motion attribute after this script, and the Look panel may change it later.
     try { if (typeof MutationObserver === 'function' && html) new MutationObserver(applyStyle).observe(html, { attributes: true, attributeFilter: ['data-ov-motion'] }); } catch { /* */ }
+    // A Data pick on an open page (the Look panel): Saver takes the rule set away at once, Full or Auto puts it back.
+    try { if (typeof MutationObserver === 'function' && html) new MutationObserver(applyRules).observe(html, { attributes: true, attributeFilter: ['data-ov-data'] }); } catch { /* */ }
     try { const rm = root.matchMedia && root.matchMedia('(prefers-reduced-motion: reduce)'); if (rm && rm.addEventListener) rm.addEventListener('change', applyStyle); } catch { /* */ }
     if (doc.readyState === 'loading') doc.addEventListener('DOMContentLoaded', applyStyle, { once: true });
     else applyStyle();

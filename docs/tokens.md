@@ -88,7 +88,7 @@ device and on the account:
 | `font` | `default`, `readable` | Atkinson Hyperlegible or Verdana or Tahoma, with more letter, word and line spacing |
 | `colors` | `default`, `cb-safe` | success, warning and danger in Okabe-Ito blue, yellow and vermillion (light and dark halves) |
 | `oled` | `off`, `on` | true black backgrounds when the theme is dark |
-| `data` | `auto`, `full`, `saver` | `html[data-ov-data]`: `saver` shows still art instead of previews and loads no video before a tap (as if the browser's Save-Data were on); `full` plays previews even under Save-Data; `auto` follows the browser. The card previews of the Feed, the kit and every site (`ov-card-preview.js`) and the player all follow it, and a pick reaches a page that is already open. Kept with the other display settings, on the account too (Network's display record) |
+| `data` | `auto`, `full`, `saver` | `html[data-ov-data]`: `saver` shows still art instead of previews and loads no video before a tap (as if the browser's Save-Data were on); `full` plays previews even under Save-Data; `auto` follows the browser. The card previews of the Feed, the kit and every site (`ov-card-preview.js`) and the player all follow it, and so do the pages and scripts fetched ahead (`boost.js`, the navbar's link and menu warm-up, `soft.js`, `web-runtime.js`: Saver fetches nothing ahead, Full lifts Save-Data, a 2G link still waits), and a pick reaches a page that is already open. Kept with the other display settings, on the account too (Network's display record) |
 
 A native app reads the same object from `GET /api/themes/me/active` (`display`) and applies the same rules to its own
 tokens: the settings are data, not CSS.
