@@ -79,7 +79,7 @@ const near = `(() => { const f = document.getElementById('ov-footer'); scrollTo(
     const browser = await h.launch({ tmpDir: fs.mkdtempSync(path.join(os.tmpdir(), 'footer-fold-')) });
     const report = [];
     try {
-        for (const [width, guess] of [[390, 1060], [1280, 520]]) {
+        for (const [width, guess] of [[390, 1060], [1280, 485]]) {
             const ctx = await browser.newContext();
             const page = await h.openPage(browser, ctx, { width, height: 844, block: ['*://openvibe.network/*', '*://*.openvibe.network/*', '*://openvibe.report/*'] });
             const long = srv.base + '/p/long', other = srv.base + '/other';
