@@ -13,6 +13,10 @@
  *   const report = await checkHost('example.com', { fetch: authorizedFetch, approvedOrigins: [] });
  *   // { host, rows: [{ item, ok, detail }], missing: [...items], score: { passed, total } }
  *
+ * A run over many hosts asks each MCP server once (the shared Network server allows 60 requests a minute):
+ *   const reports = await checkHosts(hosts, { fetch: authorizedFetch, approvedOrigins: [NETWORK] });
+ *   // or, running hosts yourself: one `mcpProbes: new Map()` passed to every checkHost of the run
+ *
  * A row is ok only on positive evidence; a fetch that throws or answers unexpectedly is a failed row
  * with the reason in `detail`, never a crash — the matrix reports hosts as they are.
  */
@@ -408,10 +412,16 @@ function agentEvidence(res, body, origin) {
 }
 
 
-async function checkHost(host, { fetch: fetchImpl, mcp = true, approvedOrigins = [], timeoutMs = 8000 } = {}) {
-    if (typeof fetchImpl !== 'function') throw new TypeError('agent-check: an explicit fetch implementation is required');
+function hostBase(host) {
     const base = publicUrl('https://' + host + '/');
     if (typeof host !== 'string' || !base || base.pathname !== '/' || base.search || /[/?#\\\s]/.test(String(host))) throw new TypeError('agent-check: expected a host with optional port');
+    return base;
+}
+
+async function checkHost(host, { fetch: fetchImpl, mcp = true, approvedOrigins = [], timeoutMs = 8000, mcpProbes } = {}) {
+    if (typeof fetchImpl !== 'function') throw new TypeError('agent-check: an explicit fetch implementation is required');
+    if (mcpProbes !== undefined && !(mcpProbes instanceof Map)) throw new TypeError('agent-check: mcpProbes must be a Map made for one run');
+    const base = hostBase(host);
     if (!Array.isArray(approvedOrigins) || !Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 30000) {
         throw new TypeError('agent-check: expected approved HTTPS origins and a bounded timeout');
     }
@@ -423,12 +433,13 @@ async function checkHost(host, { fetch: fetchImpl, mcp = true, approvedOrigins =
         trusted.add(item.origin);
     }
 
-    const request = (first, { method = 'GET', headers = {}, body, redirects = false, httpUpgrade = false, wantId, pinnedOrigin, maxBody } = {}) =>
+    const request = (first, { method = 'GET', headers = {}, body, redirects = false, httpUpgrade = false, wantId, pinnedOrigin, maxBody, seen } = {}) =>
         limited(async (signal) => {
             let url = first;
             for (let hop = 0; hop <= 3; hop++) {
                 const allowed = url.protocol === 'https:' && trusted.has(url.origin) && (!pinnedOrigin || pinnedOrigin === url.origin);
                 const upgrade = httpUpgrade && hop === 0 && url.protocol === 'http:' && url.hostname === base.hostname;
+                seen?.set(url.origin, trusted.has(url.origin));
                 if (!allowed && !upgrade) throw new Error('destination is not independently approved; not contacted');
                 const res = await fetchImpl(url.href, { method, headers, body, signal, redirect: 'manual', credentials: 'omit' });
                 if (!res || !Number.isInteger(res.status) || res.redirected || (res.url && res.url !== url.href)) {
@@ -438,6 +449,7 @@ async function checkHost(host, { fetch: fetchImpl, mcp = true, approvedOrigins =
                 if (REDIRECT.has(res.status) && redirects) {
                     cancelBody(res);
                     const next = publicUrl(headerOf(res, 'location'), url);
+                    if (next) seen?.set(next.origin, trusted.has(next.origin));
                     if (method === 'POST' && res.status !== 307 && res.status !== 308) throw new Error('MCP redirect did not preserve POST');
                     if (!next || !trusted.has(next.origin) || (pinnedOrigin && pinnedOrigin !== next.origin)) {
                         throw new Error('redirect is not an independently approved HTTPS destination; not followed');
@@ -546,38 +558,72 @@ async function checkHost(host, { fetch: fetchImpl, mcp = true, approvedOrigins =
             } catch { /* report an invalid endpoint */ }
             if (!endpoint || !trusted.has(endpoint.origin)) failedMcp('discovery names no independently approved HTTPS endpoint; not probed');
             else {
-                const rpc = (url, id, method, params, session, pinnedOrigin) => request(url, {
-                    method: 'POST', redirects: true, wantId: id, pinnedOrigin,
-                    body: JSON.stringify({ jsonrpc: '2.0', ...(id === undefined ? {} : { id }), method, params }),
-                    headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream',
-                        ...(pinnedOrigin ? { 'MCP-Protocol-Version': PROTOCOL } : {}), ...(session ? { 'Mcp-Session-Id': session } : {}) },
-                });
-                const init = await rpc(endpoint, 1, 'initialize', {
-                    protocolVersion: PROTOCOL, capabilities: {}, clientInfo: { name: 'openvibe-agent-check', version: '1' },
-                });
-                if (init.error) failedMcp('initialize unavailable: ' + init.error.message);
-                else if (!validResult(init.reply) || !validInit(init.reply.result)) {
-                    failedMcp('initialize lacks a matching, supported result with valid serverInfo and capabilities (HTTP ' + init.res.status + ')');
-                } else {
-                    const session = headerOf(init.res, 'mcp-session-id');
-                    const note = await rpc(init.url, undefined, 'notifications/initialized', {}, session, init.url.origin);
-                    if (note.error || note.res.status !== 202 || note.text !== '' || ['text/html', 'application/xhtml+xml'].includes(mediaType(note.res))) {
-                        failedMcp('initialized notification requires an empty HTTP 202 acknowledgment' +
-                            (note.error ? ': ' + note.error.message : ' (HTTP ' + note.res.status + ')'));
+                // One server answers for many hosts (the shared Network MCP server, behind a per-minute limit): a run
+                // that passes one mcpProbes Map asks it once per endpoint, two hosts at once share the one in flight,
+                // and a host reuses the answer only when every origin that exchange met is trusted, or not, for it alike.
+                const seen = new Map();
+                const probe = async () => {
+                    const out = [];
+                    const failed = (detail) => {
+                        out.push(row('mcp', false, detail));
+                        out.push(row('mcp-tools', false, 'tools/list not probed: MCP handshake incomplete'));
+                    };
+                    const rpc = (url, id, method, params, session, pinnedOrigin) => request(url, {
+                        method: 'POST', redirects: true, wantId: id, pinnedOrigin, seen,
+                        body: JSON.stringify({ jsonrpc: '2.0', ...(id === undefined ? {} : { id }), method, params }),
+                        headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream',
+                            ...(pinnedOrigin ? { 'MCP-Protocol-Version': PROTOCOL } : {}), ...(session ? { 'Mcp-Session-Id': session } : {}) },
+                    });
+                    const init = await rpc(endpoint, 1, 'initialize', {
+                        protocolVersion: PROTOCOL, capabilities: {}, clientInfo: { name: 'openvibe-agent-check', version: '1' },
+                    });
+                    if (init.error) failed('initialize unavailable: ' + init.error.message);
+                    else if (!validResult(init.reply) || !validInit(init.reply.result)) {
+                        failed('initialize lacks a matching, supported result with valid serverInfo and capabilities (HTTP ' + init.res.status + ')');
                     } else {
-                        rows.push(row('mcp', true, 'initialize negotiated a supported result and its notification was accepted'));
-                        if (!Object.hasOwn(init.reply.result.capabilities, 'tools')) {
-                            rows.push(row('mcp-tools', false, 'tools not advertised in negotiated capabilities; nothing invoked'));
+                        const session = headerOf(init.res, 'mcp-session-id');
+                        const note = await rpc(init.url, undefined, 'notifications/initialized', {}, session, init.url.origin);
+                        if (note.error || note.res.status !== 202 || note.text !== '' || ['text/html', 'application/xhtml+xml'].includes(mediaType(note.res))) {
+                            failed('initialized notification requires an empty HTTP 202 acknowledgment' +
+                                (note.error ? ': ' + note.error.message : ' (HTTP ' + note.res.status + ')'));
                         } else {
-                            const list = await rpc(init.url, 2, 'tools/list', {}, session, init.url.origin);
-                            const result = validResult(list.reply) ? list.reply.result : null;
-                            const ok = !!result && Array.isArray(result.tools) && result.tools.every(validTool)
-                                && (!Object.hasOwn(result, 'nextCursor') || nonempty(result.nextCursor));
-                            rows.push(row('mcp-tools', ok, ok ? result.tools.length + ' valid tools listed, none invoked' :
-                                ('tools/list did not return valid tool descriptors' + (list.error ? ': ' + list.error.message : ' (HTTP ' + list.res.status + ')'))));
+                            out.push(row('mcp', true, 'initialize negotiated a supported result and its notification was accepted'));
+                            if (!Object.hasOwn(init.reply.result.capabilities, 'tools')) {
+                                out.push(row('mcp-tools', false, 'tools not advertised in negotiated capabilities; nothing invoked'));
+                            } else {
+                                const list = await rpc(init.url, 2, 'tools/list', {}, session, init.url.origin);
+                                const result = validResult(list.reply) ? list.reply.result : null;
+                                const ok = !!result && Array.isArray(result.tools) && result.tools.every(validTool)
+                                    && (!Object.hasOwn(result, 'nextCursor') || nonempty(result.nextCursor));
+                                out.push(row('mcp-tools', ok, ok ? result.tools.length + ' valid tools listed, none invoked' :
+                                    ('tools/list did not return valid tool descriptors' + (list.error ? ': ' + list.error.message : ' (HTTP ' + list.res.status + ')'))));
+                            }
                         }
                     }
+                    return out;
+                };
+                // The answer is this host's only when it was made through the same transport and timeout, too. Every
+                // distinct variant of an endpoint is kept, in flight or done, so a later host of any variant already
+                // asked reuses it; the list is re-read after each wait, so a variant added meanwhile is seen as well.
+                let variants = mcpProbes?.get(endpoint.href);
+                if (!variants) {
+                    variants = [];
+                    mcpProbes?.set(endpoint.href, variants);
                 }
+                let found;
+                for (let i = 0; !found && i < variants.length; i++) {
+                    const entry = variants[i];
+                    if (entry.fetch !== fetchImpl || entry.timeoutMs !== timeoutMs) continue;
+                    const done = await entry.done;
+                    if ([...done.seen].every(([origin, was]) => trusted.has(origin) === was)) found = done;
+                }
+                if (!found) {
+                    const done = probe().catch((error) => [row('mcp', false, 'MCP probe failed: ' + (error?.message || error)),
+                        row('mcp-tools', false, 'tools/list not probed: MCP handshake incomplete')]).then((out) => ({ rows: out, seen }));
+                    variants.push({ fetch: fetchImpl, timeoutMs, done });
+                    found = await done;
+                }
+                for (const item of found.rows) rows.push({ ...item });
             }
         }
     }
@@ -586,4 +632,15 @@ async function checkHost(host, { fetch: fetchImpl, mcp = true, approvedOrigins =
     return { host, rows, missing, score: { passed: rows.length - missing.length, total: rows.length } };
 }
 
-module.exports = { checkHost, FILES, PROBE_PATH };
+/** Every host of one run, one after another, with one MCP probe per server for the whole run. */
+async function checkHosts(hosts, options = {}) {
+    if (!Array.isArray(hosts)) throw new TypeError('agent-check: expected a list of hosts');
+    // A bad host is refused before anything is sent, not after the run has spent its requests.
+    hosts.forEach(hostBase);
+    const mcpProbes = new Map();
+    const reports = [];
+    for (const host of hosts) reports.push(await checkHost(host, { ...options, mcpProbes }));
+    return reports;
+}
+
+module.exports = { checkHost, checkHosts, FILES, PROBE_PATH };
