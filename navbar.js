@@ -3549,7 +3549,7 @@
         if (savingData(/(^|-)2g$/)) { try { if (_navRules) _navRules.remove(); } catch { /* */ } _navRules = null; return; }
         // A boosted site prefetches through boost.js already (and Chrome's prefetch beside it kept parsed pages alive).
         // A crawler gets no rules: Google read their patterns as addresses (/*.pdf, /*logout*) and listed them as missing pages (2026-12-06).
-        if (!_navRules && !CRAWLER && _config.speculate !== false && !root.OVBoost && !document.querySelector('meta[name="ov-boost"]') && typeof HTMLScriptElement !== 'undefined' && HTMLScriptElement.supports && HTMLScriptElement.supports('speculationrules') && !document.querySelector('script[type="speculationrules"]')) {
+        if (!CRAWLER && _config.speculate !== false && !_navRules && !root.OVBoost && !document.querySelector('meta[name="ov-boost"]') && typeof HTMLScriptElement !== 'undefined' && HTMLScriptElement.supports && HTMLScriptElement.supports('speculationrules') && !document.querySelector('script[type="speculationrules"]')) {
             try {
                 const sr = document.createElement('script');
                 sr.type = 'speculationrules';
