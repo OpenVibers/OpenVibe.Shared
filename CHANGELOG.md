@@ -1,5 +1,9 @@
 # Changelog
 
+## 4.589.0 — 2026-12-31
+
+- Tests: closing a link card is read after the frame that tells it (#1449)
+
 ## 4.588.0 — 2026-12-31
 
 - Player: solid glyphs in the row, and api.wake() for a host that keeps the picture's presses (#1433)
