@@ -217,6 +217,7 @@
     "./agent-hospitality": "./agent-hospitality.js",
     "./thread": "./thread.js",
     "./messages": "./messages.js",
+    "./messages-server": "./messages-server.js",
     "./chat-ai-mark": "./chat-ai-mark.js",
     "./chat-ai-mark-client": "./chat-ai-mark-client.js",
     "./ov-thread": "./ov-thread.js",

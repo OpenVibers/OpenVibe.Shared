@@ -41,19 +41,24 @@ function ovMentionText(node, raw, refs) {
  *     actions: the ids to offer on each message ('reply', 'edit', 'react', 'translate', 'copy', 'delete'), or
  *              (message, { mine }) → ids. 'edit' and 'delete' are offered only on your own messages.
  *     onAction(id, message, row): a button was pressed (an 'ovm:action' event with { action, message } also bubbles).
+ *     emotes: OVEmotes' list, drawn in the room's words; locale, timeZone: the times' words (the browser's by default).
  *   actions(row, ids, { onAction, message }) → the cluster: the same buttons for a row a site draws itself (Live's chat).
  *   edited(textNode, at) → the quiet "edited" word after a message's words, its time as the title.
+ *   roomRow(message, { doc, emotes, brands, card, locale, timeZone }) → one room line (an <li>), the one description of
+ *     it: render() draws with it here and messages-server.js on a server (rowHtml/listHtml), so both are the same HTML.
+ *   adopt(root, { messages, me, actions, onAction }) → takes over a list a server drew: actions, tap, cards, names,
+ *     without drawing a line again (no jump).
  *
  * A message's actions are one cluster at its corner (openvibe.design rule 138): shown on hover or focus on a computer,
  * on a tap on a phone, never in the words. "edited" is one quiet word after them, never a line of its own.
  */
-const text = (parent, value) => parent.appendChild(document.createTextNode(String(value == null ? '' : value)));
+const text = (parent, value) => parent.appendChild(parent.ownerDocument.createTextNode(String(value == null ? '' : value)));
 function safeLinkify(node, value, refs) {
     const raw = String(value || ''), re = /https?:\/\/[^\s<>"']+/g;
     let last = 0, match;
     while ((match = re.exec(raw))) {
         if (match.index > last) ovMentionText(node, raw.slice(last, match.index), refs);
-        const a = document.createElement('a'); a.className = 'ovm-link'; a.href = match[0]; a.rel = 'nofollow noopener noreferrer'; a.target = '_blank'; text(a, match[0]); node.appendChild(a);
+        const a = node.ownerDocument.createElement('a'); a.className = 'ovm-link'; a.href = match[0]; a.rel = 'nofollow noopener noreferrer'; a.target = '_blank'; text(a, match[0]); node.appendChild(a);
         last = match.index + match[0].length;
     }
     if (last < raw.length) ovMentionText(node, raw.slice(last), refs);
@@ -83,7 +88,7 @@ function ovmCardBox(parent, message) {
     const box = document.createElement('div'); box.className = 'ovm-cards'; parent.appendChild(box);
     ovmCards(box, message.embeds);
 }
-function timeValue(message) { let raw = String(message.created_at || message.at || '').replace(' ', 'T'); if (raw && !/(?:Z|[+-]\d{2}:?\d{2})$/i.test(raw)) raw += 'Z'; const d = new Date(raw); return Number.isNaN(d.getTime()) ? null : d; }
+function timeValue(message) { let raw = String(message.created_at || message.at || message.timestamp || '').replace(' ', 'T'); if (raw && !/(?:Z|[+-]\d{2}:?\d{2})$/i.test(raw)) raw += 'Z'; const d = new Date(raw); return Number.isNaN(d.getTime()) ? null : d; }
 function safeAvatar(value) { try { const u = new URL(String(value || '')); return u.protocol === 'https:' && !u.port && u.hostname.toLowerCase() === 'openvibe.media' ? u.href : ''; } catch { return ''; } }
 // §Z.3: a person's subject (usr_…), the only key a name effect hangs on. Never invented: what the message carries is what is used.
 // The names carry an ovm- prefix: this file is a plain browser script, so a top-level const of a plain name would
@@ -153,14 +158,14 @@ function actions(row, ids, { onAction = null, message = null, mine = false } = {
     return box;
 }
 /** "edited": one quiet word right after the words, the time it changed as its title. */
-function edited(after, at) {
+function edited(after, at, { locale, timeZone } = {}) {
     if (!after || !after.parentNode) return null;
     let mark = after.nextElementSibling && after.nextElementSibling.classList.contains('ovm-edited') ? after.nextElementSibling : null;
-    if (!mark) { mark = document.createElement('small'); mark.className = 'ovm-edited'; after.after(mark); }
+    if (!mark) { mark = after.ownerDocument.createElement('small'); mark.className = 'ovm-edited'; after.after(mark); }
     mark.textContent = 'edited';
     const raw = String(at || '');
     const d = raw ? new Date(/(?:Z|[+-]\d{2}:?\d{2})$/i.test(raw.replace(' ', 'T')) ? raw.replace(' ', 'T') : raw.replace(' ', 'T') + 'Z') : null;
-    mark.title = d && !isNaN(d) ? `Edited at ${new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' }).format(d)}` : 'Edited';
+    mark.title = d && !isNaN(d) ? `Edited at ${new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit', timeZone }).format(d)}` : 'Edited';
     return mark;
 }
 /** A phone has no hover: a tap on a message shows its actions, a tap elsewhere hides them. */
@@ -178,29 +183,121 @@ function tapToAct(root) {
 }
 // Group by the original user, never by a handle that may have since been reassigned.
 const ovmSender = m => ovmSubjectOf(m) || String(m.sender_id ?? m.user_id ?? m.from ?? '');
-function render(root, { messages = [], view = 'room', me = null, now = new Date(), actions: offer = null, onAction = null } = {}) {
+const ovmMine = (message, me) => me != null && (typeof me === 'string' && me.startsWith('usr_')
+    ? ovmSubjectOf(message) === me : String(message.sender_id ?? message.user_id ?? '') === String(me));
+// The platforms a relayed line comes from (Chat's names): the badge before the name, the brand's drawing when brands.js
+// is there (a server always has it), its letters otherwise.
+const OVM_FROM = { __proto__: null, twitch: 'Twitch', kick: 'Kick', youtube: 'YouTube', tiktok: 'TikTok', x: 'X', facebook: 'Facebook', discord: 'Discord', rs: 'RobotStreamer' };
+const OVM_FROM_MARK = { __proto__: null, rs: 'RS', youtube: 'YT' };
+const ovmSlug = (v) => { const s = String(v || '').toLowerCase(); return { __proto__: null, yt: 'youtube', robotstreamer: 'rs' }[s] || s; };
+const OVM_RANK = { __proto__: null, admin: 'staff', global_mod: 'mod' };
+/** OVEmotes' list ([{ code, url, title }]) as a map of code → emote; only https or same-site pictures. */
+function emoteMapOf(list) {
+    if (list instanceof Map) return list;
+    const map = new Map();
+    for (const e of Array.isArray(list) ? list : []) if (e && typeof e.code === 'string' && /^(?:https:\/\/|\/(?!\/))[^\s"'<>]+$/.test(String(e.url)) && !map.has(e.code)) map.set(e.code, e);
+    return map;
+}
+// The words after links and mentions: whole-word emote codes become pictures (ov-emotes.js's), ██ bars stay as given.
+function ovmWords(body, map) {
+    const doc = body.ownerDocument;
+    for (const node of [...body.childNodes]) {
+        if (node.nodeType !== 3 || !/█|\S/.test(node.nodeValue)) continue;
+        const parts = node.nodeValue.split(/(█+|\s+)/);
+        if (!parts.some((p) => p[0] === '█' || map.has(p))) continue;
+        let words = '';
+        for (const p of parts) {
+            const e = map.get(p);
+            let n;
+            if (!e && p[0] !== '█') { words += p; continue; }
+            if (words) { body.insertBefore(doc.createTextNode(words), node); words = ''; }
+            if (e) { n = doc.createElement('img'); n.className = 'ovem'; n.setAttribute('src', e.url); n.setAttribute('alt', p); n.setAttribute('title', e.title && e.title !== p ? `${p} (${e.title})` : p); n.setAttribute('loading', 'lazy'); n.setAttribute('decoding', 'async'); }
+            else { n = doc.createElement('span'); n.className = 'ovm-bar'; n.setAttribute('role', 'img'); n.setAttribute('aria-label', 'covered words'); text(n, p); }
+            body.insertBefore(n, node);
+        }
+        if (words) body.insertBefore(doc.createTextNode(words), node);
+        node.remove();
+    }
+}
+/** One room line, the one description of it: render() draws with it, and messages-server.js on a server. */
+function roomRow(message, { doc = document, emotes = null, brands = null, card = null, locale, timeZone } = {}) {
+    const m = message || {}, el = (tag, cls) => { const n = doc.createElement(tag); n.className = cls; return n; };
+    const B = brands || (typeof window !== 'undefined' && window.OVBrands) || null;
+    const gone = !!(m.is_deleted || m.deleted_at), date = timeValue(m), sender = ovmSender(m);
+    const row = el('li', 'ovm-room' + (gone ? ' is-deleted' : '')); row.setAttribute('data-id', /^[\w-]{1,64}$/.test(String(m.id)) ? String(m.id) : '');
+    const r = m.reply_to;
+    if (r && typeof r === 'object') {
+        const quote = el('span', 'ovm-reply'); quote.setAttribute('dir', 'auto');
+        const to = r.display_name || r.username;
+        if (to) text(quote.appendChild(el('b', 'ovm-reply-to')), to);
+        text(quote, (to ? ' ' : '') + (r.removed || r.is_deleted ? 'Message deleted' : String(r.message || r.text || 'Reply').slice(0, 200)));
+        row.appendChild(quote);
+    }
+    const time = doc.createElement('time');
+    if (date) { time.setAttribute('datetime', date.toISOString()); text(time, new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit', timeZone }).format(date)); }
+    row.appendChild(time);
+    let name = ovAccountLabel(m) || m.display_name || m.anon_id || '';
+    const tag = /^\[([a-z]+)\]\s*/i.exec(String(name)), from = OVM_FROM[ovmSlug(m.source_platform)] ? ovmSlug(m.source_platform) : (tag && OVM_FROM[ovmSlug(tag[1])] ? ovmSlug(tag[1]) : '');
+    if (tag && from === ovmSlug(tag[1])) name = String(name).slice(tag[0].length);
+    if (from) {
+        const badge = el('span', 'ovm-from'), brand = from === 'rs' ? 'robotstreamer' : from, info = B && B.get && B.get(brand), title = `From ${OVM_FROM[from]}`;
+        badge.setAttribute('data-from', from); badge.setAttribute('title', title); badge.setAttribute('role', 'img'); badge.setAttribute('aria-label', title);
+        if (info) { badge.style.setProperty('--ovm-pc', info.hex); badge.innerHTML = B.svg(brand, { size: 12 }); }
+        else text(badge, OVM_FROM_MARK[from] || OVM_FROM[from].charAt(0));
+        row.appendChild(badge);
+    }
+    const rank = OVM_RANK[m.role || m.user_role];
+    if (rank) { const b = el('span', 'ovm-rank'); b.setAttribute('data-rank', rank); text(b, rank); row.appendChild(b); }
+    // §Z.3: the name wears its effect, hat and badge (the message's subject, when it carries one).
+    const anon = !ovmSubjectOf(m) && !m.user_id && !m.sender_id && !m.core_username && !from;
+    const author = ovmSetSubject(el('span', 'ovm-room-author' + (anon ? ' is-anon' : '')), m); author.style.setProperty('--ovm-h', String(hueOf(sender)));
+    if (/^#[0-9a-f]{3,8}$/i.test(m.profile_color || '')) author.style.setProperty('--ov-author-color', m.profile_color);
+    text(author, String(name).trim() || 'Someone'); row.appendChild(author);
+    const body = el('span', 'ovm-room-text'); body.setAttribute('dir', 'auto'); row.appendChild(body);
+    if (gone) { text(body.appendChild(el('em', 'ovm-deleted')), 'Message deleted'); return row; }
+    safeLinkify(body, m.message || m.text, m.mentions); ovmWords(body, emoteMapOf(emotes));
+    if (m.edited_at) edited(body, m.edited_at, { locale, timeZone });
+    if (Array.isArray(m.embeds) && m.embeds.length) {
+        const box = el('div', 'ovm-cards'); row.appendChild(box);
+        if (typeof card === 'function') { box.innerHTML = m.embeds.slice(0, 3).map((e) => card(e) || '').join(''); if (!box.childNodes.length) box.remove(); }
+    }
+    return row;
+}
+/** Takes over a list a server drew (messages-server.js): the actions, a tap, the cards and the names; no line is drawn again. */
+function adopt(root, { messages = [], me = null, actions: offer = null, onAction = null } = {}) {
+    if (!root || !root.querySelectorAll) throw new TypeError('A message list element is required');
+    const byId = new Map(messages.map((m) => [String(m.id || ''), m]));
+    root.querySelectorAll(':scope > .ovm-room[data-id]').forEach((row) => {
+        const m = byId.get(row.getAttribute('data-id'));
+        if (!m) return;
+        const box = row.querySelector(':scope > .ovm-cards');
+        if (box && !box.children.length) ovmCards(box, m.embeds);
+        if (m.is_deleted || m.deleted_at) return;
+        const mine = ovmMine(m, me), ids = typeof offer === 'function' ? offer(m, { mine }) : offer;
+        if (ids && ids.length) actions(row, ids, { onAction, message: m, mine });
+    });
+    if (typeof window !== 'undefined' && window.OVLinkCard) window.OVLinkCard.watch(root);
+    if (offer) tapToAct(root);
+    ovmWearNames(root);
+    return root;
+}
+function render(root, { messages = [], view = 'room', me = null, now = new Date(), actions: offer = null, onAction = null, emotes = null, locale, timeZone } = {}) {
     if (!root || !root.ownerDocument) throw new TypeError('A message list element is required');
     if (view !== 'room' && view !== 'bubbles') throw new TypeError('view must be "room" or "bubbles"');
     root.replaceChildren(); root.classList.add('ovm-messages'); root.dataset.view = view;
     let previous = null, activeDay = '';
+    const emoteMap = emoteMapOf(emotes);
     messages.forEach((message, index) => {
         const date = timeValue(message), stamp = date ? date.getTime() : 0;
         const day = date ? dayLabel(date, now) : '';
         if (view === 'bubbles' && day && day !== activeDay) { const separator = document.createElement('li'); separator.className = 'ovm-day'; text(separator, day); root.appendChild(separator); activeDay = day; }
         const sender = ovmSender(message);
-        const mine = me != null && (typeof me === 'string' && me.startsWith('usr_')
-            ? ovmSubjectOf(message) === me : String(message.sender_id ?? message.user_id ?? '') === String(me));
+        const mine = ovmMine(message, me);
         const same = previous && sender && sender === previous.sender && stamp && previous.stamp && stamp - previous.stamp >= 0 && stamp - previous.stamp <= 180000;
         if (view === 'room') {
-            const row = document.createElement('li'); row.className = 'ovm-room'; row.dataset.id = String(message.id || '');
-            const time = document.createElement('time'); if (date) { time.dateTime = date.toISOString(); text(time, new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' }).format(date)); } row.appendChild(time);
-            // §Z.3: the name wears its effect, hat and badge (the message's subject, when it carries one).
-            const author = ovmSetSubject(document.createElement('span'), message); author.className = 'ovm-room-author'; author.style.setProperty('--ovm-h', String(hueOf(sender))); text(author, ovAccountLabel(message) || 'Someone');
-            row.appendChild(author);
-            const body = document.createElement('span'); body.className = 'ovm-room-text'; safeLinkify(body, message.message || message.text, message.mentions); row.appendChild(body); root.appendChild(row);
-            if (message.edited_at) edited(body, message.edited_at);
-            ovmCardBox(row, message);
-            const ids = typeof offer === 'function' ? offer(message, { mine }) : offer;
+            const row = roomRow(message, { doc: root.ownerDocument, emotes: emoteMap, locale, timeZone }); root.appendChild(row);
+            const box = row.querySelector(':scope > .ovm-cards'); if (box) ovmCards(box, message.embeds);
+            const ids = row.classList.contains('is-deleted') ? null : typeof offer === 'function' ? offer(message, { mine }) : offer;
             if (ids && ids.length) actions(row, ids, { onAction, message, mine });
         } else {
             const group = document.createElement('li'); group.className = 'ovm-group'; group.dataset.id = String(message.id || ''); group.dataset.mine = String(mine); group.dataset.tail = String(!messages[index + 1] || !sender || ovmSender(messages[index + 1]) !== sender);
@@ -239,7 +336,8 @@ function render(root, { messages = [], view = 'room', me = null, now = new Date(
     ovmWearNames(root);
     return root;
 }
-const api = { render, actions, edited, tapToAct };
+roomRow.emoteMap = emoteMapOf;
+const api = { render, roomRow, adopt, actions, edited, tapToAct };
 if (typeof module !== 'undefined' && module.exports) module.exports = api;
 if (typeof window !== 'undefined') {
     window.OVMessages = api;
