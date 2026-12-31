@@ -315,6 +315,11 @@
             .ovdk-back.is-pill:hover { color: var(--text-primary, #ececf1); background: color-mix(in srgb, var(--accent, #3b82f6) 26%, transparent); }
             .ovdk-back.is-pill svg { width: 22px; height: 22px; }
             .ovdk-back.is-pill:active { transform: scale(.95); }
+            .ovdk-older { display: block; min-height: 44px; margin: 10px auto 0; padding: 0 18px; border: 0; border-radius: 999px; font: inherit; font-size: 13.5px; font-weight: 700; cursor: pointer;
+                color: var(--accent-light, var(--accent, #93c5fd)); background: color-mix(in srgb, var(--accent, #3b82f6) 14%, transparent); }
+            .ovdk-older[hidden] { display: none; }
+            .ovdk-older:disabled { opacity: .6; cursor: default; }
+            .ovdk-older:focus-visible { outline: 2px solid var(--accent-light, var(--accent, #3b82f6)); outline-offset: 2px; }
             .ovdk-msgs { list-style: none; margin: 0; padding: 12px; display: flex; flex-direction: column; gap: 3px; }
             .ovdk-msg { display: grid; justify-items: start; max-width: 84%; margin-top: 8px; }
             .ovdk-msg.is-cont { margin-top: 2px; }
