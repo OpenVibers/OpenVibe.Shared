@@ -1,5 +1,10 @@
 # Changelog
 
+## 4.590.0 — 2026-12-31
+
+- A chat line looks the same when the server draws it (#1451)
+- feed-source: an item may name its own view ref (#1456)
+
 ## 4.589.0 — 2026-12-31
 
 - Tests: closing a link card is read after the frame that tells it (#1449)
