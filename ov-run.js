@@ -431,9 +431,10 @@
         host.textContent = ''; host.append(box);
         /** 4.250.0: the files picked in the box, stored as the person (Frame POST /runs/files → Chat → Media), as ai.file@1
          *  references for `attachments`. At most 10, 10 MB each; a refusal says why in plain words. */
-        async function uploadFiles(files) {
+        async function uploadFiles(files, current = () => true) {
             const out = [];
             for (const f of (Array.isArray(files) ? files : []).slice(0, 10)) {
+                if (!current()) break;
                 if (!f || typeof f.size !== 'number') continue;
                 if (f.size > 10 * 1024 * 1024) throw new Error(`${f.name || 'That file'} is over 10 MB`);
                 const r = await ovFetch(`${base}/runs/files`, { method: 'POST', credentials: 'omit', body: f,
@@ -490,7 +491,7 @@
                 return out;
             } catch { return []; }
         }
-        const state = { view: 'list', filter: FILTER_IDS.includes(o.filter) ? o.filter : 'all', runs: [], run: null, steps: new Map(), stopStream: null, abort: null, gen: 0 };
+        const state = { view: 'list', filter: FILTER_IDS.includes(o.filter) ? o.filter : 'all', runs: [], run: null, steps: new Map(), stopStream: null, stopRender: null, abort: null, gen: 0 };
         // Your agent (4.240.0): one, whatever it is doing. The Frame relays Actor's /api/v1/me/actor (every site's
         // connect-src allows openvibe.network); its name and picture are the person's choice, "Actor" until they choose
         // (4.259.0; the owner, 11-15: Actor is the default name, not "My Actor", and the old Vibe is gone).
@@ -561,7 +562,11 @@
             slot.append(card);
         }
 
-        function clearStream() { if (state.stopStream) state.stopStream(); state.stopStream = null; if (state.abort) state.abort.abort(); state.abort = null; }
+        function clearStream() {
+            if (state.stopRender) state.stopRender(); state.stopRender = null;
+            if (state.stopStream) state.stopStream(); state.stopStream = null;
+            if (state.abort) state.abort.abort(); state.abort = null;
+        }
 
         // ── the composer: the shared one when it is there, else a plain box ──
         function composer(where, { placeholder, onSend }) {
@@ -1125,6 +1130,25 @@
             head.append(back, faceSlot, who, away);
             const thread = el('div', 'ovr-thread'); thread.setAttribute('role', 'log'); thread.setAttribute('aria-live', 'polite');
             if (how.home && o.agent) { homeHead(box); box.append(thread); } else box.append(head, thread);
+            const deltas = new Map();
+            let deltaFrame = null;
+            const cancelDeltaFrame = () => { if (deltaFrame !== null) cancelAnimationFrame(deltaFrame); deltaFrame = null; };
+            const flushDeltas = () => {
+                cancelDeltaFrame();
+                if (gen !== state.gen) { deltas.clear(); return; }
+                if (!deltas.size) return;
+                const wasNear = thread.scrollHeight - thread.scrollTop - thread.clientHeight < 160;
+                for (const [seq, chunks] of deltas) {
+                    const node = state.steps.get(seq), w = node && node.querySelector('.ovr-words');
+                    if (!w) continue;
+                    const text = chunks.join(''), tail = w.lastChild;
+                    if (tail && tail.nodeType === 3) tail.data += text;
+                    else w.append(document.createTextNode(text));
+                }
+                deltas.clear();
+                if (wasNear) thread.scrollTop = thread.scrollHeight;
+            };
+            state.stopRender = () => { cancelDeltaFrame(); deltas.clear(); };
             const paintHead = (r) => {
                 state.run = r;
                 // The same face the list showed (4.260.0; the owner, 11-15: "it has the actor icon, but then it shows vibe
@@ -1146,29 +1170,52 @@
             // 4.242.0: say the next thing while it works. While the run is busy your words wait in the thread as queued
             // and go at its next turn (a coding agent's "Queue a message"); Stop stays beside them.
             const queue = [];
+            const current = () => gen === state.gen;
+            const busy = () => !state.run || ['running', 'planning'].includes(state.run.status);
+            let sending = false, draining = false;
             const sendNow = async (text, node, files) => {
-                const attachments = files && files.length ? await uploadFiles(files) : [];
-                const step = await api(`/${encodeURIComponent(ref)}/messages`, { method: 'POST', body: JSON.stringify({ text, ...(attachments.length ? { attachments } : {}) }) });
-                if (node) node.remove();
-                add(step);
-                // The step comes back as words; the files the person picked show under them.
-                const fc = fileChips(files);
-                if (fc) { const mine = [...thread.querySelectorAll('.ovr-step.is-you')].pop(); if (mine) mine.append(fc); }
+                if (!current()) return false;
+                sending = true;
+                try {
+                    const attachments = files && files.length ? await uploadFiles(files, current) : [];
+                    if (!current()) return false;
+                    const step = await api(`/${encodeURIComponent(ref)}/messages`, { method: 'POST', body: JSON.stringify({ text, ...(attachments.length ? { attachments } : {}) }) });
+                    // The POST may finish after another thread has reused the same step sequence.
+                    if (!current()) return false;
+                    if (node) node.remove();
+                    add(step);
+                    // The step comes back as words; the files the person picked show under them.
+                    const fc = fileChips(files);
+                    const mine = step && state.steps.get(step.seq);
+                    if (fc && mine) mine.append(fc);
+                } finally { sending = false; flushQueue(); }
             };
-            const flushQueue = () => {
-                if (!queue.length || !state.run || ['running', 'planning'].includes(state.run.status)) return;
-                const next = queue.shift();
-                sendNow(next.text, next.node, next.files).catch((err) => { next.node.classList.add('is-failed'); next.node.querySelector('.ovr-queued').textContent = (err && err.message) || 'That did not send'; });
+            const flushQueue = async () => {
+                if (draining || sending || !current() || busy()) return;
+                draining = true;
+                try {
+                    // Status notifications can repeat; one owner dispatches acknowledgements in FIFO order.
+                    while (queue.length && current() && !busy()) {
+                        const next = queue.shift();
+                        try { await sendNow(next.text, next.node, next.files); }
+                        catch (err) {
+                            if (current()) { next.node.classList.add('is-failed'); next.node.querySelector('.ovr-queued').textContent = (err && err.message) || 'That did not send'; }
+                            break;
+                        }
+                    }
+                } finally { draining = false; }
             };
             composer(box, { placeholder: how.home ? `Message ${agentName()}` : 'Say the next thing', onSend: async (v) => {
-                if (state.run && ['running', 'planning'].includes(state.run.status)) {
+                if (!current()) return false;
+                if (busy() || sending || draining || queue.length) {
                     const q = el('div', 'ovr-step is-you is-queued'); const b = el('div', 'ovr-bubble'); b.append(document.createTextNode(v.text)); q.append(b, el('small', 'ovr-queued', 'Queued: it reads this after the step it is on'));
                     { const fc = fileChips(v.files); if (fc) q.append(fc); }
                     thread.append(q); queue.push({ text: v.text, node: q, files: v.files });
                     requestAnimationFrame(() => { thread.scrollTop = thread.scrollHeight; });
+                    flushQueue();
                     return;
                 }
-                await sendNow(v.text, null, v.files);
+                return sendNow(v.text, null, v.files);
             } });
             // 4.242.0: quiet steps in a row fold into one line ("Ran 6 steps · the last one") that opens to each step, the
             // plain words first and the command one tap deeper.
@@ -1202,6 +1249,7 @@
                 if (s.kind === 'message' && (s.from === 'person') && how.said) { const said = thread.querySelector(':scope > .is-said'); if (said) said.remove(); }
                 if (wait && !(s.kind === 'message' && s.from === 'person')) { wait.remove(); wait = null; }
                 if (state.steps.has(s.seq) && lateChild(state.steps.get(s.seq).dataset, s)) return;
+                deltas.delete(s.seq); // A stored step replaces every earlier delta for that sequence.
                 if (state.steps.has(s.seq)) { const old = state.steps.get(s.seq); const n = stepNode(s); const g = old.closest('.ovr-tools'); old.replaceWith(n); state.steps.set(s.seq, n); paintGroup(g); return; }
                 const wasNear = thread.scrollHeight - thread.scrollTop - thread.clientHeight < 160;
                 const none = thread.querySelector(':scope > .ovr-none'); if (none) none.remove();
@@ -1219,6 +1267,7 @@
                 if (gen !== state.gen) return;
                 paintHead(r);
                 (page.steps || []).forEach(add);
+                flushQueue();
                 requestAnimationFrame(() => { thread.scrollTop = thread.scrollHeight; });
                 if (!(page.steps || []).length && !how.said) thread.append(el('p', 'ovr-note ovr-none', 'Nothing here yet.'));
                 if (wait) thread.append(wait);   // still writing: the dots stay last
@@ -1240,16 +1289,20 @@
                         if (gen !== state.gen || ended || !r || !isEnd(r)) return;
                         ended = true;
                         (page.steps || []).forEach(add);
-                        paintHead(r); flushQueue();
+                        flushDeltas(); paintHead(r); flushQueue();
                         const stop = state.stopStream; state.stopStream = null; if (stop) stop();
                     }).catch(() => { rereading = false; });
                 },
                 onEvent(event, d) {
                     if (gen !== state.gen) return 'end';
                     if (event === 'step' && d && d.step) add(d.step);
-                    else if (event === 'delta' && d && state.steps.has(d.seq)) { const w = state.steps.get(d.seq).querySelector('.ovr-words'); if (w) w.append(document.createTextNode(String(d.text || ''))); }
-                    else if (event === 'run' && d && d.run) { paintHead(d.run); flushQueue(); }
-                    else if (event === 'end') { if (ended) return 'end'; ended = true; if (state.run) paintHead({ ...state.run, status: (d && d.status) || 'done' }); flushQueue(); return 'end'; }
+                    else if (event === 'delta' && d && state.steps.has(d.seq) && typeof d.text === 'string' && d.text) {
+                        if (!deltas.has(d.seq)) deltas.set(d.seq, []);
+                        deltas.get(d.seq).push(d.text);
+                        if (deltaFrame === null) deltaFrame = requestAnimationFrame(flushDeltas);
+                    }
+                    else if (event === 'run' && d && d.run) { if (isEnd(d.run)) flushDeltas(); paintHead(d.run); flushQueue(); }
+                    else if (event === 'end') { if (ended) return 'end'; ended = true; flushDeltas(); if (state.run) paintHead({ ...state.run, status: (d && d.status) || 'done' }); flushQueue(); return 'end'; }
                     return null;
                 } });
         }
