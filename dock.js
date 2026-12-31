@@ -1557,14 +1557,20 @@
         const panel = chats.panel; if (!panel || !panelActive('chats')) return;
         leaveChat();
         const list = h('ol', 'ovdk-msgs'); list.setAttribute('aria-live', 'polite');
-        const scroll = h('div', 'ovdk-scroll ovdk-thread'); scroll.append(list);
+        // 12-31: older messages above the newest 50, as the person scrolls up (or presses the button), read once shown.
+        const older = h('button', 'ovdk-older', 'Older messages'); older.type = 'button'; older.hidden = true;
+        const scroll = h('div', 'ovdk-scroll ovdk-thread'); scroll.append(older, list);
         // Each opening gets its own cursor, messages and receipts, even when the same DM is reopened.
         // Its receipts belong to the account it was opened for (owner), not to one the Dock is mounted for later.
-        const view = { id: String(id), list, scroll, msgs: [], seen: new Set(), last: 0, initial: true, pending: new Set(), owner: reader() };
+        const view = { id: String(id), list, scroll, older, msgs: [], seen: new Set(), last: 0, first: 0, more: false, initial: true, pending: new Set(), owner: reader() };
         chats.view = view;
         const active = () => chatActive(view);
         const request = (suffix, init) => chatCall(`/api/dm/conversations/${encodeURIComponent(view.id)}${suffix}`, { ...init, active });
         view.request = request;
+        older.addEventListener('click', () => void loadOlder(view, request));
+        // Only a scroll up: the jump to the newest message when the thread opens never loads (nor reads) what is above.
+        let lastTop = 0;
+        scroll.addEventListener('scroll', () => { const t = scroll.scrollTop, up = t < lastTop; lastTop = t; if (up && t < 240) void loadOlder(view, request); }, { passive: true });
         const draft = chats.draft && canWriteChat() ? chats.draft.text : '';
         chats.draft = null;
         if (remember) save({ chat: view.id });
@@ -1748,11 +1754,60 @@
         } catch { /* keep this batch, including failures after an earlier batch was accepted */ }
         finally { view.acking = false; }
     }
+    /** Ids Chat gave, as numbers; anything else is 0 and is never drawn or read. */
+    const msgId = (m) => (typeof m.id === 'number' || (typeof m.id === 'string' && /^\d+$/.test(m.id)) ? Number(m.id) : 0);
+    const oldestFirst = (rows) => rows.filter(Boolean).sort((a, b) => (sentAt(a) - sentAt(b)) || (Number(a.id) - Number(b.id)));
+    /**
+     * The page of 50 above the first message shown, drawn above it with the scroll kept where it was, then read as the
+     * newest are (the same receipts: only once drawn, the page shown, for the account the view was opened for). One at a
+     * time; a failed or malformed answer keeps the button to try again (never read as "nothing older"); an answer that
+     * comes after the view left draws and reads nothing.
+     */
+    async function loadOlder(view, request) {
+        const { list, scroll, older } = view;
+        if (!view.more || view.olderBusy || !view.first || !chatActive(view)) return;
+        view.olderBusy = true; older.disabled = true; older.textContent = 'Loading…';
+        const before = view.first;
+        let got = null;
+        try { const b = await request(`/messages?limit=50&before=${before}`, { cache: 'no-store' }); if (b && Array.isArray(b.messages)) got = b; }
+        catch { /* the button stays to try again */ }
+        view.olderBusy = false;
+        if (!chatActive(view)) return;
+        older.disabled = false;
+        if (!got) { older.textContent = 'Older messages did not load. Try again.'; return; }
+        older.textContent = 'Older messages';
+        const h0 = scroll.scrollHeight, t0 = scroll.scrollTop;
+        const frag = document.createDocumentFragment(), add = [];
+        for (const m of oldestFirst(got.messages)) {
+            const id = msgId(m);
+            if (!Number.isSafeInteger(id) || id <= 0 || id >= before || view.seen.has(id)) continue;
+            const prev = add[add.length - 1];
+            if (sentAt(m) && (!prev || !sameDay(sentAt(m), sentAt(prev)))) frag.append(dayLine(sentAt(m)));
+            frag.append(bubble(m, prev));
+            view.seen.add(id); add.push(m); view.first = Math.min(view.first, id); view.pending.add(id);
+        }
+        // The first message already shown keeps its place; its day line goes when the page above ends on that day.
+        const top = list.firstElementChild, last = add[add.length - 1];
+        if (last && top && top.classList.contains('ovdk-day') && view.msgs[0] && sameDay(sentAt(last), sentAt(view.msgs[0]))) top.remove();
+        list.insertBefore(frag, list.firstChild);
+        view.msgs.unshift(...add);
+        view.more = add.length > 0 && (typeof got.more === 'boolean' ? got.more : got.messages.length >= 50);
+        older.hidden = !view.more;
+        wearNames(list);
+        scroll.scrollTop = t0 + (scroll.scrollHeight - h0);
+        void acknowledge(view, request);
+    }
     /** New messages in this view, read only after they were added to its live list. */
     async function pullMessages(view, request) {
         const { list, scroll, initial } = view;
+        const newest = !view.last;
         let got;
-        try { got = (await request(`/messages?limit=50${view.last ? `&after=${view.last}` : ''}`, { cache: 'no-store' }))?.messages; }
+        try {
+            const b = await request(`/messages?limit=50${view.last ? `&after=${view.last}` : ''}`, { cache: 'no-store' });
+            got = b?.messages;
+            // Chat says whether a page lies above the newest 50 (an older Chat that does not: a full page may have one).
+            if (newest && Array.isArray(got)) view.more = typeof b.more === 'boolean' ? b.more : got.length >= 50;
+        }
         catch (e) {
             if (!chatActive(view)) return;
             if (initial) { list.textContent = ''; list.append(h('li', 'ovdk-none', e.status === 403 ? 'This conversation is not yours.' : 'The messages did not load. Try again.')); }
@@ -1763,14 +1818,15 @@
         if (initial || !view.msgs.length) list.textContent = '';
         const atEnd = scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 40;
         // Oldest first, whatever order the page came in (Chat answers the latest 50 newest first).
-        for (const m of (Array.isArray(got) ? got.filter(Boolean) : []).sort((a, b) => (sentAt(a) - sentAt(b)) || (Number(a.id) - Number(b.id)))) {
-            const id = typeof m.id === 'number' || (typeof m.id === 'string' && /^\d+$/.test(m.id)) ? Number(m.id) : 0;
+        for (const m of oldestFirst(Array.isArray(got) ? got : [])) {
+            const id = msgId(m);
             if (!Number.isSafeInteger(id) || id <= 0 || view.seen.has(id)) continue;
             const prev = view.msgs[view.msgs.length - 1];
             if (sentAt(m) && (!prev || !sameDay(sentAt(m), sentAt(prev)))) list.append(dayLine(sentAt(m)));
             list.append(bubble(m, prev));
-            view.seen.add(id); view.msgs.push(m); view.last = Math.max(view.last, id); view.pending.add(id);
+            view.seen.add(id); view.msgs.push(m); view.last = Math.max(view.last, id); view.first = view.first ? Math.min(view.first, id) : id; view.pending.add(id);
         }
+        view.older.hidden = !view.more || !view.msgs.length;
         wearNames(list);
         if (!view.msgs.length) list.append(h('li', 'ovdk-none', 'No messages yet. Say hello.'));
         if (initial || atEnd) scroll.scrollTop = scroll.scrollHeight;

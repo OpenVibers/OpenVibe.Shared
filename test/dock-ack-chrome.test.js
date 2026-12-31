@@ -66,12 +66,16 @@ const server = http.createServer(async (req, res) => {
     const dm = /^\/api\/dm\/conversations\/(\d+)\/(messages|read)$/.exec(u.pathname);
     if (dm && dm[2] === 'messages' && req.method === 'GET') {
         const after = Number(u.searchParams.get('after')) || 0;
+        const before = Number(u.searchParams.get('before')) || 0;
         res.setHeader('cache-control', 'no-store');
-        f.gets.push({ conv: Number(dm[1]), after });
+        f.gets.push({ conv: Number(dm[1]), after, ...(before ? { before } : {}) });
         const next = f.nextGets.shift();
-        const messages = after ? f.rows.filter(m => m.id > after).slice(0, 50) : f.rows.slice(-50).reverse();
-        if (next?.hold) { next.release = () => json(next.status || 200, { messages: next.rows || messages }); return; }
-        return json(next?.status || 200, { messages: next?.rows || messages });
+        // As Chat answers: a page of newer ones for a poll; else the newest 50 (below `before`), newest first, with `more`.
+        const below = before ? f.rows.filter(m => m.id < before) : f.rows;
+        const body = after ? { messages: f.rows.filter(m => m.id > after).slice(0, 50) } : { messages: below.slice(-50).reverse(), more: below.length > 50 };
+        if (next?.rows) body.messages = next.rows;
+        if (next?.hold) { next.release = () => json(next.status || 200, body); return; }
+        return json(next?.status || 200, body);
     }
     if (dm && req.method === 'POST') {
         let raw = '';
@@ -137,6 +141,7 @@ const openDock = async (p) => {
     await p.evaluate('OpenVibeDock.open({tab:"chats"})');
     await opened(p, 0);
 };
+const frames = 'new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))';
 const settleResponse = async (p, release) => {
     const count = await p.evaluate('completed');
     release();
@@ -282,6 +287,76 @@ const cases = {
         assert.equal(await p.evaluate('polls.size + document.querySelectorAll(".ovdk-msg").length'), 0, "the second account's thread and its poll went with the switch back");
         await dom(p, 'document.querySelectorAll(".ovdk-chat").length === 2', "the first account's list");
         assert.deepEqual(state.reads.slice(2).map(r => [r.auth, r.incoming]), [], 'no receipt as the first account for a message it was not shown');
+    },
+    'scrolling up loads the older messages and reads each page once it is drawn': async (p) => {
+        state.rows = ids.slice(0, 120).map(row);
+        await openDock(p);
+        await until(() => state.reads.length === 1, 'the newest page read');
+        assert.deepEqual(state.reads[0].incoming, ids.slice(70, 120));
+        await dom(p, 'document.querySelectorAll(".ovdk-msg").length === 50 && document.querySelector(".ovdk-thread").scrollTop > 240', 'the thread opened at its newest message');
+        await p.evaluate(frames);
+        assert.equal(state.gets.filter(g => g.before).length, 0, 'opening at the newest message loads nothing older');
+        assert.equal(await p.evaluate('(()=>{const b=document.querySelector(".ovdk-older");return !!b && !b.hidden && b.getBoundingClientRect().height >= 44;})()'), true, 'the older button shows, 44 px tall');
+        const anchor = 'document.querySelector(".ovdk-msg[data-id=\x2775\x27]").getBoundingClientRect().top';
+        const scrollUp = async (n) => {
+            await p.evaluate('document.querySelector(".ovdk-thread").scrollTop = 60');
+            await dom(p, 'document.querySelectorAll(".ovdk-msg").length === ' + n, n + ' messages after scrolling up');
+        };
+        // Where message 75 sits once scrolled near the top, measured before the scroll's page arrives.
+        const before = await p.evaluate('document.querySelector(".ovdk-thread").scrollTop = 60, ' + anchor);
+        await dom(p, 'document.querySelectorAll(".ovdk-msg").length === 100', '100 messages after scrolling up');
+        assert.deepEqual(state.gets.filter(g => g.before).map(g => g.before), [71]);
+        await until(() => state.reads.length === 2, 'the older page read');
+        assert.deepEqual(state.reads[1].incoming, ids.slice(20, 70));
+        assert.ok(Math.abs(await p.evaluate(anchor) - before) < 4, 'what was on screen stays where it was');
+        await p.evaluate('document.querySelector(".ovdk-thread").scrollTop = 1e6'); await p.evaluate(frames);
+        await scrollUp(120);
+        await until(() => state.reads.length === 3, 'the oldest page read');
+        assert.deepEqual(state.reads[2].incoming, ids.slice(0, 20));
+        assert.deepEqual(state.gets.filter(g => g.before).map(g => g.before), [71, 21]);
+        assert.deepEqual(await p.evaluate('[...document.querySelectorAll(".ovdk-msg")].map(x=>Number(x.dataset.id))'), ids.slice(0, 120));
+        assert.equal(await p.evaluate('document.querySelectorAll(".ovdk-thread .ovdk-day").length'), 1, 'one day line for one day');
+        assert.equal(await p.evaluate('document.querySelector(".ovdk-older").hidden'), true, 'nothing older: the button goes');
+        await p.evaluate('document.querySelector(".ovdk-thread").scrollTop = 10'); await p.evaluate(frames); await wait(100);
+        assert.equal(state.gets.filter(g => g.before).length, 2, 'no page asked above the first message');
+    },
+    'an older page that fails, comes while hidden, or comes after leaving reads nothing it should not': async (p) => {
+        state.rows = ids.slice(0, 60).map(row);
+        state.nextGets.push({}, { status: 503 });
+        await openDock(p);
+        await until(() => state.reads.length === 1, 'the newest page read');
+        await click(p, '.ovdk-older');
+        await dom(p, 'document.querySelector(".ovdk-older").textContent.includes("did not load")', 'a failed page says so');
+        assert.equal(await p.evaluate('document.querySelector(".ovdk-older").hidden'), false, 'a failed page is not "nothing older"');
+        assert.equal(await p.evaluate('document.querySelectorAll(".ovdk-msg").length'), 50);
+        // Two presses while one page is on its way ask once.
+        const held = { hold: true };
+        state.nextGets.push(held);
+        await p.evaluate('document.querySelector(".ovdk-older").click();document.querySelector(".ovdk-older").click()');
+        await until(() => held.release, 'the older page asked');
+        await p.evaluate('pageVisibility="hidden";document.dispatchEvent(new Event("visibilitychange"))');
+        await settleResponse(p, held.release);
+        await dom(p, 'document.querySelectorAll(".ovdk-msg").length === 60', 'the older page drawn while hidden');
+        assert.equal(state.gets.filter(g => g.before).length, 2, 'two presses, one request');
+        await wait(150);
+        assert.equal(state.reads.length, 1, 'not read while the page is hidden');
+        await p.evaluate('pageVisibility="visible";document.dispatchEvent(new Event("visibilitychange"))');
+        await until(() => state.reads.length === 2, 'read once shown');
+        assert.deepEqual(state.reads[1].incoming, ids.slice(0, 10));
+        // A page that answers after the person left the conversation draws and reads nothing.
+        state.rows = ids.slice(0, 60).map(row);
+        await click(p, '.ovdk-back'); await opened(p, 1);
+        await until(() => state.reads.length === 3, 'the second conversation read');
+        const late = { hold: true };
+        state.nextGets.push(late);
+        await click(p, '.ovdk-older');
+        await until(() => late.release, 'the older page asked');
+        await click(p, '.ovdk-back');
+        await dom(p, 'document.querySelectorAll(".ovdk-chat").length === 2', 'back on the list');
+        await settleResponse(p, late.release);
+        await wait(150);
+        assert.equal(state.reads.length, 3, 'a late page is not read');
+        assert.equal(await p.evaluate('document.querySelectorAll(".ovdk-msg").length'), 0, 'a late page is not drawn');
     },
     'batch 501, never the unread tail': async (p) => {
         state.rows = ids.slice(0, 50).map(row);
