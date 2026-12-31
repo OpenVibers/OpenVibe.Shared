@@ -39,14 +39,18 @@ const BUDGETS = Object.freeze({
     // (2.77 with notes): Tab, Find, End and Page Up/Down open everything from here, so a press before ov-fold.js comes is not lost.
     // 3.0 KB (2.94 with notes, about 60 B more sent): places are kept under the screen's width, also while a page is wider
     // than its phone's screen (Network's home, 12-29: kept under w420 at 390 px, so every visit guessed).
-    'ov-fold-first.js': 3.0 * KB,
+    // 3.4 KB (3.37 with notes, 1.75 KB sent, +151 B): a page boost.js swaps in folds again (OVFold.page), so folded pages are
+    // swapped at all; before, every click on one was a full load (12-30, a tap on a slow phone: Wiki 1165 to 869 ms, Quest 1830 to 1150).
+    'ov-fold-first.js': 3.4 * KB,
     // Loaded only when a page folds, after the first paint: 3.04 KB with its notes, about 1.65 KB sent. Live's home-fold.js
     // is 3.25 KB with notes; this one is smaller (OVFold moved to the head piece) and keeps the margins a block meets its
     // neighbours with. 3.4 KB (3.40 with notes): only the margins that collapse are kept (not inside a flex or grid item, a
     // box with a height of its own, or its own formatting context). 3.6 KB (3.50 with notes, about 50 B more sent): a block
     // that opens exactly as tall as its guess is kept too, and under the screen's width. 4.2 KB (4.19 with notes, 2.2 KB
     // sent, +410 B): a reader who jumped to the end stays there while the page grows (End stopped 72 to 160 px short, 12-30).
-    'ov-fold.js': 4.2 * KB,
+    // 4.6 KB (4.53 with notes, 2.35 KB sent, +115 B): one watcher per page shown, which lets go of its observers, listeners
+    // and timers when boost.js swaps another page in.
+    'ov-fold.js': 4.6 * KB,
 });
 
 // What OVPlayer.create costs before the first press, per preset, with no tracks and no hover pictures: ov-player-core.js

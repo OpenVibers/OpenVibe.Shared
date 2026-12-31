@@ -9,20 +9,25 @@
    It keeps the height each block takes as it opens, per page and per width it was measured at (localStorage ov_fold),
    for the next visit's places. Source of what is right: OpenVibe.Live's home (12-29, public/js/home-fold.js); repaired
    here: a height measured before a resize is kept under its own width, focus with no pointer counts from the first
-   moment, and the idle opening stops when the reader moves again. */
+   moment, and the idle opening stops when the reader moves again. One watcher per page shown: a page boost.js swaps in gets
+   its own (OVFold.page), and the one before lets go of all it watched and listened to (OVFold.stop). */
 (function () {
     'use strict';
-    const F = window.OVFold, root = document.documentElement, KEY = 'ov_fold', STILL_MS = 10000, path = location.pathname;
-    if (!F || F.watching || !root.hasAttribute('data-ov-folding')) return;
-    F.watching = true;
+    const F = window.OVFold, root = document.documentElement, KEY = 'ov_fold', STILL_MS = 10000;
+    if (!F || F.watch) return;
+    F.watch = start;
     const folded = (b) => !F.isOpen(b);
     const width = () => (F.width ? F.width() : innerWidth);
 
     function start() {
+        if (F.stop) F.stop();
         if (!root.hasAttribute('data-ov-folding')) return;   // the head piece found nothing to fold once the page was read
+        F.watching = true;
+        // Every listener goes with this page's watcher.
+        const path = location.pathname, ac = new AbortController(), on = (t, type, fn, o) => t.addEventListener(type, fn, Object.assign({ signal: ac.signal }, o));
         const roots = [...document.querySelectorAll(F.root)], blocks = F.blocks, all = new Set(blocks());
         const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) F.open(e.target); }), { rootMargin: '100% 0px' });
-        document.addEventListener('ov-fold-open', (e) => io.unobserve(e.target));
+        on(document, 'ov-fold-open', (e) => io.unobserve(e.target));
 
         // The place each block takes as it opens (not what it grows to later), kept with the width it was measured at: its
         // height, and the margins it meets its neighbours with. A heading's margin inside a block reaches out through the
@@ -80,12 +85,12 @@
                 localStorage.setItem(KEY, JSON.stringify(store));
             } catch { /* storage full or off: the next visit guesses */ }
         }
-        addEventListener('pagehide', keep);
-        document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') keep(); });
+        on(window, 'pagehide', keep);
+        on(document, 'visibilitychange', () => { if (document.visibilityState === 'hidden') keep(); });
 
         // A block that opens as tall as its place (the guess was right) changes no size: watched again from here, the
         // observer reports it once more as it is open, and its place is kept (Network's home, 12-29: guessed every visit).
-        document.addEventListener('ov-fold-open', (e) => { if (all.has(e.target)) { ro.unobserve(e.target); ro.observe(e.target); } });
+        on(document, 'ov-fold-open', (e) => { if (all.has(e.target)) { ro.unobserve(e.target); ro.observe(e.target); } });
         roots.forEach((r) => ro.observe(r));
         all.forEach((b) => { ro.observe(b); if (folded(b)) io.observe(b); });
 
@@ -100,13 +105,13 @@
             });
             return () => hits.forEach(F.open);
         }
-        addEventListener('scroll', () => {
+        on(window, 'scroll', () => {
             const now = performance.now(), v = (scrollY - lastY) / Math.max(1, now - lastT);
             lastY = scrollY; lastT = now;
             moved();
             if (Math.abs(v) < 1.5 || queued) return;
             queued = true;
-            const read = () => { queued = false; return ahead(v); };
+            const read = () => { queued = false; return ac.signal.aborted ? () => {} : ahead(v); };   // the page went before its frame
             if (window.OpenVibeFrame && window.OpenVibeFrame.measure) window.OpenVibeFrame.measure('ov-fold', read);
             else requestAnimationFrame(() => read()());
         }, { passive: true });
@@ -120,35 +125,36 @@
             if (step) { unidle(step); step = 0; }
             if (blocks().some(folded)) still = setTimeout(openNext, STILL_MS);
         }
-        if (loaded) moved(); else addEventListener('load', () => { loaded = true; moved(); }, { once: true });
-        ['pointerdown', 'wheel', 'touchstart', 'keydown'].forEach((ev) => addEventListener(ev, moved, { passive: true, capture: true }));
+        if (loaded) moved(); else on(window, 'load', () => { loaded = true; moved(); }, { once: true });
+        ['pointerdown', 'wheel', 'touchstart', 'keydown'].forEach((ev) => on(window, ev, moved, { passive: true, capture: true }));
 
         // All at once. An anchor inside the page: the browser scrolls after this, to the place it has once open.
-        document.addEventListener('click', (e) => {
+        on(document, 'click', (e) => {
             const a = e.target.closest && e.target.closest('a[href*="#"]');
             if (a && a.hash && a.origin === location.origin && a.pathname === location.pathname) F.openAll();
         }, true);
         // A jump the browser made into a folded block found nothing there to go to: once open, it goes again.
         function jump() {
-            if (!blocks().some(folded)) return;
+            if (location.pathname !== path || !blocks().some(folded)) return;   // a move to another page (boost) is not a jump
             F.openAll();
             let to = null;
             try { to = location.hash.length > 1 && document.getElementById(decodeURIComponent(location.hash.slice(1))); } catch { /* not an id */ }
             if (to && roots.some((r) => r.contains(to))) to.scrollIntoView();
         }
-        addEventListener('hashchange', jump);
-        addEventListener('popstate', jump);
+        on(window, 'hashchange', jump);
+        on(window, 'popstate', jump);
         // A jump made after the head decided to fold and before this started (a link pressed early, a script's hash).
         if (location.hash) jump();
         // Back to this page from the back-forward cache: as on a back, nothing is left folded.
-        addEventListener('pageshow', (e) => { if (e.persisted) F.openAll(); });
+        on(window, 'pageshow', (e) => { if (e.persisted) F.openAll(); });
         // (Tab, Ctrl+F, F3, End, Page Up/Down open everything from ov-fold-first.js: this file may come after the first press.)
         // Focus that moves with no pointer just before it (a screen reader, a keyboard), from the very first moment. A field
-        // the page itself focuses as it starts (autofocus) is not the reader moving.
+        // the page itself focuses as it starts (autofocus) is not the reader moving, nor one that holds a whole root (boost.js
+        // focuses the <main> it swapped in).
         let pointerAt = -Infinity;
-        addEventListener('pointerdown', () => { pointerAt = performance.now(); }, { capture: true, passive: true });
-        document.addEventListener('focusin', (e) => { if (performance.now() - pointerAt > 1000 && !(e.target.hasAttribute && e.target.hasAttribute('autofocus'))) F.openAll(); });
-        addEventListener('beforeprint', F.openAll);
+        on(window, 'pointerdown', () => { pointerAt = performance.now(); }, { capture: true, passive: true });
+        on(document, 'focusin', (e) => { const t = e.target; if (performance.now() - pointerAt > 1000 && !(t.hasAttribute && t.hasAttribute('autofocus')) && !roots.some((r) => t.contains && t.contains(r))) F.openAll(); });
+        on(window, 'beforeprint', F.openAll);
 
         // The end stays the end (12-30): after End, a fast scroll or drag or a one-step jump, the page is followed as it grows,
         // until the reader's move, a script's scroll a screen up, 3 s with no growth or 10 s from the jump. Our own scroll is no new jump.
@@ -163,7 +169,7 @@
             if (now() - endKey < 1500) pin();
             if (holding()) toEnd();
         }
-        addEventListener('scroll', () => {
+        on(window, 'scroll', () => {
             const t = now(), y = se.scrollTop, mine = Math.abs(y - own) < 3;
             own = -1e9;
             if (t - prevT > 250) { runY = prevY; runT = t - 16; }
@@ -171,14 +177,20 @@
             prevY = y; prevT = t;
             clearTimeout(busy); busy = setTimeout(settled, 150);
         }, { passive: true });
-        document.addEventListener('scrollend', () => { if (busy) settled(); });
-        addEventListener('keydown', (e) => {
+        on(document, 'scrollend', () => { if (busy) settled(); });
+        on(window, 'keydown', (e) => {
             const el = e.target;
             if (e.key === 'End' && !e.altKey && !e.defaultPrevented && !(el.isContentEditable || (el.closest && el.closest('input,textarea,select')))) { letGo(); endKey = now(); if (atEnd()) pin(); } else if (!/^(Shift|Control|Alt|Meta)$/.test(e.key)) letGo();
         });
-        ['pointerdown', 'wheel', 'touchstart'].forEach((ev) => addEventListener(ev, letGo, { passive: true, capture: true }));
+        ['pointerdown', 'wheel', 'touchstart'].forEach((ev) => on(window, ev, letGo, { passive: true, capture: true }));
         const grew = new ResizeObserver(() => { if (holding()) { grewAt = now(); if (!busy) toEnd(); } });
         [root, document.body].concat(roots).forEach((el) => { if (el) grew.observe(el); });
+        // The page goes (boost swapped another in): its places are kept, and nothing of it is watched or waited for.
+        F.stop = () => {
+            F.stop = null; F.watching = false;
+            keep(); ac.abort(); io.disconnect(); ro.disconnect(); grew.disconnect();
+            clearTimeout(still); clearTimeout(busy); if (step) unidle(step);
+        };
     }
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start, { once: true }); else start();
 })();

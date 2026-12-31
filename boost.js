@@ -11,7 +11,9 @@
  * the shared transition (route-transition.js: the top bar, "Loading Content…", a fade), updates the title, the head
  * tags that describe the page (description, canonical, Open Graph, Twitter, JSON-LD), pushes history, restores scroll on
  * back/forward and moves focus to the new content. Any doubt is a normal page load: a different release marker, a
- * different set of external scripts, a non-HTML answer, a redirect off the site, an error, a timeout.
+ * different set of external scripts, a non-HTML answer, a redirect off the site, an error, a timeout. A script the library
+ * adds to a page by itself (ov-fold.js, route-transition.js) carries data-ov-added where it is added, and is not counted:
+ * the next page's HTML never has it. A page that folds (ov-fold-first.js) folds again as it is swapped in (OVFold.page).
  * Inline scripts inside the new <main> run after the swap (once); pages listen for `<prefix>:boost:load` to wire widgets.
  *
  *   OVBoost.start({ main, prefix = 'ov', exclude = [], timeout = 8000, prefetch = true, fx = true }) → controller
@@ -38,7 +40,7 @@
         let shown = root.location.pathname + root.location.search, partFromY = null;
         const emit = (type, detail) => document.dispatchEvent(new root.CustomEvent(`${prefix}:boost:${type}`, { bubbles: true, detail }));
         const marker = (doc) => { const m = doc.querySelector('meta[name="ov-boost"]'); return m ? m.getAttribute('content') : null; };
-        const externalScripts = (doc) => [...doc.querySelectorAll('script[src]')].map((t) => { try { const u = new URL(t.getAttribute('src'), root.location.href); return u.origin + u.pathname; } catch { return ''; } }).sort().join('\n');
+        const externalScripts = (doc) => [...doc.querySelectorAll('script[src]:not([data-ov-added])')].map((t) => { try { const u = new URL(t.getAttribute('src'), root.location.href); return u.origin + u.pathname; } catch { return ''; } }).sort().join('\n');
         const here = { marker: marker(document), scripts: externalScripts(document) };
         if (!here.marker || !document.querySelector(mainSel)) return { go: (u) => root.location.assign(u), stop() {}, stats: () => ({ ...s, off: 'no ov-boost marker or main element' }) };
 
@@ -121,6 +123,7 @@
             if (!selfSrc) return Promise.resolve(null);
             return new Promise((done) => {
                 const t = document.createElement('script');
+                t.setAttribute('data-ov-added', '');
                 t.src = selfSrc.replace(/boost\.js(\?.*)?$/, 'route-transition.js') + (BOOST_REV['route-transition.js'] ? `?v=${BOOST_REV['route-transition.js']}` : '');
                 t.onload = () => done(root.OVRouteFx || null); t.onerror = () => done(null);
                 document.head.appendChild(t);
@@ -132,6 +135,8 @@
             const target = new URL(href, root.location.href);
             const mine = inflight = {};
             const mainEl = document.querySelector(mainSel);
+            // The page is asked for while the transition's file comes, not after it: a round trip less on a slow phone.
+            fetchPage(target.href).catch(() => {});
             const Fx = await fx(mainEl);
             if (inflight !== mine) return;                            // a newer move won while loading fx
             const h = Fx ? Fx.start(mainEl, { prefix }) : null;
@@ -162,6 +167,10 @@
                 partFromY = null;
                 const fresh = mainEl;
                 updateHead(doc);
+                // A page that folds what is far below (ov-fold-first.js) folds again, from its top, before anything reads its
+                // layout; back, forward and an #anchor leave it open (as a full load does). The old page's watcher lets go.
+                const F = root.OVFold, folds = restoreY == null && !target.hash;
+                if (F && F.page) { if (folds) root.scrollTo(0, 0); try { F.page({ fold: folds }); } catch { /* the page shows unfolded */ } }
                 runInlineScripts(fresh);
                 const anchor = target.hash && document.getElementById(decodeURIComponent(target.hash.slice(1)));
                 if (restoreY != null) root.scrollTo(0, restoreY);
