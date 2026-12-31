@@ -40,10 +40,12 @@ const LOOK = `(() => {
         buttons: [...row.querySelectorAll('.ov-row-button')].map((b) => [getComputedStyle(b).display, r(b)]),
         light: [fade(halo), getComputedStyle(halo).getPropertyValue('--row-color').trim()], box: r(row), wide: document.documentElement.scrollWidth };
 })()`;
-const near = (a, b, label) => {
+// Pixels within 1, opacities (0 to 1) within .02: one tolerance for both let an opacity of 0 pass for 1.
+const near = (a, b, label, within = 1) => {
     assert.equal(a.length, b.length, label + ': as many');
-    a.forEach((x, i) => (Array.isArray(x) ? near(x, b[i], label) : typeof x === 'number' ? assert.ok(Math.abs(x - b[i]) <= 1, `${label}: ${x} ≠ ${b[i]}`) : assert.equal(x, b[i], label)));
+    a.forEach((x, i) => (Array.isArray(x) ? near(x, b[i], label, within) : typeof x === 'number' ? assert.ok(Math.abs(x - b[i]) <= within, `${label}: ${x} ≠ ${b[i]}`) : assert.equal(x, b[i], label)));
 };
+const pixels = (apps) => apps.map((a) => [a[1], a[3]]), opacities = (apps) => apps.map((a) => [a[2], a[4]]);
 
 (async () => {
     const server = demoServer();
@@ -57,11 +59,16 @@ const near = (a, b, label) => {
                 const p = await h.openPage(browser, await browser.newContext(), { width, height: width < 700 ? 844 : 860, block: ['https://*', '*ov-app-row.js*'] });
                 try {
                     if (motion === 'calm') await p.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
-                    if (motion === 'off') await p.send('Page.addScriptToEvaluateOnNewDocument', { source: "document.documentElement.dataset.ovMotion = 'off'" });
+                    // A new document has no root yet when this runs: Off is set on the root as soon as the parser makes it.
+                    if (motion === 'off') await p.send('Page.addScriptToEvaluateOnNewDocument', { source: `new MutationObserver((_, o) => { if (!document.documentElement) return;
+                        document.documentElement.dataset.ovMotion = 'off'; o.disconnect(); }).observe(document, { childList: true })` });
                     await p.send('Page.addScriptToEvaluateOnNewDocument', { source: `window.__shift = 0; new PerformanceObserver((l) => { for (const e of l.getEntries())
                         if (e.sources.some((s) => s.node && s.node.closest && s.node.closest('.ov-app-row'))) window.__shift += e.value; }).observe({ type: 'layout-shift' });` });
                     await p.goto(base + look);
                     await p.evaluate('document.fonts.ready.then(() => true)');
+                    // The motion asked for is the one the page has, before anything is sampled.
+                    assert.deepEqual(await p.evaluate("[document.documentElement.dataset.ovMotion || 'auto', matchMedia('(prefers-reduced-motion: reduce)').matches]"),
+                        [motion === 'off' ? 'off' : 'auto', motion === 'calm'], label + ': the motion it is sampled in');
                     assert.equal(await p.evaluate("document.querySelector('.ov-app-row').matches('[data-pose]:not([data-mounted])')"), true, label + ': a marked row, no script yet');
                     const before = await p.evaluate(LOOK);
                     const first = await p.evaluate("document.querySelector('.ov-row-app .ov-row-name').textContent");
@@ -75,7 +82,8 @@ const near = (a, b, label) => {
                     await p.evaluate('new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => ok(true))))');
                     const after = await p.evaluate(LOOK);
                     assert.equal(await p.evaluate('window.__shift'), 0, label + ': no layout shift in the row');
-                    near(before.apps.map((a) => a.slice(1)), after.apps.map((a) => a.slice(1)), label + ': the tiles stay where they stood');
+                    near(pixels(before.apps), pixels(after.apps), label + ': the tiles stay where they stood');
+                    near(opacities(before.apps), opacities(after.apps), label + ': as bright as they were', .02);
                     assert.deepEqual(before.apps.map((a) => a[0]), after.apps.map((a) => a[0]), label + ': the same apps in the same order');
                     near([before.words, before.buttons, before.box], [after.words, after.buttons, after.box], label + ': words, buttons and the row stay');
                     assert.deepEqual(before.light, after.light, label + ': the same light');
@@ -133,6 +141,80 @@ const near = (a, b, label) => {
                 assert.deepEqual(await p.evaluate("[document.querySelector('.ov-app-row').hasAttribute('data-mounted'), getComputedStyle(document.querySelector('.ov-row-view')).overflowX, getComputedStyle(document.querySelector('.ov-row-controls')).display, document.getAnimations().filter((a) => a.animationName === 'ov-row-unpose').length]"),
                     [true, 'clip', 'grid', 0], `${width}px a late script mounts it, no fallback left`);
             } finally { await p.close(); }
+        }
+        // tab-before-mount (12-30 review): Tab through the apps before the script has come. The first pose gives way to
+        // native focus scrolling, so each focused app stands exactly where it does on main's plain scroller (the control: the
+        // same row without data-pose), in the view with its ring, never wholly clipped. The buttons, which do nothing until
+        // the script wires them, are not in the Tab order. Focus gone, the first pose is back. Then the script mounts with an
+        // app focused and centers it, and the buttons can be reached.
+        let page = null;
+        const tab = async (shift) => {
+            for (const type of ['keyDown', 'keyUp']) await page.send('Input.dispatchKeyEvent', { type, key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9, modifiers: shift ? 8 : 0 });
+        };
+        const FOCUS = `(() => { const row = document.querySelector('.ov-app-row'), a = document.activeElement, v = row.querySelector('.ov-row-view').getBoundingClientRect();
+            if (!row.contains(a)) return { inRow: false };
+            const app = a.closest('.ov-row-app');
+            if (!app) return { inRow: true, other: a.getAttribute('aria-label') || a.tagName };
+            const t = app.querySelector('.ov-row-tile'), b = t.getBoundingClientRect(), s = getComputedStyle(t);
+            return { inRow: true, name: app.querySelector('.ov-row-name').textContent, left: b.left, right: b.right, viewLeft: v.left, viewRight: Math.min(v.right, innerWidth),
+                ring: s.outlineStyle, mid: Math.round(Math.abs(b.left + b.width / 2 - (v.left + v.width / 2))) }; })()`;
+        const shown = (f, label) => {
+            assert.equal(f.inRow && !f.other, true, label + ': an app has the focus, not ' + JSON.stringify(f));
+            assert.equal(f.ring, 'solid', label + ': with its ring');
+            assert.ok(Math.min(f.right, f.viewRight) - Math.max(f.left, f.viewLeft) > 0, `${label}: ${f.name} is in the view (${f.left}–${f.right} in ${f.viewLeft}–${f.viewRight})`);
+        };
+        const walk = async (count) => {
+            const out = [];
+            for (let i = 0; i <= count + 3; i++) {
+                await tab(false);
+                const f = await page.evaluate(FOCUS);
+                if (!f.inRow) break;
+                out.push(f);
+            }
+            return out;
+        };
+        const open = async (width) => {
+            page = await h.openPage(browser, await browser.newContext(), { width, height: 860, block: ['https://*', '*ov-app-row.js*'] });
+            await page.goto(base + '/');
+            await page.evaluate('document.fonts.ready.then(() => true)');
+            return page.evaluate("[...document.querySelectorAll('.ov-row-app')].map((a) => a.querySelector('.ov-row-name').textContent)");
+        };
+        for (const width of [390, 1280]) {
+            const label = `${width}px tab-before-mount`;
+            let native;
+            try {
+                const names = await open(width);
+                await page.evaluate("document.querySelector('.ov-app-row').removeAttribute('data-pose'), true");
+                native = await walk(names.length);
+                assert.deepEqual(native.map((f) => f.name), names, label + ': main\'s plain scroller, every app in order');
+            } finally { await page.close(); }
+            try {
+                const names = await open(width);
+                assert.ok(names.length >= 15, label + ': a posed row');
+                // No focus: it stands in its first pose.
+                assert.deepEqual((await page.evaluate(LOOK)).middle, [names[0], 0], label + ': no focus, the first pose');
+                const focused = await walk(names.length);
+                focused.forEach((f, i) => {
+                    shown(f, `${label} Tab ${i + 1}`);
+                    near([f.left, f.right], [native[i].left, native[i].right], `${label} Tab ${i + 1}: ${f.name} where main has it`);
+                });
+                assert.deepEqual(focused.map((f) => f.name), names, label + ': every app, in order, and nothing else of the row');
+                await page.evaluate(frames);
+                assert.deepEqual((await page.evaluate(LOOK)).middle, [names[0], 0], label + ': focus gone, the first pose again');
+                await tab(true);
+                const last = await page.evaluate(FOCUS);
+                shown(last, label + ' Shift+Tab');
+                assert.equal(last.name, names.at(-1), label + ': Shift+Tab, the last app');
+                await page.send('Network.setBlockedURLs', { urls: ['https://*'] });
+                await page.evaluate(`new Promise((ok) => { const s = document.createElement('script'); s.src = '/shared/ov-app-row.js?late'; s.onload = () => ok(true); document.head.append(s); })`);
+                await page.evaluate(frames);
+                assert.equal(await page.evaluate("document.querySelector('.ov-app-row').hasAttribute('data-mounted')"), true, label + ': mounted');
+                const centered = await page.evaluate(FOCUS);
+                shown(centered, label + ' mounted');
+                assert.deepEqual([centered.name, centered.mid <= 1], [names.at(-1), true], label + ': mounted, the focused app is in the middle ' + JSON.stringify(centered));
+                await tab(false);
+                assert.deepEqual(await page.evaluate(FOCUS), { inRow: true, other: 'Previous app' }, label + ': mounted, the buttons are wired and in the Tab order');
+            } finally { await page.close(); }
         }
         console.log('app-row-first-pose-chrome: the row stands as it will stay before its script, at 390, 1280 and 1440 px, Auto, Calm and Off; released or without its script it scrolls natively');
     } finally {

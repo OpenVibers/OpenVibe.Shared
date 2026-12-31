@@ -200,10 +200,15 @@
    many), the name and the buttons on their line. When the script mounts it nothing moves. Without scripting it stays a
    plain scroller. A row wider than 1488 px needs more apps on the left than 15 can give, and moves at its far ends.
    The pose is held by --row-pose for 8 s at most: a script that never comes (blocked, 5xx, a page that does not load it)
-   gives back the plain scroller then, not a clipped row whose buttons do nothing and whose other apps cannot be reached. */
+   gives back the plain scroller then, not a clipped row whose buttons do nothing and whose other apps cannot be reached.
+   A key that focuses one of its apps gives it back too, while the focus is there: the view clips, so the browser could not
+   bring an app outside it into view, and Tab went on to apps no one could see (12-30 review).
+   The buttons do nothing until the script wires them: drawn, but out of reach (out of the Tab order, not pressed); a browser
+   that cannot make them so draws them when the script comes, as before the first pose. */
 @media (scripting: enabled) {
     .ov-app-row[data-pose] { --row-k: 6 }
     .ov-app-row[data-pose]:not([data-mounted]) { --row-grow: .64; --row-pose: 1; animation: ov-row-unpose 0s 8s forwards }
+    .ov-app-row[data-pose]:not([data-mounted]):has(.ov-row-app:focus-visible) { --row-pose: 0 }
     @container style(--row-pose: 1) {
         .ov-app-row[data-pose]:not([data-mounted]) .ov-row-halo { will-change: opacity }
         .ov-app-row[data-pose]:not([data-mounted]) .ov-row-halo:first-child { opacity: 1 }
@@ -239,7 +244,9 @@
         .ov-app-row[data-pose]:not([data-mounted]) .ov-row-app:first-child .ov-row-name { opacity: 0 }
         .ov-app-row[data-pose]:not([data-mounted]) .ov-row-description { margin-top: -2px }
         .ov-app-row[data-pose]:not([data-mounted]) .ov-row-copy b { visibility: visible; justify-self: center; max-width: calc(100% - 176px) }
-        .ov-app-row[data-pose]:not([data-mounted]) .ov-row-controls { display: grid }
+    }
+    @supports (interactivity: inert) {
+        @container style(--row-pose: 1) { .ov-app-row[data-pose]:not([data-mounted]) .ov-row-controls { display: grid; interactivity: inert } }
     }
     :root[data-ov-motion="reduced"] .ov-app-row[data-pose]:not([data-mounted]) { --row-grow: .4 }
 }
