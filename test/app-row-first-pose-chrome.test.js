@@ -82,7 +82,59 @@ const near = (a, b, label) => {
                 } finally { await p.close(); }
             }
         }
-        console.log('app-row-first-pose-chrome: the row stands as it will stay before its script, at 390, 1280 and 1440 px, Auto, Calm and Off');
+        // What a plain scroller is: it scrolls natively, by touch too, in the server's order, and shows no buttons.
+        const PLAIN = `(() => { const row = document.querySelector('.ov-app-row'), view = row.querySelector('.ov-row-view'), s = getComputedStyle(view);
+            view.scrollLeft = 300; const moved = view.scrollLeft; view.scrollLeft = 0;
+            return { overflow: s.overflowX, touch: s.touchAction, moved, buttons: getComputedStyle(row.querySelector('.ov-row-controls')).display,
+                order: [...row.querySelectorAll('.ov-row-app')].map((a) => getComputedStyle(a).order).join(), mounted: row.hasAttribute('data-mounted') }; })()`;
+        const plain = (look, label) => {
+            assert.equal(look.mounted, false, label + ': not mounted');
+            assert.equal(look.overflow, 'auto', label + ': it scrolls');
+            assert.equal(look.touch, 'auto', label + ': by touch too');
+            assert.equal(look.moved, 300, label + ': sideways, natively');
+            assert.equal(look.buttons, 'none', label + ': no buttons that do nothing');
+            assert.ok(/^(0,)*0$/.test(look.order), label + ': in the server\'s order');
+        };
+        const frames = 'new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => ok(true))))';
+        for (const width of [390, 1280]) {
+            // Released (the README: "returns a function that releases its listeners and restores native scrolling"), a
+            // data-pose row is a plain scroller again, not its first pose with a clipped view and dead buttons.
+            let p = await h.openPage(browser, await browser.newContext(), { width, height: 860, block: ['https://*'] });
+            try {
+                await p.goto(base + '/');
+                await p.evaluate("new Promise((ok) => { const t = () => (document.querySelector('.ov-app-row[data-mounted]') ? ok(true) : requestAnimationFrame(t)); t(); })");
+                await p.evaluate("window.OVAppRow.mount(document.querySelector('.ov-app-row'))(), true");
+                await p.evaluate(frames);
+                plain(await p.evaluate(PLAIN), `${width}px released`);
+                // Mounted again and released again: the same.
+                await p.evaluate("window.OVAppRow.mount(document.querySelector('.ov-app-row')), true");
+                assert.equal(await p.evaluate("getComputedStyle(document.querySelector('.ov-row-view')).overflowX"), 'clip', `${width}px mounted again`);
+                await p.evaluate("window.OVAppRow.mount(document.querySelector('.ov-app-row'))(), true");
+                await p.evaluate(frames);
+                plain(await p.evaluate(PLAIN), `${width}px released again`);
+            } finally { await p.close(); }
+            // The script never comes (blocked, a 5xx, a page that does not load it): the first pose holds for 8 s, then
+            // the row is a plain scroller, every app reachable. The clock is moved on, not waited for.
+            p = await h.openPage(browser, await browser.newContext(), { width, height: 860, block: ['https://*', '*ov-app-row.js*'] });
+            try {
+                await p.goto(base + '/');
+                assert.equal(await p.evaluate("getComputedStyle(document.querySelector('.ov-row-view')).overflowX"), 'clip', `${width}px no script: posed first`);
+                assert.equal(await p.evaluate("document.getAnimations().every((a) => a.currentTime < 8000)"), true, `${width}px no script: within its 8 s`);
+                await p.evaluate("document.getAnimations().forEach((a) => { a.pause(); a.currentTime = 7990; }), true");
+                await p.evaluate(frames);
+                assert.equal(await p.evaluate("getComputedStyle(document.querySelector('.ov-row-view')).overflowX"), 'clip', `${width}px no script: still posed at 7.99 s`);
+                await p.evaluate("document.getAnimations().forEach((a) => { a.currentTime = 8001; }), true");
+                await p.evaluate(frames);
+                plain(await p.evaluate(PLAIN), `${width}px no script after 8 s`);
+                // The script comes after all: it mounts the plain scroller as it did before the first pose.
+                await p.send('Network.setBlockedURLs', { urls: ['https://*'] });
+                await p.evaluate(`new Promise((ok) => { const s = document.createElement('script'); s.src = '/shared/ov-app-row.js?late'; s.onload = () => ok(true); document.head.append(s); })`);
+                await p.evaluate(frames);
+                assert.deepEqual(await p.evaluate("[document.querySelector('.ov-app-row').hasAttribute('data-mounted'), getComputedStyle(document.querySelector('.ov-row-view')).overflowX, getComputedStyle(document.querySelector('.ov-row-controls')).display, document.getAnimations().filter((a) => a.animationName === 'ov-row-unpose').length]"),
+                    [true, 'clip', 'grid', 0], `${width}px a late script mounts it, no fallback left`);
+            } finally { await p.close(); }
+        }
+        console.log('app-row-first-pose-chrome: the row stands as it will stay before its script, at 390, 1280 and 1440 px, Auto, Calm and Off; released or without its script it scrolls natively');
     } finally {
         await browser.close();
         server.close();

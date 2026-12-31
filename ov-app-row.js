@@ -408,6 +408,8 @@
             if (count > 1) captions[1].firstElementChild.textContent = captions[1].lastElementChild.textContent = '';
             row.removeAttribute('data-fade');
             if (pause) pause.removeAttribute('aria-pressed');
+            // Released, the row scrolls natively: its first pose (ov-app-row.css, until data-mounted) would clip it again.
+            row.removeAttribute('data-pose');
             delete row.dataset.mounted;
             mounted.delete(row);
         }
