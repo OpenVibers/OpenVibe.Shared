@@ -127,13 +127,17 @@ function forAgents(options = {}) {
     // or null/undefined from a lookup that failed) does not invite training here, and says nothing for the rest of the site.
     // `signal` is the copy's Content-Signal: when it is given, a use is invited only when it says that use=yes and never =no,
     // so a page that said ai-input=no (or whose signal could not be read) is not offered for AI answers in words either. A use
-    // it does not name is neither invited nor refused; a signal that is not text says yes to nothing.
+    // it does not name is neither invited nor refused; a signal that is not text says yes to nothing. The text is read whole by
+    // the agent layer's own parser (contentSignal), as the header and frontmatter are: one part it cannot read ("ai-train=y es",
+    // a trailing comma) makes the whole signal UNREADABLE_SIGNAL, search only, never a yes put together from the pieces.
     const given = options && Object.prototype.hasOwnProperty.call(options, 'signal');
-    const parts = given && typeof options.signal === 'string' ? options.signal.split(',').map((p) => p.replace(/\s+/g, '').toLowerCase()) : [];
+    const read = new Map(given && typeof options.signal === 'string'
+        ? require('./agent-layer').contentSignal([options.signal], true).split(', ').map((p) => p.split('='))
+        : []);
     const said = (key) => {
         if (!given) return 'yes';
-        if (typeof options.signal !== 'string' || parts.includes(`${key}=no`)) return 'no';
-        return parts.includes(`${key}=yes`) ? 'yes' : null;
+        if (typeof options.signal !== 'string') return 'no';
+        return read.has(key) ? read.get(key) : null;
     };
     const uses = [['search', 'search'], ['ai-input', 'AI answers'], ['ai-train', 'AI training']]
         .map(([key, words]) => [words, key === 'ai-train' && !mayTrain(options) ? 'no' : said(key)]);

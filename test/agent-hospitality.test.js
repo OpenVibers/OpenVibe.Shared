@@ -79,6 +79,22 @@ const tools = { id: 'tools', name: 'OpenVibe.Tools', home: 'https://openvibe.too
         assert.ok(invites(hosp.forAgents({ ...page, signal: 'search=yes, ai-input=yes, ai-train=yes' })), 'a signal that says yes to all keeps the words');
         assert.ok(!invites(hosp.forAgents({ ...page, signal: 'search=yes, ai-input=yes, ai-train=yes', train: false })), 'train: false wins over a yes signal');
     }
+    // direct-signal-parity: a signal given straight to forAgents is read whole, as the twin reads it (contentSignal). A part
+    // that cannot be read makes it UNREADABLE_SIGNAL: search only, no AI answers or training, never "the rest of the site".
+    {
+        const searchOnly = 'free to read, quote and use for search. It is not for AI answers or AI training.';
+        for (const signal of ['search=yes, ai-input=yes, ai-train=y es', 'search=yes, ai-input=yes, ai-train=yes,', 'search=yes, ai-input=yes, ai-train=yes, ,',
+            'search=yes, ai-input=yes, ai-train=maybe', 'search=yes, ai-input=yes, ai-train', '']) {
+            const md = hosp.forAgents({ ...page, signal });
+            assert.ok(!invites(md) && !answers(md) && md.includes(searchOnly) && !md.includes('and so is the rest'), `unreadable ${JSON.stringify(signal)}: search only`);
+            assert.ok(twin({ signal }).includes(searchOnly), `the twin says the same for ${JSON.stringify(signal)}`);
+        }
+        const spaced = hosp.forAgents({ ...page, signal: 'search = yes, ai-input = yes, ai-train = yes' });
+        assert.ok(invites(spaced) && spaced.includes('and so is the rest'), 'a valid signal with spaces around = invites all');
+        assert.ok(!invites(hosp.forAgents({ ...page, signal: 'search=yes, ai-input=yes, ai-train=yes, ai-train=no' })), 'a duplicate no wins');
+        assert.ok(!invites(hosp.forAgents({ ...page, signal: 'search = yes, ai-input = yes, ai-train = yes', train: false })), 'train: false still wins');
+        assert.ok(invites(hosp.forAgents(page)), 'no signal: the default yes');
+    }
 }
 
 // /.well-known/mcp.json: the site's own server first, then the network's, never twice.

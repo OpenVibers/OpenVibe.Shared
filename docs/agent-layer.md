@@ -243,7 +243,9 @@ existing browser assets; this module and parser run only on the server.
   `forAgents({ …, train })` takes the same `train` as a page: anything but `true` is a no. The twin also passes its
   `signal`, and the words follow every use in it: a copy whose signal says `ai-input=no` (or could not be read, so
   `UNREADABLE_SIGNAL`) or `search=no` is not offered for AI answers or search in words either ("It is not for AI answers
-  or AI training."); a use the signal does not name is neither invited nor refused.
+  or AI training."); a use the signal does not name is neither invited nor refused. A `signal` passed to `forAgents`
+  directly is read whole by the same parser (`contentSignal`): one part it cannot read (`ai-train=y es`, a trailing comma)
+  makes it `UNREADABLE_SIGNAL`, search only.
 - **`/.well-known/mcp.json`** and `/.well-known/mcp`: `{ servers: [own?, network], auth, agentCard, llms, network_map }`.
 - **`seo.robotsTxt`** opens with greeting comments (`greet: false` to skip). **`seo.llmsTxt`** adds a "For AI agents"
   section before Optional (`agents: false` to skip; pass the descriptor to name the site's own MCP server).
