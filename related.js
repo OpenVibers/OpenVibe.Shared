@@ -65,6 +65,13 @@ const normUrl = (value, site = '') => {
     } catch { return String(value || '').replace(/#.*$/, '').replace(/\/+$/, '').toLowerCase(); }
 };
 
+// Blog's Search index contains only public, listable posts. Use the indexed identity, never the URL slug;
+// a private/unknown result from another scope, another kind or an unrelated site is not a Blog post card.
+const blogViewRef = (r, u) => r.scope === 'network' && (r.kind === 'document' || r.kind === 'Post') && r.owner === 'blog'
+    && r.type === 'post' && u.protocol === 'https:' && u.hostname === 'openvibe.blog'
+    && (r.visibility == null || r.visibility === 'public') && typeof r.id === 'string'
+    && /^[A-Za-z0-9_-]{1,120}$/.test(r.id) ? 'blog:post:' + r.id : '';
+
 /** The rows worth showing, as cards: [{ url, title, site, kind, snippet, image, at }]. */
 function cards(rows, { site = '', here = '', limit = 6 } = {}) {
     const own = String(site || '').toLowerCase().replace(/^www\./, '');
@@ -81,10 +88,14 @@ function cards(rows, { site = '', here = '', limit = 6 } = {}) {
         if ((own && host === own) || (self && key === self) || seen.has(key)) continue;
         seen.add(key);
         const snippet = clean(r.snippet || r.description || r.summary, 180);
+        const viewRef = blogViewRef(r, u);
+        const views = r.views != null && Number.isSafeInteger(Number(r.views)) && Number(r.views) >= 0 ? Number(r.views) : null;
         out.push({
             url: u.href, title, site: SITE_NAME(host), image: typeof r.image === 'string' && MEDIA.test(r.image) ? r.image : '',
             kind: kindOf(r.type || r.kind), snippet: snippet.toLowerCase() === title.toLowerCase() ? '' : snippet,
             at: Date.parse(String(r.published_at || r.at || '')) || 0,
+            // render() normalises cards a second time; retain the canonical identity on these Blog rows only.
+            ...(viewRef ? { scope: r.scope, owner: r.owner, type: r.type, id: r.id, ...(views != null ? { views } : {}) } : {}),
         });
         if (out.length >= max) break;
     }
@@ -104,7 +115,9 @@ function render({ title = 'Elsewhere on OpenVibe', items = [], q = '', site = ''
             ? `<span class="ovrl-pic"><img src="${esc(it.image)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">${it.kind ? `<span class="ovrl-kind">${esc(it.kind)}</span>` : ''}</span>`
             : `<span class="ovrl-pic is-text">${it.snippet ? `<span class="ovrl-quote">${esc(it.snippet)}</span>` : `<span class="ovrl-big">${esc(it.kind || it.site)}</span>`}</span>`;
         const meta = [it.kind && !it.image ? it.kind : '', it.site].filter(Boolean).join(' · ');
-        return `<li><a class="ovrl-card" href="${esc(it.url)}" rel="noopener">${pic}<span class="ovrl-t">${esc(it.title)}</span><span class="ovrl-s">${esc(meta)}</span></a></li>`;
+        const ref = blogViewRef(it, new URL(it.url));
+        const count = ref ? ` <span data-ov-view-count${it.views != null ? ` data-ov-views="${it.views}"` : ''}></span>` : '';
+        return `<li><a class="ovrl-card" href="${esc(it.url)}" rel="noopener"${ref ? ` data-ov-view="${esc(ref)}"` : ''}>${pic}<span class="ovrl-t">${esc(it.title)}</span><span class="ovrl-s">${esc(meta)}${count}</span></a></li>`;
     }).join('');
     // data-ov-ssr tells ov-related.js the place is already drawn: it leaves the server's links alone. `css` is the address
     // of ov-related.css on this site: a reader without scripts gets the look too (the browser file reuses this link).
