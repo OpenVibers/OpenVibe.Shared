@@ -2509,7 +2509,12 @@
         s.dataset.n = String(v); s.dataset.bumped = '1';
         s.hidden = false;
         s.setAttribute('aria-label', `${num(v)} ${v === 1 ? 'view' : 'views'}`); s.title = s.getAttribute('aria-label'); s.dataset.label = s.title;
-        if (s.lastChild && s.lastChild.nodeType === 3) s.lastChild.nodeValue = count(v);
+        const place = s.querySelector('[data-ov-view-count]');
+        if (place) {
+            place.dataset.ovViews = String(v);
+            // Before the shared count painter loads, keep the original, visible text in step too.
+            if (place.lastChild && place.lastChild.nodeType === 3) place.lastChild.nodeValue = count(v);
+        } else if (s.lastChild && s.lastChild.nodeType === 3) s.lastChild.nodeValue = count(v);
     }
     /** A length as people read it: 5203 → 1:26:43, 95 → 1:35; a length already written ("12:04") stays. */
     function lenOf(v) {
@@ -2588,6 +2593,36 @@
     function cardRef(c) {
         const m = /^f:([a-z][a-z0-9-]{0,39}):([a-z][a-z0-9_-]{0,39}):([A-Za-z0-9._:~-]{1,160})$/.exec(String((c && c.id) || ''));
         return m ? { service: m[1], type: m[2], id: m[3] } : null;
+    }
+    // Network's Feed view-count identity (server/views/counts.js): use the source id,
+    // not the display kind (e.g. video), or a run's first child's id.
+    function feedViewRef(c) {
+        const id = String((c && c.id) || '');
+        const group = /^g:([A-Za-z0-9_.:-]{1,80})$/.exec(id);
+        if (group) return 'feed:group:' + group[1];
+        const ref = /^f:([a-z][a-z0-9-]{1,39}):([a-z][a-z0-9_]{1,39}):(.{1,200})$/.exec(id);
+        if (!ref) return null;
+        let [, service, kind, key] = ref;
+        if (service === 'live' && (kind === 'recording' || kind === 'clip')) {
+            service = 'media'; kind = kind === 'recording' ? 'vod' : 'clip';
+        } else if (['pics', 'media-hub', 'media', 'download', 'video'].includes(service) &&
+                   ['picture', 'pic', 'image', 'photo', 'file'].includes(kind)) {
+            service = 'media'; kind = 'object';
+        }
+        return [service, kind, key].join(':');
+    }
+    // A display-only place for a count the Feed supplied. Never ask for missing
+    // counts, attach another impression tracker, or expose creator-only counts.
+    function viewPlace(el, c, value) {
+        const ref = feedViewRef(c);
+        if (!ref || !Number.isSafeInteger(value) || value < 0) return;
+        const place = h('span', 'ovfd-view-place');
+        place.dataset.ovViewCount = ref;
+        place.dataset.ovViews = String(value);
+        // The surrounding button/row owns the full accessible label and action.
+        place.setAttribute('aria-hidden', 'true');
+        place.append(...el.childNodes);
+        el.append(place);
     }
     function commentSheet(c, url, o, onCount, inline = null) {
         const ref = cardRef(c);
@@ -2762,7 +2797,7 @@
         });
         return true;
     }
-    function actsOf(c, url, o = {}, { talk = true } = {}) {
+    function actsOf(c, url, o = {}, { talk = true, viewCard = c } = {}) {
         const n = c.counts || {};
         const row = h('div', 'ovfd-acts');
         // 12-12 (the owner's phone: "use full width", "move views x comment share here", circling the icons in the corner):
@@ -2781,6 +2816,7 @@
         const live = n.watchers != null && Number.isFinite(Number(n.watchers)) ? Math.max(0, Number(n.watchers)) : 0;
         if (knownViews) {
             const vw = metric('eye', seen, `${num(seen)} ${seen === 1 ? 'view' : 'views'}`, 'ovfd-views');
+            if (viewCard && viewCard.counts && viewCard.counts.views === seen) viewPlace(vw, viewCard, seen);
             vw.dataset.n = String(seen); vw.hidden = seen === 0; row.append(vw);
         }
         if (live) row.append(metric('people', live, `${num(live)} ${live === 1 ? 'person' : 'people'} watched it live`));
@@ -2875,11 +2911,15 @@
         const items = c && c.group && Array.isArray(c.group.items) ? c.group.items : [];
         const focus = items.find((x) => cardRef(x)) || null;
         // A known zero is a count (it waits for the first look); no known count at all stays none, so the row omits it.
-        const runViews = mostKnown([c.counts && c.counts.views, focus && focus.counts && focus.counts.views]);
+        // A real Network group has its own public count. A client-made run
+        // still shows the most any item has, without pretending it names one item.
+        const ownViews = c.counts && c.counts.views;
+        const runViews = /^g:/.test(String(c.id || '')) && Number.isSafeInteger(ownViews) && ownViews >= 0
+            ? ownViews : mostKnown([ownViews, focus && focus.counts && focus.counts.views]);
         const target = focus ? { ...focus, counts: { ...(focus.counts || {}), ...(runViews != null ? { views: runViews } : {}) } } : { ...c, id: '' };
         const post = h('article', `ovfd-post ovfd-k-${String(c.kind || 'post').replace(/[^a-z]/g, '')} is-run${isBlogPost(c) ? ' ovfd-blog' : ''}`);
         if (el.querySelectorAll) el.querySelectorAll(':scope > .ovfd-counts .ovfd-views').forEach((v) => { const box = v.parentElement; v.remove(); if (box && !box.childElementCount) box.remove(); });
-        post.append(el, actsOf(target, url, o, { talk: !!focus }));
+        post.append(el, actsOf(target, url, o, { talk: !!focus, viewCard: c }));
         const destinations = pictureDestinations(c); if (destinations) post.append(destinations);
         return post;
     }
@@ -3657,7 +3697,7 @@
                 const store = x.store || (!couponUrl && (/\s[—-]\s([^—-]{2,40})$/.exec(String(x.title || '')) || [])[1]);
                 if (store) line.append(h('small', '', String(store).slice(0, 40)));
                 const seen = viewsOf(x);
-                if (seen != null) { const vv = h('small', 'ovfd-row-views'); vv.setAttribute('aria-label', `${num(seen)} views`); vv.append(glyph('eye'), document.createTextNode(count(seen))); line.append(vv); }
+                if (seen != null) { const vv = h('small', 'ovfd-row-views'); vv.setAttribute('aria-label', `${num(seen)} views`); vv.append(glyph('eye'), document.createTextNode(count(seen))); if (x.views === seen) viewPlace(vv, x, seen); line.append(vv); }
                 if (line.childNodes.length) t.append(line);
             }
             row.append(t);
@@ -3755,7 +3795,7 @@
             const young = Date.now() - timestamp(x.at) < 86400000;
             const sv = h('span', `ovfd-up-n${!v && young ? ' is-new' : ''}`);
             if (!v && young) sv.textContent = 'New';
-            else { sv.append(glyph('eye'), document.createTextNode(count(v))); sv.setAttribute('aria-label', `${num(v)} views`); }
+            else { sv.append(glyph('eye'), document.createTextNode(count(v))); sv.setAttribute('aria-label', `${num(v)} views`); if (x.counts && x.counts.views === v) viewPlace(sv, x, v); }
             a.append(sv);
             li.append(a); ol.append(li);
         });
