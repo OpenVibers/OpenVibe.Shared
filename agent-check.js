@@ -412,11 +412,16 @@ function agentEvidence(res, body, origin) {
 }
 
 
+function hostBase(host) {
+    const base = publicUrl('https://' + host + '/');
+    if (typeof host !== 'string' || !base || base.pathname !== '/' || base.search || /[/?#\\\s]/.test(String(host))) throw new TypeError('agent-check: expected a host with optional port');
+    return base;
+}
+
 async function checkHost(host, { fetch: fetchImpl, mcp = true, approvedOrigins = [], timeoutMs = 8000, mcpProbes } = {}) {
     if (typeof fetchImpl !== 'function') throw new TypeError('agent-check: an explicit fetch implementation is required');
     if (mcpProbes !== undefined && !(mcpProbes instanceof Map)) throw new TypeError('agent-check: mcpProbes must be a Map made for one run');
-    const base = publicUrl('https://' + host + '/');
-    if (typeof host !== 'string' || !base || base.pathname !== '/' || base.search || /[/?#\\\s]/.test(String(host))) throw new TypeError('agent-check: expected a host with optional port');
+    const base = hostBase(host);
     if (!Array.isArray(approvedOrigins) || !Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 30000) {
         throw new TypeError('agent-check: expected approved HTTPS origins and a bounded timeout');
     }
@@ -597,12 +602,14 @@ async function checkHost(host, { fetch: fetchImpl, mcp = true, approvedOrigins =
                     }
                     return out;
                 };
-                const fits = (found) => [...found.seen].every(([origin, was]) => trusted.has(origin) === was);
+                // The answer is this host's only when it was made through the same transport and timeout, too.
+                const fits = (found) => found.fetch === fetchImpl && found.timeoutMs === timeoutMs
+                    && [...found.seen].every(([origin, was]) => trusted.has(origin) === was);
                 let found = mcpProbes?.get(endpoint.href);
                 if (found && !fits(await found)) found = undefined;
                 if (!found) {
                     found = probe().catch((error) => [row('mcp', false, 'MCP probe failed: ' + (error?.message || error)),
-                        row('mcp-tools', false, 'tools/list not probed: MCP handshake incomplete')]).then((out) => ({ rows: out, seen }));
+                        row('mcp-tools', false, 'tools/list not probed: MCP handshake incomplete')]).then((out) => ({ rows: out, seen, fetch: fetchImpl, timeoutMs }));
                     if (mcpProbes && !mcpProbes.has(endpoint.href)) mcpProbes.set(endpoint.href, found);
                 }
                 for (const item of (await found).rows) rows.push({ ...item });
@@ -617,6 +624,8 @@ async function checkHost(host, { fetch: fetchImpl, mcp = true, approvedOrigins =
 /** Every host of one run, one after another, with one MCP probe per server for the whole run. */
 async function checkHosts(hosts, options = {}) {
     if (!Array.isArray(hosts)) throw new TypeError('agent-check: expected a list of hosts');
+    // A bad host is refused before anything is sent, not after the run has spent its requests.
+    hosts.forEach(hostBase);
     const mcpProbes = new Map();
     const reports = [];
     for (const host of hosts) reports.push(await checkHost(host, { ...options, mcpProbes }));

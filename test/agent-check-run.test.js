@@ -138,6 +138,43 @@ const approvedOrigins = [NETWORK];
         assert.equal(e.posts.length, 0);
     }
 
+    // One Map, another transport: a host whose own fetch may not reach the shared server is not handed the pass
+    // that another host's fetch earned. Its probe goes through its own transport.
+    {
+        const e = estate();
+        const mcpProbes = new Map();
+        const passed = await checkHost('openvibe.tools', { fetch: e.fetch, approvedOrigins, mcpProbes });
+        assert.deepEqual(mcpRows(passed), ['mcp ok', 'mcp-tools ok']);
+        const refusing = async (url, opts) => {
+            if (new URL(url).origin === NETWORK) throw new Error('this transport is not authorized for the Network server');
+            return e.fetch(url, opts);
+        };
+        const own = await checkHost('openvibe.chat', { fetch: refusing, approvedOrigins, mcpProbes });
+        assert.deepEqual(mcpRows(own), ['mcp FAIL', 'mcp-tools FAIL'], 'another transport is probed for itself');
+        const before = e.posts.length;
+        await checkHost('openvibe.games', { fetch: e.fetch, approvedOrigins, mcpProbes });
+        assert.equal(e.posts.length, before, 'the first transport still reuses its answer');
+    }
+
+    // One Map, another timeout: a host allowed 5 seconds is not handed a timeout made with 1 millisecond.
+    {
+        const e = estate({ delay: 15 });
+        const mcpProbes = new Map();
+        const hurried = await checkHost('openvibe.tools', { fetch: e.fetch, approvedOrigins, mcpProbes, timeoutMs: 1 });
+        assert.deepEqual(mcpRows(hurried), ['mcp FAIL', 'mcp-tools FAIL']);
+        const patient = await checkHost('openvibe.chat', { fetch: e.fetch, approvedOrigins, mcpProbes, timeoutMs: 5000 });
+        assert.deepEqual(mcpRows(patient), ['mcp ok', 'mcp-tools ok'], 'a longer timeout is probed for itself');
+    }
+
+    // A bad host anywhere in the list is refused before the run sends anything, not after it spent its requests.
+    {
+        let sent = 0;
+        const e = estate();
+        const counting = (url, opts) => { sent++; return e.fetch(url, opts); };
+        await assert.rejects(checkHosts([...HOSTS, 'not a host/'], { fetch: counting, approvedOrigins }), /expected a host/);
+        assert.equal(sent, 0, 'nothing is fetched for a run that will be refused');
+    }
+
     await assert.rejects(checkHost('openvibe.tools', { fetch: estate().fetch, mcpProbes: {} }), /mcpProbes must be a Map/);
     await assert.rejects(checkHosts('openvibe.tools', { fetch: estate().fetch }), /list of hosts/);
     console.log('agent-check-run: ok');
