@@ -229,9 +229,12 @@ function markdownTwin(input) {
     };
     const destination = value => String(value).replace(/[\s()<>]/g, c => encodeURIComponent(c).replace(/\(/g, '%28').replace(/\)/g, '%29'));
     const content = walk(document.querySelector('main') || document.body).replace(/\n[ \t]+\n/g, '\n\n').replace(/\n{3,}/g, '\n\n').trim();
-    const forAgents = agents ? '\n\n' + require('./agent-hospitality').forAgents({ descriptor: agents, canonical, title, updated }) + '\n' : '';
+    const signal = signalFor(input, mayTrain(input) && !saysNoAi(html));
+    // The block says what the frontmatter says: a copy that is not for AI training does not invite it in words either.
+    const train = !/(?:^|,)\s*ai-train=no\s*(?:,|$)/.test(signal);
+    const forAgents = agents ? '\n\n' + require('./agent-hospitality').forAgents({ descriptor: agents, canonical, title, updated, train }) + '\n' : '';
     const rest = `# ${md(title)}\n\nHTML: [${md(title || 'Original page')}](${destination(canonical)})\n\n${content}\n` + forAgents;
-    return `---\ntitle: ${JSON.stringify(title)}\ncanonical: ${JSON.stringify(canonical)}\nupdated: ${JSON.stringify(updated)}\nsignal: ${signalFor(input, mayTrain(input) && !saysNoAi(html))}\ntokens: ${estimateTokens(rest)}\n---\n\n${rest}`;
+    return `---\ntitle: ${JSON.stringify(title)}\ncanonical: ${JSON.stringify(canonical)}\nupdated: ${JSON.stringify(updated)}\nsignal: ${signal}\ntokens: ${estimateTokens(rest)}\n---\n\n${rest}`;
 }
 
 // Where a page sends someone it wants to know first. It has no public page, so no twin: a crawler was sent on to /auth/login.md (4.370.1).

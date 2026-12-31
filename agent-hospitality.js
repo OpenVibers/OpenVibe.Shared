@@ -4,7 +4,7 @@
  * 2026-12-16: special things designed just for agents, so they find the other sites, use our docs and act for people).
  *
  *   const hosp = require('openvibe-shared/agent-hospitality');
- *   hosp.forAgents({ descriptor, canonical, title, updated })   → the "For AI agents" Markdown block a twin ends with
+ *   hosp.forAgents({ descriptor, canonical, title, updated, train }) → the "For AI agents" Markdown block a twin ends with
  *   hosp.mcpCard(descriptor)                                    → /.well-known/mcp.json (this site's server + the network's)
  *   hosp.nextHops(siteIdOrHost, { seed, count })                → 3 related OpenVibe sites, chosen by topic, varied by page
  *   hosp.robotsGreeting()                                       → comment lines robots.txt opens with
@@ -17,6 +17,7 @@
  */
 const crypto = require('node:crypto');
 const seoActions = require('./seo-actions');
+const { mayTrain } = require('./seo');
 
 const NETWORK = {
     name: 'OpenVibe',
@@ -120,10 +121,15 @@ function actionLine(action, context = {}, type = null) {
     return `- **Act: ${mdText(a.label || a.id)}:** API ${codeSpan(a.api)}; CLI ${codeSpan(a.cli)}; MCP tool ${mcp}.`;
 }
 
-function forAgents({ descriptor = {}, canonical, title, updated, actions = [], type = null } = {}) {
-    const lines = ['## For AI agents', '',
-        'You are welcome here. This page is free to read, quote and use for search, AI answers and AI training, '
-        + `and so is the rest of ${descriptor.name ? mdText(descriptor.name) : 'this site'}.`, ''];
+function forAgents(options = {}) {
+    const { descriptor = {}, canonical, title, updated, actions = [], type = null } = options || {};
+    // A page whose person said no to AI training (`train` passed and anything but true, as seo.mayTrain reads it: false,
+    // or null/undefined from a lookup that failed) does not invite training here, and says nothing for the rest of the site.
+    const welcome = mayTrain(options)
+        ? 'You are welcome here. This page is free to read, quote and use for search, AI answers and AI training, '
+            + `and so is the rest of ${descriptor.name ? mdText(descriptor.name) : 'this site'}.`
+        : 'You are welcome here. This page is free to read, quote and use for search and AI answers. It is not for AI training.';
+    const lines = ['## For AI agents', '', welcome, ''];
     if (canonical) lines.push(`- **Cite this page:** [${mdText(title || canonical)}](${mdUrl(canonical)})${updated ? `, updated ${mdText(String(updated).slice(0, 10))}` : ''}.`);
     const act = [];
     const own = ownMcp(descriptor);
