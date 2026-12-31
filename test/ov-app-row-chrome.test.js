@@ -199,12 +199,18 @@ if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) {
         assert.equal(await evalPage('scrollY'), 0);
         // Use Chrome's real hit testing, pointer capture, generated click and default navigation.
         const point = await evalPage(`window.studio = links.find(a => a.textContent === 'Studio');
-            studio.focus(); window.point = () => ({x:x(studio), y:studio.getBoundingClientRect().top+25}); point()`);
+            studio.focus(); window.point = () => ({x:x(studio), y:studio.getBoundingClientRect().top+25});
+            window.held = []; for (const type of ['gotpointercapture', 'pointerup', 'lostpointercapture']) studio.addEventListener(type, (e) => held.push(e.type));
+            point()`);
         await mouse('mousePressed', point.x, point.y, { button: 'left', buttons: 1, clickCount: 1 });
-        await mouse('mouseMoved', point.x - 75, point.y, { buttons: 1 });
+        // A move with the button held names the button, as a real mouse does: without it Chrome reads the move as no button
+        // down and drops the row's pointer capture, sometimes before the row sees the move (then the drag is lost).
+        await mouse('mouseMoved', point.x - 75, point.y, { button: 'left', buttons: 1 });
         await mouse('mouseReleased', point.x - 75, point.y, { button: 'left', clickCount: 1 });
         assert.equal(await evalPage('location.pathname'), '/');
         await h.eventually(async () => assert.ok(await evalPage("pitch() !== studio.dataset.desc")));
+        await h.eventually(async () => assert.deepEqual(await evalPage('held'), ['gotpointercapture', 'pointerup', 'lostpointercapture'],
+            'the row keeps the press until the button comes up'));
         assert.deepEqual(await evalPage('box()'), bounds);
         const touch = (type, x, y) => page.send('Input.dispatchTouchEvent', {
             type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }],
