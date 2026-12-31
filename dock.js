@@ -533,7 +533,9 @@
         const c = chatApp_;
         if (c.failed || !c.frame || e.origin !== c.origin || e.source !== c.frame.contentWindow || !e.data || typeof e.data !== 'object') return;
         if (e.data.type === 'ov-chat-hello') {
-            clearTimeout(c.timer);
+            // Chat's own page (not its /embed/ sign-in step) stops the no-answer clock: a sign-in that said hello and never
+            // opens the room still gives way to the list, as ov-chat-embed.js does, instead of the wait for good.
+            const room = !!e.data.path && !/^\/embed\//.test(String(e.data.path));
             // 4.422.0 (the owner, 12-13: "Why do we have vibe chat and then vibe chat tab in the same menu … it should just
             // bring you to the vibe tab"): Chat's own Vibe page opened in the frame is the menu's Vibe instead (the one
             // session surface, with Codes and Actor), and the frame goes back to Chat's start.
@@ -541,15 +543,17 @@
                 let moved = false;
                 try { moved = !!(root.OpenVibeSearch && typeof root.OpenVibeSearch.door === 'function' && root.OpenVibeSearch.door('vibe')); } catch { moved = false; }
                 if (!moved) { try { setTab('vibe', true); moved = true; } catch { moved = false; } }
+                // Back to Chat's start, through its sign-in step again: the clock still runs until that room says hello.
                 if (moved && c.frame) { try { c.frame.src = `${chatBase()}/embed/app?path=${encodeURIComponent('/')}`; } catch { /* it stays */ } return; }
             }
+            if (room) clearTimeout(c.timer);
             if (root.OpenVibeChatEmbed) { try { e.source.postMessage(root.OpenVibeChatEmbed.look({ shell: 'app', blend: true }), c.origin); } catch { /* the frame went away */ } }
             let token = null;
             try { token = (await tokenOf()) || null; } catch { token = null; }
             c.sent = !!token;
             try { e.source.postMessage({ type: 'ov-chat-token', token }, c.origin); } catch { /* the frame went away */ }
             // Chat's own page (not its sign-in step) is up: it shows.
-            if (e.data.path && !/^\/embed\//.test(String(e.data.path)) && c.wrap) c.wrap.classList.add('is-ready');
+            if (room && c.wrap) c.wrap.classList.add('is-ready');
         } else if (e.data.type === 'ov-chat-ready') {
             if (c.sent && !e.data.signed_in) return chatAppFallback('not signed in');
             if (c.wrap) c.wrap.classList.add('is-ready');

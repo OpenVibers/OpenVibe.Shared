@@ -33,6 +33,11 @@ const chatEmbed = (keeps) => `<!doctype html><html><body><p>OpenVibe.Chat</p><sc
     });
     parent.postMessage({ type: 'ov-chat-hello', path: '/' }, '*');
 </script></body></html>`;
+// Chat's sign-in step that never finishes (its /embed/session hangs): it says hello as /embed/app, takes the token and
+// never opens the room, so no room ever says hello.
+const stuckSignin = `<!doctype html><html><body><p>Signing in</p><script>
+    parent.postMessage({ type: 'ov-chat-hello', path: location.pathname }, '*');
+</script></body></html>`;
 const got = [];
 const FIX = {
     '/api/dm/conversations': { conversations: [] },
@@ -42,6 +47,7 @@ const FIX = {
 };
 let keeps = true;
 let silent = false;
+let stuck = false;
 let remembered = null;   // a conversation the Dock remembers (12-12: it opened /inbox/<id>, "Inbox not found")
 const server = http.createServer((req, res) => {
     if (serveCss(req, res)) return;
@@ -61,6 +67,7 @@ const server = http.createServer((req, res) => {
     if (u.pathname === '/same') return html(site(`http://127.0.0.1:${port}`));
     // A site whose CSP leaves Chat out of frame-src (12-11: most sites did).
     if (u.pathname === '/csp') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': "frame-src 'self'" }); return res.end(site(`http://localhost:${port}`)); }
+    if (u.pathname === '/embed/app' && stuck) return html(stuckSignin);
     if (u.pathname === '/embed/app') return silent ? html('<p>nothing</p>') : html(chatEmbed(keeps));
     if (u.pathname === '/got') { got.push({ origin: u.searchParams.get('origin'), token: u.searchParams.get('token'), path: req.headers.referer || '' }); return json(200, {}); }
     const file = /^\/([a-z0-9-]+\.js)$/.exec(u.pathname);
@@ -113,6 +120,21 @@ async function eventually(fn, ms = 6000, what = 'condition') {
         await q.goto(base, { maxMs: 6000 });
         await eventually(() => q.evaluate("!document.querySelector('.ovdk-chatapp') && document.querySelectorAll('.ovdk-seg').length === 4"), 8000, 'the list');
         console.log('dock-chat-app-chrome: a frame that keeps no sign-in gives way to the list');
+
+        // 12-31 (the twin of ov-chat-embed.js's 12-22 rule): the sign-in step's hello is not Chat's own page. A sign-in that
+        // never finishes leaves the wait while it may still finish, then gives way to the list at the 12-second deadline.
+        stuck = true;
+        const s = await h.openPage(browser, await browser.newContext(), { width: 390, height: 780 });
+        const s0 = Date.now();
+        await s.goto(base, { maxMs: 6000 });
+        await eventually(() => s.evaluate("!!document.querySelector('.ovdk-chatapp iframe')"), 6000, 'the frame (stuck sign-in)');
+        await pause(2000);
+        assert.deepStrictEqual(await s.evaluate("[!!document.querySelector('.ovdk-chatapp'), !!document.querySelector('.ovdk-chatapp.is-ready')]"),
+            [true, false], 'the sign-in step is not shown as the chat');
+        await eventually(() => s.evaluate("!document.querySelector('.ovdk-chatapp') && document.querySelectorAll('.ovdk-seg').length === 4"), 16000, 'the list after a stuck sign-in');
+        assert.ok(Date.now() - s0 >= 11000, 'not before the deadline');
+        stuck = false;
+        console.log('dock-chat-app-chrome: a sign-in step that never opens the room gives way to the list at the deadline');
 
         // A site whose CSP refuses Chat's frame: the list at once (the browser says so), not after the 12-second wait.
         keeps = true;
