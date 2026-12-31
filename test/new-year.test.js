@@ -2,9 +2,10 @@
 // New Year (12-30): on 12-31 and 01-01 the mark wears a sparkler instead of snow, and when the visitor's clock passes
 // midnight into 01-01 with a page of ours open and visible the bar's mark sets off one firework (four bursts in the bar,
 // one clock, transform and opacity only) with "Happy New Year 2027" where the site's name is, said once. Once per
-// device; a later visit, or a device that slept over midnight, gets three small bursts and the words for screen readers
-// only; Calm and motion off: no bursts, the words; seasonal themes off: nothing; never in an embed. linkedom, a set clock,
-// a phone (390) and a desktop (1280) bar.
+// site on a device (localStorage is per origin); a later visit, or a device that slept over midnight, gets three small
+// bursts and the words for screen readers only; Calm: no bursts, the day's three slow sparks and the words; motion off:
+// the words; seasonal themes off: nothing; never in an embed. linkedom, a set clock, a phone (390) and a desktop (1280)
+// bar.
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -122,7 +123,8 @@ for (const width of [390, 1280]) {
     assert.strictEqual(p.sparks().length + p.said().length, 0, 'once: not again when the tab comes back');
 }
 
-// Once per device, over all our tabs (localStorage): a second page on 01-01 gets nothing (and the day's drift instead).
+// Once per site on a device, over all its tabs (localStorage): a second page on 01-01 gets nothing (and the day's drift
+// instead).
 {
     const local = store();
     const a = page({ start: at(2026, 12, 31, 23, 59, 58), local });
@@ -165,13 +167,66 @@ for (const width of [390, 1280]) {
     assert.strictEqual(p.sparks().length, 30, 'its next look: the small moment');
 }
 
-// Calm and motion off: no bursts, the words; Calm by the device's own setting too.
+// Calm and motion off: no bursts, the words; Calm by the device's own setting too. Calm reduces, only Off removes: Calm
+// keeps the day's three slow sparks at midnight (the 12-31 drift is gone by then), motion off has none.
 for (const [motion, reduce] of [['reduced', false], ['', true], ['off', false]]) {
     const p = page({ start: at(2026, 12, 31, 23, 59, 50), motion, reduce });
+    const who = motion || 'device reduce';
     p.clock.advance(10300);
-    assert.strictEqual(p.sparks().length, 0, `${motion || 'device reduce'}: no bursts`);
-    assert.ok(p.words(), `${motion || 'device reduce'}: the words show`);
+    assert.strictEqual(p.sparks().length, 0, `${who}: no bursts`);
+    assert.ok(p.words(), `${who}: the words show`);
     assert.deepStrictEqual(p.said(), ['Happy New Year 2027']);
+    const fall = p.fall();
+    assert.strictEqual(fall.length, motion === 'off' ? 0 : 3, `${who}: ${motion === 'off' ? 'no drift' : 'the day\'s three sparks'} at midnight`);
+    assert.ok(fall.every((s) => /#ffd76a|#fff3c4|#ffb347/.test(s.style.cssText)), `${who}: gold`);
+    if (motion !== 'off') assert.strictEqual(p.local.getItem('ov-season-fall'), `new-year:${new Date(2027, 0, 1).toDateString()}`, `${who}: 01-01's drift`);
+}
+// Calm on 01-01 by every other way in: a first visit later that day, and a tab hidden at midnight and looked at again.
+// Each gets the words for screen readers and the day's three slow sparks, never a blank day; a second page that day
+// does not drift again.
+{
+    const local = store();
+    const p = page({ start: at(2027, 1, 1, 10), motion: 'reduced', local });
+    p.clock.advance(1200);
+    assert.strictEqual(p.sparks().length, 0, 'Calm, 01-01: no bursts');
+    assert.strictEqual(p.fall().length, 3, 'Calm, 01-01: the day\'s three sparks');
+    assert.deepStrictEqual(p.said(), ['Happy New Year 2027']);
+    assert.strictEqual(p.words(), null);
+    const again = page({ start: at(2027, 1, 1, 10, 5), motion: 'reduced', local });
+    again.clock.advance(1200);
+    assert.strictEqual(again.fall().length + again.sparks().length + again.said().length, 0, 'Calm, a second page: nothing again');
+}
+{
+    const p = page({ start: at(2026, 12, 31, 23, 59, 50), motion: 'reduced' });
+    p.clock.advance(8300);
+    assert.strictEqual(p.fall().length, 0, '12-31\'s drift is over');
+    p.visible(false);
+    p.clock.advance(20000);
+    p.visible(true);
+    assert.strictEqual(p.sparks().length, 0);
+    assert.strictEqual(p.fall().length, 3, 'Calm, shown again on 01-01: the day\'s three sparks');
+    p.clock.advance(150);
+    assert.deepStrictEqual(p.said(), ['Happy New Year 2027']);
+}
+
+// Per site, by design: each origin keeps its own mark (localStorage), so the same person on a second of our sites meets
+// the small moment there too, and nothing about it is sent anywhere. The header says so, and no longer "once per device".
+{
+    const live = page({ start: at(2027, 1, 1, 10) });
+    live.clock.advance(1200);
+    const network = page({ start: at(2027, 1, 1, 10, 5) });
+    network.clock.advance(1200);
+    assert.strictEqual(live.sparks().length, 30, 'one site');
+    assert.strictEqual(network.sparks().length, 30, 'another site, its own storage: its own moment');
+    const head = SRC.slice(0, SRC.indexOf('*/'));
+    assert.doesNotMatch(head, /once per device/i, 'the header does not promise once per device');
+    assert.match(head, /Once per site on a device \(localStorage is\s+\* per origin/, 'the header says once per site');
+}
+// The header names every season the loader sets on <html data-ov-season-mark> (builtin-themes.js SEASONS).
+{
+    const { SEASONS } = require('../builtin-themes');
+    const named = /data-ov-season-mark="([^"]+)"/.exec(SRC.slice(0, SRC.indexOf('*/')))[1].split('|');
+    assert.deepStrictEqual(named, SEASONS.map((s) => s.id), 'the header lists halloween, winter and new-year');
 }
 assert.match(CSS, /html\[data-ov-motion=off\] \.ovm-fall,html\[data-ov-motion=off\] \.ovm-fw\{display:none\}/);
 

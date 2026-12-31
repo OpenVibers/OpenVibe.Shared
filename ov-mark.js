@@ -45,19 +45,21 @@
  * the device asking for less motion) keeps the intro, the hover and every state, drops the linger after a hover and
  * lets fewer leaves fall a shorter way.
  *
- * The season (theme-loader.js sets <html data-ov-season-mark="halloween|winter"> for anyone who has not turned seasonal
- * themes off, on any theme): the mark wears it, the O a pumpkin with its stem and leaf in October, caps of snow in
- * December. Now and then (every 4 to 8 minutes) a mark on screen flickers for a moment, and on the first visit of the
- * day a few leaves (snowflakes in December) drift down from the first mark seen: seven in full, three under Calm, none
- * with motion off.
+ * The season (theme-loader.js sets <html data-ov-season-mark="halloween|winter|new-year"> for anyone who has not turned
+ * seasonal themes off, on any theme): the mark wears it, the O a pumpkin with its stem and leaf in October, caps of snow
+ * in December, a sparkler at New Year (below). Now and then (every 4 to 8 minutes) a mark on screen flickers for a
+ * moment, and on the first visit of the day a few leaves (snowflakes in December) drift down from the first mark seen:
+ * seven in full, three under Calm, none with motion off.
  *
  * New Year (12-31 and 01-01, "new-year", winter's colours): a sparkler stands on the O instead of the snow, and the flakes
  * are slow sparks. When the visitor's clock passes midnight into 01-01 with a page open and visible, the bar's mark sets
  * off one firework of about 4 s in the bar (four bursts, one clock, transform and opacity only) and "Happy New Year 2027"
- * shows for a moment where the site's name is, said once to screen readers. Once per device (localStorage). Somebody who
- * comes later on 01-01 (or whose device slept over midnight) gets three small bursts and the words for screen readers
- * only. Calm: no bursts, a still sparkler, the words. Motion off: the mark and the words. Never in a frame, in full
- * screen, on a pop-out, embed, overlay or studio page, or in OBS. Seasonal themes off: none of it.
+ * shows for a moment where the site's name is, said once to screen readers. Once per site on a device (localStorage is
+ * per origin, like the day's drift: somebody on two of our sites that day meets it on each, by design, with nothing sent
+ * anywhere to count it). Somebody who comes later on 01-01 (or whose device slept over midnight) gets three small bursts
+ * and the words for screen readers only. Calm: no bursts but the day's three slow sparks, a still sparkler, the words.
+ * Motion off: the mark and the words. Never in a frame, in full screen, on a pop-out, embed, overlay or studio page, or
+ * in OBS. Seasonal themes off: none of it.
  */
 (function () {
     'use strict';
@@ -276,6 +278,8 @@
         setTimeout(() => box.remove(), 5200 * slow);
     }
     // ── New Year's midnight ──
+    // Once per site on this device: localStorage is per origin, so each of our sites plays it once (no network-wide
+    // signal on purpose: nothing about who saw it leaves the device).
     const NY_KEY = 'ov-new-year';
     let nyTimer = 0;
     // On 12-31 one timer waits for the visitor's own midnight; a timer that wakes early waits again.
@@ -307,7 +311,11 @@
         const live = at > 0 && Date.now() - at < 60000;
         const bar = el.closest('.openvibe-navbar,header,nav') || el, rb = bar.getBoundingClientRect();
         const inView = rb.bottom > 0 && rb.height > 0;
-        if (motion(el) === 'full' && inView) nyBurst(rb, !live);
+        const m = motion(el);
+        if (m === 'full' && inView) nyBurst(rb, !live);
+        // Calm reduces, only Off removes: no bursts, but the day's three slow sparks, as on every other day of the season
+        // (the callers skip the drift when the moment played).
+        else if (m === 'calm' && inView) fallOnce(el);
         nySay(el, `Happy New Year ${year}`, live && inView);
         return true;
     }

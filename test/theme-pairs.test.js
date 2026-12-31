@@ -21,7 +21,7 @@ for (const t of BUILTIN_THEMES) {
 }
 assert.strictEqual(BUILTIN_THEMES.filter((t) => t.mode === 'light').length, BUILTIN_THEMES.filter((t) => t.mode !== 'light').length);
 assert.strictEqual(PAIRS.length * 2, BUILTIN_THEMES.length);
-assert.deepStrictEqual(SEASONS.map((s) => [s.id, s.theme, s.light]), [['halloween', 'halloween', 'hayride'], ['winter', 'frost', 'snowfall']]);
+assert.deepStrictEqual(SEASONS.map((s) => [s.id, s.theme, s.light]), [['halloween', 'halloween', 'hayride'], ['winter', 'frost', 'snowfall'], ['new-year', 'frost', 'snowfall']]);
 assert.strictEqual(by.halloween.name, 'Midnight Pumpkin');
 assert.strictEqual(by.cloud.name, 'Vibe Light', 'the default has a light half by name');
 assert.strictEqual(by.vibe.pair, 'cloud');
