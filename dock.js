@@ -1459,16 +1459,35 @@
     }
     /** An edit arrived (mine, saved here, or another of my devices'): the words in place, marked, the card again. */
     function applyEdit(view, m) {
-        if (!chatActive(view)) return;
-        const { list } = view;
-        const old = view.msgs.find((x) => Number(x.id) === Number(m && m.id));
-        const li = old && list.querySelector(`[data-id="${Number(m.id)}"]`);
-        if (!li || !m.edited_at || (old.edited_at && old.edited_at >= m.edited_at)) return;
-        Object.assign(old, { message: m.message, card: m.card, mentions: m.mentions, edited_at: m.edited_at });
+        if (!chatActive(view) || !m || !m.edited_at) return;
+        const { list } = view, id = Number(m.id);
+        const old = view.msgs.find((x) => Number(x.id) === id);
+        const li = old && list.querySelector(`[data-id="${id}"]`);
+        // Not drawn yet, while the page above is on its way: its answer may predate this edit, so the latest one waits for it.
+        if (!li) { const held = view.heldEdits, was = held && held.get(id); if (held && id < view.first && (!was || was.edited_at < m.edited_at)) held.set(id, m); return; }
+        if (old.edited_at && old.edited_at >= m.edited_at) return;
+        Object.assign(old, edited(old, m));
         const words = li.querySelector('.ovdk-text');
         words.textContent = ''; ovMentionText(words, String(m.message || ''), m.mentions); words.append(editedMark(m.edited_at));
-        const card = li.querySelector('.ovdk-card'); if (card) card.remove();
-        if (m.card) load('dock-card.js', () => !!root.OpenVibeDockCard).then((ok) => { if (ok && li.isConnected) { const c = root.OpenVibeDockCard(m.card, h); if (c) li.append(c); } });
+        // Chat drops the old words' previews with the edit: their card and link cards go, the edit's own (if any) are drawn.
+        for (const x of li.querySelectorAll(':scope > .ovdk-card, :scope > .ovdk-links')) x.remove();
+        drawLinks(li, old);
+    }
+    /** A message with an edit's words: its card and link previews are the edit's (none when it carries none), never the old words'. */
+    const edited = (row, m) => ({ ...row, message: m.message, card: m.card, mentions: m.mentions, edited_at: m.edited_at, embeds: Array.isArray(m.embeds) ? m.embeds : [] });
+    /**
+     * A message's card (dock-card.js) and the cards Chat read for any other address it carries (ov-linkcard.js, two at
+     * most), each loaded the first time one shows; one that arrives after the message was edited again is dropped.
+     */
+    function drawLinks(li, m) {
+        const at = li.ovdkAt = String(m.edited_at || '');
+        const now = () => li.ovdkAt === at;
+        if (m.card) load('dock-card.js', () => !!root.OpenVibeDockCard).then((ok) => { const c = ok && now() && root.OpenVibeDockCard(m.card, h); if (c) li.append(c); });
+        if (Array.isArray(m.embeds) && m.embeds.length) load('ov-linkcard.js', () => !!root.OVLinkCard).then((ok) => {
+            if (!ok || !now()) return;
+            const box = h('div', 'ovdk-links');
+            if (root.OVLinkCard.render(box, m.embeds, { max: 2 })) li.append(box);
+        });
     }
     /** When a message was sent, as a number (0 when it does not say). */
     const sentAt = (m) => { const t = Date.parse(String((m && m.created_at) || '')); return Number.isFinite(t) ? t : 0; };
@@ -1542,14 +1561,8 @@
             const edit = h('button', 'ovdk-act ovdk-edit'); edit.type = 'button'; edit.setAttribute('aria-label', 'Edit message'); edit.setAttribute('data-ov-tip', 'Edit'); edit.append(icon(G.pencil));
             acts.append(edit); li.append(acts); li.classList.add('has-acts');
         }
-        // A known OpenVibe link's card (Chat's link cards): dock-card.js draws it, loaded the first time one shows.
-        if (m.card) load('dock-card.js', () => !!root.OpenVibeDockCard).then((ok) => { const c = ok && root.OpenVibeDockCard(m.card, h); if (c) li.append(c); });
-        // 4.320.0 (plan §Y.1 A8): the cards Chat read for any other address the message carries (ov-linkcard.js), two at most.
-        if (Array.isArray(m.embeds) && m.embeds.length) load('ov-linkcard.js', () => !!root.OVLinkCard).then((ok) => {
-            if (!ok) return;
-            const box = h('div', 'ovdk-links');
-            if (root.OVLinkCard.render(box, m.embeds, { max: 2 })) li.append(box);
-        });
+        // A known OpenVibe link's card (Chat's link cards) and, 4.320.0 (plan §Y.1 A8), the cards for any other address.
+        drawLinks(li, m);
         li.title = new Date(m.created_at).toLocaleString();
         return li;
     }
@@ -1557,14 +1570,20 @@
         const panel = chats.panel; if (!panel || !panelActive('chats')) return;
         leaveChat();
         const list = h('ol', 'ovdk-msgs'); list.setAttribute('aria-live', 'polite');
-        const scroll = h('div', 'ovdk-scroll ovdk-thread'); scroll.append(list);
+        // 12-31: older messages above the newest 50, as the person scrolls up (or presses the button), read once shown.
+        const older = h('button', 'ovdk-older', 'Older messages'); older.type = 'button'; older.hidden = true;
+        const scroll = h('div', 'ovdk-scroll ovdk-thread'); scroll.append(older, list);
         // Each opening gets its own cursor, messages and receipts, even when the same DM is reopened.
         // Its receipts belong to the account it was opened for (owner), not to one the Dock is mounted for later.
-        const view = { id: String(id), list, scroll, msgs: [], seen: new Set(), last: 0, initial: true, pending: new Set(), owner: reader() };
+        const view = { id: String(id), list, scroll, older, msgs: [], seen: new Set(), last: 0, first: 0, more: false, initial: true, pending: new Set(), owner: reader() };
         chats.view = view;
         const active = () => chatActive(view);
         const request = (suffix, init) => chatCall(`/api/dm/conversations/${encodeURIComponent(view.id)}${suffix}`, { ...init, active });
         view.request = request;
+        older.addEventListener('click', () => void loadOlder(view, request));
+        // Only a scroll up: the jump to the newest message when the thread opens never loads (nor reads) what is above.
+        let lastTop = 0;
+        scroll.addEventListener('scroll', () => { const t = scroll.scrollTop, up = t < lastTop; lastTop = t; if (up && t < 240) void loadOlder(view, request); }, { passive: true });
         const draft = chats.draft && canWriteChat() ? chats.draft.text : '';
         chats.draft = null;
         if (remember) save({ chat: view.id });
@@ -1748,11 +1767,62 @@
         } catch { /* keep this batch, including failures after an earlier batch was accepted */ }
         finally { view.acking = false; }
     }
+    /** Ids Chat gave, as numbers; anything else is 0 and is never drawn or read. */
+    const msgId = (m) => (typeof m.id === 'number' || (typeof m.id === 'string' && /^\d+$/.test(m.id)) ? Number(m.id) : 0);
+    const oldestFirst = (rows) => rows.filter(Boolean).sort((a, b) => (sentAt(a) - sentAt(b)) || (Number(a.id) - Number(b.id)));
+    /**
+     * The page of 50 above the first message shown, drawn above it with the scroll kept where it was, then read as the
+     * newest are (the same receipts: only once drawn, the page shown, for the account the view was opened for). One at a
+     * time; a failed or malformed answer keeps the button to try again (never read as "nothing older"); an answer that
+     * comes after the view left draws and reads nothing.
+     */
+    async function loadOlder(view, request) {
+        const { list, scroll, older } = view;
+        if (!view.more || view.olderBusy || !view.first || !chatActive(view)) return;
+        view.olderBusy = true; older.disabled = true; older.textContent = 'Loading…';
+        const before = view.first, edits = view.heldEdits = new Map();
+        let got = null;
+        try { const b = await request(`/messages?limit=50&before=${before}`, { cache: 'no-store' }); if (b && Array.isArray(b.messages)) got = b; }
+        catch { /* the button stays to try again */ }
+        view.olderBusy = false; view.heldEdits = null;
+        if (!chatActive(view)) return;
+        older.disabled = false;
+        if (!got) { older.textContent = 'Older messages did not load. Try again.'; return; }
+        older.textContent = 'Older messages';
+        const h0 = scroll.scrollHeight, t0 = scroll.scrollTop;
+        const frag = document.createDocumentFragment(), add = [];
+        for (const row of oldestFirst(got.messages)) {
+            const id = msgId(row), e = edits.get(id);
+            if (!Number.isSafeInteger(id) || id <= 0 || id >= before || view.seen.has(id)) continue;
+            // An edit that came while this page was on its way, unless the page already carries it (or a later one).
+            const m = e && (!row.edited_at || row.edited_at < e.edited_at) ? edited(row, e) : row;
+            const prev = add[add.length - 1];
+            if (sentAt(m) && (!prev || !sameDay(sentAt(m), sentAt(prev)))) frag.append(dayLine(sentAt(m)));
+            frag.append(bubble(m, prev));
+            view.seen.add(id); add.push(m); view.first = Math.min(view.first, id); view.pending.add(id);
+        }
+        // The first message already shown keeps its place; its day line goes when the page above ends on that day.
+        const top = list.firstElementChild, last = add[add.length - 1];
+        if (last && top && top.classList.contains('ovdk-day') && view.msgs[0] && sameDay(sentAt(last), sentAt(view.msgs[0]))) top.remove();
+        list.insertBefore(frag, list.firstChild);
+        view.msgs.unshift(...add);
+        view.more = add.length > 0 && (typeof got.more === 'boolean' ? got.more : got.messages.length >= 50);
+        older.hidden = !view.more;
+        wearNames(list);
+        scroll.scrollTop = t0 + (scroll.scrollHeight - h0);
+        void acknowledge(view, request);
+    }
     /** New messages in this view, read only after they were added to its live list. */
     async function pullMessages(view, request) {
         const { list, scroll, initial } = view;
+        const newest = !view.last;
         let got;
-        try { got = (await request(`/messages?limit=50${view.last ? `&after=${view.last}` : ''}`, { cache: 'no-store' }))?.messages; }
+        try {
+            const b = await request(`/messages?limit=50${view.last ? `&after=${view.last}` : ''}`, { cache: 'no-store' });
+            got = b?.messages;
+            // Chat says whether a page lies above the newest 50 (an older Chat that does not: a full page may have one).
+            if (newest && Array.isArray(got)) view.more = typeof b.more === 'boolean' ? b.more : got.length >= 50;
+        }
         catch (e) {
             if (!chatActive(view)) return;
             if (initial) { list.textContent = ''; list.append(h('li', 'ovdk-none', e.status === 403 ? 'This conversation is not yours.' : 'The messages did not load. Try again.')); }
@@ -1763,14 +1833,15 @@
         if (initial || !view.msgs.length) list.textContent = '';
         const atEnd = scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 40;
         // Oldest first, whatever order the page came in (Chat answers the latest 50 newest first).
-        for (const m of (Array.isArray(got) ? got.filter(Boolean) : []).sort((a, b) => (sentAt(a) - sentAt(b)) || (Number(a.id) - Number(b.id)))) {
-            const id = typeof m.id === 'number' || (typeof m.id === 'string' && /^\d+$/.test(m.id)) ? Number(m.id) : 0;
+        for (const m of oldestFirst(Array.isArray(got) ? got : [])) {
+            const id = msgId(m);
             if (!Number.isSafeInteger(id) || id <= 0 || view.seen.has(id)) continue;
             const prev = view.msgs[view.msgs.length - 1];
             if (sentAt(m) && (!prev || !sameDay(sentAt(m), sentAt(prev)))) list.append(dayLine(sentAt(m)));
             list.append(bubble(m, prev));
-            view.seen.add(id); view.msgs.push(m); view.last = Math.max(view.last, id); view.pending.add(id);
+            view.seen.add(id); view.msgs.push(m); view.last = Math.max(view.last, id); view.first = view.first ? Math.min(view.first, id) : id; view.pending.add(id);
         }
+        view.older.hidden = !view.more || !view.msgs.length;
         wearNames(list);
         if (!view.msgs.length) list.append(h('li', 'ovdk-none', 'No messages yet. Say hello.'));
         if (initial || atEnd) scroll.scrollTop = scroll.scrollHeight;
