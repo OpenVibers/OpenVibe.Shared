@@ -149,11 +149,11 @@
         on(window, 'pageshow', (e) => { if (e.persisted) F.openAll(); });
         // (Tab, Ctrl+F, F3, End, Page Up/Down open everything from ov-fold-first.js: this file may come after the first press.)
         // Focus that moves with no pointer just before it (a screen reader, a keyboard), from the very first moment. A field
-        // the page itself focuses as it starts (autofocus) is not the reader moving, nor one that holds a whole root (boost.js
-        // focuses the <main> it swapped in).
+        // the page itself focuses as it starts (autofocus) is not the reader moving, nor boost.js handing focus to the <main> it
+        // swapped in (OVFold.handoff, set only while boost focuses it): a later focus there, or anywhere, is the reader's.
         let pointerAt = -Infinity;
         on(window, 'pointerdown', () => { pointerAt = performance.now(); }, { capture: true, passive: true });
-        on(document, 'focusin', (e) => { const t = e.target; if (performance.now() - pointerAt > 1000 && !(t.hasAttribute && t.hasAttribute('autofocus')) && !roots.some((r) => t.contains && t.contains(r))) F.openAll(); });
+        on(document, 'focusin', (e) => { const t = e.target; if (t !== F.handoff && performance.now() - pointerAt > 1000 && !(t.hasAttribute && t.hasAttribute('autofocus'))) F.openAll(); });
         on(window, 'beforeprint', F.openAll);
 
         // The end stays the end (12-30): after End, a fast scroll or drag or a one-step jump, the page is followed as it grows,

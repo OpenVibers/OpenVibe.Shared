@@ -6,7 +6,10 @@
 //     blocks open as the reader comes near; the old page's blocks are no longer watched;
 //   - a link to a #part inside a folded block opens it and goes there; a link to another page's #part, back and forward show
 //     the page open (as a full load does) and keep the document;
-//   - ten changes in a row: documents, nodes, listeners and what the observers watch do not grow.
+//   - ten changes in a row: documents, nodes, listeners and what the observers watch do not grow;
+//   - footer-only swap: a page whose <main> is no root and whose only folded block is the footer beside it (a 7000 px main):
+//     boost's focus on the <main> it swapped in leaves the footer folded until the reader comes near, as on a fresh load
+//     (it opened at once, 12-30); with <main> a root too it stays folded, and Tab, or a later focus on <main>, opens it.
 //   node test/boost-fold-chrome.test.js
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -29,6 +32,19 @@ const page = (name) => `<!doctype html><html lang="en"><head><meta charset="utf-
 ${BLOCKS.map((b) => `<section data-ov-fold="${b}" class="tall"><h2>${name} ${b}</h2>${b === 'five' ? '<p id="deep">The deep part</p>' : ''}</section>`).join('\n')}
 </main></body></html>`;
 
+// A page whose only folded block is the footer beside its <main> (footer.js's markup), with <main> a root or not.
+const footerPage = (name, mainRoot) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${name}</title><meta name="ov-boost" content="site@r1"><link rel="icon" href="data:,">
+<style>body { margin: 0; font: 16px/1.5 sans-serif; } header a { display: inline-block; min-height: 44px; padding: 0 8px; }</style>
+<script src="/shared/ov-fold-first.js"></script><script src="/shared/boost.js" data-main="#main" defer></script></head><body>
+<header><a id="to-f1" href="/f1">F1</a><a id="to-f2" href="/f2">F2</a><a id="to-r1" href="/r1">R1</a><a id="to-r2" href="/r2">R2</a></header>
+<main id="main"${mainRoot ? ' data-ov-fold-root' : ''} data-page="${name}"><h1>${name}</h1><div style="height: 7000px"></div></main>
+<footer id="foot" data-ov-fold-root data-ov-fold="ov-footer"><p>The footer of ${name}</p></footer></body></html>`;
+const FOOT = `(() => { const f = document.getElementById('foot'); return { alive: window.alive, page: document.getElementById('main').dataset.page,
+    focused: document.activeElement && document.activeElement.id, folding: document.documentElement.hasAttribute('data-ov-folding'),
+    watching: !!(window.OVFold && OVFold.watching), open: OVFold.isOpen(f), shown: [...f.children].some((c) => getComputedStyle(c).display !== 'none'),
+    top: Math.round(f.getBoundingClientRect().top), ih: innerHeight }; })()`;
+
 // What the observers of the page watch (counted from before any script): a watched element no longer in the page is a leak.
 function hooks() {
     const live = window.__watched = new Map();
@@ -46,7 +62,6 @@ const STATE = `(() => { const w = [...window.__watched.values()].flatMap((s) => 
         watched: w.length, stale: w.filter((t) => !t.isConnected).length, deepTop: Math.round(document.getElementById('deep').getBoundingClientRect().top),
         foldScripts: [...document.querySelectorAll('script[src*="ov-fold.js"]')].map((s) => s.hasAttribute('data-ov-added')),
         sideways: document.documentElement.scrollWidth > innerWidth }; })()`;
-const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
 const folded = (s, name) => { const b = s.blocks.find((x) => x.name === name); return !b.open && !b.shown; };
 const allOpen = (s) => s.blocks.every((b) => b.open && b.shown);
 
@@ -54,6 +69,9 @@ const allOpen = (s) => s.blocks.every((b) => b.open && b.shown);
     const app = express();
     app.use('/shared', serve.handler());
     for (const [p, name] of [['/', 'Home'], ['/a', 'Page A'], ['/b', 'Page B']]) app.get(p, (req, res) => res.type('html').set('Cache-Control', 'no-store').send(page(name)));
+    for (const [p, name, mainRoot] of [['/f1', 'F1', false], ['/f2', 'F2', false], ['/r1', 'R1', true], ['/r2', 'R2', true]]) {
+        app.get(p, (req, res) => res.type('html').set('Cache-Control', 'no-store').send(footerPage(name, mainRoot)));
+    }
     const server = http.createServer(app);
     await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
     const base = `http://127.0.0.1:${server.address().port}`;
@@ -67,10 +85,10 @@ const allOpen = (s) => s.blocks.every((b) => b.open && b.shown);
             const state = () => p.evaluate(STATE);
             const ready = () => h.eventually(async () => assert.ok(await p.evaluate('!!(window.OVBoost && OVBoost.controller && document.readyState === "complete")')), { timeout: 5000 });
             // A move boost makes: its load event, or (a full load) whatever the new page says after it.
-            const move = async (js) => {
+            const move = async (js, read = state) => {
                 const swapped = await p.evaluate(`new Promise((done) => { document.addEventListener('ov:boost:load', () => requestAnimationFrame(() => done(true)), { once: true }); setTimeout(() => done(false), 4000); ${js}; })`).catch(() => false);
                 if (!swapped) { await p.settle({ maxMs: 5000 }); await ready(); }
-                return state();
+                return read();
             };
 
             await p.goto(`${base}/`, { maxMs: 8000 });
@@ -88,9 +106,13 @@ const allOpen = (s) => s.blocks.every((b) => b.open && b.shown);
             assert.equal(s.stale, 0, `${label}: nothing of the old page is watched (${s.stale} of ${s.watched})`);
             assert.ok(!s.sideways, `${label}: no sideways scroll`);
 
-            // Coming near a folded block opens it: read down slowly (a fast scroll looks further ahead).
-            await p.evaluate(`new Promise((done) => { const to = document.querySelector('[data-ov-fold=three]').offsetTop - innerHeight * 1.5;
-                const t = setInterval(() => { scrollBy(0, 30); if (scrollY >= to) { clearInterval(t); done(); } }, 40); })`);
+            // Coming near a folded block opens it: read down slowly (a fast scroll looks further ahead). Each 20 px step waits for
+            // its scroll event and two frames, so two scroll events are never closer than two frames (at most 0.6 px a ms): timed
+            // steps that ran together on a busy machine read as a fast scroll and opened what is far below.
+            await p.evaluate(`(async () => { const to = document.querySelector('[data-ov-fold=three]').offsetTop - innerHeight * 1.5;
+                const frame = () => new Promise((ok) => requestAnimationFrame(ok));
+                while (scrollY < to) { const y = scrollY, seen = new Promise((ok) => addEventListener('scroll', ok, { once: true }));
+                    scrollBy(0, 20); if (scrollY === y) break; await seen; await frame(); await frame(); } })()`);
             await h.eventually(async () => { s = await state(); assert.ok(!folded(s, 'three'), `${label}: a block opens as the reader comes near: ${JSON.stringify(s.blocks)}`); }, { timeout: 3000 });
             assert.ok(folded(s, 'five'), `${label}: and the one far below stays folded`);
 
@@ -118,7 +140,8 @@ const allOpen = (s) => s.blocks.every((b) => b.open && b.shown);
 
             // A visit that did not fold (a reload: ov-fold.js never came): the page a click swaps in folds, and is watched.
             await p.send('Page.reload', {});
-            await sleep(300); await p.settle({ maxMs: 5000 }); await ready();
+            await h.eventually(async () => assert.equal(await p.evaluate('window.alive === undefined && document.readyState === "complete"'), true), { timeout: 5000 });
+            await p.settle({ maxMs: 5000 }); await ready();
             s = await state();
             assert.ok(!s.folding && !s.watching && s.foldScripts.length === 0, `${label}: a reload folds nothing: ${JSON.stringify(s)}`);
             await p.evaluate('window.alive = 1');
@@ -145,6 +168,39 @@ const allOpen = (s) => s.blocks.every((b) => b.open && b.shown);
                     `${label}: ten changes did not grow: ${JSON.stringify({ before, after })}`);
                 console.log(`boost-fold-chrome: ten changes ${JSON.stringify({ before, after })}`);
             }
+            // footer-only swap: the watcher is loaded, a click in the bar before the page is idle (10 s), and boost focuses the
+            // <main> it swapped in. That focus is boost's, not the reader's: the footer far below stays folded until near.
+            // The page has focus as a reader's tab does (headless Chrome's can lose it, and then no focus event fires at all).
+            await p.send('Emulation.setFocusEmulationEnabled', { enabled: true });
+            await p.goto(`${base}/f1`, { maxMs: 8000 });
+            await ready();
+            await h.eventually(async () => { const f = await p.evaluate(FOOT); assert.ok(f.folding && f.watching && !f.open, `${label}: F1 folds its footer, watched: ${JSON.stringify(f)}`); }, { timeout: 3000 });
+            await p.evaluate('window.alive = 1');
+            const foot = () => p.evaluate(FOOT);
+            let f = await move("document.getElementById('to-f2').click()", foot);
+            assert.deepEqual([f.alive, f.page, f.focused], [1, 'F2', 'main'], `${label}: footer-only swap keeps the document and focuses <main>`);
+            assert.ok(f.folding && f.watching && !f.open && !f.shown && f.top > f.ih * 3, `${label}: footer-only swap: boost's focus leaves the distant footer folded: ${JSON.stringify(f)}`);
+            await p.evaluate("(() => { const f = document.getElementById('foot'); scrollTo(0, f.getBoundingClientRect().top + scrollY - innerHeight * 1.5); })()");
+            await h.eventually(async () => { f = await p.evaluate(FOOT); assert.ok(f.open && f.shown, `${label}: footer-only swap: near, the footer opens: ${JSON.stringify(f)}`); }, { timeout: 3000 });
+
+            // The control: <main> is a root too. Swapped in, the footer stays folded; Tab (the reader) opens it.
+            await p.goto(`${base}/r1`, { maxMs: 8000 });
+            await ready();
+            await p.evaluate('window.alive = 1');
+            f = await move("document.getElementById('to-r2').click()", foot);
+            assert.ok(f.alive === 1 && f.page === 'R2' && f.focused === 'main' && f.folding && !f.open && !f.shown, `${label}: <main> a root: swapped, focused, footer folded: ${JSON.stringify(f)}`);
+            await p.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
+            await p.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
+            await h.eventually(async () => { f = await p.evaluate(FOOT); assert.ok(f.open && f.shown, `${label}: <main> a root: Tab opens the footer: ${JSON.stringify(f)}`); }, { timeout: 3000 });
+            // Only boost's own handoff is let pass: a later focus on that <main> (a skip link, a screen reader) is the reader's.
+            // (The footer is outside <main>: the same element stays, open, across swaps. A fresh load folds it again.)
+            await p.goto(`${base}/r1`, { maxMs: 8000 });
+            await ready();
+            f = await move("document.getElementById('to-r2').click()", foot);
+            assert.ok(f.page === 'R2' && f.focused === 'main' && f.folding && !f.open, `${label}: <main> a root: swapped again, footer folded: ${JSON.stringify(f)}`);
+            await p.evaluate("document.activeElement.blur(); document.getElementById('main').focus()");
+            await h.eventually(async () => { f = await p.evaluate(FOOT); assert.ok(f.open && f.shown, `${label}: a later focus on <main> is the reader's and opens the footer: ${JSON.stringify(f)}`); }, { timeout: 3000 });
+
             const errors = p.state.errors.filter((e) => !/Failed to load resource/.test(e.text));
             assert.deepEqual(errors, [], `${label}: ${JSON.stringify(errors)}`);
             await p.close();

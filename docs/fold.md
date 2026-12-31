@@ -178,8 +178,14 @@ As it swaps, boost calls `OVFold.page({ fold })`. The old page's watcher lets go
 listeners and timers are let go. Then a page reached forward folds again from its top: its first screen opens before the
 paint, and the rest opens as the reader comes near, as on a fresh visit. Back, forward and a link to another page's
 `#part` show the page open, as a full load does. A visit that did not fold (a reload) still folds the pages swapped in after it.
-Boost's focus on the `<main>` it swapped in does not open everything: a focus on an element that holds a whole root is not the
-reader moving. `test/boost-fold-chrome.test.js` covers it at 390 and 1280 px, with ten changes in a row that do not grow.
+Boost's focus on the `<main>` it swapped in does not open everything: boost sets `OVFold.handoff` to that `<main>` only while
+it focuses it, and `ov-fold.js` lets that one focus pass. Until 12-30 it let pass a focus on anything that held a whole root, so
+on a page whose only folded block is the footer beside its `<main>` boost's focus opened the footer at once, and a later focus
+on a `<main>` that is a root (a skip link, a screen reader) opened nothing. Every other focus with no pointer just before it
+is the reader's and opens everything. Boost also asks for the next page once, while the transition's file comes, and uses that
+answer after it, however long the file took. `test/boost-fold-chrome.test.js` covers it at 390 and 1280 px (also a page whose
+only fold is the footer, and one whose `<main>` is a root too), with ten changes in a row that do not grow;
+`test/boost-one-fetch.test.js` covers the one request.
 
 ## What must not be folded
 

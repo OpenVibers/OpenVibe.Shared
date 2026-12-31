@@ -135,15 +135,17 @@
             const target = new URL(href, root.location.href);
             const mine = inflight = {};
             const mainEl = document.querySelector(mainSel);
-            // The page is asked for while the transition's file comes, not after it: a round trip less on a slow phone.
-            fetchPage(target.href).catch(() => {});
+            // The page is asked for while the transition's file comes, not after it: a round trip less on a slow phone. The
+            // same answer is used after it, however long the file took (asked again past the cache's 15 s, it came twice).
+            const asked = fetchPage(target.href);
+            asked.catch(() => {});
             const Fx = await fx(mainEl);
             if (inflight !== mine) return;                            // a newer move won while loading fx
             const h = Fx ? Fx.start(mainEl, { prefix }) : null;
             emit('before', { url: target.href });
             let doc = null;
             try {
-                const page = await fetchPage(target.href);
+                const page = await asked;
                 if (inflight !== mine) { if (h) h.done(); return; }       // a newer move won
                 doc = new root.DOMParser().parseFromString(page.html, 'text/html');
                 const next = doc.querySelector(mainSel);
@@ -177,7 +179,10 @@
                 else if (anchor) anchor.scrollIntoView();
                 else root.scrollTo(0, 0);
                 if (!fresh.hasAttribute('tabindex')) fresh.setAttribute('tabindex', '-1');
-                try { fresh.focus({ preventScroll: true }); } catch { /* */ }
+                // Focus handed to the page swapped in is not the reader moving: the fold leaves what is far below folded, also a
+                // footer outside this <main> (OVFold.handoff is read by ov-fold.js's focusin, which runs inside focus()).
+                if (F) F.handoff = fresh;
+                try { fresh.focus({ preventScroll: true }); } catch { /* */ } finally { if (F) F.handoff = null; }
                 s.moves++; s.last = page.url;
                 if (h) h.done();
                 emit('load', { url: page.url });
