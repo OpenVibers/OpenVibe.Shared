@@ -69,6 +69,26 @@ const server = http.createServer((req, res) => {
         const people = await chips(r);
         assert.deepEqual(people.slice(0, 3), ['# On this page', 'ada', 'bo'], `the people on the page (${people.join(' | ')})`);
         assert.equal(await r.evaluate('document.documentElement.scrollWidth'), 390, 'nothing wider than the phone');
+        // changed-heading-before-turn (review of 3455f7e9): a heading hidden after the first line is drawn but before the
+        // first turn is not shown by the turn, and the arrow puts in the box what the line shows. The control, nothing
+        // hidden, shows and puts in the second heading. A fresh context each: none of your searches here.
+        const LINE = "((document.querySelector('#q + .ovt-ghost .ovt-line:last-child') || {}).textContent || '')";
+        const turned = async (hide) => {
+            const t = await h.openPage(browser, await browser.newContext(), { width: 390, height: 844 });
+            try {
+                await t.goto(`${base}/`, { maxMs: 6000 });
+                await until(t, `${LINE} === 'Night speedruns'`, 'the first line');
+                if (hide) await t.evaluate("(document.querySelector('main section h3').hidden = true, 1)");
+                await until(t, `document.querySelectorAll('#q + .ovt-ghost .ovt-line').length === 1 && ${LINE} !== 'Night speedruns'`, 'the first turn, settled', 8000);
+                const shown = await t.evaluate(LINE);
+                await focus(t);
+                await t.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'ArrowRight', code: 'ArrowRight', windowsVirtualKeyCode: 39 });
+                await t.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'ArrowRight', code: 'ArrowRight', windowsVirtualKeyCode: 39 });
+                return { shown, put: await t.evaluate("document.getElementById('q').value") };
+            } finally { await t.close(); }
+        };
+        assert.deepEqual(await turned(true), { shown: 'Retro racing cup', put: 'Retro racing cup' }, 'a heading hidden before the turn: the next one shown, and taken');
+        assert.deepEqual(await turned(false), { shown: 'Cozy art streams', put: 'Cozy art streams' }, 'nothing hidden: the second heading shown, and taken');
         console.log('trending-content-chrome: the page\'s titles, your searches here and the site\'s trending, each labelled; a people box suggests people');
     } finally {
         await browser.close().catch(() => {});

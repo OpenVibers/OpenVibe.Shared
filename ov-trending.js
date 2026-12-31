@@ -220,6 +220,9 @@
         const t = String(q || '').replace(/\s+/g, ' ').trim().slice(0, 80);
         if (t.length < 2) return;
         try { localStorage.setItem(RECENT_KEY, JSON.stringify([t, ...recentGet().filter((x) => x.toLowerCase() !== t.toLowerCase())].slice(0, 8))); } catch { /* storage off */ }
+        // Each site box's mix is read again now, as someone searches, not at its next turn: the chips that open as the box
+        // is cleared lead with this search (review of 3455f7e9: a kept mix left it out).
+        boxes.forEach((b) => { if (!b.own && b.mix) remix(b); });
     }
     // The page's own items: what the box is for picks them; otherwise its main content's titles.
     const PURPOSE = {
@@ -284,6 +287,40 @@
         try { if (typeof v === 'function') v = v(); } catch { v = null; }
         return (Array.isArray(v) ? v : []).map((x) => (typeof x === 'string' ? { query: x } : x && { query: String(x.query || ''), pre: x.pre }))
             .filter((x) => x && x.query).map((x) => ({ query: x.query.slice(0, 80), pre: x.pre == null ? null : String(x.pre).slice(0, 24) })).slice(0, 24);
+    }
+    /** What the box's line shows now: what → and Tab put in the box, and what current() names (review of 3455f7e9: the
+     *  line showed one heading and → put in another once the mix was read again). */
+    function shownItem(b) {
+        if (b.item && b.line.textContent) return b.item;
+        const items = itemsOf(b);
+        return items.length ? items[b.i % items.length] : null;
+    }
+    /** A site box's mix read again, its place kept on the line it shows, so the next turn follows it. */
+    function remix(b) {
+        b.stale = false;
+        if (b.own) return;
+        const at = b.item && b.line.textContent ? b.item.query.toLowerCase() : null;
+        b.mix = mixed(b);
+        const k = at == null ? -1 : b.mix.findIndex((x) => x.query.toLowerCase() === at);
+        if (k >= 0) b.i = k;
+    }
+    // The page changed (a heading hidden, added, renamed) or was resized: each site box's mix is read again, but never in
+    // a turn (review of 3455f7e9: a heading hidden before the first turn was still shown, as the mix kept it). It is read
+    // a moment later, when the page is idle and its layout is already done; a turn due meanwhile waits for it (b.due).
+    let freshing = false;
+    function staleSoon() {
+        let any = false;
+        boxes.forEach((b) => { if (!b.own && b.mix) { b.stale = true; any = true; } });
+        if (!any || freshing) return;
+        freshing = true;
+        const run = () => {
+            freshing = false;
+            boxes.forEach((b, input) => {
+                if (b.stale) remix(b);
+                if (b.due) { b.due = false; if (motion() !== 'off' && !document.hidden) turn(b, input); }
+            });
+        };
+        setTimeout(() => { if (typeof root.requestIdleCallback === 'function') root.requestIdleCallback(run, { timeout: 1000 }); else run(); }, 200);
     }
 
     /** Where the ghost sits: exactly over the box's text, measured on screen (a scrolled row, a table cell or a box in a
@@ -424,6 +461,7 @@
         t.setAttribute('data-t', item.query);   // 4.345.0: the shine is an accent copy of the words that fades (::after)
         run.append(pre, t);
         line.append(run);
+        b.item = item;
         requestAnimationFrame(() => fitLine(line, b));
     }
     // 12-30: a line's width is its text's, read from a canvas in the box's font (what place() kept), so a turn never makes
@@ -475,7 +513,7 @@
         const b = boxes.get(input);
         if (!b) return;
         b.i = 0;
-        b.mix = null;
+        b.mix = null; b.stale = false;
         b.line.textContent = '';
         // Measured with the next frame: whoever calls this is in the middle of drawing (the menu opening), and measuring
         // there made the browser lay the page out twice.
@@ -485,34 +523,36 @@
 
     function tick() {
         if (motion() === 'off' || document.hidden) return;
-        boxes.forEach((b, input) => {
-            // A focused box holds the line it showed (the owner, 11-16: "if you open the box it should stay on whatever one
-            // it was on … put it into the list so you can click it"): its page lists it (current()).
-            if (!input.isConnected) { detach(input); return; }
-            if (b.seen === false || b.wake) return;   // off screen, or not drawn yet: holding still
-            if (Date.now() - scrolled < 1500) return;   // someone is scrolling: the line waits for them
-            if (b.ghost.hidden || input.value || document.activeElement === input) return;
-            if (b.hold && Date.now() < b.hold) return;   // a long line finishes its pass first (4.317.0)
-            const items = itemsOf(b);
-            if (items.length < 2) return;
-            // The box was measured when it was drawn, resized or moved (show()); a turn only reads it again after the page's
-            // theme changed (b.at cleared), so the line keeps its box's colour.
-            if (!b.at) place(input, b);
-            b.i = (b.i + 1) % items.length;
-            const old = b.line;
-            const next = old.cloneNode(false);
-            fill(next, items[b.i], b);
-            next.classList.add('is-in');
-            b.ghost.append(next);
-            // One frame later both move together, the old line up and out as the new one comes up and in: the box is never
-            // without words (the owner, 12-23: open.shoes' and openvibe.deals' boxes stood empty between two lines). The
-            // old line goes only once both have moved: a page whose frames never came kept it, not an invisible new one.
-            requestAnimationFrame(() => requestAnimationFrame(() => {
-                old.classList.add('is-out'); next.classList.remove('is-in');
-                setTimeout(() => old.remove(), 700);
-            }));
-            b.line = next;
-        });
+        boxes.forEach((b, input) => turn(b, input));
+    }
+    function turn(b, input) {
+        // A focused box holds the line it showed (the owner, 11-16: "if you open the box it should stay on whatever one
+        // it was on … put it into the list so you can click it"): its page lists it (current()).
+        if (!input.isConnected) { detach(input); return; }
+        if (b.seen === false || b.wake) return;   // off screen, or not drawn yet: holding still
+        if (Date.now() - scrolled < 1500) return;   // someone is scrolling: the line waits for them
+        if (b.ghost.hidden || input.value || document.activeElement === input) return;
+        if (b.hold && Date.now() < b.hold) return;   // a long line finishes its pass first (4.317.0)
+        if (b.stale) { b.due = true; return; }   // the page changed: this turn comes once its mix is read again (staleSoon)
+        const items = itemsOf(b);
+        if (items.length < 2) return;
+        // The box was measured when it was drawn, resized or moved (show()); a turn only reads it again after the page's
+        // theme changed (b.at cleared), so the line keeps its box's colour.
+        if (!b.at) place(input, b);
+        b.i = (b.i + 1) % items.length;
+        const old = b.line;
+        const next = old.cloneNode(false);
+        fill(next, items[b.i], b);
+        next.classList.add('is-in');
+        b.ghost.append(next);
+        // One frame later both move together, the old line up and out as the new one comes up and in: the box is never
+        // without words (the owner, 12-23: open.shoes' and openvibe.deals' boxes stood empty between two lines). The
+        // old line goes only once both have moved: a page whose frames never came kept it, not an invisible new one.
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+            old.classList.add('is-out'); next.classList.remove('is-in');
+            setTimeout(() => old.remove(), 700);
+        }));
+        b.line = next;
     }
     function rotate() {
         clearInterval(timer);
@@ -750,8 +790,11 @@
         input.addEventListener('pointerdown', () => { b.byPointer = true; if (b.wake || b.pending) { if (b.wake) b.wake(); return; } if (document.activeElement === input && !input.value) setTimeout(() => openChips(input), 0); });
         input.addEventListener('focus', () => {
             b.viaKeys = !b.byPointer; b.byPointer = false;
-            if (b.wake || b.pending) { if (b.wake) b.wake(); hint(input, true); return; }   // drawn, chips and all, once its list is here
-            b.mix = null;   // focus reads the page's items and your searches again
+            // Drawn, chips and all, once its list is here; a question typed already needs no list: its deep dive opens now,
+            // as it always did, and the list's arrival never opens it again (review of 3455f7e9: Escape closed it, and it
+            // came back by itself when the list arrived).
+            if (b.wake || b.pending) { if (b.wake) b.wake(); hint(input, true); if (input.value) openDive(input); return; }
+            remix(b);   // focus reads the page's items and your searches again, the line it shows kept
             show(input); hint(input, true); if (input.value) openDive(input); else openChips(input);
         });
         input.addEventListener('blur', () => {
@@ -766,8 +809,7 @@
                 closeChips();
             } else if (((e.key === 'Tab' && !e.shiftKey && !b.viaKeys) || (e.key === 'ArrowRight' && !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey)) && !input.value && !b.ghost.hidden && itemsOf(b).length) {
                 e.preventDefault();
-                const items = itemsOf(b);
-                input.value = items[b.i % items.length].query;
+                input.value = shownItem(b).query;   // what the line shows, whatever the page did since
                 input.dispatchEvent(new Event('input', { bubbles: true }));
             } else if (e.key === 'Enter' && !input.form && input.value.trim() && (!b.own || b.own.count)) {
                 count(input);
@@ -781,7 +823,7 @@
             (b.own ? Promise.resolve() : load()).then(() => {
                 b.pending = false; b.mix = null;
                 show(input); rotate();
-                if (document.activeElement === input) { if (input.value) openDive(input); else openChips(input); }
+                if (document.activeElement === input && !input.value) openChips(input);
             });
         };
         if (opts || idled || document.activeElement === input) b.wake(); else whenIdle();
@@ -896,7 +938,16 @@
         new MutationObserver(() => { if (soon) return; soon = setTimeout(() => { soon = 0; scan(); boxes.forEach((_b, i) => { if (!i.isConnected) detach(i); }); }, 400); })
             .observe(document.body, { childList: true, subtree: true });
         document.addEventListener('visibilitychange', () => { if (!document.hidden) boxes.forEach((_b, i) => show(i)); });
-        root.addEventListener('resize', () => { boxes.forEach((_b, i) => show(i)); placeChips(); }, { passive: true });
+        root.addEventListener('resize', () => { boxes.forEach((_b, i) => show(i)); placeChips(); staleSoon(); }, { passive: true });
+        root.addEventListener('storage', (e) => { if (e.key === RECENT_KEY) staleSoon(); });   // a search made here in another tab
+        // What the page shows changed: its own items may have (staleSoon). This file's own lines and chips are not the page.
+        const ours = (n) => !!n && (n.nodeType === 1 ? !!n.closest('.ovt-ghost, .ovt-chips') : !!(n.parentElement && n.parentElement.closest('.ovt-ghost, .ovt-chips')));
+        new MutationObserver((rs) => {
+            for (const r of rs) {
+                if (ours(r.target) || (r.type === 'childList' && [...r.addedNodes, ...r.removedNodes].every(ours))) continue;
+                staleSoon(); return;
+            }
+        }).observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['hidden', 'class', 'style', 'aria-hidden', 'data-ov-title', 'open'] });
         // Only a scroll that can move a box (the page, or a scroller that holds one or the open chips' box) places the lines
         // again (4.444.0): a sideways strip that drifts by itself (kit-web data-ovk-scroll="drift") scrolls 60 times a
         // second, and each scroll measured and placed every line on the page (openvibe.tools' home, idle: 2.2 s of script
@@ -935,10 +986,9 @@
     function current(input) {
         const b = boxes.get(input);
         if (!b || b.ghost.hidden || input.value) return null;
-        const items = itemsOf(b);
-        return items.length ? items[b.i % items.length] : null;
+        return shownItem(b);
     }
-    root.OVTrending = { attach, detach, update, trending, current, pageItems, refresh: () => { list = null; loading = null; load().then(() => boxes.forEach((b, i) => { b.mix = null; show(i); })); }, count, siteSearch };
+    root.OVTrending = { attach, detach, update, trending, current, pageItems, refresh: () => { list = null; loading = null; load().then(() => boxes.forEach((b, i) => { remix(b); show(i); })); }, count, siteSearch };
     try { document.dispatchEvent(new CustomEvent('ov-trending-ready')); } catch { /* */ }
     if (document.body) start(); else document.addEventListener('DOMContentLoaded', start, { once: true });
 })(typeof window !== 'undefined' ? window : globalThis);

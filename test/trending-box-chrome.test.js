@@ -22,6 +22,7 @@ if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) {
 const ROOT = path.join(__dirname, '..');
 const beacons = [];
 let empty = false;
+let held = null;   // while a list: the trending answers wait in it until the test lets them go (escape-before-list)
 const page = (motion) => `<!doctype html><html lang="en"${motion ? ` data-ov-motion="${motion}"` : ''}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Box</title><link rel="icon" href="data:,">
 <style>body{margin:0;font:16px/1.4 sans-serif}form{position:relative;display:flex;gap:8px;padding:20px}input{flex:1;height:44px;padding:0 14px;font:inherit;border:1px solid #888;border-radius:10px}</style>
 <script>window.OV_TRENDING_API = location.origin + '/api/frame';</script></head>
@@ -35,8 +36,12 @@ const server = http.createServer((req, res) => {
     if (u.pathname === '/' || u.pathname === '/off') { res.writeHead(200, { 'content-type': 'text/html' }); return res.end(page(u.pathname === '/off' ? 'off' : '')); }
     if (u.pathname === '/ov-trending.js') { res.writeHead(200, { 'content-type': 'text/javascript' }); return res.end(fs.readFileSync(path.join(ROOT, 'ov-trending.js'))); }
     if (u.pathname === '/api/frame/trending') {
-        res.writeHead(200, { 'content-type': 'application/json' });
-        return res.end(JSON.stringify({ trending: empty ? [] : [{ query: 'synthesizers' }, { query: 'go live from a browser' }, { query: 'drum machines' }] }));
+        const answer = () => {
+            res.writeHead(200, { 'content-type': 'application/json' });
+            res.end(JSON.stringify({ trending: empty ? [] : [{ query: 'synthesizers' }, { query: 'go live from a browser' }, { query: 'drum machines' }] }));
+        };
+        if (held) { held.push(answer); return undefined; }
+        return answer();
     }
     if (u.pathname === '/api/frame/searched' && req.method === 'POST') {
         let b = ''; req.on('data', (c) => { b += c; }); req.on('end', () => { beacons.push({ type: req.headers['content-type'], body: JSON.parse(b) }); res.writeHead(204); res.end(); });
@@ -149,6 +154,27 @@ const GHOST = `(() => { const g = document.querySelector('#q + .ovt-ghost'); con
         s = await still.evaluate(GHOST);
         assert.deepStrictEqual([s.shown, s.text], [true, 'drum machines'], 'motion Off: the first suggestion (your last search here: the chip above), never moving');
         await still.close();
+
+        // escape-before-list (review of 3455f7e9): a question typed while the list is still on its way opens its deep dive;
+        // Escape closes it, and the list's arrival never opens it again. The control: a fresh edit opens it.
+        held = [];
+        const slow = await h.openPage(browser, await browser.newContext(), { width: 390 });
+        await slow.goto(`${base}/`, { maxMs: 5000 });
+        await h.eventually(async () => { if (!(await slow.evaluate("!!document.querySelector('#q + .ovt-ghost')"))) throw new Error('not attached'); });
+        await slow.evaluate("(document.getElementById('q').focus(), true)");
+        await h.eventually(() => { if (!held.length) throw new Error('the list not asked for yet'); });
+        await slow.send('Input.insertText', { text: 'abc' });
+        assert.strictEqual(await slow.evaluate("(document.querySelector('.ovt-dive span') || {}).textContent || ''"), 'Deep dive \u201cabc\u201d', 'typed before the list: the deep dive');
+        await slow.evaluate("(() => { document.getElementById('q').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true })); return true; })()");
+        assert.match(await slow.evaluate('document.activeElement.className'), /ovt-dive/, 'Arrow Down: the deep dive link');
+        await slow.evaluate("(() => { document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); return true; })()");
+        assert.deepStrictEqual(await slow.evaluate("[!!document.querySelector('.ovt-dive'), document.activeElement.id]"), [false, 'q'], 'Escape: closed, back in the box');
+        const answers = held; held = null; answers.forEach((go) => go());
+        await h.eventually(async () => { if (!(await slow.evaluate('window.OVTrending.trending().length'))) throw new Error('the list not here yet'); });
+        assert.deepStrictEqual(await slow.evaluate("[!!document.querySelector('.ovt-chips'), document.activeElement.id, document.getElementById('q').value]"), [false, 'q', 'abc'], 'the list arrived: the dismissed deep dive stays closed');
+        await slow.send('Input.insertText', { text: 'd' });
+        assert.strictEqual(await slow.evaluate("(document.querySelector('.ovt-dive span') || {}).textContent || ''"), 'Deep dive \u201cabcd\u201d', 'a fresh edit: the deep dive again');
+        await slow.close();
 
         // Nothing trending: the box keeps its own placeholder.
         empty = true;
