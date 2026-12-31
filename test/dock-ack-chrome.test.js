@@ -353,10 +353,11 @@ const cases = {
         await until(() => late.release, 'the older page asked');
         await click(p, '.ovdk-back');
         await dom(p, 'document.querySelectorAll(".ovdk-chat").length === 2', 'back on the list');
+        // settleResponse waits for the answer to be parsed and two frames, so a draw would be on screen by now.
         await settleResponse(p, late.release);
+        assert.equal(await p.evaluate('document.querySelectorAll(".ovdk-msg").length'), 0, 'a late page is not drawn');
         await wait(150);
         assert.equal(state.reads.length, 3, 'a late page is not read');
-        assert.equal(await p.evaluate('document.querySelectorAll(".ovdk-msg").length'), 0, 'a late page is not drawn');
     },
     'batch 501, never the unread tail': async (p) => {
         state.rows = ids.slice(0, 50).map(row);
