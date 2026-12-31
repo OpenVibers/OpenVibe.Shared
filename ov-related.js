@@ -127,6 +127,13 @@
     // One page however it is written (no www, no trailing slash, no fragment, any case): this page and a repeat are one.
     const pageKey = (u) => (u.protocol + '//' + u.host.replace(/^www\./i, '') + u.pathname.replace(/\/+$/, '') + u.search).toLowerCase();
 
+    // Blog's Search index contains only public, listable posts. Use the indexed identity, never the URL slug;
+    // a private/unknown result from another scope, another kind or an unrelated site is not a Blog post card.
+    const blogViewRef = (r, u) => r.scope === 'network' && r.kind === 'document' && r.owner === 'blog'
+        && r.type === 'post' && u.protocol === 'https:' && u.hostname === 'openvibe.blog'
+        && (r.visibility == null || r.visibility === 'public') && typeof r.id === 'string'
+        && /^[A-Za-z0-9_-]{1,120}$/.test(r.id) ? 'blog:post:' + r.id : '';
+
     /** The results worth showing: https, another site, not this page, once each, at most `limit`. */
     function pick(results, { site = '', limit = 6, here = '' } = {}) {
         const own = String(site || '').toLowerCase().replace(/^www\./, '');
@@ -147,9 +154,10 @@
             const author = r.author && typeof r.author === 'object' && typeof r.author.name === 'string' && r.author.name.trim()
                 ? { name: r.author.name.trim().slice(0, 60), avatar: typeof r.author.avatar === 'string' && MEDIA.test(r.author.avatar) ? r.author.avatar : '' } : null;
             const views = r.views != null && Number.isFinite(Number(r.views)) && Number(r.views) >= 0 ? Math.round(Number(r.views)) : null;
+            const viewRef = blogViewRef(r, u);
             out.push({ url: u.href, title, site: SITE_NAME(host), image: typeof r.image === 'string' && MEDIA.test(r.image) ? r.image : '',
                 kind: kindOf(r.type), snippet: snippet.toLowerCase() === title.toLowerCase() ? '' : snippet,
-                at: Date.parse(String(r.published_at || '')) || 0, author, views });
+                at: Date.parse(String(r.published_at || '')) || 0, author, views, ...(viewRef ? { viewRef } : {}) });
             if (out.length >= limit) break;
         }
         return out;
@@ -342,6 +350,7 @@
         for (const it of items) {
             const li = el('li');
             const a = el('a', 'ovrl-card'); a.href = it.url; a.rel = 'noopener';
+            if (it.viewRef) a.setAttribute('data-ov-view', it.viewRef);
             const pic = el('span', 'ovrl-pic');
             // 4.440.0 (the owner, 12-15: "previews don't work"): no picture is a text preview, the result's own words (or
             // what it is, large), not its site's name in an empty box.
@@ -363,8 +372,18 @@
                 by.appendChild(el('span', '', it.author.name));
                 a.appendChild(by);
             }
-            const meta = [it.kind && !it.image ? it.kind : '', it.site, it.views != null ? `${count(it.views)} view${it.views === 1 ? '' : 's'}` : '', ago(it.at)].filter(Boolean);
-            a.appendChild(el('span', 'ovrl-s', meta.join(' · ')));
+            const meta = [it.kind && !it.image ? it.kind : '', it.site, !it.viewRef && it.views != null ? `${count(it.views)} view${it.views === 1 ? '' : 's'}` : '', ago(it.at)].filter(Boolean);
+            const line = el('span', 'ovrl-s', meta.join(' · '));
+            if (it.viewRef) {
+                const views = el('span'); views.setAttribute('data-ov-view-count', '');
+                if (Number.isSafeInteger(it.views) && it.views >= 0) {
+                    views.setAttribute('data-ov-views', String(it.views));
+                    // Keep the index's existing visible count until the ordinary count renderer enhances this place.
+                    views.textContent = `${count(it.views)} view${it.views === 1 ? '' : 's'}`;
+                }
+                line.append(' ', views);
+            }
+            a.appendChild(line);
             li.appendChild(a); row.appendChild(li);
         }
         place.appendChild(row);

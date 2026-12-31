@@ -76,7 +76,8 @@ const server = http.createServer((req, res) => {
         await page.evaluate(`document.querySelector('#c1 .ovc-tools-go').click()`);
         const out = await until(`(() => { const o = document.querySelector('#c1 .ovc-tools-out'); return o ? o.textContent : null; })()`);
         assert.equal(out, 'Words: 4\nCharacters: 21\nReading time: 1 s');
-        assert.deepEqual(runs[0], { body: { input: { text: 'one small brave world' }, wait_ms: 20000 }, cookie: null }, 'the input, and never a cookie');
+        assert.match(String(runs[0].body.idempotency_key), /^ovt-[0-9a-z-]{8,}$/, 'one key for the run');
+        assert.deepEqual(runs[0], { body: { input: { text: 'one small brave world' }, wait_ms: 20000, idempotency_key: runs[0].body.idempotency_key }, cookie: null }, 'the input, and never a cookie');
         await page.evaluate(`document.querySelector('#c1 .ovc-tools-go').click()`);
         assert.equal(await page.evaluate(`document.querySelector('#c1 textarea').value`), 'one small brave world\nWords: 4\nCharacters: 21\nReading time: 1 s');
         assert.equal(await page.evaluate(`document.querySelector('#c1 .ovc-tools').hidden`), true, 'the panel closes');
