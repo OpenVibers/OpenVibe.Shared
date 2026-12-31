@@ -280,14 +280,15 @@
             out.replaceChildren(wait);
             if (root.OVMark) root.OVMark.mount(wait);
             let late = false;
-            timer = setTimeout(() => { late = true; c.abort(); }, timeoutMs);
+            const limit = setTimeout(() => { late = true; c.abort(); }, timeoutMs);
+            timer = limit;
             let res = null, answer = null;
             try {
                 res = await fetch(opts.endpoint, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json' },
                     body: JSON.stringify(body), credentials: 'same-origin', cache: 'no-store', signal: c.signal });
                 answer = res.ok ? await res.json().catch(() => null) : null;
             } catch { /* aborted or offline: said below */ }
-            clearTimeout(timer);         // the time limit is the request's; the core has its own
+            clearTimeout(limit);         // this request's own limit (the core has its own), never a newer find's
             if (res && res.ok && isAnswer(answer)) await loadCore();
             if (mine !== run) return;    // stopped, cleared, another account, or the page left: this answer is not shown
             settle();

@@ -24,13 +24,17 @@ assert.ok(!/function amountText|maximumFractionDigits/.test(SRC), 'the card keep
 
 const sdk = require(path.join(SDK, 'src', 'find.js'));
 // A page: ov-find.js and (when asked) its core in their own window, with a clock and an upstream the test moves.
-function page() {
+function page({ abortable = false } = {}) {
     const { window, document, CustomEvent } = parseHTML('<!doctype html><html><head></head><body><div id="b"></div></body></html>');
     const timers = [];
     const setTimeout = (fn, ms) => { const t = { fn, ms, live: true }; timers.push(t); return t; };
     const clearTimeout = (t) => { if (t) t.live = false; };
     const waiting = [];
-    const fetch = () => new Promise((ok) => waiting.push(ok));
+    // abortable: an upstream that ends on Stop, as a browser's fetch does (its rejection arrives on the next microtask).
+    const fetch = (url, o) => new Promise((ok, no) => {
+        waiting.push(ok);
+        if (abortable) o.signal.addEventListener('abort', () => no(new DOMException('aborted', 'AbortError')));
+    });
     // linkedom's windows share the process's global: each page starts with neither the card nor its core.
     delete window.OVFind; delete window.OpenVibeFind; delete window.OVFindCore;
     new Function('globalThis', 'document', 'fetch', 'module', 'setTimeout', 'clearTimeout', SRC)(window, document, fetch, undefined, setTimeout, clearTimeout);
@@ -108,6 +112,17 @@ const shown = (p) => [...p.document.querySelectorAll('.ovfn-out .ovfn-v')].map((
         p.core();   // it lands later after all: the next card uses it
         box.find({ text: 'again' }); await tick(); reply(p); await tick(); await tick();
         assert.deepStrictEqual(shown(p), ['USD 0.000000000000000000001', sdk.factText(5e-324)]);
+    }
+    // Stop (or another account) and a new find in the same task: the stopped request, ending a microtask later, does not
+    // take the new find's time limit with it. A slow upstream still ends in "It took too long", never a box busy for good.
+    for (const leave of [(box) => box.stop(), (box) => box.clear()]) {
+        const p = page({ abortable: true });
+        const box = p.window.OVFind.mount(p.document.getElementById('b'), { endpoint: '/api/find' });
+        box.find({ text: 'first' }); leave(box); box.find({ text: 'second' });
+        await tick(); await tick();
+        p.clock(60000); await tick(); await tick();
+        assert.match(p.document.querySelector('.ovfn-out').textContent, /It took too long/, String(leave));
+        assert.strictEqual(p.document.getElementById('b').getAttribute('aria-busy'), null, String(leave));
     }
     // A failure is not held for the core: it is said at once.
     {
