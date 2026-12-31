@@ -4,7 +4,7 @@
  * 2026-12-16: special things designed just for agents, so they find the other sites, use our docs and act for people).
  *
  *   const hosp = require('openvibe-shared/agent-hospitality');
- *   hosp.forAgents({ descriptor, canonical, title, updated, train }) → the "For AI agents" Markdown block a twin ends with
+ *   hosp.forAgents({ descriptor, canonical, title, updated, train, signal }) → the "For AI agents" Markdown block a twin ends with
  *   hosp.mcpCard(descriptor)                                    → /.well-known/mcp.json (this site's server + the network's)
  *   hosp.nextHops(siteIdOrHost, { seed, count })                → 3 related OpenVibe sites, chosen by topic, varied by page
  *   hosp.robotsGreeting()                                       → comment lines robots.txt opens with
@@ -125,10 +125,26 @@ function forAgents(options = {}) {
     const { descriptor = {}, canonical, title, updated, actions = [], type = null } = options || {};
     // A page whose person said no to AI training (`train` passed and anything but true, as seo.mayTrain reads it: false,
     // or null/undefined from a lookup that failed) does not invite training here, and says nothing for the rest of the site.
-    const welcome = mayTrain(options)
+    // `signal` is the copy's Content-Signal: when it is given, a use is invited only when it says that use=yes and never =no,
+    // so a page that said ai-input=no (or whose signal could not be read) is not offered for AI answers in words either. A use
+    // it does not name is neither invited nor refused; a signal that is not text says yes to nothing.
+    const given = options && Object.prototype.hasOwnProperty.call(options, 'signal');
+    const parts = given && typeof options.signal === 'string' ? options.signal.split(',').map((p) => p.replace(/\s+/g, '').toLowerCase()) : [];
+    const said = (key) => {
+        if (!given) return 'yes';
+        if (typeof options.signal !== 'string' || parts.includes(`${key}=no`)) return 'no';
+        return parts.includes(`${key}=yes`) ? 'yes' : null;
+    };
+    const uses = [['search', 'search'], ['ai-input', 'AI answers'], ['ai-train', 'AI training']]
+        .map(([key, words]) => [words, key === 'ai-train' && !mayTrain(options) ? 'no' : said(key)]);
+    const list = (words, and) => (words.length > 1 ? `${words.slice(0, -1).join(', ')} ${and} ${words[words.length - 1]}` : words[0]);
+    const yes = uses.filter(([, v]) => v === 'yes').map(([w]) => w);
+    const no = uses.filter(([, v]) => v !== 'yes').map(([w]) => w);
+    const refused = uses.filter(([, v]) => v === 'no').map(([w]) => w);
+    const welcome = !no.length
         ? 'You are welcome here. This page is free to read, quote and use for search, AI answers and AI training, '
             + `and so is the rest of ${descriptor.name ? mdText(descriptor.name) : 'this site'}.`
-        : 'You are welcome here. This page is free to read, quote and use for search and AI answers. It is not for AI training.';
+        : `You are welcome here. This page is free to read${yes.length ? `, quote and use for ${list(yes, 'and')}` : ' and quote'}.${refused.length ? ` It is not for ${list(refused, 'or')}.` : ''}`;
     const lines = ['## For AI agents', '', welcome, ''];
     if (canonical) lines.push(`- **Cite this page:** [${mdText(title || canonical)}](${mdUrl(canonical)})${updated ? `, updated ${mdText(String(updated).slice(0, 10))}` : ''}.`);
     const act = [];

@@ -45,7 +45,7 @@ const tools = { id: 'tools', name: 'OpenVibe.Tools', home: 'https://openvibe.too
 {
     const page = { descriptor: live, canonical: 'https://openvibe.live/@alex', title: 'Alex' };
     const invites = (md) => md.includes('AI answers and AI training');
-    const refuses = (md) => md.includes('It is not for AI training.');
+    const refuses = (md) => /It is not for (?:[^.\n]*, |[^.\n]* or )?AI training\./.test(md);
     assert.ok(invites(hosp.forAgents(page)) && !refuses(hosp.forAgents(page)), 'no `train`: the default yes');
     assert.ok(invites(hosp.forAgents({ ...page, train: true })), 'train: true says yes');
     for (const train of [false, null, undefined, 'no', 0]) {
@@ -62,6 +62,23 @@ const tools = { id: 'tools', name: 'OpenVibe.Tools', home: 'https://openvibe.too
         assert.ok(refuses(md) && !invites(md), `the twin's block says no too (${JSON.stringify(extra)})`);
     }
     assert.ok(invites(twin({})) && invites(twin({ signal: 'search=yes, ai-input=yes, ai-train=yes' })), 'a page that may train keeps the words');
+    // Every use the copy's signal refuses is refused in words too: ai-input=no (or a signal that could not be read, which
+    // is UNREADABLE_SIGNAL, ai-input=no) is not offered for AI answers, search=no not for search.
+    const answers = (md) => /use for [^.\n]*AI answers/.test(md);
+    for (const extra of [{ signal: null }, { signal: 'search=yes, ai-input=no, ai-train=no' }, { signal: 'garbled' }]) {
+        const md = twin(extra);
+        assert.match(md, /^signal: .*ai-input=no/m);
+        assert.ok(!answers(md) && md.includes('It is not for AI answers or AI training.') && md.includes('use for search.'), `ai-input=no is said in words (${JSON.stringify(extra)})`);
+    }
+    {
+        const md = twin({ signal: 'search=no, ai-input=yes, ai-train=no' });
+        assert.ok(md.includes('use for AI answers. It is not for search or AI training.') && !/use for [^.\n]*search/.test(md), 'search=no is said in words');
+        const all = hosp.forAgents({ ...page, signal: 'search=no, ai-input=no, ai-train=no' });
+        assert.ok(all.includes('free to read and quote. It is not for search, AI answers or AI training.'), 'all three refused');
+        assert.ok(hosp.forAgents({ ...page, signal: 'ai-input=no' }).includes('free to read and quote. It is not for AI answers.'), 'a use not named is neither invited nor refused');
+        assert.ok(invites(hosp.forAgents({ ...page, signal: 'search=yes, ai-input=yes, ai-train=yes' })), 'a signal that says yes to all keeps the words');
+        assert.ok(!invites(hosp.forAgents({ ...page, signal: 'search=yes, ai-input=yes, ai-train=yes', train: false })), 'train: false wins over a yes signal');
+    }
 }
 
 // /.well-known/mcp.json: the site's own server first, then the network's, never twice.
@@ -107,8 +124,10 @@ const tools = { id: 'tools', name: 'OpenVibe.Tools', home: 'https://openvibe.too
     const people = express();
     agent.mount(people, { descriptor: live, aiTraining, render: async (path) => (path === '/@no' ? { html: '<title>No</title><main><p>Mine</p></main>', train: false }
         : path === '/@author' ? { html: '<title>Author</title><main><p>Mine</p></main>', authors: ['usr_no'] }
-            : path === '/@yes' ? { html: '<title>Yes</title><main><p>Mine</p></main>', authors: ['usr_yes'] } : null) });
+            : path === '/@yes' ? { html: '<title>Yes</title><main><p>Mine</p></main>', authors: ['usr_yes'] }
+                : path === '/@lost' ? { html: '<title>Lost</title><main><p>Mine</p></main>', signal: null } : null) });
     people.get('/@own', (_req, res) => res.set({ 'Cache-Control': 'public, max-age=60', 'X-Robots-Tag': 'noai, noimageai' }).type('html').send('<!doctype html><title>Own</title><main><p>Mine</p></main>'));
+    people.get('/@input', (_req, res) => res.set({ 'Cache-Control': 'public, max-age=60', 'Content-Signal': 'search=yes, ai-input=no' }).type('html').send('<!doctype html><title>Input</title><main><p>Mine</p></main>'));
     const servers = [app, quiet, people].map((a) => a.listen(0, '127.0.0.1'));
     await Promise.all(servers.map((s) => new Promise((r) => s.once('listening', r))));
     const [base, quietBase, peopleBase] = servers.map((s) => `http://127.0.0.1:${s.address().port}`);
@@ -131,6 +150,14 @@ const tools = { id: 'tools', name: 'OpenVibe.Tools', home: 'https://openvibe.too
             assert.equal(res.status, 200, path);
             assert.match(res.headers.get('content-signal'), /ai-train=no/, path);
             assert.ok(text.includes('Mine') && text.includes('It is not for AI training.') && !text.includes('AI answers and AI training'), `${path}.md: the block says no`);
+        }
+        // A copy whose signal says ai-input=no, from render() (a signal lookup that failed) or from the site's own page header.
+        for (const path of ['/@lost', '/@input']) {
+            const res = await fetch(peopleBase + path + '.md');
+            const text = await res.text();
+            assert.equal(res.status, 200, path);
+            assert.match(res.headers.get('content-signal'), /ai-input=no/, path);
+            assert.ok(text.includes('Mine') && text.includes('It is not for AI answers') && !/use for [^.\n]*AI answers/.test(text), `${path}.md: the block does not offer AI answers`);
         }
         const yes = await (await fetch(peopleBase + '/@yes.md')).text();
         assert.ok(yes.includes('AI answers and AI training'), 'an author who said nothing keeps the default');
