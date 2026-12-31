@@ -27,6 +27,10 @@ app.get(FEED_PATH, createFeedSource({
 
 - `items`: the newest public things, newest first, at most `limit`. A malformed row (no https address on the site, no
   title, no time, a bad id or type) is left out, so one bad row never breaks the list.
+- `view_ref` (optional, per item): the item's own view ref, `service:kind:id`, the one its own page and cards use
+  (`ov-views.js`), so a site that shows the item from this list counts and shows its views under the same ref. It is
+  served only when it is such a ref (a service id, an item type, an id of 1–200 characters with no control character);
+  anything else is dropped and the item stays. An item without one is served as before.
 - A `list()` may give more rows than `limit` (Tools gives every tool it has). Every row is scanned for privacy, but
   only the first 1000 are read whole, so one public GET costs a scan, not a parse and sort of a whole table. Such a
   list is cut, never `complete`.
