@@ -53,6 +53,12 @@
  * https://openvibe.network/api/frame/searched as a beacon ({ q, site }, text/plain: no preflight), never with Do Not Track
  * or Global Privacy Control on, once per query per ten seconds. The list comes from /api/frame/trending (kept 5 minutes
  * in this tab). Nothing is drawn when the list is empty: the box keeps its own placeholder.
+ *
+ * Waits its turn (12-30: on a phone at 4x, this file cost a home about 100 style passes and 360 ms in its first 8 s): a box
+ * this file finds keeps the placeholder its server wrote until the page has loaded and been idle, or until someone touches
+ * or focuses it; only then is the list asked for and the line drawn. A turn moves the lines on the compositor and reads no
+ * layout: the box is measured when it is drawn, resized or moved, a long line by its text (a canvas), never by the page.
+ * The line holds still while its box is off the screen and while someone scrolls it.
  */
 (function (root) {
     'use strict';
@@ -141,6 +147,32 @@
     let loading = null;
     let panel = null;          // the open chips: { el, input, kind }
     let taking = false;        // a chip being taken fills the box: not a question being typed
+    let idled = false;         // the page has loaded and been idle: a box found from now on is drawn at once
+    let idling = false;
+    let scrolled = 0;          // when a scroll last moved a box: the line holds still for a moment after
+    /** Once the page has loaded and is idle, every box still waiting is drawn. Idle: a whole idle stretch (40 ms or more:
+     *  no frame on its way), or ten frames in a row that each left 8 ms or more free (the page draws, but little), or 6 s
+     *  after the load at the latest. */
+    function whenIdle() {
+        if (idling) return;
+        idling = true;
+        let gone = false;
+        const go = () => { if (gone) return; gone = true; idled = true; boxes.forEach((b) => { if (b.wake) b.wake(); }); };
+        const later = () => {
+            if (typeof root.requestIdleCallback !== 'function') { setTimeout(go, 300); return; }
+            const end = Date.now() + 6000;
+            let calm = 0;
+            const ask = () => root.requestIdleCallback((d) => {
+                if (gone) return;   // drawn already (the latest time came first)
+                const free = d.timeRemaining();
+                calm = free >= 8 ? calm + 1 : 0;
+                if (free >= 40 || calm >= 10 || Date.now() >= end) go(); else ask();
+            }, { timeout: Math.max(1, end - Date.now()) });
+            ask();
+        };
+        if (document.readyState === 'complete') later(); else root.addEventListener('load', later, { once: true });
+        setTimeout(go, 15000);   // a page whose load never ends
+    }
 
     const motion = () => {
         const m = document.documentElement.getAttribute('data-ov-motion');
@@ -245,7 +277,9 @@
 
     /** A box's list, as [{ query, pre, from }]: its own (its page's), or for a site's search, the mix above. */
     function itemsOf(b) {
-        if (!b.own) return mixed(b);
+        // A site box's mix is read once, then kept until focus, the list's arrival or update(): the page's own items are
+        // measured (getClientRects), and a turn must not lay the page out.
+        if (!b.own) return b.mix || (b.mix = mixed(b));
         let v = b.own.items;
         try { if (typeof v === 'function') v = v(); } catch { v = null; }
         return (Array.isArray(v) ? v : []).map((x) => (typeof x === 'string' ? { query: x } : x && { query: String(x.query || ''), pre: x.pre }))
@@ -305,6 +339,8 @@
         // shimmer (the owner, 11-16: "I liked the bolder font … thicker and … had a cool animation"). A box that wants
         // its own words to match styles its placeholder after it (the menu does: search.js `.ovs-input::placeholder`).
         g.style.font = cs.font;
+        b.font = cs.font; b.size = parseFloat(cs.fontSize) || 16; b.room = w;
+        b.spacing = /px$/.test(cs.letterSpacing) ? cs.letterSpacing : '0px';
         g.style.lineHeight = `${one}px`;
         g.style.letterSpacing = cs.letterSpacing;
         g.style.color = cs.color;
@@ -353,7 +389,7 @@
 
     function show(input) {
         const b = boxes.get(input);
-        if (!b) return;
+        if (!b || b.wake) return;   // still waiting its turn: the server's placeholder stands
         const items = itemsOf(b);
         if (input.value || !items.length || !place(input, b)) {
             b.ghost.hidden = true;
@@ -390,20 +426,35 @@
         line.append(run);
         requestAnimationFrame(() => fitLine(line, b));
     }
+    // 12-30: a line's width is its text's, read from a canvas in the box's font (what place() kept), so a turn never makes
+    // the browser lay the page out; without a canvas the line itself is measured, as before.
+    let pen;
+    function textWidth(text, b) {
+        if (pen === undefined) { try { pen = document.createElement('canvas').getContext('2d') || null; } catch { pen = null; } }
+        if (!pen || !b.font || !b.room) return null;
+        pen.font = '10px sans-serif';
+        pen.font = b.font;
+        if (pen.font === '10px sans-serif') return null;   // a font the canvas does not take: measured on the page
+        if ('letterSpacing' in pen) pen.letterSpacing = b.spacing || '0px';
+        return pen.measureText(text).width;
+    }
     /** A line wider than its box slides (4.317.0): to its end and back, at a reading pace, and the box keeps it until one
      *  pass is over (b.hold), so the next line never cuts it short. */
     function fitLine(line, b) {
         if (!line.isConnected || b.line !== line) return;
         const run = line.firstElementChild;
-        let over = run ? Math.ceil(run.getBoundingClientRect().width - line.clientWidth) : 0;
+        if (!run) return;
+        const drawn = textWidth(run.textContent, b);
+        const room = drawn == null ? line.clientWidth : b.room;
+        const wide = drawn == null ? run.getBoundingClientRect().width : drawn;
+        let over = Math.ceil(wide - room);
         // 4.410.0: smaller type first. A line that fits at down to 14 px is shown whole and still; only a longer one slides
-        // (the owner's phone, 12-12, Tips: the slide's end "…ecklist" read as cut off).
-        for (let k = 0; k < 2 && over > 4 && run; k += 1) {
-            const cur = parseFloat(getComputedStyle(run).fontSize) || 16;   // scaled from what it is now (fitLine runs again on a resize)
-            const size = Math.max(14, Math.floor((cur * (line.clientWidth - 2) / run.getBoundingClientRect().width) * 10) / 10);
-            if (size >= cur) break;
-            run.style.fontSize = `${size}px`;
-            over = Math.ceil(run.getBoundingClientRect().width - line.clientWidth);
+        // (the owner's phone, 12-12, Tips: the slide's end "…ecklist" read as cut off). Text grows with its size, so the
+        // size that fits is worked out from the width at the box's own size.
+        const cur = (drawn == null ? parseFloat(getComputedStyle(run).fontSize) : b.size) || 16;
+        if (over > 4 && wide > 0) {
+            const size = Math.max(14, Math.floor((cur * (room - 2) / wide) * 10) / 10);
+            if (size < cur) { run.style.fontSize = `${size}px`; over = Math.ceil((wide * size) / cur - room); }
         }
         if (over <= 4 || motion() === 'off') { line.classList.remove('is-long'); b.hold = 0; return; }
         const pass = Math.min(14, Math.max(3.2, (over / 42) / 0.56)) * (motion() === 'calm' ? 1.4 : 1);
@@ -424,6 +475,7 @@
         const b = boxes.get(input);
         if (!b) return;
         b.i = 0;
+        b.mix = null;
         b.line.textContent = '';
         // Measured with the next frame: whoever calls this is in the middle of drawing (the menu opening), and measuring
         // there made the browser lay the page out twice.
@@ -437,12 +489,15 @@
             // A focused box holds the line it showed (the owner, 11-16: "if you open the box it should stay on whatever one
             // it was on … put it into the list so you can click it"): its page lists it (current()).
             if (!input.isConnected) { detach(input); return; }
-            if (b.seen === false) return;   // off screen: holding still until it comes back
+            if (b.seen === false || b.wake) return;   // off screen, or not drawn yet: holding still
+            if (Date.now() - scrolled < 1500) return;   // someone is scrolling: the line waits for them
             if (b.ghost.hidden || input.value || document.activeElement === input) return;
             if (b.hold && Date.now() < b.hold) return;   // a long line finishes its pass first (4.317.0)
             const items = itemsOf(b);
             if (items.length < 2) return;
-            place(input, b);   // each turn starts from where the box is now
+            // The box was measured when it was drawn, resized or moved (show()); a turn only reads it again after the page's
+            // theme changed (b.at cleared), so the line keeps its box's colour.
+            if (!b.at) place(input, b);
             b.i = (b.i + 1) % items.length;
             const old = b.line;
             const next = old.cloneNode(false);
@@ -644,7 +699,7 @@
         if (asleep(input)) { park(input, opts); return; }
         const own = ownOf(opts || markupList(input));
         if (boxes.has(input)) {
-            if (own) { const b = boxes.get(input); b.own = own; if (own.prefix != null) b.prefix = String(own.prefix); update(input); }
+            if (own) { const b = boxes.get(input); b.own = own; if (own.prefix != null) b.prefix = String(own.prefix); if (b.wake && opts) b.wake(); else update(input); }
             return;
         }
         if (!own && input.getAttribute('data-ov-trending') === 'own') return;   // its page attaches it with its own list
@@ -692,8 +747,13 @@
         // same input"): someone who Tabs into the box is moving through the page, so Tab goes on; the suggestion is theirs
         // with → (its hint says so). Clicked into, the box is where they mean to search, and Tab takes it as before.
         // A press on a box the page focused by itself: no focus event follows, so the chips open from here.
-        input.addEventListener('pointerdown', () => { b.byPointer = true; if (document.activeElement === input && !input.value) setTimeout(() => openChips(input), 0); });
-        input.addEventListener('focus', () => { b.viaKeys = !b.byPointer; b.byPointer = false; show(input); hint(input, true); if (input.value) openDive(input); else openChips(input); });
+        input.addEventListener('pointerdown', () => { b.byPointer = true; if (b.wake || b.pending) { if (b.wake) b.wake(); return; } if (document.activeElement === input && !input.value) setTimeout(() => openChips(input), 0); });
+        input.addEventListener('focus', () => {
+            b.viaKeys = !b.byPointer; b.byPointer = false;
+            if (b.wake || b.pending) { if (b.wake) b.wake(); hint(input, true); return; }   // drawn, chips and all, once its list is here
+            b.mix = null;   // focus reads the page's items and your searches again
+            show(input); hint(input, true); if (input.value) openDive(input); else openChips(input);
+        });
         input.addEventListener('blur', () => {
             hint(input, false);
             setTimeout(() => { if (panel && panel.input === input && !panel.el.contains(document.activeElement) && document.activeElement !== input) closeChips(); }, 0);
@@ -714,7 +774,17 @@
             }
         });
         if (input.form) input.form.addEventListener('submit', () => { if (!b.own || b.own.count) count(input); }, true);
-        (b.own ? Promise.resolve() : load()).then(() => { show(input); rotate(); if (document.activeElement === input) openChips(input); });
+        // A box this file found waits its turn (the header): touched, focused, or the page loaded and idle. A box its page
+        // attaches with a list, or one already focused, is drawn at once.
+        b.wake = () => {
+            b.wake = null; b.pending = true;
+            (b.own ? Promise.resolve() : load()).then(() => {
+                b.pending = false; b.mix = null;
+                show(input); rotate();
+                if (document.activeElement === input) { if (input.value) openDive(input); else openChips(input); }
+            });
+        };
+        if (opts || idled || document.activeElement === input) b.wake(); else whenIdle();
     }
     function hint(input, on) {
         const b = boxes.get(input);
@@ -778,11 +848,11 @@
      * moved has its line placed again. Nothing runs while no line shows (a hidden tab's timers are slowed anyway).
      */
     var following = 0, followUntil = 0;   // var: show() may run before this line does
-    function follow() {
+    function follow(once) {
         // The poll is a backstop, not a heartbeat: it runs only for a short window after something that can move
         // a box (show, scroll, resize, an animation or transition ending), then stops, so an idle page pays no
         // forced style read 4 times a second per box. Every trigger calls followSoon() again.
-        if (Date.now() > followUntil || document.hidden) { clearInterval(following); following = 0; return; }
+        if (document.hidden || (once !== true && Date.now() > followUntil)) { clearInterval(following); following = 0; return; }
         let any = false;
         boxes.forEach((b, input) => {
             if (b.ghost.hidden || !input.isConnected) return;
@@ -795,7 +865,19 @@
         });
         if (!any) { clearInterval(following); following = 0; }
     }
-    function followSoon() { followUntil = Date.now() + 2500; if (!following) following = setInterval(follow, 250); }
+    // 12-30: where the browser reports layout shifts (Chrome), a box that moves is one of them (heard in start()): each
+    // trigger takes one look, in the next frame, and nothing polls. The poll's looks came from a timer between two frames,
+    // and each made the browser style the page once more, a home's falling leaves and every running animation with it
+    // (about 30 style passes in a phone's first 8 s while its pictures loaded). Elsewhere, the short poll as before.
+    var SHIFTS = typeof PerformanceObserver === 'function' && (PerformanceObserver.supportedEntryTypes || []).includes('layout-shift') && typeof requestAnimationFrame === 'function';
+    var looking = 0;
+    function followSoon() {
+        let shown = false;
+        boxes.forEach((b) => { if (!b.ghost.hidden) shown = true; });
+        if (!shown) return;   // no line on the page: nothing to take along
+        if (SHIFTS) { if (!looking) looking = requestAnimationFrame(() => { looking = 0; follow(true); }); return; }
+        followUntil = Date.now() + 2500; if (!following) following = setInterval(follow, 250);
+    }
 
     // The hints turn only while their box can be seen (heroes-hold-still): one shared observer marks each ghost
     // seen or not, and the tick skips a box it has marked unseen. A box never observed (no IntersectionObserver)
@@ -821,13 +903,15 @@
         // and 4,000 style recalcs a half-minute).
         const moves = (t) => !t || t.nodeType !== 1 || t === document.documentElement || t === document.body
             || (panel && t.contains(panel.input)) || Array.from(boxes.keys()).some((i) => t.contains(i));
-        root.addEventListener('scroll', (e) => { if (!moves(e.target)) return; placeChips(); replace(); }, { passive: true, capture: true });
+        root.addEventListener('scroll', (e) => { if (!moves(e.target)) return; scrolled = Date.now(); placeChips(); replace(); }, { passive: true, capture: true });
         // 4.286.0: a line is measured where its box is; a box that moves without resizing (a menu sliding in, a panel
         // settling, an icon arriving at the box's start) leaves its line behind, floated off its words (the owner, 11-16,
         // the menu's Vibe beside its Alerts: "still inconsistent"). Every animation or transition that ends re-measures
         // the lines that show, once a frame.
-        document.addEventListener('animationend', replace, { passive: true, capture: true });
-        document.addEventListener('transitionend', replace, { passive: true, capture: true });
+        // 12-30: not this file's own: each turn's lines and shine ended there, and each end measured every box again.
+        const others = (e) => { const t = e.target; if (!(t && t.closest && t.closest('.ovt-ghost, .ovt-chips'))) replace(); };
+        document.addEventListener('animationend', others, { passive: true, capture: true });
+        document.addEventListener('transitionend', others, { passive: true, capture: true });
         // The watch above ends a moment after the last trigger, so whatever moves a box later must start it again
         // (review of e2a470e8: with motion Off nothing else re-places a line, and a picture that loaded beside a box
         // after the watch left its line at the old place). A picture or frame arriving or failing (its words take room;
@@ -838,6 +922,8 @@
         if (document.fonts && document.fonts.addEventListener) document.fonts.addEventListener('loadingdone', followSoon);
         try { if (typeof PerformanceObserver === 'function' && (PerformanceObserver.supportedEntryTypes || []).includes('layout-shift')) new PerformanceObserver(followSoon).observe({ type: 'layout-shift' }); } catch { /* */ }
         new MutationObserver(rotate).observe(document.documentElement, { attributes: true, attributeFilter: ['data-ov-motion'] });
+        // A theme changed on the page (light, dark, another): each line takes its box's colour again at its next turn.
+        new MutationObserver(() => boxes.forEach((b) => { b.at = null; })).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'class', 'style'] });
     }
 
     /** What people search on OpenVibe, for a page's own list (the menu over the feed); its boxes update when it arrives. */
@@ -852,7 +938,7 @@
         const items = itemsOf(b);
         return items.length ? items[b.i % items.length] : null;
     }
-    root.OVTrending = { attach, detach, update, trending, current, pageItems, refresh: () => { list = null; loading = null; load().then(() => boxes.forEach((_b, i) => show(i))); }, count, siteSearch };
+    root.OVTrending = { attach, detach, update, trending, current, pageItems, refresh: () => { list = null; loading = null; load().then(() => boxes.forEach((b, i) => { b.mix = null; show(i); })); }, count, siteSearch };
     try { document.dispatchEvent(new CustomEvent('ov-trending-ready')); } catch { /* */ }
     if (document.body) start(); else document.addEventListener('DOMContentLoaded', start, { once: true });
 })(typeof window !== 'undefined' ? window : globalThis);
