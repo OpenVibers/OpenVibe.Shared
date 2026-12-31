@@ -161,6 +161,41 @@ assert.deepStrictEqual([...twinList.children].map((r) => [r.getAttribute('data-i
 const twinGot = [];
 M.adopt(twinList, { messages: twin, me: 1, actions: ACT, onAction: (a, m) => twinGot.push(`${a}:${m.message}`) });
 assert.deepStrictEqual(acts(twinList), ['', ''], 'an id two messages share is matched to neither line');
+// printed-twins: two live lines printed with one id (7 and "7" both print data-id="7"). adopt() with just the second
+// message bound both lines to it: two clusters, and Delete on the first line called back with the second (yours) message.
+// An id printed on two lines names neither, however many messages carry it; with one line left, that line is matched.
+const printed = [{ id: 7, username: 'bob', user_id: 2, message: 'first' }, { id: '7', username: 'me', user_id: 1, message: 'second' }];
+host.innerHTML = server.listHtml(printed);
+const printedList = host.firstElementChild;
+assert.deepStrictEqual([...printedList.children].map((r) => r.getAttribute('data-id')), ['7', '7'], 'both live lines print as 7');
+const printedGot = [];
+const printedAdopt = (msgs) => M.adopt(printedList, { messages: msgs, me: 1, actions: ACT, onAction: (a, m) => printedGot.push(`${a}:${m.message}`) });
+printedAdopt(printed);
+assert.deepStrictEqual(acts(printedList), ['', ''], 'printed twins, both messages: no actions');
+printedAdopt([printed[1]]);
+assert.deepStrictEqual(acts(printedList), ['', ''], 'printed twins, one message: still no actions while the printed id is ambiguous');
+assert.strictEqual(printedList.querySelectorAll('.ovm-actions').length, 0, 'no cluster on either line');
+assert.deepStrictEqual(printedGot, [], 'no callback with the wrong message');
+printedList.firstElementChild.remove();
+printedAdopt([printed[1]]);
+assert.deepStrictEqual(acts(printedList), ['reply,edit,delete'], 'the first line gone: one cluster, on the second');
+printedList.firstElementChild.querySelector('.ovm-act-delete').dispatchEvent(new window.Event('click', { bubbles: true }));
+assert.deepStrictEqual(printedGot, ['delete:second'], 'and it calls back with its own message');
+for (const [n, want] of [[1, 1], [2, 0], [3, 0]]) {
+    host.innerHTML = server.listHtml(Array.from({ length: n }, (_, i) => ({ id: i % 2 ? '12' : 12, username: 'me', user_id: 1, message: `line ${i}` })));
+    const l = host.firstElementChild;
+    M.adopt(l, { messages: [{ id: 12, username: 'me', user_id: 1, message: 'line 0' }], me: 1, actions: ACT });
+    assert.strictEqual(l.querySelectorAll('.ovm-actions').length, want, `${n} printed line(s) with id 12: ${want} cluster(s)`);
+}
+// An open line adopted again as someone else's with only "edit" offered: its buttons went, its open state stayed.
+const bobs = [{ id: 13, username: 'bob', user_id: 5, message: 'bob\'s' }];
+host.innerHTML = server.listHtml(bobs);
+const bobList = host.firstElementChild;
+M.adopt(bobList, { messages: bobs, me: 1, actions: ACT });
+bobList.firstElementChild.classList.add('is-acting');
+M.adopt(bobList, { messages: bobs, me: 1, actions: ['edit'] });
+assert.deepStrictEqual(acts(bobList), [''], 'edit only, not yours: no buttons');
+assert.ok(!bobList.firstElementChild.classList.contains('is-acting') && !bobList.firstElementChild.classList.contains('ovm-has-actions'), 'and no open state');
 const tomb = [{ id: 8, username: 'me', user_id: 1, message: 'x', deleted_at: '2026-12-30 18:00:00' }];
 host.innerHTML = server.listHtml(tomb);
 const tombList = host.firstElementChild;

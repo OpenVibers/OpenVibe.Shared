@@ -159,7 +159,7 @@ function actions(row, ids, { onAction = null, message = null, mine = false } = {
         box.appendChild(b);
     });
     row.classList.add('ovm-has-actions');
-    if (!box.children.length) { box.remove(); row.classList.remove('ovm-has-actions'); return null; }
+    if (!box.children.length) { box.remove(); row.classList.remove('ovm-has-actions', 'is-acting'); return null; }
     return box;
 }
 /** "edited": one quiet word right after the words, the time it changed as its title. */
@@ -279,11 +279,12 @@ function roomRow(message, { doc = document, emotes = null, brands = null, card =
 /** Takes over a list a server drew (messages-server.js): the actions, a tap, the cards and the names; no line is drawn again. */
 function adopt(root, { messages = [], me = null, actions: offer = null, onAction = null } = {}) {
     if (!root || !root.querySelectorAll) throw new TypeError('A message list element is required');
-    // An id two messages share (7 and "7" are one id) names neither: no line is matched to the wrong message.
-    const byId = new Map();
+    // An id two messages share (7 and "7" are one id), or two lines print, names neither: no line is matched to the wrong message.
+    const byId = new Map(), rows = root.querySelectorAll(':scope > .ovm-room[data-id]'), printed = new Map();
     for (const m of Array.isArray(messages) ? messages : []) { const id = ovmRowId(m); if (id) byId.set(id, byId.has(id) ? null : m); }
-    root.querySelectorAll(':scope > .ovm-room[data-id]').forEach((row) => {
-        const id = row.getAttribute('data-id'), m = id ? byId.get(id) : null;
+    rows.forEach((row) => { const id = row.getAttribute('data-id'); printed.set(id, (printed.get(id) || 0) + 1); });
+    rows.forEach((row) => {
+        const id = row.getAttribute('data-id'), m = id && printed.get(id) === 1 ? byId.get(id) : null;
         // A line printed as deleted, or a message that is now, offers nothing; an adopt() again starts from no actions.
         const live = m && !row.classList.contains('is-deleted') && !(m.is_deleted || m.deleted_at);
         if (live) { const box = row.querySelector(':scope > .ovm-cards'); if (box && !box.children.length) ovmCards(box, m.embeds); }
