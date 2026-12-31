@@ -27,7 +27,7 @@ assert.equal((printed.match(/data-ov-view-count/g) || []).length, 3, 'only the t
 assert.match(printed, /data-ov-views="0"/, 'a given zero remains a count, not missing');
 
 if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) {
-    console.log('blog-result-view-places: printed markup passed; browser skipped (no Chrome)');
+    console.log('blog-result-view-places: skipped (no Chrome; the printed markup checks above passed)');
     if (process.env.OV_REQUIRE_BROWSER === '1') process.exit(1);
     process.exit(0);
 }
