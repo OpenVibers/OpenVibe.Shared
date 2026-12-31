@@ -23,7 +23,7 @@ const now = new Date().toISOString();
 const row = (id) => ({ id, created_at: now, username: 'fixture', message: 'Ordinary message ' + id });
 const ids = Array.from({ length: 501 }, (_, i) => i + 1);
 let state;
-const reset = () => { state = { gets: [], reads: [], heldReads: new Set(), sends: [], nextGets: [], nextReads: [], nextSends: [], rows: [], holdCss: false, dock: { open: false, tab: 'activity' } }; };
+const reset = () => { state = { gets: [], reads: [], heldReads: new Set(), sends: [], nextGets: [], nextReads: [], nextSends: [], rows: [], holdCss: false, holdJs: null, dock: { open: false, tab: 'activity' } }; };
 
 function html(nav, theme) {
     const config = { service: 'codes', user: people[0], token: 'synthetic-dock-token', countViews: false, wallet: false, notifications: false, messages: false, auth: 'external', links };
@@ -107,6 +107,8 @@ const server = http.createServer(async (req, res) => {
         const file = path.join(ROOT, u.pathname.slice(1));
         if (fs.existsSync(file)) {
             res.setHeader('content-type', u.pathname.endsWith('.js') ? 'text/javascript' : 'font/woff2');
+            // A case may hold one script (the link cards) to answer a render that was asked before an edit came.
+            if (f.holdJs === u.pathname) { f.releaseJs = () => fs.createReadStream(file).pipe(res); return; }
             return fs.createReadStream(file).pipe(res);
         }
     }
@@ -421,6 +423,58 @@ const cases = {
         await click(p, '.ovdk-older');
         await dom(p, 'document.querySelectorAll(".ovdk-msg").length === 100', 'the older page drawn again');
         assert.deepEqual(await text(70), ['Ordinary message 70', false], 'an edit held by a view that left is not drawn in the next one');
+    },
+    'an edit takes away the link previews of the words it replaced': async (p) => {
+        const link = (url, title) => [{ url: 'https://example.org/' + url, title }];
+        state.rows = ids.slice(0, 120).map(row);
+        state.rows[59] = { ...row(60), message: 'Page edit of 60 https://example.org/page', edited_at: '2026-12-31 12:00:00', embeds: link('page', 'Page link') };
+        state.rows[68] = { ...row(69), embeds: link('kept', 'Kept link') };
+        state.rows[69] = { ...row(70), embeds: link('old', 'Old link') };
+        state.rows[109] = { ...row(110), embeds: link('drawn', 'Drawn link') };
+        state.rows[114] = { ...row(115), embeds: link('late', 'Late link') };
+        // The link cards' script is held: the newest page asks to draw 110's and 115's previews before it has come.
+        state.holdJs = '/ov-linkcard.js';
+        await openDock(p);
+        await until(() => state.reads.length === 1, 'the newest page read');
+        await dom(p, 'sockets.length === 1 && typeof sockets[0].onmessage === "function"', "Chat's edit socket");
+        await until(() => state.releaseJs, 'the link cards asked for');
+        const edit = (m) => p.evaluate('sockets.at(-1).onmessage({data:' + JSON.stringify(JSON.stringify({ type: 'dm_edited', conversation_id: 11, message: m })) + '})');
+        const cards = (id) => p.evaluate('[...document.querySelectorAll(".ovdk-msg[data-id=\x27' + id + '\x27] .ovdk-links a.ovlc-title")].map(a=>[a.textContent,a.href])');
+        const words = (id) => p.evaluate('(()=>{const t=document.querySelector(".ovdk-msg[data-id=\x27' + id + '\x27] .ovdk-text").cloneNode(true);t.querySelector(".ovdk-edited")?.remove();return t.textContent;})()');
+        // 115 is edited to words with no address before its preview is drawn: the old preview, arriving late, is not drawn.
+        await edit({ id: 115, message: 'Late words', edited_at: '2026-12-31 09:00:00' });
+        state.releaseJs();
+        await dom(p, '!!window.OVLinkCard && !!document.querySelector(".ovdk-msg[data-id=\x27110\x27] .ovdk-links .ovlc")', "110's preview drawn");
+        await p.evaluate(frames);
+        assert.equal(await words(115), 'Late words');
+        assert.deepEqual(await cards(115), [], 'a preview of the words before the edit is not drawn when it comes late');
+        // 110's preview is on screen; the edit takes it away at once.
+        assert.deepEqual(await cards(110), [['Drawn link', 'https://example.org/drawn']]);
+        await edit({ id: 110, message: 'Drawn words', edited_at: '2026-12-31 09:00:00' });
+        assert.equal(await words(110), 'Drawn words');
+        assert.equal(await p.evaluate('document.querySelectorAll(".ovdk-msg[data-id=\x27110\x27] .ovdk-links").length'), 0, 'the drawn preview goes with the edit');
+        // Edits that come while the page above is on its way: 70 loses the page's old preview; 60's page is newer and keeps its own.
+        const held = { hold: true };
+        state.nextGets.push(held);
+        await click(p, '.ovdk-older');
+        await until(() => held.release, 'the older page asked');
+        await edit({ id: 70, message: 'new', edited_at: '2026-12-31 10:00:00' });
+        await edit({ id: 60, message: 'Socket edit of 60', edited_at: '2026-12-31 11:00:00' });
+        await settleResponse(p, held.release);
+        await dom(p, 'document.querySelectorAll(".ovdk-msg").length === 100', 'the older page drawn');
+        // The link cards are loaded, so a preview for this page is drawn within the frames waited here.
+        await dom(p, '!!document.querySelector(".ovdk-msg[data-id=\x2769\x27] .ovdk-links .ovlc") && !!document.querySelector(".ovdk-msg[data-id=\x2760\x27] .ovdk-links .ovlc")', "the page's previews drawn");
+        await p.evaluate(frames);
+        assert.equal(await words(70), 'new');
+        assert.deepEqual(await cards(70), [], 'the edit held for the page drops the old words\x27 preview');
+        assert.equal(await p.evaluate('!!document.querySelector(".ovdk-msg[data-id=\x2770\x27] a[href*=\\x22example.org/old\\x22]")'), false, 'no link to the old address');
+        assert.deepEqual(await cards(69), [['Kept link', 'https://example.org/kept']], 'an unedited message keeps its preview');
+        assert.equal(await words(60), 'Page edit of 60 https://example.org/page');
+        assert.deepEqual(await cards(60), [['Page link', 'https://example.org/page']], 'a newer edit on the page keeps its own preview');
+        // An edit that carries its own previews draws them instead of the old ones.
+        await edit({ id: 69, message: 'Now https://example.org/new', edited_at: '2026-12-31 10:00:00', embeds: link('new', 'New link') });
+        await dom(p, '!!document.querySelector(".ovdk-msg[data-id=\x2769\x27] a[href=\\x22https://example.org/new\\x22]")', "the edit's preview drawn");
+        assert.deepEqual(await cards(69), [['New link', 'https://example.org/new']], 'only the edit\x27s preview');
     },
     'batch 501, never the unread tail': async (p) => {
         state.rows = ids.slice(0, 50).map(row);

@@ -1466,11 +1466,28 @@
         // Not drawn yet, while the page above is on its way: its answer may predate this edit, so the latest one waits for it.
         if (!li) { const held = view.heldEdits, was = held && held.get(id); if (held && id < view.first && (!was || was.edited_at < m.edited_at)) held.set(id, m); return; }
         if (old.edited_at && old.edited_at >= m.edited_at) return;
-        Object.assign(old, { message: m.message, card: m.card, mentions: m.mentions, edited_at: m.edited_at });
+        Object.assign(old, edited(old, m));
         const words = li.querySelector('.ovdk-text');
         words.textContent = ''; ovMentionText(words, String(m.message || ''), m.mentions); words.append(editedMark(m.edited_at));
-        const card = li.querySelector('.ovdk-card'); if (card) card.remove();
-        if (m.card) load('dock-card.js', () => !!root.OpenVibeDockCard).then((ok) => { if (ok && li.isConnected) { const c = root.OpenVibeDockCard(m.card, h); if (c) li.append(c); } });
+        // Chat drops the old words' previews with the edit: their card and link cards go, the edit's own (if any) are drawn.
+        for (const x of li.querySelectorAll(':scope > .ovdk-card, :scope > .ovdk-links')) x.remove();
+        drawLinks(li, old);
+    }
+    /** A message with an edit's words: its card and link previews are the edit's (none when it carries none), never the old words'. */
+    const edited = (row, m) => ({ ...row, message: m.message, card: m.card, mentions: m.mentions, edited_at: m.edited_at, embeds: Array.isArray(m.embeds) ? m.embeds : [] });
+    /**
+     * A message's card (dock-card.js) and the cards Chat read for any other address it carries (ov-linkcard.js, two at
+     * most), each loaded the first time one shows; one that arrives after the message was edited again is dropped.
+     */
+    function drawLinks(li, m) {
+        const at = li.ovdkAt = String(m.edited_at || '');
+        const now = () => li.ovdkAt === at;
+        if (m.card) load('dock-card.js', () => !!root.OpenVibeDockCard).then((ok) => { const c = ok && now() && root.OpenVibeDockCard(m.card, h); if (c) li.append(c); });
+        if (Array.isArray(m.embeds) && m.embeds.length) load('ov-linkcard.js', () => !!root.OVLinkCard).then((ok) => {
+            if (!ok || !now()) return;
+            const box = h('div', 'ovdk-links');
+            if (root.OVLinkCard.render(box, m.embeds, { max: 2 })) li.append(box);
+        });
     }
     /** When a message was sent, as a number (0 when it does not say). */
     const sentAt = (m) => { const t = Date.parse(String((m && m.created_at) || '')); return Number.isFinite(t) ? t : 0; };
@@ -1544,14 +1561,8 @@
             const edit = h('button', 'ovdk-act ovdk-edit'); edit.type = 'button'; edit.setAttribute('aria-label', 'Edit message'); edit.setAttribute('data-ov-tip', 'Edit'); edit.append(icon(G.pencil));
             acts.append(edit); li.append(acts); li.classList.add('has-acts');
         }
-        // A known OpenVibe link's card (Chat's link cards): dock-card.js draws it, loaded the first time one shows.
-        if (m.card) load('dock-card.js', () => !!root.OpenVibeDockCard).then((ok) => { const c = ok && root.OpenVibeDockCard(m.card, h); if (c) li.append(c); });
-        // 4.320.0 (plan §Y.1 A8): the cards Chat read for any other address the message carries (ov-linkcard.js), two at most.
-        if (Array.isArray(m.embeds) && m.embeds.length) load('ov-linkcard.js', () => !!root.OVLinkCard).then((ok) => {
-            if (!ok) return;
-            const box = h('div', 'ovdk-links');
-            if (root.OVLinkCard.render(box, m.embeds, { max: 2 })) li.append(box);
-        });
+        // A known OpenVibe link's card (Chat's link cards) and, 4.320.0 (plan §Y.1 A8), the cards for any other address.
+        drawLinks(li, m);
         li.title = new Date(m.created_at).toLocaleString();
         return li;
     }
@@ -1784,7 +1795,7 @@
             const id = msgId(row), e = edits.get(id);
             if (!Number.isSafeInteger(id) || id <= 0 || id >= before || view.seen.has(id)) continue;
             // An edit that came while this page was on its way, unless the page already carries it (or a later one).
-            const m = e && (!row.edited_at || row.edited_at < e.edited_at) ? { ...row, message: e.message, card: e.card, mentions: e.mentions, edited_at: e.edited_at } : row;
+            const m = e && (!row.edited_at || row.edited_at < e.edited_at) ? edited(row, e) : row;
             const prev = add[add.length - 1];
             if (sentAt(m) && (!prev || !sameDay(sentAt(m), sentAt(prev)))) frag.append(dayLine(sentAt(m)));
             frag.append(bubble(m, prev));
