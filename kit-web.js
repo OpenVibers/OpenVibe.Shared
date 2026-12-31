@@ -61,20 +61,56 @@
     // listens on the document, never on the scope itself: an SPA that swaps its enhanced root out would
     // otherwise leave the watch on a dead element, and every later enhance() of the new root finds the
     // watch already armed (review #918 (2)). Each empty scope is remembered and read as it is now.
+    // Each batch of changes reads only the nodes it added: reading the whole page on every batch cost OpenVibe.Live's
+    // home 363 ms of a 4x slower phone's first 8 s (12-30), as its parts filled in long before its first rail was
+    // drawn. A scroller made by a class on a node already there is still found: the whole scopes are read again at
+    // most once every WATCH_FULL_MS while changes go on.
+    const WATCH_FULL_MS = 2000;
     const watchScopes = new Set();
+    let watchFullAt = 0;
+    let watchFullTimer = 0;
+    function watchedScope(node) {
+        for (const w of watchScopes) { const a = activeScope(w); if (a === node || a.contains(node)) return a; }
+        return null;
+    }
+    function addedScroller(records) {
+        for (const r of records || []) {
+            for (const n of r.addedNodes || []) {
+                if (n && n.nodeType === 1 && document.contains(n) && hasWanted(n)) { const a = watchedScope(n); if (a) return a; }
+            }
+        }
+        return null;
+    }
+    function wholeScroller() {
+        let hit = null;
+        watchScopes.forEach((w) => { const a = activeScope(w); if (!hit && hasWanted(a)) hit = a; });
+        return hit;
+    }
+    function watchFound(hit) {
+        if (scrollWatch) { scrollWatch.disconnect(); scrollWatch = null; }
+        if (watchFullTimer) { clearTimeout(watchFullTimer); watchFullTimer = 0; }
+        watchScopes.clear();
+        loadScroll(hit);
+    }
     function watchForScroll(scope) {
         try {
             if (scrollLoadTried || root.OpenVibeScroll || typeof MutationObserver === 'undefined') return;
             watchScopes.forEach((w) => { if (activeScope(w) !== w) watchScopes.delete(w); });
             watchScopes.add(activeScope(scope));
             if (scrollWatch) return;
-            scrollWatch = new MutationObserver(() => {
-                let hit = null;
-                watchScopes.forEach((w) => { const a = activeScope(w); if (!hit && hasWanted(a)) hit = a; });
-                if (!hit) return;
-                if (scrollWatch) { scrollWatch.disconnect(); scrollWatch = null; }
-                watchScopes.clear();
-                loadScroll(hit);
+            // loadScroll() has just read the scope whole and found nothing.
+            watchFullAt = Date.now();
+            scrollWatch = new MutationObserver((records) => {
+                const hit = addedScroller(records);
+                if (hit) { watchFound(hit); return; }
+                if (watchFullTimer) return;
+                watchFullTimer = setTimeout(() => {
+                    watchFullTimer = 0;
+                    if (!scrollWatch) return;
+                    watchFullAt = Date.now();
+                    const whole = wholeScroller();
+                    if (whole) watchFound(whole);
+                }, Math.max(0, watchFullAt + WATCH_FULL_MS - Date.now()));
             });
             scrollWatch.observe(document.documentElement, { childList: true, subtree: true });
         } catch { /* late strips stay native */ }
