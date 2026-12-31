@@ -5,6 +5,9 @@ const serveCss = require('./helpers/serve-css');
 // idempotency_key in its body (the Frame lets only Content-Type and Accept through), a made tool's run the
 // Idempotency-Key header. A dropped connection or a 502 keeps the key, so Run again is the same run; an answer that came
 // back, a plain refusal, or another input makes a new one; a second press while that run is out sends nothing.
+// Review of 6adc285d: a catalogue run is anonymous, so its key and "one at a time" belong to the person signed in when Run
+// is pressed (catalogue-account-change); a form opened again while that run is out shows its answer when it comes, if the
+// person, the tool and the input still match, and is left as it is when not (held-return).
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -15,12 +18,13 @@ if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('compo
 const root = path.join(__dirname, '..');
 
 const A = 'usr_01HZZZZZZZZZZZZZZZZZZZZZZA';
+const B = 'usr_01HZZZZZZZZZZZZZZZZZZZZZZB';
 const tok = (sub) => `x.${Buffer.from(JSON.stringify({ subject_id: sub })).toString('base64url')}.y`;
 const COUNT = { id: 'count', name: 'Word Counter', summary: 'Words.', status: 'stable', api: true, files: null, auth: { anonymous: true }, hosts: ['count.openvibe.tools'] };
 const MINE = { id: 'mtl_01HZZZZZZZZZZZZZZZZZZZZZZM', owner: { subject: A }, slug: 'tldr', name: 'My TLDR', summary: 'Summarise in a line.', kind: 'prompt', visibility: 'private', version: 1,
     input: { type: 'object', required: ['text'], properties: { text: { type: 'string' } } } };
 
-const runs = [];   // { tool, key (body field), header, input }
+const runs = [];   // { tool, key (body field), header, auth, cookie, input }
 const plan = [];   // what the next run answers: 'drop', 'hold', or [body, status]
 const held = [];
 const json = (res, body, status = 200) => { res.writeHead(status, { 'content-type': 'application/json' }); res.end(JSON.stringify(body)); };
@@ -42,7 +46,7 @@ const server = http.createServer((req, res) => {
         const run = /^\/api\/v1\/(?:tools\/count|made-tools\/(mtl_[0-9A-Z]+))\/run$/.exec(u.pathname);
         if (run && req.method === 'POST') {
             const b = JSON.parse(raw);
-            runs.push({ tool: run[1] ? 'made' : 'count', key: b.idempotency_key || null, header: req.headers['idempotency-key'] || null, input: b.input });
+            runs.push({ tool: run[1] ? 'made' : 'count', key: b.idempotency_key || null, header: req.headers['idempotency-key'] || null, auth: req.headers.authorization || null, cookie: req.headers.cookie || null, input: b.input });
             const next = plan.shift() || [{ state: 'succeeded', tool: 'count', result: { text: 'Done.' } }];
             if (next === 'drop') return req.socket.destroy();
             if (next === 'hold') return held.push((answer) => json(res, ...answer));
@@ -54,7 +58,10 @@ const server = http.createServer((req, res) => {
         res.end(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <body style="margin:0;padding:16px"><div id="a" style="margin-top:420px"></div>
 <script>window.OV_TOOLS_URL = location.origin; window.OV_MADE_TOOLS = true;
-window.__tok = ${JSON.stringify(tok(A))}; window.OpenVibeNavbar = { token: () => window.__tok };</script>
+window.__tok = ${JSON.stringify(tok(A))}; window.OpenVibeNavbar = { token: () => window.__tok };
+// Every answer the page has read: what the composer does with it runs before the next evaluate, so nothing waits on time.
+window.__read = 0; const f0 = window.fetch;
+window.fetch = (...a) => f0(...a).then((r) => { const j = r.json.bind(r); r.json = () => j().finally(() => { window.__read++; }); return r; }, (e) => { window.__read++; throw e; });</script>
 <script src="/ov-composer.js"></script>
 <script>window.box = OpenVibeComposer.mount(document.getElementById('a'), { preset: 'chat', id: 'c1' });</script>`);
     });
@@ -121,23 +128,92 @@ window.__tok = ${JSON.stringify(tok(A))}; window.OpenVibeNavbar = { token: () =>
         const sixth = await run([{ state: 'succeeded', tool: 'count', result: { text: 'Done.' } }, 200]);
         assert.notEqual(sixth.key, fifth.key, 'another input is another run');
 
-        // Two presses at once: while a run is out, Back, the same tool again and Run send nothing more.
+        const as = (sub) => page.evaluate(`window.__tok = ${JSON.stringify(tok(sub))}`);
+        const out = `(() => { const o = document.querySelector('#c1 .ovc-tools-out'); return o && o.textContent; })()`;
+        const field = `document.querySelector('#c1 .ovc-tools-form textarea').value`;
+        const press = () => page.evaluate(`document.querySelector('#c1 .ovc-tools-go').click()`);
+        const read = () => page.evaluate('window.__read');
+        /** Run and hold its answer: the release function, once the request is out. */
+        const holdRun = async () => {
+            plan.push('hold');
+            const n = held.length;
+            await press();
+            for (let i = 0; i < 150 && held.length === n; i++) await wait(30);
+            assert.equal(held.length, n + 1, 'the run is out');
+            return held.pop();
+        };
+        /** Release a held run and wait until the page has read its answer. */
+        const release = async (fn, answer) => { const n = await read(); fn(answer); assert.ok(await until(`window.__read > ${n}`), 'its answer is read'); };
+
+        // catalogue-account-change. A loses an answer; B, in the same box, runs the same text: B's own key, never A's
+        // (Tools sees no person, so A's key would replay A's run to B). A again: A's key, kept. Each request anonymous.
         await again();
-        plan.push('hold');
-        await page.evaluate(`document.querySelector('#c1 .ovc-tools-go').click()`);
-        for (let i = 0; i < 100 && !held.length; i++) await wait(30);
-        assert.equal(held.length, 1, 'the run is out');
-        const out = runs.length;
+        const a1 = await run('drop');
+        await as(B);
+        const b1 = await run([{ state: 'succeeded', tool: 'count', result: { text: 'For B.' } }, 200]);
+        assert.deepEqual(b1.input, a1.input, 'the same text');
+        assert.notEqual(b1.key, a1.key, 'another person is another run');
+        assert.equal(await until(out), 'For B.');
+        await again();
+        await as(A);
+        const a2 = await run([{ state: 'succeeded', tool: 'count', result: { text: 'For A.' } }, 200]);
+        assert.equal(a2.key, a1.key, 'the same person after a lost answer: the same run');
+        assert.equal(await until(out), 'For A.');
+        for (const x of [a1, b1, a2]) assert.deepEqual([x.auth, x.cookie], [null, null], 'a catalogue run stays anonymous');
+        // A switch while A's run is out: B's press on the tool opened again is B's own run, beside A's.
+        await again();
+        const aHeld = await holdRun();
+        const aKey = runs[runs.length - 1].key;
+        await back();
+        await as(B);
+        await pick('Word Counter');
+        const b2 = await run([{ state: 'succeeded', tool: 'count', result: { text: 'For B.' } }, 200]);
+        assert.notEqual(b2.key, aKey, 'independent slots: B is not told A\'s run is still running');
+        assert.equal(await until(out), 'For B.');
+        await release(aHeld, [{ state: 'succeeded', tool: 'count', result: { text: 'For A.' } }]);
+        assert.equal(await page.evaluate(out), 'For B.', 'A\'s answer never lands in front of B');
+        // A switch while the run is out on the form that ran it: its answer is not shown to the other account.
+        await again();
+        const bHeld = await holdRun();
+        await as(A);
+        await release(bHeld, [{ state: 'succeeded', tool: 'count', result: { text: 'For B.' } }]);
+        assert.equal(await page.evaluate(out), null, 'B\'s answer is not shown to A');
+        assert.equal(await page.evaluate(note), 'You switched accounts: open the tool again.');
+
+        // held-return. While a run is out: Back, the same tool again and Run send nothing; that form shows the run's answer
+        // when it comes, with no second request.
+        const ran = runs.length;
+        const h1 = await holdRun();
         await back();
         await pick('Word Counter');
-        await page.evaluate(`document.querySelector('#c1 .ovc-tools-go').click()`);
-        assert.ok(await until(`${note} === 'It is still running. Try again in a moment.'`), 'a second press while it runs is said');
-        await wait(200);
-        assert.equal(runs.length, out, 'no second run beside it');
-        held.shift()([{ state: 'succeeded', tool: 'count', result: { text: 'Done.' } }]);
+        await press();
+        assert.equal(await page.evaluate(note), 'It is still running: its answer comes here.', 'a second press while it runs is said');
+        await release(h1, [{ state: 'succeeded', tool: 'count', result: { text: 'Held.' } }]);
+        assert.equal(await until(out), 'Held.', 'the finished run shows on the form that waits for it');
+        assert.equal(runs.length, ran + 1, 'no second run beside it, and none after');
+        // Edited before the answer came: the form stays, with what you typed.
+        await again();
+        const h2 = await holdRun();
+        await back();
+        await pick('Word Counter');
+        await press();
+        await type('edited while it ran');
+        await release(h2, [{ state: 'succeeded', tool: 'count', result: { text: 'Held.' } }]);
+        assert.equal(await page.evaluate(out), null, 'another input: not its answer');
+        assert.equal(await page.evaluate(field), 'edited while it ran', 'what you typed stays');
+        assert.equal(await page.evaluate(note), '', 'and it is no longer said to be running');
+        // Another tool opened before the answer came: that tool's form stays.
+        const h3 = await holdRun();
+        await back();
+        await pick('My TLDR');
+        await type('my own words');
+        await release(h3, [{ state: 'succeeded', tool: 'count', result: { text: 'Held.' } }]);
+        assert.equal(await page.evaluate(out), null, 'another tool: not its answer');
+        assert.equal(await page.evaluate(`document.querySelector('#c1 .ovc-tools-title').textContent`), 'My TLDR');
+        assert.equal(await page.evaluate(field), 'my own words');
+        await back();
 
         // A made tool, paid from your allowance: the Idempotency-Key header, the same after a lost answer.
-        await back();
         await pick('My TLDR');
         const m1 = await run('drop');
         assert.equal(m1.tool, 'made');
@@ -152,7 +228,7 @@ window.__tok = ${JSON.stringify(tok(A))}; window.OpenVibeNavbar = { token: () =>
         const m4 = await run([{ state: 'succeeded', tool: MINE.id, result: { text: 'Short.' } }, 200]);
         assert.notEqual(m4.header, m1.header, 'an answered made run is not replayed');
         assert.notEqual(m4.header, first.key, 'and its keys are its own');
-        console.log('composer-tools-sent-again-chrome: Run again after a lost answer sends the same key (body for the catalogue, header for a made tool); an answer, a refusal or another input makes a new one; no second run while one is out');
+        console.log('composer-tools-sent-again-chrome: Run again after a lost answer sends the same key (body for the catalogue, header for a made tool); an answer, a refusal or another input makes a new one; another account its own; no second run while one is out, and its answer shown on the form that waits for it');
     } finally {
         while (held.length) held.shift()([{ state: 'succeeded' }]);
         await browser.close();
