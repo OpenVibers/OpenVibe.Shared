@@ -178,11 +178,11 @@
         saveT = setTimeout(flush, 700);
     }
     async function flush() {
-        const body = pending; pending = {};
+        const body = pending, who = reader(); pending = {};
         if (!Object.keys(body).length) return;
         try {
             const r = await call('/api/v1/me/dock', { method: 'PUT', body: JSON.stringify(body) });
-            if (r && r.state && !Object.keys(pending).length) { doc = { ...doc, state: r.state, counts: r.counts || counts() }; notify(); }
+            if (r && r.state && !Object.keys(pending).length && who === reader()) { doc = { ...doc, state: r.state, counts: r.counts || counts() }; notify(); }
         } catch { /* offline, or no route yet: the copy stands and the next change tries again */ }
     }
 
@@ -1876,9 +1876,10 @@
     }
 
     // ── Status (4.220.0): what the pill used to say rides on the bar's menu button (navbar.js passes o.status) ──
-    let readT = 0, bound = false, off = false;
+    let readT = 0, readSeq = 0, bound = false, off = false;
+    // The copy is this browser's, so it names its account (who): another person signing in here never sees it painted.
     function store(v) {
-        try { if (v === undefined) return JSON.parse(localStorage.getItem('ov-dock') || 'null'); localStorage.setItem('ov-dock', JSON.stringify(v)); } catch { /* */ }
+        try { if (v === undefined) return JSON.parse(localStorage.getItem('ov-dock') || 'null'); localStorage.setItem('ov-dock', JSON.stringify({ ...v, who: reader() })); } catch { /* */ }
         return null;
     }
     /** An agent needs you (first), a timer's minutes, or agents working; null when there is nothing to say. */
@@ -1948,24 +1949,30 @@
     async function read() {
         clearTimeout(readT);
         if (off || !o.token || document.hidden) return;
+        const seq = ++readSeq, who = reader();
         const t = await tokenOf();
         if (!t) return;
         try {
             const r = await ovFetch(`${String(o.apiBase || 'https://openvibe.network').replace(/\/+$/, '')}/api/v1/me/dock`, { headers: { authorization: `Bearer ${t}`, accept: 'application/json' }, credentials: 'omit' });
             if (r.status === 404) { off = true; store({ off: Date.now() + 864e5 }); paintStatus(); return; }
             const next = r.ok ? await r.json() : null;
-            if (!next || !next.state) return;
+            if (!next || !next.state || seq !== readSeq || who !== reader()) return; // a later read, or another account's
             update(next);
             const c = next.counts || {};
             if (c.running || c.waiting || next.state.timer) readT = setTimeout(read, 30000);
         } catch { /* offline: the copy stands */ }
+    }
+    /** Another account: the one before's state, its unsent change, its read still out and its timer's "time's up" go. */
+    function forgetState() {
+        doc = null; pending = {}; clearTimeout(saveT); clearTimeout(readT); readSeq += 1;
+        if (timerMod) { timerMod.stop(); timerMod = null; timerLoading = null; }
     }
     /** A signed-in person's state and counts (navbar.js), or none (null: signed out, or the site turned it off). */
     function mount(opts) {
         if (!opts) {
             if (mountHandle) mountHandle.destroy();
             clearTimeout(readT);
-            const was = o.status; o = {}; doc = null;
+            const was = o.status; o = {}; forgetState();
             if (typeof was === 'function') { try { was(null); } catch { /* */ } paintBar(null); }
             return;
         }
@@ -1975,12 +1982,12 @@
         // the list were fetched for the one before, so they go and the chats are drawn again for this one. Each account
         // acknowledges only the messages it fetched itself.
         if ((before && before !== reader()) || (chats.view && chats.view.owner !== reader())) accountChanged();
-        if (before !== reader()) forgetReport();
+        if (before !== reader()) { forgetReport(); forgetState(); }
         styles();
         offerSearchRows();
         const kept = store();
         off = !!(kept && kept.off > Date.now());
-        if (kept && kept.state && !doc) doc = kept;
+        if (kept && kept.state && !doc && kept.who && kept.who === reader()) doc = kept;
         paintStatus();
         if (!bound) { bound = true; document.addEventListener('visibilitychange', () => { if (!document.hidden) { read(); readBadge(); } }); }
         read(); readBadge();
