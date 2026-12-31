@@ -232,6 +232,8 @@
         docs: 'main h1, main h2, main h3, article h1, article h2',
     };
     const PAGE_TITLES = '[data-ov-title], main h2, main h3, article h2, article h3, [role="main"] h2, [role="main"] h3';
+    // The attributes the selectors above and NOT_CONTENT read: a change to any of them changes the page's items (start()).
+    const PAGE_ATTRS = ['hidden', 'class', 'style', 'aria-hidden', 'data-ov-title', 'open', 'href', 'role', 'data-ov-person', 'data-ov-stream', 'data-ov-tool', 'data-kind', 'data-ov-trending', 'data-ov-open'];
     // A heading's own words, without the badges beside them: Exchange's "The engines" with its count became
     // "The engines35" in a search box (2026-11-20).
     const BADGES = '.ovk-count, .ovk-badge, .badge, .count, [aria-hidden="true"]';
@@ -942,12 +944,17 @@
         root.addEventListener('storage', (e) => { if (e.key === RECENT_KEY) staleSoon(); });   // a search made here in another tab
         // What the page shows changed: its own items may have (staleSoon). This file's own lines and chips are not the page.
         const ours = (n) => !!n && (n.nodeType === 1 ? !!n.closest('.ovt-ghost, .ovt-chips') : !!(n.parentElement && n.parentElement.closest('.ovt-ghost, .ovt-chips')));
+        // Every attribute that picks or rules out an item is heard (review of a7d4a20e: a profile link that lost its href
+        // before the first turn was still shown and taken): what shows it (hidden, class, style, aria-hidden, open), what
+        // names it (data-ov-title), what selects it (PURPOSE, PAGE_TITLES, NOT_CONTENT: href, role, data-ov-person,
+        // data-ov-stream, data-ov-tool, data-kind), what the box is for (data-ov-trending) and a folded block opening
+        // (data-ov-open, asleep()).
         new MutationObserver((rs) => {
             for (const r of rs) {
                 if (ours(r.target) || (r.type === 'childList' && [...r.addedNodes, ...r.removedNodes].every(ours))) continue;
                 staleSoon(); return;
             }
-        }).observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['hidden', 'class', 'style', 'aria-hidden', 'data-ov-title', 'open'] });
+        }).observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: PAGE_ATTRS });
         // Only a scroll that can move a box (the page, or a scroller that holds one or the open chips' box) places the lines
         // again (4.444.0): a sideways strip that drifts by itself (kit-web data-ovk-scroll="drift") scrolls 60 times a
         // second, and each scroll measured and placed every line on the page (openvibe.tools' home, idle: 2.2 s of script
@@ -974,7 +981,12 @@
         try { if (typeof PerformanceObserver === 'function' && (PerformanceObserver.supportedEntryTypes || []).includes('layout-shift')) new PerformanceObserver(followSoon).observe({ type: 'layout-shift' }); } catch { /* */ }
         new MutationObserver(rotate).observe(document.documentElement, { attributes: true, attributeFilter: ['data-ov-motion'] });
         // A theme changed on the page (light, dark, another): each line takes its box's colour again at its next turn.
-        new MutationObserver(() => boxes.forEach((b) => { b.at = null; })).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'class', 'style'] });
+        // The page's folding ending (ov-fold-first.js drops data-ov-folding) wakes every folded heading at once: the mixes are
+        // read again (asleep()).
+        new MutationObserver((rs) => {
+            if (rs.some((r) => r.attributeName !== 'data-ov-folding')) boxes.forEach((b) => { b.at = null; });
+            if (rs.some((r) => r.attributeName === 'data-ov-folding')) staleSoon();
+        }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'class', 'style', 'data-ov-folding'] });
     }
 
     /** What people search on OpenVibe, for a page's own list (the menu over the feed); its boxes update when it arrives. */
