@@ -1,5 +1,16 @@
 # Changelog
 
+## 4.588.0 — 2026-12-31
+
+- Player: solid glyphs in the row, and api.wake() for a host that keeps the picture's presses (#1433)
+- Pages with no scroller yet stop reading the whole page on every change (OpenVibe.Live's home: −300 ms of script on a phone) (#1437)
+- Going from page to page is quick again on pages that fold (#1438)
+- The search box waits its turn: drawn once the page is idle, turns read no layout (#1436)
+- Make the ring set's name lookup (ov-icons.js resolve) draw a valid icon's own drawing (#1443)
+- The app row stands from the first frame as its script will draw it (OpenVibe.Live's home: no layout shift from the row) (#1442)
+- Player: a release's own bytes fit its budget (#1445)
+- New Year on every site: a sparkler on the mark, and one small firework at midnight (#1448)
+
 ## 4.587.0 — 2026-12-30
 
 - The bar costs a page fewer style passes while it opens: the season's leaves on one clock (#1429)

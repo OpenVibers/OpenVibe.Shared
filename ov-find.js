@@ -22,7 +22,7 @@
     }
 })(typeof globalThis !== 'undefined' ? globalThis : this, function (root) {
     'use strict';
-    const CSS_REV = { 'ov-find.css': '56c3828a94f0', 'ov-mark.js': '5913a20271e9', 'surfaces.js': 'd5d813ba99e9' };
+    const CSS_REV = { 'ov-find.css': '56c3828a94f0', 'ov-mark.js': 'd4b3bbb4b144', 'surfaces.js': 'd5d813ba99e9' };
     const SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     const PHOTO_MAX = 5 * 1024 * 1024;
     const STATUS = { confirmed: 'Confirmed', reported: 'Reported', disputed: 'Pages differ' };
