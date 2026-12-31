@@ -50,7 +50,7 @@ const computed = (day) => { const v = vars(season.css(day)); return { ...v, 'bac
 
 // ── The answer: the season's dark half on its days, the default's otherwise, as theme-loader.js has them ──
 const { L } = load(at(2026, 3, 10));
-for (const [day, id] of [[at(2026, 12, 29), 'frost'], [at(2026, 10, 24), 'halloween'], [at(2026, 3, 10), 'vibe'], [at(2027, 1, 1), 'vibe']]) {
+for (const [day, id] of [[at(2026, 12, 29), 'frost'], [at(2026, 10, 24), 'halloween'], [at(2026, 3, 10), 'vibe'], [at(2027, 1, 1), 'frost'], [at(2027, 1, 2), 'vibe']]) {
     assert.strictEqual(season.themeOn(day), id, `${day.toDateString()}: ${id}`);
     const css = season.css(day);
     assert.deepStrictEqual(vars(css), JSON.parse(JSON.stringify(L.THEMES[id])), `${id}: every token, theme-loader.js's own`);
@@ -60,15 +60,16 @@ for (const [day, id] of [[at(2026, 12, 29), 'frost'], [at(2026, 10, 24), 'hallow
 assert.ok(Buffer.byteLength(season.css(at(2026, 12, 29))) < 1000, 'under 1 KB before compression');
 
 // ── The address changes when the answer does, not every day ──
-assert.strictEqual(season.hash(at(2026, 12, 1)), season.hash(at(2026, 12, 31)), 'one address for the whole season');
-assert.notStrictEqual(season.hash(at(2026, 12, 31)), season.hash(at(2027, 1, 1)), 'a new one the day after');
-assert.strictEqual(season.hash(at(2027, 1, 1)), season.hash(at(2027, 3, 10)), 'and one for the days between seasons');
+// 12-30: New Year (12-31 and 01-01) wears winter's colours, so the address holds through 01-01.
+assert.strictEqual(season.hash(at(2026, 12, 1)), season.hash(at(2027, 1, 1)), 'one address for the whole season');
+assert.notStrictEqual(season.hash(at(2027, 1, 1)), season.hash(at(2027, 1, 2)), 'a new one the day after');
+assert.strictEqual(season.hash(at(2027, 1, 2)), season.hash(at(2027, 3, 10)), 'and one for the days between seasons');
 
 // ── Its cache life never outlives the answer ──
-assert.strictEqual(season.untilChange(at(2026, 12, 31, 23)), 3600 * 1000, 'the season\'s last hour: an hour');
+assert.strictEqual(season.untilChange(at(2027, 1, 1, 23)), 3600 * 1000, 'the season\'s last hour: an hour');
 assert.strictEqual(season.untilChange(at(2027, 3, 10, 0)), at(2027, 10, 1, 0).getTime() - at(2027, 3, 10, 0).getTime(), 'between seasons: until the next begins');
-assert.strictEqual(season.cacheControl(at(2026, 12, 31, 23), true), 'public, max-age=3600');
-assert.strictEqual(season.cacheControl(at(2026, 12, 31, 23, 59, 58), true), 'public, max-age=2');
+assert.strictEqual(season.cacheControl(at(2027, 1, 1, 23), true), 'public, max-age=3600');
+assert.strictEqual(season.cacheControl(at(2027, 1, 1, 23, 59, 58), true), 'public, max-age=2');
 assert.strictEqual(season.cacheControl(at(2026, 12, 20), false), 'public, max-age=300', 'any other address: five minutes');
 assert.ok(!/immutable/.test(season.cacheControl(at(2026, 12, 20), true)), 'never immutable');
 
@@ -81,7 +82,7 @@ assert.strictEqual(kept.k[9], '#2dd4bf', 'every token kept, though none was writ
 p = load(at(2027, 3, 10), new Map(), computed(at(2027, 3, 10)));
 assert.deepStrictEqual(p.writes, [], 'out of season, nothing chosen: none either');
 // A sheet from yesterday (the season's) under today's default: the loader corrects it, as before.
-p = load(at(2027, 1, 1), new Map(), computed(at(2026, 12, 31)));
+p = load(at(2027, 1, 2), new Map(), computed(at(2027, 1, 1)));
 assert.ok(p.writes.includes('--accent') && p.writes.includes('background'), 'a stale sheet is corrected');
 for (const [label, store] of [
     ['a chosen theme', new Map([['ov_theme', JSON.stringify({ id: 'forest', at: 1 })]])],
@@ -97,7 +98,7 @@ assert.strictEqual(JSON.parse(load(at(2026, 12, 29), new Map([['ov_display', JSO
 
 // ── Served: today's answer at any address; the current one until the answer changes ──
 (async () => {
-    let now = at(2026, 12, 31, 23, 59, 58);
+    let now = at(2027, 1, 1, 23, 59, 58);
     const app = express();
     app.use('/shared', serve.handler({ now: () => now }));
     const srv = http.createServer(app);
@@ -112,7 +113,7 @@ assert.strictEqual(JSON.parse(load(at(2026, 12, 29), new Map([['ov_display', JSO
         assert.strictEqual(r.headers.get('cache-control'), 'public, max-age=2', 'kept two seconds: the season ends then');
         assert.strictEqual(r.headers.get('etag'), `"${yesterday}"`);
         assert.ok((await r.text()).includes('--accent:#2dd4bf'));
-        now = at(2027, 1, 1, 0, 0, 1);
+        now = at(2027, 1, 2, 0, 0, 1);
         r = await fetch(`${base}/shared/theme-season.css?v=${yesterday}`);
         assert.ok((await r.text()).includes('--accent:#3b82f6'), 'yesterday\'s address, the first day after: today\'s look');
         assert.strictEqual(r.headers.get('cache-control'), 'public, max-age=300', 'for five minutes');

@@ -151,6 +151,7 @@
     const SEASONS = [
         { id: 'halloween', name: 'Halloween', theme: 'halloween', light: 'hayride', from: '10-01', to: '10-31' },
         { id: 'winter', name: 'Winter', theme: 'frost', light: 'snowfall', from: '12-01', to: '12-31' },
+        { id: 'new-year', name: 'New Year', theme: 'frost', light: 'snowfall', from: '12-31', to: '01-01' },
     ];
     const PAIRS = { 'vibe':'cloud','violet-hour':'daylight','midnight':'dawn','forest':'meadow','neon-tokyo':'tokyo-day','dracula':'alucard','monokai':'monokai-light','ocean-deep':'shallows','sunset':'peach','arctic':'snow','ember':'ash','vapor':'vapor-day','slate':'lavender','matrix':'greenbar','nord':'nord-light','gruvbox-dark':'gruvbox-light','abyss':'bright','copper':'sand','sakura-night':'rose','hacker':'paper','daylight':'violet-hour','paper':'hacker','cloud':'vibe','meadow':'forest','peach':'sunset','lavender':'slate','gruvbox-light':'gruvbox-dark','snow':'arctic','sand':'copper','rose':'sakura-night','solarized-dark':'solarized-light','solarized-light':'solarized-dark','catppuccin-mocha':'catppuccin-latte','catppuccin-latte':'catppuccin-mocha','high-contrast':'high-contrast-light','halloween':'hayride','frost':'snowfall','dawn':'midnight','tokyo-day':'neon-tokyo','alucard':'dracula','monokai-light':'monokai','shallows':'ocean-deep','ash':'ember','vapor-day':'vapor','greenbar':'matrix','nord-light':'nord','bright':'abyss','high-contrast-light':'high-contrast','hayride':'halloween','snowfall':'frost' };
     const MODES = { 'vibe':'dark','violet-hour':'dark','midnight':'dark','forest':'dark','neon-tokyo':'dark','dracula':'dark','monokai':'dark','ocean-deep':'dark','sunset':'dark','arctic':'dark','ember':'dark','vapor':'dark','slate':'dark','matrix':'dark','nord':'dark','gruvbox-dark':'dark','abyss':'dark','copper':'dark','sakura-night':'dark','hacker':'dark','daylight':'light','paper':'light','cloud':'light','meadow':'light','peach':'light','lavender':'light','gruvbox-light':'light','snow':'light','sand':'light','rose':'light','solarized-dark':'dark','solarized-light':'light','catppuccin-mocha':'dark','catppuccin-latte':'light','high-contrast':'dark','halloween':'dark','frost':'dark','dawn':'light','tokyo-day':'light','alucard':'light','monokai-light':'light','shallows':'light','ash':'light','vapor-day':'light','greenbar':'light','nord-light':'light','bright':'light','high-contrast-light':'light','hayride':'light','snowfall':'light' };
@@ -162,7 +163,7 @@
     function seasonNow(date) {
         const d = date || new Date();
         const md = String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
-        for (let i = 0; i < SEASONS.length; i++) {
+        for (let i = SEASONS.length - 1; i >= 0; i--) {   // where two meet (12-31) the later one wins
             const s = SEASONS[i];
             if (s.from <= s.to ? (md >= s.from && md <= s.to) : (md >= s.from || md <= s.to)) return s;
         }
@@ -843,7 +844,12 @@
     // just before the link may land after this page first asked).
     if (typeof document !== 'undefined' && document.addEventListener) {
         const again = function () { if (Date.now() - _lastSync > 10000) syncFromServer(); };
-        document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') again(); });
+        // 12-30: a tab left open over a season's last night (New Year ends 01-01) takes the normal look at its next look.
+        const turned = function () {
+            const s = readDisplay().seasonal !== 'off' ? seasonNow() : null;
+            if ((s ? s.id : null) !== document.documentElement.getAttribute('data-ov-season-mark')) { fadeNext(); show(_shown.id, _shown.vars || THEMES[_shown.id] || THEMES[DEFAULT_ID], _shown.custom); }
+        };
+        document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') { turned(); again(); } });
         if (typeof window !== 'undefined' && window.addEventListener) window.addEventListener('pageshow', function (e) { if (e && e.persisted) again(); });
         let from = '';
         try { from = document.referrer ? new URL(document.referrer).hostname : ''; } catch (e) { from = ''; }

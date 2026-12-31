@@ -15,8 +15,8 @@ const by = Object.fromEntries(BUILTIN_THEMES.map((t) => [t.id, t]));
 /** A page load on `day` (YYYY-MM-DD, local) with `store` as localStorage and `cookie`. → { L, html, events, puts } */
 function load(day, store = new Map(), cookie = '', opts = {}) {
     const [y, m, d] = day.split('-').map(Number);
-    const fixed = new Date(y, m - 1, d, 12).getTime();
-    class FixedDate extends Date { constructor(...a) { if (a.length) super(...a); else super(fixed); } static now() { return fixed; } }
+    const clock = { at: new Date(y, m - 1, d, 12).getTime() };
+    class FixedDate extends Date { constructor(...a) { if (a.length) super(...a); else super(clock.at); } static now() { return clock.at; } }
     const attrs = new Map(); const props = new Map(); const events = []; const puts = []; const gets = []; const timers = []; const docListeners = {};
     const html = {
         style: { setProperty: (k, v) => props.set(k, v), removeProperty: (k) => props.delete(k) },
@@ -44,12 +44,14 @@ function load(day, store = new Map(), cookie = '', opts = {}) {
     sandbox.window = sandbox;
     sandbox.globalThis = sandbox;
     vm.runInNewContext(SRC, sandbox);
-    return { L: sandbox.OpenVibeThemeLoader, html, events, puts, gets, timers, store, fire: (type, e) => (listeners[type] || []).forEach((fn) => fn(e)), fireDoc: (type) => (docListeners[type] || []).forEach((fn) => fn()) };
+    return { L: sandbox.OpenVibeThemeLoader, clock, html, events, puts, gets, timers, store, fire: (type, e) => (listeners[type] || []).forEach((fn) => fn(e)), fireDoc: (type) => (docListeners[type] || []).forEach((fn) => fn()) };
 }
 const accent = (p) => p.html.props.get('--accent');
 
-// The catalog: two seasons, each a complete theme, found by date (both ends included).
-assert.deepStrictEqual(SEASONS.map((s) => [s.id, s.theme]), [['halloween', 'halloween'], ['winter', 'frost']]);
+// The catalog: three seasons, each on a complete theme, found by date (both ends included). New Year (12-30) wears
+// winter's colours and wins where the two meet.
+assert.deepStrictEqual(SEASONS.map((s) => [s.id, s.theme, s.light]), [['halloween', 'halloween', 'hayride'], ['winter', 'frost', 'snowfall'], ['new-year', 'frost', 'snowfall']]);
+assert.deepStrictEqual([[11, 30], [11, 31], [0, 1], [0, 2]].map(([mo, d]) => (seasonOn(new Date(2026 + (mo ? 0 : 1), mo, d)) || {}).id || null), ['winter', 'new-year', 'new-year', null]);
 assert.strictEqual(seasonOn(new Date(2026, 9, 1)).id, 'halloween');
 assert.strictEqual(seasonOn(new Date(2026, 9, 31)).id, 'halloween');
 assert.strictEqual(seasonOn(new Date(2026, 10, 1)), null);
@@ -119,6 +121,21 @@ p.L.display.set({ seasonal: 'off' });
 assert.strictEqual(p.html.getAttribute('data-ov-season-mark'), null, 'seasonal off: no seasonal mark either');
 assert.strictEqual(load('2026-11-05').html.getAttribute('data-ov-season-mark'), null);
 assert.strictEqual(load('2026-12-10').html.getAttribute('data-ov-season-mark'), 'winter');
+
+// 7b. New Year (12-30): 12-31 and 01-01 in the visitor's calendar, Frost's colours, the mark's own name; then the normal
+//     look, and a tab left open over the last night takes it at its next look, without a reload.
+for (const [day, id] of [['2026-12-30', 'winter'], ['2026-12-31', 'new-year'], ['2027-01-01', 'new-year'], ['2027-01-02', null]]) {
+    p = load(day);
+    assert.deepStrictEqual([p.html.getAttribute('data-ov-season'), p.html.getAttribute('data-ov-season-mark')], [id, id], day);
+    assert.strictEqual(accent(p), by[id ? 'frost' : 'vibe'].variables['--accent'], `${day}: no new palette`);
+}
+p = load('2027-01-01');
+p.L.display.set({ seasonal: 'off' });
+assert.deepStrictEqual([p.html.getAttribute('data-ov-season'), p.html.getAttribute('data-ov-season-mark')], [null, null], 'seasonal off: no New Year');
+p = load('2027-01-01');
+p.clock.at = new Date(2027, 0, 2, 9).getTime();
+p.fireDoc('visibilitychange');
+assert.deepStrictEqual([p.html.getAttribute('data-ov-season-mark'), accent(p)], [null, by.vibe.variables['--accent']], 'the open tab is back on the normal look at its next look');
 
 // 8. Saves outlive the page (a choice made just before following a link to another site still lands).
 p = load('2026-10-24', new Map(), 'ov_sso_hint=account');

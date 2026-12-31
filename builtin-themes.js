@@ -1420,12 +1420,17 @@ const BUILTIN_THEMES = RAW_BUILTIN_THEMES.map((theme) => ({
 const DEFAULT_THEME = BUILTIN_THEMES.find((theme) => theme.id === 'vibe') || BUILTIN_THEMES[0];
 // The seasons, in calendar order: { id, name, theme, light, from: 'MM-DD', to: 'MM-DD' }: `theme` is the dark half and
 // `light` its light half (theme-loader.js carries a copy).
+// 12-30: New Year wears winter's colours (Frost, Snowfall) and changes only the mark: a sparkler, slow sparks and, once,
+// the midnight firework (ov-mark.js). It has no theme of its own, so it is listed here beside the themes' seasons.
+const MOMENTS = [{ id: 'new-year', name: 'New Year', theme: 'frost', from: '12-31', to: '01-01' }];
 const SEASONS = BUILTIN_THEMES.filter((theme) => theme.season).map((theme) => ({ id: theme.season.id, name: theme.season.name, theme: theme.id, light: theme.pair, from: theme.season.from, to: theme.season.to }))
+    .concat(MOMENTS.map((m) => ({ ...m, light: PAIR_OF[m.theme] })))
     .sort((a, b) => a.from.localeCompare(b.from));
-/** The season `date` falls in (the visitor's local calendar), or null. A season may run over New Year (from > to). */
+/** The season `date` falls in (the visitor's local calendar), or null. A season may run over New Year (from > to); where
+ * two meet (12-31: winter and New Year) the one that starts later wins. */
 function seasonOn(date = new Date()) {
     const md = `${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-    return SEASONS.find((s) => (s.from <= s.to ? md >= s.from && md <= s.to : md >= s.from || md <= s.to)) || null;
+    return SEASONS.filter((s) => (s.from <= s.to ? md >= s.from && md <= s.to : md >= s.from || md <= s.to)).pop() || null;
 }
 const DEFAULT_VARS = Object.freeze({ ...(DEFAULT_THEME?.variables || {}) });
 
