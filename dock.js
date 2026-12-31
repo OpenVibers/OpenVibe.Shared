@@ -529,6 +529,36 @@
         chatApp_.timer = setTimeout(() => chatAppFallback('no answer'), CHAT_APP_WAIT_MS);
         if (!chatApp_.listening) { chatApp_.listening = true; window.addEventListener('message', chatAppMessage); }
     }
+    function chatAppTrouble(c) {
+        const wrap = c.wrap, frame = c.frame, origin = c.origin;
+        const wait = wrap && wrap.querySelector('.ovdk-wait');
+        if (!wait || wait.classList.contains('is-trouble')) return;
+        clearTimeout(c.timer); // the frame answered; keep its existing retry path visible
+        wrap.classList.remove('is-ready');
+        wait.classList.add('is-trouble');
+        wait.textContent = '';
+        const notice = h('div', 'ovdk-chat-trouble');
+        const text = h('p', '', 'Chat is not answering. It keeps trying by itself.');
+        text.setAttribute('role', 'status');
+        const retry = h('button', 'ovdk-chat-retry', 'Try again');
+        retry.type = 'button';
+        retry.addEventListener('click', () => {
+            if (!retry.isConnected || c.failed || c.wrap !== wrap || c.frame !== frame) return;
+            try { frame.contentWindow.postMessage({ type: 'ov-chat-retry' }, origin); } catch { /* the frame went away */ }
+        });
+        notice.append(text, retry);
+        wait.append(notice);
+    }
+    function chatAppReady(c) {
+        if (!c.wrap) return;
+        const wait = c.wrap.querySelector('.ovdk-wait.is-trouble');
+        if (wait) {
+            wait.classList.remove('is-trouble');
+            wait.textContent = '';
+            wait.append(h('span'));
+        }
+        c.wrap.classList.add('is-ready');
+    }
     async function chatAppMessage(e) {
         const c = chatApp_;
         if (c.failed || !c.frame || e.origin !== c.origin || e.source !== c.frame.contentWindow || !e.data || typeof e.data !== 'object') return;
@@ -549,10 +579,12 @@
             c.sent = !!token;
             try { e.source.postMessage({ type: 'ov-chat-token', token }, c.origin); } catch { /* the frame went away */ }
             // Chat's own page (not its sign-in step) is up: it shows.
-            if (e.data.path && !/^\/embed\//.test(String(e.data.path)) && c.wrap) c.wrap.classList.add('is-ready');
+            if (e.data.path && !/^\/embed\//.test(String(e.data.path))) chatAppReady(c);
         } else if (e.data.type === 'ov-chat-ready') {
             if (c.sent && !e.data.signed_in) return chatAppFallback('not signed in');
-            if (c.wrap) c.wrap.classList.add('is-ready');
+            chatAppReady(c);
+        } else if (e.data.type === 'ov-chat-trouble') {
+            chatAppTrouble(c);
         }
     }
     function chatAppFallback() {
