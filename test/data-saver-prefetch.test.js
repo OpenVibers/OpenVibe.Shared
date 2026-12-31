@@ -60,7 +60,7 @@ function stubElement(tag) {
     el.classList = { add: (c) => el.classes.add(c), remove: (c) => el.classes.delete(c), toggle() {}, contains: (c) => el.classes.has(c) };
     return el;
 }
-function navbar(mark, connection) {
+function navbar(mark, connection, { rules = false } = {}) {
     global.location = { hostname: 'openvibe.chat', href: 'https://openvibe.chat/', pathname: '/', search: '', protocol: 'https:', origin: 'https://openvibe.chat' };
     global.window = { location: global.location, isSecureContext: true, addEventListener() {} };
     Object.defineProperty(global, 'navigator', { value: connection ? { userAgent: 'test', connection } : { userAgent: 'test' }, configurable: true });
@@ -74,7 +74,10 @@ function navbar(mark, connection) {
         querySelector: () => null, querySelectorAll: () => [],
         addEventListener(t, fn) { (listeners[t] = listeners[t] || []).push(fn); }, removeEventListener() {}, dispatchEvent() {},
     };
-    global.HTMLScriptElement = { supports: () => false };
+    global.HTMLScriptElement = { supports: () => rules };
+    // The bar's watch on html[data-ov-data]: held here, run by the test after it changes the attribute.
+    const watchers = [];
+    global.MutationObserver = class { constructor(f) { this.f = f; } observe(target, o) { if (target === html && o.attributeFilter.includes('data-ov-data')) watchers.push(this.f); } };
     global.CustomEvent = class { constructor(t, i) { this.type = t; this.detail = i && i.detail; } };
     global.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
     global.sessionStorage = { getItem: () => null, setItem() {}, removeItem() {} };
@@ -92,7 +95,9 @@ function navbar(mark, connection) {
     const prefetched = (as) => head.children.filter((c) => c.tag === 'link' && c.rel === 'prefetch' && c.as === as).map((c) => c.href);
     // warmMenuLater is the bar's 3 s timer; it asks for an idle moment, and the idle moment warms the menu.
     const settle = () => { for (const t of timers.filter((x) => x.ms === 3000)) t.f(); while (idle.length) idle.shift()(); };
-    return { html, pointAt, prefetched, settle, idle, timers };
+    const pick = (mark) => { html.setAttribute('data-ov-data', mark); for (const f of watchers) f([]); };
+    const speculation = () => head.children.filter((c) => c.tag === 'script' && c.type === 'speculationrules' && !c.removed);
+    return { html, pointAt, prefetched, settle, idle, timers, pick, speculation };
 }
 {
     const here = (mark, connection) => { const n = navbar(mark, connection); n.pointAt('/two'); return n.prefetched('document').length; };
@@ -118,6 +123,33 @@ function navbar(mark, connection) {
     n.html.setAttribute('data-ov-data', 'saver');
     while (n.idle.length) n.idle.shift()();
     assert.strictEqual(n.prefetched('script').filter((h) => /search\.js/.test(h)).length, 0, 'Saver picked while it waited: nothing warmed');
+}
+
+{   // navbar.js hookMoves: the speculation rules (prefetch and prerender of same-site pages) where the browser has them.
+    const rulesIn = (mark, connection) => navbar(mark, connection, { rules: true }).speculation().length;
+    assert.strictEqual(rulesIn('', { effectiveType: '4g' }), 1, 'Auto on a fast link: the rules are in the page');
+    assert.strictEqual(rulesIn('', null), 1, 'Auto where the browser tells nothing: the rules are in the page');
+    assert.strictEqual(rulesIn('', { saveData: true }), 0, 'Auto under Save-Data: no rules');
+    assert.strictEqual(rulesIn('saver', { effectiveType: '4g' }), 0, 'Saver: no rules on a fast link');
+    assert.strictEqual(rulesIn('saver', null), 0, 'Saver: no rules where the browser tells nothing');
+    assert.strictEqual(rulesIn('full', { saveData: true, effectiveType: '4g' }), 1, 'Full lifts Save-Data');
+    assert.strictEqual(rulesIn('full', { effectiveType: '2g' }), 0, 'Full: a 2G link still gets no rules');
+    // A pick on an open page: Saver takes the rules away at once, Full puts them back, once.
+    const n = navbar('', { effectiveType: '4g' }, { rules: true });
+    const first = n.speculation()[0];
+    assert.ok(first, 'the rules are in the page');
+    n.pick('saver');
+    assert.strictEqual(first.removed, true, 'Saver picked on an open page: the rules leave the page');
+    assert.strictEqual(n.speculation().length, 0, 'nothing is fetched or prerendered ahead');
+    n.pick('full');
+    assert.strictEqual(n.speculation().length, 1, 'Full picked: the rules come back');
+    n.pick('auto');
+    assert.strictEqual(n.speculation().length, 1, 'another pick does not add a second rule set');
+    // Saver picked before the bar started: Auto later puts the rules in.
+    const s = navbar('saver', { effectiveType: '4g' }, { rules: true });
+    assert.strictEqual(s.speculation().length, 0, 'Saver at start: no rules');
+    s.pick('auto');
+    assert.strictEqual(s.speculation().length, 1, 'Auto picked later: the rules are in');
 }
 
 console.log('data-saver-prefetch: ok');
