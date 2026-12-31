@@ -76,7 +76,8 @@ const shown = (p) => [...p.document.querySelectorAll('.ovfn-out .ovfn-v')].map((
         const p = page();
         const box = p.window.OVFind.mount(p.document.getElementById('b'), { endpoint: '/api/find' });
         assert.strictEqual(p.document.querySelectorAll('#ov-find-core').length, 1);
-        assert.match(p.script().src, /\/shared\/ov-find-core\.js/);
+        assert.match(p.script().src, /\/shared\/ov-find-core\.js\?v=[0-9a-f]{12}$/, 'by its content hash, so no edge serves a core from before a release');
+        assert.ok(p.script().src.endsWith(`?v=${p.window.OVFind.CSS_REV['ov-find-core.js']}`));
         box.find({ text: 'token price' }); await tick();
         box.find({ text: 'token price' }); await tick();
         assert.strictEqual(p.waiting.length, 1, 'a second press while it waits sends nothing more');
@@ -112,6 +113,21 @@ const shown = (p) => [...p.document.querySelectorAll('.ovfn-out .ovfn-v')].map((
         p.core();   // it lands later after all: the next card uses it
         box.find({ text: 'again' }); await tick(); reply(p); await tick(); await tick();
         assert.deepStrictEqual(shown(p), ['USD 0.000000000000000000001', sdk.factText(5e-324)]);
+    }
+    // The core's load fails once (a 404 while a deploy settles): the next card asks again and uses it, not raw amounts
+    // until the page is reloaded.
+    {
+        const p = page();
+        const box = p.window.OVFind.mount(p.document.getElementById('b'), { endpoint: '/api/find' });
+        const first = p.script();
+        first.onerror(); await tick();
+        assert.strictEqual(p.document.querySelectorAll('#ov-find-core').length, 0, 'the failed script is taken away');
+        box.find({ text: 'token price' }); await tick(); reply(p); await tick(); await tick();
+        assert.ok(p.script() && p.script() !== first, 'the next card loads the core again');
+        assert.deepStrictEqual(shown(p), [], 'and waits for it');
+        p.core(); p.script().onload(); await tick(); await tick();
+        assert.deepStrictEqual(shown(p), ['USD 0.000000000000000000001', sdk.factText(5e-324)]);
+        assert.strictEqual(p.document.querySelectorAll('#ov-find-core').length, 1);
     }
     // Stop (or another account) and a new find in the same task: the stopped request, ending a microtask later, does not
     // take the new find's time limit with it. A slow upstream still ends in "It took too long", never a box busy for good.

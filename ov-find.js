@@ -24,7 +24,7 @@
     }
 })(typeof globalThis !== 'undefined' ? globalThis : this, function (root) {
     'use strict';
-    const CSS_REV = { 'ov-find.css': '56c3828a94f0', 'ov-mark.js': 'd4b3bbb4b144', 'surfaces.js': 'd5d813ba99e9' };
+    const CSS_REV = { 'ov-find.css': '56c3828a94f0', 'ov-find-core.js': 'b8bc03068016', 'ov-mark.js': 'd4b3bbb4b144', 'surfaces.js': 'd5d813ba99e9' };
     const SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     const PHOTO_MAX = 5 * 1024 * 1024;
     const STATUS = { confirmed: 'Confirmed', reported: 'Reported', disputed: 'Pages differ' };
@@ -201,21 +201,24 @@
         }
     }
     /** The SDK core beside this file, once per page: settled with the core, or null when it failed or took longer than
-        CORE_WAIT_MS (the card then writes each amount exactly as JavaScript does, and a core that lands later is used). */
+        CORE_WAIT_MS (the card then writes each amount exactly as JavaScript does, and a core that lands later is used).
+        A load that failed (a 404 during a deploy, a dropped connection) is not kept: the next card asks for it again. */
     const CORE_WAIT_MS = 4000;
     let coreLoading = null;
     function loadCore() {
         if (core()) return Promise.resolve(core());
         if (coreLoading) return coreLoading;
         if (typeof document === 'undefined' || !document.createElement) return Promise.resolve(null);
-        coreLoading = new Promise((ok) => {
+        const loading = new Promise((ok) => {
             const s = el('script'); s.id = 'ov-find-core'; s.src = sibling('ov-find-core.js'); s.async = true;
             const done = () => { clearTimeout(wait); ok(core()); };
             const wait = setTimeout(done, CORE_WAIT_MS);
-            s.onload = done; s.onerror = done;
+            s.onload = done;
+            s.onerror = () => { s.remove(); if (coreLoading === loading) coreLoading = null; done(); };
             (document.head || document.documentElement).appendChild(s);
         });
-        return coreLoading;
+        coreLoading = loading;
+        return loading;
     }
     function assets() {
         styles();
