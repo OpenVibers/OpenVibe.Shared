@@ -253,6 +253,7 @@
     "./ov-wallet": "./ov-wallet.js",
     "./ov-tv": "./ov-tv.js",
     "./ov-find": "./ov-find.js",
+    "./ov-find-core": "./ov-find-core.js",
     "./sw": "./sw.js",
     "./live-value": "./live-value.js",
     "./live-value.js": "./live-value.js",
@@ -328,6 +329,7 @@
   "pinBump": {
     "openvibe-sdk": [
       "scripts/build-arrange-core.js",
+      "scripts/build-find-core.js",
       "scripts/build-locker-core.js",
       "scripts/sibling-revs.js"
     ]

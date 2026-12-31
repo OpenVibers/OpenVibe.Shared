@@ -237,7 +237,7 @@ fs.rmSync(dir, { recursive: true, force: true });
     assert.match(pb.regenerate(rdir, 'openvibe-sdk', { ...io, install: () => ({ ok: false, skipped: 'npm ci failed' }) }).skipped, /npm ci failed/);
     // Shared itself declares what it builds from the SDK.
     const own = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8')).pinBump['openvibe-sdk'];
-    assert.deepStrictEqual(own, ['scripts/build-arrange-core.js', 'scripts/build-locker-core.js', 'scripts/sibling-revs.js']);
+    assert.deepStrictEqual(own, ['scripts/build-arrange-core.js', 'scripts/build-find-core.js', 'scripts/build-locker-core.js', 'scripts/sibling-revs.js']);
     own.forEach((s) => assert.ok(fs.existsSync(path.join(__dirname, '..', s)), `${s} exists`));
     fs.rmSync(rdir, { recursive: true, force: true });
 }

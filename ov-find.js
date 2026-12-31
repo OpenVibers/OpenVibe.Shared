@@ -12,7 +12,9 @@
    OVFind.mount(el, { endpoint: '/api/find', profile?, fields?: [{ name, label?, type? }], timeoutMs? })
        → { find({ text, image }), stop(), clear(), destroy() }, or null without a same-site endpoint
    <div data-ov-find data-endpoint="/api/find" data-profile="shoe_release"></div> mounts itself.
-   OVFind.card(answer, { fields }) → the result as an element; OVFind.valueText(value, type) → "JPY 39,600" */
+   OVFind.card(answer, { fields }) → the result as an element; OVFind.valueText(value, type) → "JPY 39,600"
+   Amounts are written by the SDK's factText (ov-find-core.js, generated from openvibe-sdk/find and loaded from beside
+   this file); OVFind.ready() → a promise of that core, settled before a mounted box draws its card. */
 (function (root, factory) {
     const api = factory(root);
     if (typeof module === 'object' && module.exports) module.exports = api;
@@ -52,14 +54,10 @@
         if (typeof value === 'string' && /^https?:\/\//i.test(value) && webUrl(value)) return 'url';
         return 'text';
     }
-    /** 39600 → "39,600", every decimal kept: an amount is never rounded. 1.5e-7 is written 1.5e-7, so its decimals
-        are the mantissa's plus the exponent's (8); past the 20 every browser formats, it is written as it came. */
-    function amountText(n, locale) {
-        const m = /^-?\d+(?:\.(\d+))?(?:e([+-]\d+))?$/i.exec(String(n));
-        const digits = m ? Math.max(0, (m[1] ? m[1].length : 0) - (m[2] ? Number(m[2]) : 0)) : 0;
-        if (digits > 20) return String(n);
-        return new Intl.NumberFormat(locale, { maximumFractionDigits: digits }).format(n);
-    }
+    /** The SDK's way to read an answer (openvibe-sdk/find), as the generated sibling ov-find-core.js: the one factText
+        a page, a server, a bot and an e-mail write an amount with. Read when a value is drawn, so a core that arrives
+        late is used from then on. */
+    const core = () => (root && root.OVFindCore && typeof root.OVFindCore.factText === 'function' ? root.OVFindCore : null);
     /** A value as short text, by its type: "JPY 39,600", "Dec 23, 2026", "Dec 21, 2026, 10:00 UTC+9", "timberland.co.jp". */
     function valueText(value, type, locale = 'en') {
         if (value == null) return '';
@@ -67,7 +65,11 @@
             const amount = value && typeof value === 'object' ? value.amount : value;
             if (typeof amount !== 'number' || !Number.isFinite(amount)) return str(value);
             const cur = value && typeof value === 'object' && /^[A-Z]{3}$/.test(value.currency || '') ? value.currency : '';
-            return cur ? `${cur} ${amountText(amount, locale)}` : amountText(amount, locale);
+            // Every decimal kept and never rounded (SDK factText); without the core, the amount as JavaScript writes it,
+            // still exact, never a second formatter's guess.
+            const c = core();
+            if (c) return c.factText(cur ? { amount, currency: cur } : amount, locale);
+            return cur ? `${cur} ${amount}` : String(amount);
         }
         if (type === 'date') {
             const m = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2})(?::\d{2}(?:\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?)?$/.exec(String(value));
@@ -198,8 +200,26 @@
             (document.head || document.documentElement).appendChild(l);
         }
     }
+    /** The SDK core beside this file, once per page: settled with the core, or null when it failed or took longer than
+        CORE_WAIT_MS (the card then writes each amount exactly as JavaScript does, and a core that lands later is used). */
+    const CORE_WAIT_MS = 4000;
+    let coreLoading = null;
+    function loadCore() {
+        if (core()) return Promise.resolve(core());
+        if (coreLoading) return coreLoading;
+        if (typeof document === 'undefined' || !document.createElement) return Promise.resolve(null);
+        coreLoading = new Promise((ok) => {
+            const s = el('script'); s.id = 'ov-find-core'; s.src = sibling('ov-find-core.js'); s.async = true;
+            const done = () => { clearTimeout(wait); ok(core()); };
+            const wait = setTimeout(done, CORE_WAIT_MS);
+            s.onload = done; s.onerror = done;
+            (document.head || document.documentElement).appendChild(s);
+        });
+        return coreLoading;
+    }
     function assets() {
         styles();
+        loadCore();
         if (!root.OVMark && !document.getElementById('ov-find-mark')) {
             const s = el('script'); s.id = 'ov-find-mark'; s.src = sibling('ov-mark.js');
             (document.head || document.documentElement).appendChild(s);
@@ -267,6 +287,8 @@
                     body: JSON.stringify(body), credentials: 'same-origin', cache: 'no-store', signal: c.signal });
                 answer = res.ok ? await res.json().catch(() => null) : null;
             } catch { /* aborted or offline: said below */ }
+            clearTimeout(timer);         // the time limit is the request's; the core has its own
+            if (res && res.ok && isAnswer(answer)) await loadCore();
             if (mine !== run) return;    // stopped, cleared, another account, or the page left: this answer is not shown
             settle();
             if (late) return failed('It took too long. Try again.', body);
@@ -851,5 +873,5 @@
         }
         return { mount, boot, normalize, read, write, form };
     })();
-    return { mount, card, boot, valueText, labelOf, typeOf, inputOf, isAnswer, ownPath, CSS_REV, OpenVibeFind };
+    return { mount, card, boot, ready: loadCore, valueText, labelOf, typeOf, inputOf, isAnswer, ownPath, CSS_REV, OpenVibeFind };
 });
