@@ -47,6 +47,22 @@ main{padding:0 16px}main p{height:1400px}</style>
     document.getElementById('q').style.width = Math.round(pen.measureText(${JSON.stringify(LIST[0])}).width * 0.93 + 30) + 'px'; }</script>
 <main><p>Codes that end soon.</p></main><img src="/slow.png?ms=${hold}" alt="" width="1" height="1">
 <script src="/ov-trending.js"></script></body></html>`;
+// The line's look and width beside the box's (review of fa23f0f3). /look: the box's font and colour follow the Display
+// settings on <html>, a body class and the device's light or dark; ?k=ls: letter-spaced, on a canvas without letterSpacing
+// (Safari's); ?k=ws: the page spaces its words (the Readable font does), the box does not. /late: a heading on the page,
+// and the list held until the test lets it go.
+const look = (k) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Look</title><link rel="icon" href="data:,">
+<style>*{box-sizing:border-box}body{margin:0;font:16px/1.4 sans-serif;background:#fff;color:#111}form{position:relative;display:flex;gap:8px;padding:20px 16px}
+input{height:44px;width:340px;padding:0 14px;font:inherit;border:1px solid #888;border-radius:10px;color:rgb(17,17,17)}button{min-width:44px;height:44px}
+html[data-ov-font=readable] input{font-family:monospace}@media (prefers-color-scheme:dark){input{color:rgb(0,150,0)}}
+body.dusk input{color:rgb(0,0,200)}html[data-ov-contrast=more] body input{color:rgb(200,0,0)}${k === 'ls' ? 'input{letter-spacing:3px}' : ''}${k === 'ws' ? 'body{word-spacing:6px}' : ''}</style>
+<script>window.OV_TRENDING_API = location.origin + '/api/frame';${k === 'ls' ? 'delete CanvasRenderingContext2D.prototype.letterSpacing;' : ''}</script></head>
+<body><form role="search" action="/search" onsubmit="event.preventDefault()"><input id="q" type="search" name="q" placeholder="Find a shop"><button>Go</button></form>
+${k ? `<script>{ const pen = document.createElement('canvas').getContext('2d'); pen.font = '16px sans-serif'; const t = ${JSON.stringify(LIST[0])};   // fits but for its spacing
+    document.getElementById('q').style.width = Math.round(pen.measureText(t).width + ${k === 'ls' ? '3 * t.length' : '6 * (t.split(" ").length - 1)'} * 0.6 + 30) + 'px'; }</script>` : ''}
+<main>${k === 'late' ? '<h2>Cozy art streams</h2>' : ''}<p>Codes that end soon.</p></main>${k === 'late' ? '<img src="/slow.png?ms=6000" alt="" width="1" height="1">' : ''}
+<script src="/ov-trending.js"></script></body></html>`;
+let held = null;   // /look?k=late: the list's answer, waiting for the test
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64');
 const server = http.createServer((req, res) => {
     if (serveCss(req, res)) return;
@@ -54,8 +70,10 @@ const server = http.createServer((req, res) => {
     if (u.pathname === '/') { res.writeHead(200, { 'content-type': 'text/html' }); return res.end(page(u.searchParams.get('motion') || '', Number(u.searchParams.get('hold') || HOLD))); }
     if (u.pathname === '/ov-trending.js') { res.writeHead(200, { 'content-type': 'text/javascript' }); return res.end(fs.readFileSync(path.join(ROOT, 'ov-trending.js'))); }
     if (u.pathname === '/slow.png') { setTimeout(() => { res.writeHead(200, { 'content-type': 'image/png' }); res.end(PNG); }, Number(u.searchParams.get('ms')) || 0); return undefined; }
+    if (u.pathname === '/look') { res.writeHead(200, { 'content-type': 'text/html' }); return res.end(look(u.searchParams.get('k') || '')); }
     if (u.pathname === '/api/frame/trending') {
         asked.push(Date.now());
+        if (held) { held.push(res); return undefined; }
         res.writeHead(200, { 'content-type': 'application/json' });
         return res.end(JSON.stringify({ trending: LIST.map((query) => ({ query })) }));
     }
@@ -139,6 +157,77 @@ async function touched(browser, base, width) {
     } finally { await p.close(); await ctx.dispose(); }
 }
 
+async function lookPage(browser, base, k) {
+    const ctx = await browser.newContext();
+    const p = await h.openPage(browser, ctx, { width: 1280, height: 800 });
+    await p.send('Page.navigate', { url: `${base}/look?k=${k}` });
+    await h.eventually(async () => { if (!(await p.evaluate('!!window.OVTrending'))) throw new Error('not started'); }, { timeout: 8000 });
+    return { p, ctx };
+}
+const drawn = async (p) => { let s; await h.eventually(async () => { s = await p.evaluate(STATE); if (!s.shown) throw new Error(`not drawn ${JSON.stringify(s)}`); }, { timeout: 9000 }); return s; };
+const INK = "(() => { const g = document.getElementById('q').nextElementSibling; return { color: g.style.color, font: g.style.font }; })()";
+
+// The box's look changed after its line was drawn: by the next turn the line has the box's font and colour again, as on
+// main (which placed every turn). Before this, only data-theme, class and style on <html> counted.
+async function looks(browser, base) {
+    const { p, ctx } = await lookPage(browser, base, '');
+    try {
+        await drawn(p);
+        const was = await p.evaluate(INK);
+        assert.deepStrictEqual([was.color, /sans-serif/.test(was.font)], ['rgb(17, 17, 17)', true], `the line starts in the box's look (${JSON.stringify(was)})`);
+        const steps = [
+            ['the Readable font (data-ov-font)', "document.documentElement.setAttribute('data-ov-font', 'readable')", (x) => /monospace/.test(x.font)],
+            ['the device going dark (prefers-color-scheme)', null, (x) => x.color === 'rgb(0, 150, 0)'],
+            ['a class on the body', "document.body.classList.add('dusk')", (x) => x.color === 'rgb(0, 0, 200)'],
+            ['More contrast (data-ov-contrast)', "document.documentElement.setAttribute('data-ov-contrast', 'more')", (x) => x.color === 'rgb(200, 0, 0)'],
+        ];
+        for (const [what, js, ok] of steps) {
+            if (js) await p.evaluate(`(${js}, true)`);
+            else await p.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'dark' }] });
+            let x;
+            await h.eventually(async () => { x = await p.evaluate(INK); if (!ok(x)) throw new Error('old look'); }, { timeout: 7000 }).catch(() => {});
+            assert.ok(ok(x), `after ${what}, the line takes the box's look at its next turn (${JSON.stringify(x)})`);
+        }
+        return 'the line follows the Readable font, the device going dark, a body class and More contrast';
+    } finally { await p.close(); await ctx.dispose(); }
+}
+
+// A line too wide only for its spacing: drawn smaller or sliding, as on main, never cut short at the box's edge.
+async function spaced(browser, base, k) {
+    const what = k === 'ls' ? 'letter-spaced, a canvas without letterSpacing' : 'the page spacing its words';
+    const { p, ctx } = await lookPage(browser, base, k);
+    try {
+        let s = await drawn(p);
+        await h.eventually(async () => { s = await p.evaluate(STATE); if (s.size === 16 && !s.long) throw new Error('not fitted yet'); }, { timeout: 2000 }).catch(() => {});
+        assert.ok(s.fits || s.long, `${what}: the line fits or slides, never cut at the box's edge (${JSON.stringify(s)})`);
+        return `${what}: ${s.long ? 'slides' : `drawn at ${s.size} px and fits`}`;
+    } finally { await p.close(); await ctx.dispose(); }
+}
+
+// Chips opened while the list was on its way (clicked before the load, typed in and cleared) are drawn again once it is
+// here: the page's heading, then the site's trending. Before, "On this page" stood alone until the box was focused again.
+async function lateChips(browser, base) {
+    held = [];
+    const { p, ctx } = await lookPage(browser, base, 'late');
+    try {
+        const at = await p.evaluate("(() => { const r = document.getElementById('q').getBoundingClientRect(); return { x: r.left + 20, y: r.top + r.height / 2 }; })()");
+        await p.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: at.x, y: at.y, button: 'left', clickCount: 1 });
+        await p.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: at.x, y: at.y, button: 'left', clickCount: 1 });
+        await h.eventually(async () => { if (!held || !held.length) throw new Error('not asked yet'); }, { timeout: 3000 });
+        await p.send('Input.insertText', { text: 'a' });
+        await p.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Backspace', code: 'Backspace', windowsVirtualKeyCode: 8 });
+        await p.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Backspace', code: 'Backspace', windowsVirtualKeyCode: 8 });
+        let s;
+        await h.eventually(async () => { s = await p.evaluate(STATE); if (!s.chips.length) throw new Error(`no chips ${JSON.stringify(s)}`); }, { timeout: 3000 });
+        assert.deepStrictEqual(s.chips, ['Cozy art streams'], `while the list is on its way, the page's heading alone (${JSON.stringify(s)})`);
+        const waiting = held; held = null;
+        for (const res of waiting) { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ trending: LIST.map((query) => ({ query })) })); }
+        await h.eventually(async () => { s = await p.evaluate(STATE); if (s.chips.length < 2) throw new Error('old chips'); }, { timeout: 3000 }).catch(() => {});
+        assert.deepStrictEqual(s.chips, ['Cozy art streams', ...LIST], `the list arrived: the chips are drawn again with it (${JSON.stringify(s)})`);
+        return 'chips opened before the list are drawn again with it';
+    } finally { held = null; await p.close(); await ctx.dispose(); }
+}
+
 (async () => {
     await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
     const base = `http://127.0.0.1:${server.address().port}`;
@@ -152,6 +241,10 @@ async function touched(browser, base, width) {
         report.push(await waits(browser, base, 1280, 'off'));
         report.push(await touched(browser, base, 390));
         report.push(await touched(browser, base, 1280));
+        report.push(await looks(browser, base));
+        report.push(await spaced(browser, base, 'ls'));
+        report.push(await spaced(browser, base, 'ws'));
+        report.push(await lateChips(browser, base));
     } finally {
         await browser.close();
         server.close();

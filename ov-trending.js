@@ -363,7 +363,11 @@
         const w = input.offsetWidth - bl - br - pl - pr, h = input.offsetHeight - bt - bb - pt - pb;
         if (w < 64 || h < 12) return false;   // a folded or tiny box keeps its own placeholder
         // Until ov-trending.css applies, the line would sit outside the box: the box keeps its placeholder (12-23).
-        if (getComputedStyle(g).position !== 'absolute') return false;
+        const gs = getComputedStyle(g);
+        if (gs.position !== 'absolute') return false;
+        // What the line takes from around it, not from the box: the space between its words (the Readable font gives the
+        // page some) and its case. Kept for its width (textWidth), as a turn reads no style.
+        b.words = /px$/.test(gs.wordSpacing) ? gs.wordSpacing : '0px'; b.caps = gs.textTransform;
         const was = g.hidden;
         g.hidden = false;
         const at = spot(input, g.offsetParent, pl + bl, pt + bt);
@@ -467,16 +471,28 @@
         requestAnimationFrame(() => fitLine(line, b));
     }
     // 12-30: a line's width is its text's, read from a canvas in the box's font (what place() kept), so a turn never makes
-    // the browser lay the page out; without a canvas the line itself is measured, as before.
+    // the browser lay the page out; without a canvas the line itself is measured, as before. { glyphs, extra }: the letters
+    // grow with the type's size, the space added between letters and words does not. That space is counted here, never
+    // left to the canvas alone: Safari's canvas has no letterSpacing and none has the page's word spacing.
     let pen;
     function textWidth(text, b) {
         if (pen === undefined) { try { pen = document.createElement('canvas').getContext('2d') || null; } catch { pen = null; } }
-        if (!pen || !b.font || !b.room) return null;
+        if (!pen || !b.font || !b.room || (b.caps && b.caps !== 'none')) return null;
         pen.font = '10px sans-serif';
         pen.font = b.font;
         if (pen.font === '10px sans-serif') return null;   // a font the canvas does not take: measured on the page
-        if ('letterSpacing' in pen) pen.letterSpacing = b.spacing || '0px';
-        return pen.measureText(text).width;
+        const letter = parseFloat(b.spacing) || 0, word = parseFloat(b.words) || 0;
+        const spaced = 'letterSpacing' in pen && 'wordSpacing' in pen;
+        if (spaced) { pen.letterSpacing = '0px'; pen.wordSpacing = '0px'; }
+        const glyphs = pen.measureText(text).width;
+        if (!letter && !word) return { glyphs, extra: 0 };
+        if (spaced) {
+            pen.letterSpacing = `${letter}px`; pen.wordSpacing = `${word}px`;
+            const extra = pen.measureText(text).width - glyphs;
+            pen.letterSpacing = '0px'; pen.wordSpacing = '0px';
+            return { glyphs, extra };
+        }
+        return { glyphs, extra: letter * Array.from(text).length + word * (text.match(/[ \u00a0]/g) || []).length };
     }
     /** A line wider than its box slides (4.317.0): to its end and back, at a reading pace, and the box keeps it until one
      *  pass is over (b.hold), so the next line never cuts it short. */
@@ -486,15 +502,16 @@
         if (!run) return;
         const drawn = textWidth(run.textContent, b);
         const room = drawn == null ? line.clientWidth : b.room;
-        const wide = drawn == null ? run.getBoundingClientRect().width : drawn;
-        let over = Math.ceil(wide - room);
+        const extra = drawn == null ? 0 : drawn.extra;
+        const glyphs = drawn == null ? run.getBoundingClientRect().width : drawn.glyphs;
+        let over = Math.ceil(glyphs + extra - room);
         // 4.410.0: smaller type first. A line that fits at down to 14 px is shown whole and still; only a longer one slides
-        // (the owner's phone, 12-12, Tips: the slide's end "…ecklist" read as cut off). Text grows with its size, so the
-        // size that fits is worked out from the width at the box's own size.
+        // (the owner's phone, 12-12, Tips: the slide's end "…ecklist" read as cut off). Letters grow with their size and
+        // the spacing between them does not, so the size that fits is worked out from the letters at the box's own size.
         const cur = (drawn == null ? parseFloat(getComputedStyle(run).fontSize) : b.size) || 16;
-        if (over > 4 && wide > 0) {
-            const size = Math.max(14, Math.floor((cur * (room - 2) / wide) * 10) / 10);
-            if (size < cur) { run.style.fontSize = `${size}px`; over = Math.ceil((wide * size) / cur - room); }
+        if (over > 4 && glyphs > 0) {
+            const size = Math.max(14, Math.floor((cur * Math.max(0, room - 2 - extra) / glyphs) * 10) / 10);
+            if (size < cur) { run.style.fontSize = `${size}px`; over = Math.ceil((glyphs * size) / cur + extra - room); }
         }
         if (over <= 4 || motion() === 'off') { line.classList.remove('is-long'); b.hold = 0; return; }
         const pass = Math.min(14, Math.max(3.2, (over / 42) / 0.56)) * (motion() === 'calm' ? 1.4 : 1);
@@ -825,6 +842,9 @@
             (b.own ? Promise.resolve() : load()).then(() => {
                 b.pending = false; b.mix = null;
                 show(input); rotate();
+                // Chips opened while the list was on its way (the box typed in and cleared) were drawn without it: they are
+                // drawn again with it (review of fa23f0f3: "Yours" stood alone, without Trending, until the box was refocused).
+                if (panel && panel.input === input && panel.kind === 'chips') closeChips();
                 if (document.activeElement === input && !input.value) openChips(input);
             });
         };
@@ -983,10 +1003,22 @@
         // A theme changed on the page (light, dark, another): each line takes its box's colour again at its next turn.
         // The page's folding ending (ov-fold-first.js drops data-ov-folding) wakes every folded heading at once: the mixes are
         // read again (asleep()).
+        // What a box looks like is set on <html> by more than its theme: each of the Display settings the theme loader paints
+        // there (its PAINT_ATTRS: the Readable font, More contrast, the text size, OLED black, colour-blind safe colours),
+        // a body's class or style, and the device's own light or dark (a page's prefers-color-scheme). Main placed every
+        // turn and so took each of them; a turn here places only after one of them (review of fa23f0f3: a reader who chose
+        // the Readable font, or More contrast, kept the old font and colour in the line).
+        const restyle = () => boxes.forEach((b) => { b.at = null; });
         new MutationObserver((rs) => {
-            if (rs.some((r) => r.attributeName !== 'data-ov-folding')) boxes.forEach((b) => { b.at = null; });
+            if (rs.some((r) => r.attributeName !== 'data-ov-folding')) restyle();
             if (rs.some((r) => r.attributeName === 'data-ov-folding')) staleSoon();
-        }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'class', 'style', 'data-ov-folding'] });
+        }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-theme-mode', 'class', 'style', 'data-ov-season', 'data-ov-text', 'data-ov-contrast', 'data-ov-font', 'data-ov-colors', 'data-ov-oled', 'data-ov-folding'] });
+        new MutationObserver(restyle).observe(document.body, { attributes: true, attributeFilter: ['class', 'style', 'data-theme'] });
+        try {
+            const dark = root.matchMedia && root.matchMedia('(prefers-color-scheme: dark)');
+            if (dark && dark.addEventListener) dark.addEventListener('change', restyle);
+            else if (dark && dark.addListener) dark.addListener(restyle);
+        } catch { /* no media queries */ }
     }
 
     /** What people search on OpenVibe, for a page's own list (the menu over the feed); its boxes update when it arrives. */
