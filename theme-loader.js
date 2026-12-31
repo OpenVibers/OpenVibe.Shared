@@ -202,12 +202,17 @@
         try {
             const el = document.documentElement;
             setAttr(el, 'data-ov-season', seasonal ? seasonal.id : null);
-            const marked = readDisplay().seasonal !== 'off' ? seasonNow() : null;
-            setAttr(el, 'data-ov-season-mark', marked ? marked.id : null);
+            markSeason(el);
             setAttr(el, 'data-theme', painted);
         } catch { /* no DOM */ }
         if (changed) { try { window.dispatchEvent(new CustomEvent('ov:season', { detail: seasonal })); } catch { /* */ } }
         return painted;
+    }
+
+    // The mark wears the season on any theme, a tried one too (paintTry), so a tab left open over its last day loses it.
+    function markSeason(el) {
+        const marked = readDisplay().seasonal !== 'off' ? seasonNow() : null;
+        setAttr(el, 'data-ov-season-mark', marked ? marked.id : null);
     }
 
     /** What show() paints for a theme: its half for `mode` (the device's when none) under Auto, or the season's. */
@@ -597,6 +602,7 @@
             el.setAttribute('data-theme', _trying.id);
             el.setAttribute('data-ov-trying', _trying.id);
             el.removeAttribute('data-ov-season');
+            markSeason(el);
         } catch { /* no DOM */ }
         syncBrowserUi();
         return _trying.id;

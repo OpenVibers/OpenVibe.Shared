@@ -191,6 +191,10 @@
         if (may && !off(el) && !st.firstVisible) {
             st.firstVisible = true;
             if (season()) setTimeout(() => { if (stylesReady(el) && !nyMoment(0)) fallOnce(el); }, 900);
+        } else if (may && off(el) && !st.nyLook && season() === 'new-year') {
+            // Motion off: no drift, but 01-01's words still come at the first look (nyMoment draws nothing under Off).
+            st.nyLook = true;
+            setTimeout(() => { if (stylesReady(el)) nyMoment(0); }, 900);
         }
         if (introOnPage && st.firstVisible && !st.introEnd) st.introEnd = introDeadline(now);
         const s = el.getAttribute('data-state');
@@ -281,14 +285,16 @@
     // Once per site on this device: localStorage is per origin, so each of our sites plays it once (no network-wide
     // signal on purpose: nothing about who saw it leaves the device).
     const NY_KEY = 'ov-new-year';
-    let nyTimer = 0;
-    // On 12-31 one timer waits for the visitor's own midnight; a timer that wakes early waits again.
+    let nyTimer = 0, nyAt = 0, nyPlayed = false;
+    // On 12-31 one timer waits for the visitor's own midnight; a timer that wakes early waits again. Once midnight has
+    // passed, a timer still waiting for it (it wakes 50 ms late) is kept: a flourish rescheduled then must not drop it.
     function nyArm() {
-        clearTimeout(nyTimer); nyTimer = 0;
         const d = new Date();
+        if (nyTimer && d.getTime() >= nyAt) return;
+        clearTimeout(nyTimer); nyTimer = 0;
         if (season() !== 'new-year' || d.getMonth() !== 11) return;
-        const at = new Date(d.getFullYear() + 1, 0, 1).getTime();
-        nyTimer = setTimeout(() => nyMoment(at), at - d.getTime() + 50);
+        nyAt = new Date(d.getFullYear() + 1, 0, 1).getTime();
+        nyTimer = setTimeout(() => { nyTimer = 0; nyMoment(nyAt); }, nyAt - d.getTime() + 50);
     }
     // Never over what somebody watches or reads: a frame, full screen, picture in picture, OBS, a pop-out, embed, overlay
     // or studio page.
@@ -299,10 +305,15 @@
     }
     // `at`: the midnight a timer waited for (0 for a page opened or shown on 01-01). → true when the moment played.
     function nyMoment(at) {
+        // This page had its moment: every later caller skips the day's drift too.
+        if (nyPlayed) return true;
         const d = new Date();
         if (season() !== 'new-year') return false;
         if (d.getMonth() === 11) { nyArm(); return false; }
-        if (document.hidden || d.getDate() !== 1) return false;
+        // 01-01 only: a season mark kept from then (a paint record, a tab never hidden) is not New Year on another 1st.
+        if (document.hidden || d.getMonth() !== 0 || d.getDate() !== 1) return false;
+        // A first look or a tab shown in the 50 ms before the midnight timer wakes is that timer's call: the full moment.
+        if (!at && nyTimer && d.getTime() >= nyAt) { clearTimeout(nyTimer); nyTimer = 0; at = nyAt; }
         const el = navMarks().find((m) => m.isConnected && stylesReady(m));
         if (!el || !nyPlace()) return false;
         const year = String(d.getFullYear());
@@ -317,6 +328,7 @@
         // (the callers skip the drift when the moment played).
         else if (m === 'calm' && inView) fallOnce(el);
         nySay(el, `Happy New Year ${year}`, live && inView);
+        nyPlayed = true;
         return true;
     }
     function nyBurst(rb, small) {

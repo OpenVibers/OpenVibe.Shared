@@ -136,6 +136,14 @@ p = load('2027-01-01');
 p.clock.at = new Date(2027, 0, 2, 9).getTime();
 p.fireDoc('visibilitychange');
 assert.deepStrictEqual([p.html.getAttribute('data-ov-season-mark'), accent(p)], [null, by.vibe.variables['--accent']], 'the open tab is back on the normal look at its next look');
+// A tab trying a theme (?ov-try=) over the last night: the mark wears the season on any theme, so it loses the sparkler
+// at its next look too, and the next look after that changes nothing.
+p = load('2027-01-01');
+p.L.try.start('matrix');
+assert.strictEqual(p.html.getAttribute('data-ov-season-mark'), 'new-year');
+p.clock.at = new Date(2027, 0, 2, 9).getTime();
+p.fireDoc('visibilitychange');
+assert.deepStrictEqual([p.html.getAttribute('data-ov-season-mark'), p.html.getAttribute('data-theme')], [null, 'matrix'], 'a tried theme: back to the plain mark on 01-02, still trying');
 
 // 8. Saves outlive the page (a choice made just before following a link to another site still lands).
 p = load('2026-10-24', new Map(), 'ov_sso_hint=account');

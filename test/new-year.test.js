@@ -17,7 +17,7 @@ const CSS = fs.readFileSync(path.join(__dirname, '..', 'ov-mark.css'), 'utf8');
 const store = () => { const m = new Map(); return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) }; };
 const at = (y, mo, d, h = 12, mi = 0, s = 0) => new Date(y, mo - 1, d, h, mi, s).getTime();
 
-function page({ start, width = 390, season = 'new-year', motion = '', local = store(), path: where = '/', framed = false, reduce = false }) {
+function page({ start, width = 390, season = 'new-year', motion = '', local = store(), path: where = '/', framed = false, reduce = false, hidden: startHidden = false }) {
     const attrs = `${season ? ` data-ov-season-mark="${season}"` : ''}${motion ? ` data-ov-motion="${motion}"` : ''}`;
     const { window, document, MutationObserver } = parseHTML(`<!doctype html><html${attrs}><head></head><body><div class="openvibe-navbar"><div class="openvibe-navbar-brand"><a href="/"><span class="ov-mark" data-size="42" data-wide></span></a></div></div><main><p>Something to read</p></main></body></html>`);
     let now = start, timers = [];
@@ -43,7 +43,7 @@ function page({ start, width = 390, season = 'new-year', motion = '', local = st
     window.location = { host: 'openvibe.live', href: `https://openvibe.live${where}`, origin: 'https://openvibe.live', pathname: where, search: '' };
     window.innerWidth = width;
     window.localStorage = local;
-    let hidden = false;
+    let hidden = startHidden;
     Object.defineProperty(document, 'hidden', { get: () => hidden, configurable: true });
     const probe = document.createElement('div'); probe.innerHTML = '<svg></svg>';
     Object.assign(Object.getPrototypeOf(probe.firstChild), { pauseAnimations() {}, unpauseAnimations() {} });
@@ -242,6 +242,52 @@ for (const [why, o] of [['season off', { season: '' }], ['embed', { path: '/embe
     p.document.fullscreenElement = p.document.querySelector('main');
     p.clock.advance(10300);
     assert.strictEqual(p.sparks().length + p.said().length, 0, 'a video in full screen: nothing');
+}
+
+// Motion off, first visit on 01-01 and the page stays in view: no bursts, no drift, but the words for screen readers,
+// as at midnight (the first look's call is not behind the motion gate).
+{
+    const p = page({ start: at(2027, 1, 1, 10), motion: 'off' });
+    p.clock.advance(1200);
+    assert.strictEqual(p.sparks().length + p.fall().length, 0, 'motion off: nothing moves');
+    assert.deepStrictEqual(p.said(), ['Happy New Year 2027'], 'motion off, first visit on 01-01: the words are said');
+    assert.strictEqual(p.local.getItem('ov-new-year'), '2027');
+}
+// The mark first seen 870 ms before midnight: its first look's call (900 ms later) lands in the 50 ms before the
+// midnight timer wakes. It is that timer's call: the full moment, the words shown, not the small one.
+{
+    const p = page({ start: at(2027, 1, 1, 0, 0, 0) - 870 });
+    p.clock.advance(1000);
+    assert.strictEqual(p.sparks().length, 40, 'first look just before midnight: four bursts, not the small three');
+    assert.ok(p.words(), 'and the words shown');
+}
+// A flourish due 20 ms after midnight reschedules itself before the midnight timer (50 ms late) wakes: the timer is
+// kept, the full moment comes.
+{
+    const start = at(2026, 12, 31, 23, 55), M = at(2027, 1, 1, 0, 0, 0), random = Math.random;
+    Math.random = () => ((M + 20 - start) / 60000 - 4) / 4;
+    let p;
+    try { p = page({ start }); } finally { Math.random = random; }
+    p.clock.advance(M + 200 - start);
+    assert.strictEqual(p.sparks().length, 40, 'a flourish just after midnight does not drop the moment');
+    assert.ok(p.words());
+}
+// Opened in a background tab on 01-01, then looked at: the small moment once, and the callers skip the day's drift.
+{
+    const p = page({ start: at(2027, 1, 1, 10), hidden: true });
+    p.clock.advance(1200);
+    assert.strictEqual(p.sparks().length + p.fall().length, 0, 'hidden: nothing yet');
+    p.visible(true);
+    p.clock.advance(1200);
+    assert.strictEqual(p.sparks().length, 30, 'shown: the small moment');
+    assert.strictEqual(p.fall().length, 0, 'shown: the bursts instead of the drift, not both');
+}
+// Another month's 1st with a season mark kept from 01-01 (a paint record, a tab never hidden): no New Year.
+{
+    const p = page({ start: at(2027, 2, 1, 10) });
+    p.clock.advance(1200);
+    assert.strictEqual(p.sparks().length + p.said().length, 0, '02-01: no "Happy New Year"');
+    assert.strictEqual(p.local.getItem('ov-new-year'), null, '02-01: nothing spent');
 }
 
 // 01-02: back to normal (theme-loader.js takes the season off; test/seasonal-themes.test.js), and no moment.
