@@ -46,9 +46,9 @@ function icon(name, size = 22) {
     if (n.startsWith('ov:')) {
         ovIcons = ovIcons || require('./ov-icons');
         const key = n.slice(3);
-        // A name the ring set lacks drew as the bare OV mark (Today's "Your agenda", ov:calendar, 2026-11-02): the plain
-        // glyph of that name, in a ring of its own, when the glyph set has it.
-        if (key !== 'ov' && ovIcons.resolve(key) === 'ov') {
+        // Keep the showcase's existing plain-glyph tile for a name without a dedicated ring or alias,
+        // even though the ring renderer can now draw that owned glyph too.
+        if (!ovIcons.names().includes(ovIcons.resolve(key))) {
             glyphSet = glyphSet || require('./glyphs');
             if (glyphSet.NAMES.includes(key)) return `<span class="ov-icon sc-ovi sc-ovi--glyph" data-icon="${esc(key)}" style="--ovi-size:${size}px" aria-hidden="true">${glyphSet.svg(key)}</span>`;
         }
