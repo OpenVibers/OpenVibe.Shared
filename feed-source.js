@@ -14,9 +14,12 @@
  *   }));
  *
  *   GET /api/v1/feed/public?limit=1..100 → { site, site_name, items, coverage, complete?, total?, generated_at }
- *     items: { id, type, kind, title, text?, url, picture?, actor?: { subject?, name }, at, counts? } — only what list()
+ *     items: { id, type, kind, title, text?, url, picture?, view_ref?, actor?: { subject?, name }, at, counts? } — only what list()
  *     marks public (or leaves unmarked); a thing with no https address on the site's origin, no title or no time is
  *     left out, so one bad row never breaks the list. Public, CORS *, cached 60 s, an ETag (304 on If-None-Match).
+ *     view_ref is the item's own view ref, service:kind:id, the one its own page and cards use (ov-views.js), so a
+ *     site that shows the item from this list counts and shows its views under the same ref. Optional: a value that
+ *     is not such a ref is dropped and the item stays.
  *     list() gives a bare array (legacy), or { items, complete?, total?, more? }. A short list never proves it is whole
  *     (a site's query may filter), so coverage says what the answer can prove, and the wire says it the way the reader
  *     of the one feed (Network server/feed/site-feeds.js) reads it:
@@ -47,6 +50,14 @@ const KINDS = Object.freeze(['post', 'pic', 'clip', 'video', 'live', 'meme', 'de
 const ID = /^[A-Za-z0-9._:~-]{1,160}$/;
 const TYPE = /^[a-z][a-z0-9_-]{0,39}$/;
 const SUBJECT = /^usr_[0-9A-HJKMNP-TV-Z]{26}$/;
+// A view ref as ov-views.js reads it from data-ov-view (service:kind:id): a service id, an item type and an id of
+// 1-200 characters with no control character in it. The same rule as ov-views.js normRef; that file is a browser
+// script, so this is the one a server can check.
+const VIEW_REF = /^([a-z][a-z0-9-]{1,39}):([a-z][a-z0-9_]{1,39}):([^\u0000-\u001f\u007f]{1,200})$/;
+function viewRef(v) {
+    const m = typeof v === 'string' ? VIEW_REF.exec(v) : null;
+    return m ? `${m[1]}:${m[2]}:${m[3]}` : null;
+}
 // The most rows of one list() read whole (ten times the largest limit); the rest are only scanned for privacy.
 const READ_MAX = 1000;
 // The words that say a list goes on, the same the feed's reader reads: any of them set to anything but false or null (an
@@ -96,6 +107,8 @@ function normaliseItem(x, { origin = '' } = {}) {
     if (text && text.toLowerCase() !== title.toLowerCase()) out.text = text;
     const picture = anyHttps(x.picture);
     if (picture) out.picture = picture;
+    const ref = viewRef(x.view_ref);
+    if (ref) out.view_ref = ref;
     if (x.actor && typeof x.actor === 'object') {
         const actor = {};
         if (SUBJECT.test(String(x.actor.subject || ''))) actor.subject = String(x.actor.subject);
