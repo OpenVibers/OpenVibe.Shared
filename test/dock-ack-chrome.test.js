@@ -35,6 +35,8 @@ function html(nav, theme) {
         // The page's visibility, switchable by a case (headless Chrome is always visible).
         'window.pageVisibility="visible";Object.defineProperty(document,"visibilityState",{configurable:true,get:()=>window.pageVisibility});Object.defineProperty(document,"hidden",{configurable:true,get:()=>window.pageVisibility==="hidden"});' +
         // Browser File and the real picker/submit UI; only replace the provider upload with a held promise.
+        // Chat's socket for edits: a stand-in a case delivers dm_edited frames through (nothing connects anywhere).
+        'window.sockets=[];window.WebSocket=class{constructor(u){this.url=u;sockets.push(this);}send(){}close(){}};' +
         'window.uploads=[];window.OpenVibeComposer={uploadToMedia(file,progress,signal){return new Promise(resolve=>uploads.push({resolve,signal}));}};' +
         '</script><script src="/theme-loader.js"></script><body><style>body{margin:0;background:var(--bg-primary);color:var(--text-primary);font:16px system-ui}</style>' +
         (nav ? serverNav({ service: 'codes', name: 'OpenVibe.Codes', links }) : '<div id="navbar-mount"></div>') +
@@ -358,6 +360,67 @@ const cases = {
         assert.equal(await p.evaluate('document.querySelectorAll(".ovdk-msg").length'), 0, 'a late page is not drawn');
         await wait(150);
         assert.equal(state.reads.length, 3, 'a late page is not read');
+    },
+    'an edit that comes while the older page is on its way is drawn with that page': async (p) => {
+        state.rows = ids.slice(0, 120).map(row);
+        // Message 20 was edited twice; the page carries the later edit, the socket only brings the earlier one late.
+        state.rows[19] = { ...row(20), message: 'Page edit of 20', edited_at: '2026-12-31 12:00:00' };
+        await openDock(p);
+        await until(() => state.reads.length === 1, 'the newest page read');
+        await dom(p, 'sockets.length === 1 && typeof sockets[0].onmessage === "function"', "Chat's edit socket");
+        const edit = (id, message, at) => p.evaluate('sockets.at(-1).onmessage({data:' + JSON.stringify(JSON.stringify({ type: 'dm_edited', conversation_id: 11, message: { id, message, edited_at: at } })) + '})');
+        const text = (id) => p.evaluate('(()=>{const t=document.querySelector(".ovdk-msg[data-id=\x27' + id + '\x27] .ovdk-text");if(!t) return null;const c=t.cloneNode(true),e=c.querySelector(".ovdk-edited");if(e) e.remove();return [c.textContent, !!e];})()');
+        // Chat answers the page of 21–70 before message 70 is edited; the edit reaches the Dock before that answer.
+        const held = { hold: true };
+        state.nextGets.push(held);
+        await click(p, '.ovdk-older');
+        await until(() => held.release, 'the older page asked');
+        await edit(70, 'old', '2026-12-31 09:00:00');
+        await edit(70, 'new', '2026-12-31 10:00:00');
+        await edit(70, 'older than new', '2026-12-31 09:30:00');
+        await settleResponse(p, held.release);
+        await dom(p, 'document.querySelectorAll(".ovdk-msg").length === 100', 'the older page drawn');
+        assert.deepEqual(await text(70), ['new', true], 'the latest edit that came while the page was held is drawn, marked');
+        assert.deepEqual(await text(69), ['Ordinary message 69', false], 'the others are as Chat sent them');
+        // Polls after 120 never fetch 70 again, so nothing else would have put it right.
+        state.rows.push(row(121));
+        await step(p);
+        await dom(p, '!!document.querySelector(".ovdk-msg[data-id=\x27121\x27]")', 'the next poll drawn');
+        assert.deepEqual(await text(70), ['new', true]);
+        // Once drawn, an edit shows at once.
+        await edit(69, 'Edited after draw', '2026-12-31 10:00:00');
+        assert.deepEqual(await text(69), ['Edited after draw', true]);
+        // The page's own later version wins over an earlier edit held for it.
+        const second = { hold: true };
+        state.nextGets.push(second);
+        await click(p, '.ovdk-older');
+        await until(() => second.release, 'the oldest page asked');
+        await edit(20, 'Socket edit of 20', '2026-12-31 11:00:00');
+        await settleResponse(p, second.release);
+        await dom(p, 'document.querySelectorAll(".ovdk-msg").length === 121', 'the oldest page drawn');
+        assert.deepEqual(await text(20), ['Page edit of 20', true], 'the page carries a later edit than the one held');
+        // An edit held for a page that answers after the view left goes with it: the conversation opened again is Chat's.
+        state.rows = ids.slice(0, 120).map(row);
+        const reopen = async (n) => {
+            const reads = state.reads.length;
+            await opened(p, 0);
+            await until(() => state.reads.length === reads + 1, 'the conversation read again');
+            await dom(p, 'sockets.length === ' + n + ' && typeof sockets[' + (n - 1) + '].onmessage === "function"', 'the new view\x27s edit socket');
+        };
+        await click(p, '.ovdk-back'); await reopen(2);
+        const late = { hold: true };
+        state.nextGets.push(late);
+        await click(p, '.ovdk-older');
+        await until(() => late.release, 'the older page asked');
+        await edit(70, 'Edit for the old view', '2026-12-31 13:00:00');
+        await click(p, '.ovdk-back');
+        await dom(p, 'document.querySelectorAll(".ovdk-chat").length === 2', 'back on the list');
+        await settleResponse(p, late.release);
+        assert.equal(await p.evaluate('document.querySelectorAll(".ovdk-msg").length'), 0, 'a late page is not drawn');
+        await reopen(3);
+        await click(p, '.ovdk-older');
+        await dom(p, 'document.querySelectorAll(".ovdk-msg").length === 100', 'the older page drawn again');
+        assert.deepEqual(await text(70), ['Ordinary message 70', false], 'an edit held by a view that left is not drawn in the next one');
     },
     'batch 501, never the unread tail': async (p) => {
         state.rows = ids.slice(0, 50).map(row);

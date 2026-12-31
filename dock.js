@@ -1459,11 +1459,13 @@
     }
     /** An edit arrived (mine, saved here, or another of my devices'): the words in place, marked, the card again. */
     function applyEdit(view, m) {
-        if (!chatActive(view)) return;
-        const { list } = view;
-        const old = view.msgs.find((x) => Number(x.id) === Number(m && m.id));
-        const li = old && list.querySelector(`[data-id="${Number(m.id)}"]`);
-        if (!li || !m.edited_at || (old.edited_at && old.edited_at >= m.edited_at)) return;
+        if (!chatActive(view) || !m || !m.edited_at) return;
+        const { list } = view, id = Number(m.id);
+        const old = view.msgs.find((x) => Number(x.id) === id);
+        const li = old && list.querySelector(`[data-id="${id}"]`);
+        // Not drawn yet, while the page above is on its way: its answer may predate this edit, so the latest one waits for it.
+        if (!li) { const held = view.heldEdits, was = held && held.get(id); if (held && id < view.first && (!was || was.edited_at < m.edited_at)) held.set(id, m); return; }
+        if (old.edited_at && old.edited_at >= m.edited_at) return;
         Object.assign(old, { message: m.message, card: m.card, mentions: m.mentions, edited_at: m.edited_at });
         const words = li.querySelector('.ovdk-text');
         words.textContent = ''; ovMentionText(words, String(m.message || ''), m.mentions); words.append(editedMark(m.edited_at));
@@ -1767,20 +1769,22 @@
         const { list, scroll, older } = view;
         if (!view.more || view.olderBusy || !view.first || !chatActive(view)) return;
         view.olderBusy = true; older.disabled = true; older.textContent = 'Loading…';
-        const before = view.first;
+        const before = view.first, edits = view.heldEdits = new Map();
         let got = null;
         try { const b = await request(`/messages?limit=50&before=${before}`, { cache: 'no-store' }); if (b && Array.isArray(b.messages)) got = b; }
         catch { /* the button stays to try again */ }
-        view.olderBusy = false;
+        view.olderBusy = false; view.heldEdits = null;
         if (!chatActive(view)) return;
         older.disabled = false;
         if (!got) { older.textContent = 'Older messages did not load. Try again.'; return; }
         older.textContent = 'Older messages';
         const h0 = scroll.scrollHeight, t0 = scroll.scrollTop;
         const frag = document.createDocumentFragment(), add = [];
-        for (const m of oldestFirst(got.messages)) {
-            const id = msgId(m);
+        for (const row of oldestFirst(got.messages)) {
+            const id = msgId(row), e = edits.get(id);
             if (!Number.isSafeInteger(id) || id <= 0 || id >= before || view.seen.has(id)) continue;
+            // An edit that came while this page was on its way, unless the page already carries it (or a later one).
+            const m = e && (!row.edited_at || row.edited_at < e.edited_at) ? { ...row, message: e.message, card: e.card, mentions: e.mentions, edited_at: e.edited_at } : row;
             const prev = add[add.length - 1];
             if (sentAt(m) && (!prev || !sameDay(sentAt(m), sentAt(prev)))) frag.append(dayLine(sentAt(m)));
             frag.append(bubble(m, prev));
