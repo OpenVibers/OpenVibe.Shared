@@ -1,0 +1,144 @@
+'use strict';
+/**
+ * One run over the estate asks the shared Network MCP server once, not once per host: the Network server allows
+ * 60 requests a minute, and 55 hosts × 3 MCP requests went far over it. checkHosts (and checkHost with one
+ * mcpProbes Map) reuse the answer per endpoint; two hosts at once share the probe in flight; a failure is
+ * reused as a failure; and a host whose trust differs for an origin that exchange met is probed for itself.
+ */
+const assert = require('node:assert/strict');
+const { checkHost, checkHosts } = require('../agent-check');
+
+const NETWORK = 'https://openvibe.network';
+const res = (status, { type = 'text/plain', body = '', headers = {} } = {}) => ({
+    status, headers: { 'content-type': type, ...headers }, text: async () => body,
+});
+const json = (body) => res(200, { type: 'application/json', body: JSON.stringify(body) });
+const init = { protocolVersion: '2025-03-26', serverInfo: { name: 'network', version: '1' }, capabilities: { tools: {} } };
+
+/** Every host points its MCP card at `endpoint`; `server(url, rpc)` answers the MCP POSTs, which are counted. */
+function estate({ endpoint = NETWORK + '/mcp', server, delay = 0 } = {}) {
+    const posts = [];
+    const fetch = async (url, opts = {}) => {
+        const u = new URL(url);
+        if ((opts.method || 'GET') === 'POST') {
+            const rpc = JSON.parse(opts.body);
+            posts.push(u.origin + ' ' + rpc.method);
+            if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
+            if (server) return server(u, rpc);
+            if (rpc.method === 'initialize') return json({ jsonrpc: '2.0', id: rpc.id, result: init });
+            if (rpc.method === 'notifications/initialized') return res(202);
+            if (rpc.method === 'tools/list') return json({ jsonrpc: '2.0', id: rpc.id, result: { tools: [{ name: 'search', inputSchema: { type: 'object' } }] } });
+            throw new Error('no tool is ever invoked');
+        }
+        if (u.pathname === '/.well-known/mcp.json') return json({ servers: [{ url: typeof endpoint === 'function' ? endpoint(u) : endpoint }] });
+        return res(404);
+    };
+    return { fetch, posts };
+}
+const mcpRows = (report) => report.rows.filter((r) => r.item.startsWith('mcp')).map((r) => `${r.item} ${r.ok ? 'ok' : 'FAIL'}`);
+const HOSTS = ['openvibe.tools', 'openvibe.chat', 'openvibe.games'];
+const approvedOrigins = [NETWORK];
+
+(async () => {
+    // Today, without a run: each host asks the shared server again — 3 requests a host.
+    {
+        const e = estate();
+        for (const host of HOSTS) await checkHost(host, { fetch: e.fetch, approvedOrigins });
+        assert.equal(e.posts.length, 9, 'checkHost alone still probes per host');
+    }
+
+    // One run: the shared server is asked once, every host gets its own copy of the same passing rows.
+    {
+        const e = estate();
+        const reports = await checkHosts(HOSTS, { fetch: e.fetch, approvedOrigins });
+        assert.deepEqual(e.posts, [NETWORK + ' initialize', NETWORK + ' notifications/initialized', NETWORK + ' tools/list'],
+            'the shared MCP server hears one handshake for the whole run');
+        for (const report of reports) assert.deepEqual(mcpRows(report), ['mcp ok', 'mcp-tools ok'], report.host + ' reports the shared server');
+        reports[0].rows.find((r) => r.item === 'mcp').ok = false;
+        assert.equal(reports[1].rows.find((r) => r.item === 'mcp').ok, true, 'a report\'s rows are its own, not shared objects');
+        assert.deepEqual(reports.map((r) => r.host), HOSTS, 'reports come back in host order');
+    }
+
+    // A full estate run stays under 60 requests a minute to the shared server.
+    {
+        const e = estate();
+        const many = Array.from({ length: 55 }, (_, i) => `site${i}.example`);
+        await checkHosts(many, { fetch: e.fetch, approvedOrigins });
+        assert.equal(e.posts.length, 3, '55 hosts, one handshake');
+    }
+
+    // Two hosts at once with one Map share the probe in flight instead of both sending it.
+    {
+        const e = estate({ delay: 20 });
+        const mcpProbes = new Map();
+        const reports = await Promise.all(HOSTS.map((host) => checkHost(host, { fetch: e.fetch, approvedOrigins, mcpProbes })));
+        assert.equal(e.posts.length, 3, 'concurrent hosts share one in-flight handshake');
+        for (const report of reports) assert.deepEqual(mcpRows(report), ['mcp ok', 'mcp-tools ok']);
+    }
+
+    // A refusal is reused as a refusal, never as a pass, and the limit is not hit again by every host.
+    {
+        const e = estate({ server: () => res(429, { body: 'slow down' }) });
+        const reports = await checkHosts(HOSTS, { fetch: e.fetch, approvedOrigins });
+        assert.equal(e.posts.length, 1, 'a limited server is asked once');
+        for (const report of reports) {
+            assert.deepEqual(mcpRows(report), ['mcp FAIL', 'mcp-tools FAIL'], report.host + ' reports the failure');
+            assert.ok(report.missing.includes('mcp'));
+        }
+    }
+
+    // A probe that throws fails its rows for every host of the run; it does not crash the run.
+    {
+        const e = estate({ server: () => { throw new Error('socket hang up'); } });
+        const reports = await checkHosts(HOSTS, { fetch: e.fetch, approvedOrigins });
+        for (const report of reports) assert.deepEqual(mcpRows(report), ['mcp FAIL', 'mcp-tools FAIL']);
+    }
+
+    // Trust differs: the shared server moves its endpoint to another origin with a 307.
+    const moving = () => estate({
+        server: (u, rpc) => u.origin === NETWORK ? res(307, { headers: { location: 'https://mcp.openvibe.network/mcp' } })
+            : rpc.method === 'initialize' ? json({ jsonrpc: '2.0', id: rpc.id, result: init })
+            : rpc.method === 'notifications/initialized' ? res(202)
+            : json({ jsonrpc: '2.0', id: rpc.id, result: { tools: [] } }),
+    });
+    {
+        // The first host does not trust the new origin and fails; the second does and must not inherit that refusal.
+        const e = moving();
+        const mcpProbes = new Map();
+        const strict = await checkHost('openvibe.tools', { fetch: e.fetch, approvedOrigins, mcpProbes });
+        assert.deepEqual(mcpRows(strict), ['mcp FAIL', 'mcp-tools FAIL'], 'a redirect to an unapproved origin is refused');
+        const wide = await checkHost('openvibe.chat', { fetch: e.fetch, approvedOrigins: [NETWORK, 'https://mcp.openvibe.network'], mcpProbes });
+        assert.deepEqual(mcpRows(wide), ['mcp ok', 'mcp-tools ok'], 'a host that trusts the new origin is probed for itself');
+    }
+    {
+        // The other way round: a pass reached through an origin the next host does not trust is not reused for it.
+        const e = moving();
+        const mcpProbes = new Map();
+        const wide = await checkHost('openvibe.chat', { fetch: e.fetch, approvedOrigins: [NETWORK, 'https://mcp.openvibe.network'], mcpProbes });
+        assert.deepEqual(mcpRows(wide), ['mcp ok', 'mcp-tools ok']);
+        const strict = await checkHost('openvibe.tools', { fetch: e.fetch, approvedOrigins, mcpProbes });
+        assert.deepEqual(mcpRows(strict), ['mcp FAIL', 'mcp-tools FAIL'], 'a pass through an untrusted origin is not handed on');
+        const before = e.posts.length;
+        const again = await checkHost('openvibe.games', { fetch: e.fetch, approvedOrigins: [NETWORK, 'https://mcp.openvibe.network'], mcpProbes });
+        assert.deepEqual(mcpRows(again), ['mcp ok', 'mcp-tools ok']);
+        assert.equal(e.posts.length, before, 'the third host, trusting alike, reuses the first answer');
+    }
+
+    // Each host's own endpoint is its own probe.
+    {
+        const e = estate({ endpoint: (u) => u.origin + '/mcp' });
+        await checkHosts(HOSTS, { fetch: e.fetch });
+        assert.equal(e.posts.length, 9, 'different servers are each asked');
+    }
+
+    // A host that does not advertise MCP, or a run with mcp: false, asks nothing.
+    {
+        const e = estate();
+        await checkHosts(HOSTS, { fetch: e.fetch, approvedOrigins, mcp: false });
+        assert.equal(e.posts.length, 0);
+    }
+
+    await assert.rejects(checkHost('openvibe.tools', { fetch: estate().fetch, mcpProbes: {} }), /mcpProbes must be a Map/);
+    await assert.rejects(checkHosts('openvibe.tools', { fetch: estate().fetch }), /list of hosts/);
+    console.log('agent-check-run: ok');
+})().catch((error) => { console.error(error); process.exit(1); });
