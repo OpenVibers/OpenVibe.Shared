@@ -40,8 +40,11 @@ const own = document.createElement('div'); own.className = 'chat-msg'; root.appe
 const { actions } = require('../messages');
 assert.strictEqual(actions(own, ['reply', 'edit'], { mine: false }).children.length, 1);
 assert.strictEqual(actions(own, ['edit'], { mine: false }), null, 'nothing to offer: no cluster');
-// The CSS: absolute, hidden until asked for, thumb-sized without hover.
+// The CSS: absolute, out of sight until asked for, thumb-sized without hover. Out of sight is not display: none: a
+// button that is not displayed takes no focus, so a keyboard could never Tab to Reply and :focus-within never showed it.
 const css = require('fs').readFileSync(require('path').join(__dirname, '..', 'messages.css'), 'utf8');
-assert.match(css, /\.ovm-actions \{ position: absolute;[^}]*display: none;/);
+assert.match(css, /\.ovm-actions \{ position: absolute;[^}]*opacity: 0; pointer-events: none;/);
+assert.doesNotMatch(css, /\.ovm-actions \{[^}]*(?:display: none|visibility: hidden)/, 'a hidden cluster can still be reached by Tab');
+assert.match(css, /\.ovm-has-actions:focus-within > \.ovm-actions[^{]*\{ opacity: 1; pointer-events: auto; \}/, 'its focus shows it');
 assert.match(css, /@media \(hover: none\) \{[\s\S]{0,300}\.ovm-act \{ width: 44px; height: 40px;/);
 console.log('messages: room and bubbles, groups, dates, links and profile picture ok; actions in one cluster; edited after the words');
