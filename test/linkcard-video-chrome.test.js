@@ -169,6 +169,8 @@ const LOOK = `(() => {
                 await press(p, '#m1 .ovlc-more', true);
                 await press(p, '#m1 .ovlc-more', true);
                 await press(p, '#m1 .ovlc-more', true);
+                // Closing is told the same way, one frame later (12-31: red on #1448 and once of two runs here).
+                await p.evaluate('new Promise((r) => requestAnimationFrame(() => setTimeout(() => r(1), 0)))');
                 const closed = await p.evaluate("({ h: Math.round(document.querySelector('#m1 .ovlc').getBoundingClientRect().height), about: !!document.querySelector('#m1 .ovlc-about'), expanded: document.querySelector('#m1 .ovlc-more').getAttribute('aria-expanded'), asked: window.__asked, sizes: window.__sizes })");
                 assert.deepStrictEqual([closed.h, closed.about, closed.expanded, closed.asked], [before, false, 'false', 1], `closing gives the height back, asked once: ${JSON.stringify(closed)}`);
                 assert.ok(closed.sizes.some((x) => x < 0), 'the page heard it shrink');
