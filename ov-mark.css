@@ -46,7 +46,7 @@ html[data-ov-season-mark=halloween] .ov-mark .sh,html[data-ov-season-mark=winter
 .ov-mark .sks{fill:none;stroke:#b8a27a;stroke-width:2.6;stroke-linecap:round}
 .ov-mark .sk,.ov-mark .skd{fill:#ffd76a;transform-box:fill-box;transform-origin:center}
 html[data-ov-season-mark] .ov-mark[data-ovm-intro] .sk,.ov-mark[data-ovm-flourish] .sk,.ov-mark[data-ovm-flourish] .skd{animation:ovmSpark .5s ease-in-out .5s 3}
-html[data-ov-motion=reduced] .ov-mark .sny *{animation:none!important}
+html[data-ov-motion=reduced] .ov-mark .sny *{animation-duration:9s!important}
 /* Hover and focus: the V leans back and the O hops. */
 a:hover>.ov-mark:not([data-state]) .vg,button:hover>.ov-mark:not([data-state]) .vg,.ov-mark:not([data-state]):hover .vg,a:focus-visible>.ov-mark:not([data-state]) .vg{animation:ovmLean .62s ease-out 1}
 a:hover>.ov-mark:not([data-state]) .og,button:hover>.ov-mark:not([data-state]) .og,.ov-mark:not([data-state]):hover .og,a:focus-visible>.ov-mark:not([data-state]) .og{animation:ovmHopO .62s ease-out 1}

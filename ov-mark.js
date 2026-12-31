@@ -57,7 +57,7 @@
  * shows for a moment where the site's name is, said once to screen readers. Once per site on a device (localStorage is
  * per origin, like the day's drift: somebody on two of our sites that day meets it on each, by design, with nothing sent
  * anywhere to count it). Somebody who comes later on 01-01 (or whose device slept over midnight) gets three small bursts
- * and the words for screen readers only. Calm: no bursts but the day's three slow sparks, a still sparkler, the words.
+ * and the words for screen readers only. Calm: no bursts but the day's three slow sparks, a slow sparkler, the words.
  * Motion off: the mark and the words. Never in a frame, in full screen, on a pop-out, embed, overlay or studio page, or
  * in OBS. Seasonal themes off: none of it.
  */

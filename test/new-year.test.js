@@ -76,7 +76,7 @@ function page({ start, width = 390, season = 'new-year', motion = '', local = st
     assert.match(CSS, /html\[data-ov-season-mark=new-year\] \.ov-mark \.sny\{display:inline\}/);
     assert.match(CSS, /\.ov-mark \.sh,\.ov-mark \.sw2,\.ov-mark \.sny\{display:none\}/);
     assert.doesNotMatch(CSS, /data-ov-season-mark=new-year\][^{]*\.sw2/, 'no snow cap at New Year');
-    assert.match(CSS, /html\[data-ov-motion=reduced\] \.ov-mark \.sny \*\{animation:none!important\}/, 'Calm: the sparkler stands still');
+    assert.match(CSS, /html\[data-ov-motion=reduced\] \.ov-mark \.sny \*\{animation-duration:9s!important\}/, 'Calm: the sparkler glimmers slowly (only Off stops motion: test/motion-setting.test.js)');
     for (const k of ['ovmSpark', 'ovmNy']) {
         const body = new RegExp(`@keyframes ${k}\\{(.*?)\\}\\}`).exec(CSS)[1];
         assert.doesNotMatch(body.replace(/transform|opacity/g, ''), /[a-z-]+:/, `${k} moves only transform and opacity`);
