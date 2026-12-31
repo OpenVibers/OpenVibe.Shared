@@ -149,6 +149,52 @@ assert.deepStrictEqual([...mixedList.children].map((r) => r.getAttribute('data-i
 const got = [];
 M.adopt(mixedList, { messages: mixed, me: 1, actions: ['reply', 'edit', 'delete'], onAction: (a, m) => got.push(`${a}:${m.username}`) });
 assert.deepStrictEqual([...mixedList.querySelectorAll('.ovm-act')].map((b) => b.dataset.action), [], 'an unmatched line offers nothing');
+// adopt() with ids that disagree with the printed lines. 7 and "7" are one id: the last won, so the deleted line got the
+// live message's reply, edit and delete (yours) and called back with the live message. Now an id two messages share
+// names neither, a line printed as deleted offers nothing, and an adopt() again clears what the last one added.
+const ACT = ['reply', 'edit', 'delete'];
+const acts = (list) => [...list.children].map((r) => [...r.querySelectorAll(':scope > .ovm-actions > .ovm-act')].map((b) => b.dataset.action).join(','));
+const twin = [{ id: 7, username: 'me', user_id: 1, message: 'gone', is_deleted: true }, { id: '7', username: 'me', user_id: 1, message: 'live' }];
+host.innerHTML = server.listHtml(twin);
+const twinList = host.firstElementChild;
+assert.deepStrictEqual([...twinList.children].map((r) => [r.getAttribute('data-id'), r.classList.contains('is-deleted')]), [['7', true], ['7', false]]);
+const twinGot = [];
+M.adopt(twinList, { messages: twin, me: 1, actions: ACT, onAction: (a, m) => twinGot.push(`${a}:${m.message}`) });
+assert.deepStrictEqual(acts(twinList), ['', ''], 'an id two messages share is matched to neither line');
+const tomb = [{ id: 8, username: 'me', user_id: 1, message: 'x', deleted_at: '2026-12-30 18:00:00' }];
+host.innerHTML = server.listHtml(tomb);
+const tombList = host.firstElementChild;
+M.adopt(tombList, { messages: [{ id: 8, username: 'me', user_id: 1, message: 'x' }], me: 1, actions: ACT });
+assert.deepStrictEqual(acts(tombList), [''], 'a line printed as deleted offers nothing, whatever the message says');
+const again = [{ id: 9, username: 'me', user_id: 1, message: 'mine' }, { id: 10, username: 'bob', user_id: 5, message: 'bob\'s' }];
+host.innerHTML = server.listHtml(again);
+const againList = host.firstElementChild;
+M.adopt(againList, { messages: again, me: 1, actions: ACT });
+assert.deepStrictEqual(acts(againList), ['reply,edit,delete', 'reply'], 'first adopt: the actions');
+againList.firstElementChild.classList.add('is-acting');
+M.adopt(againList, { messages: [{ ...again[0], is_deleted: true }, again[1]], me: 1, actions: ACT });
+assert.deepStrictEqual(acts(againList), ['', 'reply'], 'adopt again after a deletion: the deleted line\'s buttons go');
+assert.ok(!againList.firstElementChild.classList.contains('ovm-has-actions') && !againList.firstElementChild.classList.contains('is-acting'), 'and its open state');
+M.adopt(againList, { messages: again, me: 1, actions: ACT });
+M.adopt(againList, { messages: [], me: 1, actions: ACT });
+assert.deepStrictEqual(acts(againList), ['', ''], 'adopt again with no messages: no stale buttons');
+M.adopt(againList, { messages: again, me: 1, actions: ACT });
+M.adopt(againList, { messages: again, me: 1, actions: [] });
+assert.deepStrictEqual(acts(againList), ['', ''], 'adopt again with no actions: none left');
+assert.strictEqual(againList.querySelectorAll('.ovm-actions').length, 0, 'not even an empty cluster');
+// roomRow() itself, a later line appended in a page (docs/message-row.md): it drew an empty .ovm-cards with
+// ov-linkcard.js loaded, while render() and the server drew the card. It draws the same cards now; a deleted line none.
+window.OVLinkCard = linkcard;
+const later = M.roomRow(cardMsg, { ...TIME });
+assert.deepStrictEqual([...later.querySelectorAll(':scope > .ovm-cards > .ovlc .ovlc-title')].map((a) => a.textContent), ['Story 1', 'Story 2', 'Story 3'], 'a line roomRow() draws has its cards');
+const drawn = document.createElement('ol');
+M.render(drawn, { messages: [cardMsg], ...TIME });
+assert.strictEqual(later.outerHTML, drawn.firstElementChild.outerHTML, 'the same line render() draws, cards and all');
+const cardsOf = (r) => [...r.querySelectorAll('.ovm-cards > .ovlc')].map((c) => [c.className, c.getAttribute('data-kind'), c.querySelector('.ovlc-title').getAttribute('href'), c.textContent]);
+assert.deepStrictEqual(cardsOf(later), cardsOf(one(cardMsg)), 'and the server\'s cards');
+assert.ok(!M.roomRow({ ...cardMsg, is_deleted: true }, { ...TIME }).querySelector('.ovm-cards'), 'a deleted line: no cards');
+assert.ok(!M.roomRow({ ...cardMsg, embeds: [{ url: 'javascript:alert(1)', title: 'bad' }] }, { ...TIME }).querySelector('.ovm-cards'), 'no card to draw: no empty box');
+delete window.OVLinkCard;
 // The takeover in docs/message-row.md loads brands.js, so a line render() draws later wears the drawing the server's do.
 const doc = require('fs').readFileSync(require('path').join(__dirname, '..', 'docs', 'message-row.md'), 'utf8');
 assert.match(doc.split('## Taking it over in the page')[1], /`brands\.js`/, 'the takeover loads brands.js');

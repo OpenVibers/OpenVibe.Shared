@@ -52,4 +52,8 @@ OVMessages.adopt(document.querySelector('.ovm-messages'), { messages, me, action
 ```
 
 `adopt()` adds the action cluster (it floats, so no line moves), a tap to show it on a phone, and each name's effect.
-It never draws a line again. New lines that come later are drawn with `render()` or `roomRow()`, so they look the same.
+It never draws a line again. A line is matched to its message by its id alone: a line printed as deleted, or whose id
+two messages share (`7` and `"7"` are one id), gets no actions, and `adopt()` run again with new messages first takes
+away what it added before. The buttons are out of sight, not gone: Tab reaches them, and their focus shows them.
+New lines that come later are drawn with `render()` or `roomRow()` (with its cards from `ov-linkcard.js`), so they look
+the same.

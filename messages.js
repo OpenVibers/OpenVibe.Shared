@@ -270,22 +270,26 @@ function roomRow(message, { doc = document, emotes = null, brands = null, card =
     if (m.edited_at) edited(body, m.edited_at, { locale, timeZone });
     if (Array.isArray(m.embeds) && m.embeds.length) {
         const box = el('div', 'ovm-cards'); row.appendChild(box);
+        // A server hands its card's html(); in a page the line draws its cards as render() does (ov-linkcard.js).
         if (typeof card === 'function') { box.innerHTML = m.embeds.map((e) => card(e) || '').filter(Boolean).slice(0, 3).join(''); if (!box.childNodes.length) box.remove(); }
+        else ovmCards(box, m.embeds);
     }
     return row;
 }
 /** Takes over a list a server drew (messages-server.js): the actions, a tap, the cards and the names; no line is drawn again. */
 function adopt(root, { messages = [], me = null, actions: offer = null, onAction = null } = {}) {
     if (!root || !root.querySelectorAll) throw new TypeError('A message list element is required');
-    const byId = new Map(messages.map((m) => [ovmRowId(m), m]).filter(([id]) => id));
+    // An id two messages share (7 and "7" are one id) names neither: no line is matched to the wrong message.
+    const byId = new Map();
+    for (const m of Array.isArray(messages) ? messages : []) { const id = ovmRowId(m); if (id) byId.set(id, byId.has(id) ? null : m); }
     root.querySelectorAll(':scope > .ovm-room[data-id]').forEach((row) => {
-        const m = row.getAttribute('data-id') ? byId.get(row.getAttribute('data-id')) : null;
-        if (!m) return;
-        const box = row.querySelector(':scope > .ovm-cards');
-        if (box && !box.children.length) ovmCards(box, m.embeds);
-        if (m.is_deleted || m.deleted_at) return;
-        const mine = ovmMine(m, me), ids = typeof offer === 'function' ? offer(m, { mine }) : offer;
+        const id = row.getAttribute('data-id'), m = id ? byId.get(id) : null;
+        // A line printed as deleted, or a message that is now, offers nothing; an adopt() again starts from no actions.
+        const live = m && !row.classList.contains('is-deleted') && !(m.is_deleted || m.deleted_at);
+        if (live) { const box = row.querySelector(':scope > .ovm-cards'); if (box && !box.children.length) ovmCards(box, m.embeds); }
+        const mine = live && ovmMine(m, me), ids = !live ? null : typeof offer === 'function' ? offer(m, { mine }) : offer;
         if (ids && ids.length) actions(row, ids, { onAction, message: m, mine });
+        else { const old = row.querySelector(':scope > .ovm-actions'); if (old) old.remove(); row.classList.remove('ovm-has-actions', 'is-acting'); }
     });
     if (typeof window !== 'undefined' && window.OVLinkCard) window.OVLinkCard.watch(root);
     if (offer) tapToAct(root);
@@ -307,7 +311,6 @@ function render(root, { messages = [], view = 'room', me = null, now = new Date(
         const same = previous && sender && sender === previous.sender && stamp && previous.stamp && stamp - previous.stamp >= 0 && stamp - previous.stamp <= 180000;
         if (view === 'room') {
             const row = roomRow(message, { doc: root.ownerDocument, emotes: emoteMap, locale, timeZone }); root.appendChild(row);
-            const box = row.querySelector(':scope > .ovm-cards'); if (box) ovmCards(box, message.embeds);
             const ids = row.classList.contains('is-deleted') ? null : typeof offer === 'function' ? offer(message, { mine }) : offer;
             if (ids && ids.length) actions(row, ids, { onAction, message, mine });
         } else {

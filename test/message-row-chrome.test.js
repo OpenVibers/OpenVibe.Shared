@@ -88,6 +88,21 @@ const wait = (page, expr) => h.eventually(async () => assert.ok(await page.evalu
             assert.equal(after.overflow, false, `${label}: no sideways scroll after the script`);
             assert.ok(after.shift <= 0.001, `${label}: no layout shift (${after.shift})`);
             assert.equal(await page.evaluate("document.querySelectorAll('main > .ovm-messages .ovm-actions').length"), 28, `${label}: every line but the deleted and the hostile id has its actions`);
+            // A keyboard reaches Reply: the cluster was display: none until hover or focus-within, and no line takes focus, so
+            // Tab passed every line's actions by. Tab from the top of the page lands on the first line's Reply, which shows.
+            await page.evaluate('document.activeElement && document.activeElement.blur(); scrollTo(0, 0)');
+            let focused = '';
+            for (let i = 0; i < 6 && !focused; i++) {
+                for (const type of ['keyDown', 'keyUp']) await page.send('Input.dispatchKeyEvent', { type, key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
+                focused = await page.evaluate("document.activeElement && document.activeElement.matches('.ovm-act') ? document.activeElement.closest('li').dataset.id + ':' + document.activeElement.dataset.action : ''");
+            }
+            assert.equal(focused, '1:reply', `${label}: Tab lands on the first line's Reply`);
+            const shown = await page.evaluate("(()=>{const b=document.activeElement,r=b.getBoundingClientRect();return {opacity:getComputedStyle(b.parentNode).opacity,hit:document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)?.closest('.ovm-act')===b,w:r.width}})()");
+            assert.deepEqual(shown, { opacity: '1', hit: true, w: shown.w }, `${label}: the focused Reply is shown and takes a press`);
+            assert.ok(shown.w >= 28, `${label}: Reply is its full size`);
+            const unseen = await page.evaluate("(()=>{const box=document.querySelector('li[data-id=\"5\"] > .ovm-actions'),r=box.getBoundingClientRect();return [getComputedStyle(box).opacity,document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)?.closest('.ovm-actions')===box]})()");
+            assert.deepEqual(unseen, ['0', false], `${label}: another line's actions stay out of sight and out of the way`);
+            await page.evaluate('document.activeElement.blur()');
             if (width < 768) {
                 await page.evaluate("document.querySelector('main > .ovm-messages > li[data-id=\"17\"] .ovm-room-text').click()");
                 const sizes = await page.evaluate("[...document.querySelectorAll('li[data-id=\"17\"] .ovm-act')].map((b)=>{const r=b.getBoundingClientRect();return [r.width,r.height]})");
