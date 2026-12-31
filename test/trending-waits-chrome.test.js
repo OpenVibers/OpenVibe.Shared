@@ -206,7 +206,16 @@ async function spaced(browser, base, k) {
 
 // Chips opened while the list was on its way (clicked before the load, typed in and cleared) are drawn again once it is
 // here: the page's heading, then the site's trending. Before, "On this page" stood alone until the box was focused again.
-async function lateChips(browser, base) {
+// late-list-focused-chip (review of 3912a34f): someone already on a chip (ArrowDown) when the list arrives keeps it, and
+// Enter takes it ('enter'); back in the box (ArrowUp) the chips are drawn again with the list ('back'). Without the keys,
+// the chips are drawn again at once.
+const KEY = { ArrowDown: 40, ArrowUp: 38, Enter: 13, Backspace: 8 };
+const press = async (p, key) => {
+    await p.send('Input.dispatchKeyEvent', { type: 'keyDown', key, code: key, windowsVirtualKeyCode: KEY[key], ...(key === 'Enter' ? { text: '\r' } : {}) });
+    await p.send('Input.dispatchKeyEvent', { type: 'keyUp', key, code: key, windowsVirtualKeyCode: KEY[key] });
+};
+const FOCUS = "(() => { const a = document.activeElement; return { on: a && a.classList.contains('ovt-chip') ? a.textContent : a && a.id, value: document.getElementById('q').value }; })()";
+async function lateChips(browser, base, then) {
     held = [];
     const { p, ctx } = await lookPage(browser, base, 'late');
     try {
@@ -215,13 +224,40 @@ async function lateChips(browser, base) {
         await p.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: at.x, y: at.y, button: 'left', clickCount: 1 });
         await h.eventually(async () => { if (!held || !held.length) throw new Error('not asked yet'); }, { timeout: 3000 });
         await p.send('Input.insertText', { text: 'a' });
-        await p.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Backspace', code: 'Backspace', windowsVirtualKeyCode: 8 });
-        await p.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Backspace', code: 'Backspace', windowsVirtualKeyCode: 8 });
+        await press(p, 'Backspace');
         let s;
         await h.eventually(async () => { s = await p.evaluate(STATE); if (!s.chips.length) throw new Error(`no chips ${JSON.stringify(s)}`); }, { timeout: 3000 });
         assert.deepStrictEqual(s.chips, ['Cozy art streams'], `while the list is on its way, the page's heading alone (${JSON.stringify(s)})`);
+        if (then) {
+            await press(p, 'ArrowDown');
+            assert.strictEqual((await p.evaluate(FOCUS)).on, 'Cozy art streams', 'ArrowDown moves onto the heading\'s chip');
+        }
         const waiting = held; held = null;
         for (const res of waiting) { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ trending: LIST.map((query) => ({ query })) })); }
+        if (then) {
+            // The list's arrival is seen by the box (its line is drawn), and the chip someone is on is still there, focused.
+            await h.eventually(async () => { s = await p.evaluate(STATE); if (!s.shown) throw new Error('list not here yet'); }, { timeout: 3000 });
+            await p.evaluate('new Promise((ok) => setTimeout(ok, 0))');
+            s = await p.evaluate(STATE);
+            const f = await p.evaluate(FOCUS);
+            assert.deepStrictEqual([s.chips, f.on], [['Cozy art streams'], 'Cozy art streams'], `late-list-focused-chip: the list arrived, the focused chip stays (${JSON.stringify({ s, f })})`);
+            if (then === 'enter') {
+                await press(p, 'Enter');
+                const t = await p.evaluate(FOCUS), open = await p.evaluate("document.querySelectorAll('.ovt-chips').length");
+                // Taken as a click takes it: the box searches, and opens nothing under it (no deep dive, no chips).
+                assert.deepStrictEqual([t.on, t.value, open], ['q', 'Cozy art streams', 0], `late-list-focused-chip: Enter takes the chip (${JSON.stringify({ t, open })})`);
+                return 'a chip moved onto before the list arrived stays focused, and Enter takes it';
+            }
+            await press(p, 'ArrowUp');
+            s = await p.evaluate(STATE);
+            const b = await p.evaluate(FOCUS);
+            assert.deepStrictEqual([b.on, s.chips], ['q', ['Cozy art streams', ...LIST]], `late-list-focused-chip: back in the box, the chips are drawn with the list (${JSON.stringify({ s, b })})`);
+            // Detached while someone is on a chip: the chips go and the box gets its own words back, without an error.
+            await press(p, 'ArrowDown');
+            const d = await p.evaluate("(() => { const q = document.getElementById('q'), on = document.activeElement.textContent; let err = ''; try { OVTrending.detach(q); } catch (e) { err = e.name; } return { on, err, chips: document.querySelectorAll('.ovt-chips').length, placeholder: q.getAttribute('placeholder') }; })()");
+            assert.deepStrictEqual(d, { on: 'Cozy art streams', err: '', chips: 0, placeholder: 'Find a shop' }, `detached with a chip focused (${JSON.stringify(d)})`);
+            return 'a chip moved onto before the list arrived stays focused; back in the box, the chips are drawn with the list; detached from a chip, its words back';
+        }
         await h.eventually(async () => { s = await p.evaluate(STATE); if (s.chips.length < 2) throw new Error('old chips'); }, { timeout: 3000 }).catch(() => {});
         assert.deepStrictEqual(s.chips, ['Cozy art streams', ...LIST], `the list arrived: the chips are drawn again with it (${JSON.stringify(s)})`);
         return 'chips opened before the list are drawn again with it';
@@ -245,6 +281,8 @@ async function lateChips(browser, base) {
         report.push(await spaced(browser, base, 'ls'));
         report.push(await spaced(browser, base, 'ws'));
         report.push(await lateChips(browser, base));
+        report.push(await lateChips(browser, base, 'enter'));
+        report.push(await lateChips(browser, base, 'back'));
     } finally {
         await browser.close();
         server.close();

@@ -626,7 +626,7 @@
         const b = boxes.get(input);
         const items = b ? itemsOf(b) : [];
         if (!items.length || input.value || document.activeElement !== input || !chipsAllowed(input) || !interacted) { closeChips(); return; }
-        if (panel && panel.input === input && panel.kind !== 'dive') { placeChips(); return; }
+        if (panel && panel.input === input && panel.kind !== 'dive' && !panel.stale) { placeChips(); return; }
         closeChips();
         css();
         const el = document.createElement('div');
@@ -680,11 +680,15 @@
     }
     function closeChips() {
         if (!panel) return;
-        panel.el.remove();
+        // Let go of it first: a focused chip taken off the page fires its panel's focusout, which closes it again, and a
+        // second remove throws (review of 3912a34f: Enter on a chip threw and the box never got it).
+        const was = panel;
         panel = null;
+        was.el.remove();
     }
     /** A chip taken: the box gets it and searches (its form's submit, or Enter for a box without one). */
     function take(input, q) {
+        input.focus();   // a chip taken by its keys gives the focus back first, so the box does not take it for a fresh visit
         closeChips();
         input.value = q;
         taking = true;
@@ -844,7 +848,12 @@
                 show(input); rotate();
                 // Chips opened while the list was on its way (the box typed in and cleared) were drawn without it: they are
                 // drawn again with it (review of fa23f0f3: "Yours" stood alone, without Trending, until the box was refocused).
-                if (panel && panel.input === input && panel.kind === 'chips') closeChips();
+                // A chip someone moved onto with the keys stays where it is, still theirs to take, and the chips are drawn
+                // again when they come back to the box (review of 3912a34f: the focused chip was taken away with its panel).
+                if (panel && panel.input === input && panel.kind === 'chips') {
+                    if (panel.el.contains(document.activeElement)) panel.stale = true;
+                    else closeChips();
+                }
                 if (document.activeElement === input && !input.value) openChips(input);
             });
         };
