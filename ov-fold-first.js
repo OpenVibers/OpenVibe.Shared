@@ -13,7 +13,7 @@
     if (window.OVFold) return;
     var d = document.documentElement, path, R, B, waiting = new Map(), me = document.currentScript;
     // ov-fold.js by its content hash (scripts/sibling-revs.js).
-    const FOLD_REV = { 'ov-fold.js': 'a22d6875a84b' };
+    const FOLD_REV = { 'ov-fold.js': 'c09064497566' };
     // The roots and blocks of the path shown: a block is in a root or is its own (the footer). One in another block is part of that one.
     var at = function () {
         path = location.pathname;
