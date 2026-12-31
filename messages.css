@@ -35,15 +35,16 @@
 /* A message's actions: one cluster just above its right end (openvibe.design rule 138), on hover or focus on a computer,
    a tap on a phone; never in the words. "edited" is one quiet word after them. */
 .ovm-has-actions { position: relative; }
-.ovm-actions { position: absolute; bottom: calc(100% - 6px); right: 6px; z-index: 6; display: none; align-items: center; gap: 2px; padding: 2px; border: 1px solid var(--border, rgba(148, 163, 184, .22)); border-radius: 10px; background: var(--bg-card, #131c2e); box-shadow: 0 6px 18px rgba(0, 0, 0, .35); }
+.ovm-actions { position: absolute; bottom: calc(100% - 6px); right: 6px; z-index: 6; display: inline-flex; opacity: 0; pointer-events: none; align-items: center; gap: 2px; padding: 2px; border: 1px solid var(--border, rgba(148, 163, 184, .22)); border-radius: 10px; background: var(--bg-card, #131c2e); box-shadow: 0 6px 18px rgba(0, 0, 0, .35); }
 .ovm-messages > :first-child .ovm-actions, .ovm-messages > :first-child.ovm-has-actions > .ovm-actions { bottom: auto; top: calc(100% - 6px); }
-.ovm-has-actions:hover > .ovm-actions, .ovm-has-actions:focus-within > .ovm-actions, .ovm-has-actions.is-acting > .ovm-actions { display: inline-flex; }
+/* Out of sight, never out of reach: a key's Tab lands on a line's buttons, and its focus shows them. */
+.ovm-has-actions:hover > .ovm-actions, .ovm-has-actions:focus-within > .ovm-actions, .ovm-has-actions.is-acting > .ovm-actions { opacity: 1; pointer-events: auto; }
 .ovm-act { display: grid; place-items: center; width: 28px; height: 26px; padding: 0; border: 0; border-radius: 7px; background: transparent; color: var(--text-muted, #93a0b4); cursor: pointer; }
 .ovm-act:hover, .ovm-act:focus-visible { color: var(--text-primary, #e6edf7); background: color-mix(in srgb, var(--accent, #3b82f6) 22%, transparent); }
 .ovm-act:focus-visible { outline: 2px solid var(--accent-light, var(--accent, #60a5fa)); outline-offset: -2px; }
 .ovm-act-delete:hover { color: var(--danger-text, #fca5a5); background: color-mix(in srgb, #ef4444 20%, transparent); }
 @media (hover: none) {
-    .ovm-has-actions:hover:not(.is-acting):not(:focus-within) > .ovm-actions { display: none; }
+    .ovm-has-actions:hover:not(.is-acting):not(:focus-within) > .ovm-actions { opacity: 0; pointer-events: none; }
     .ovm-actions { right: 4px; border-radius: 12px; }
     .ovm-act { width: 44px; height: 40px; border-radius: 9px; }
     .ovm-act svg { width: 18px; height: 18px; }
@@ -65,6 +66,23 @@
 :root[data-theme-mode="light"] .ovm-room-author { color: var(--ov-author-color, hsl(var(--ovm-h, 215) 72% 36%)); }
 .ovm-room-author::after { content: ":"; margin-right: 6px; font-weight: 600; color: var(--text-muted, #93a0b4); }
 .ovm-room .ovm-avatar { display: none; }
+.ovm-room-author { unicode-bidi: isolate; }   /* a right-to-left name keeps its colon on the words' side */
+.ovm-room > .ovm-room-author.is-anon { font-weight: 650; color: var(--text-muted, #93a0b4); }
+.ovm-room-text a:not(.ovm-link) { color: inherit; font-weight: 650; text-underline-offset: 2px; }   /* a mention */
+/* The parts a server draws the same (messages-server.js, roomRow): the line it answers, the platform a relayed line
+   comes from, a rank, emotes at text height (no jump when their picture loads late), covered words, a deleted line. */
+.ovm-room .ovm-reply { margin: 0 0 1px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-muted, #93a0b4); opacity: 1; border-left-color: color-mix(in srgb, var(--accent, #3b82f6) 60%, transparent); }
+.ovm-reply-to { font-weight: 700; color: var(--text-secondary, #a8b3c4); }
+.ovm-from { display: inline-grid; place-items: center; min-width: 18px; height: 18px; margin-right: 5px; padding: 0 2px; border-radius: 5px; vertical-align: -.22em;
+    font-size: 10px; font-weight: 800; line-height: 1; color: var(--ovm-pc, var(--text-muted, #93a0b4)); background: color-mix(in srgb, var(--ovm-pc, var(--text-muted, #93a0b4)) 16%, transparent); }
+.ovm-from svg { width: 12px; height: 12px; fill: currentColor; }
+.ovm-rank { display: inline-block; margin-right: 6px; padding: 0 6px; border: 1px solid var(--border, rgba(148, 163, 184, .3)); border-radius: 999px; vertical-align: 1px;
+    font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--text-muted, #93a0b4); }
+.ovm-rank[data-rank="staff"] { color: var(--warning-text, #b45309); }
+.ovm-rank[data-rank="mod"] { color: var(--success-text, var(--success, #15803d)); }
+.ovm-room .ovem { height: 1.6em; width: auto; min-width: 1.6em; max-width: 4.8em; margin: -.25em .05em; vertical-align: middle; object-fit: contain; }
+.ovm-bar { border-radius: 2px; background: currentColor; letter-spacing: -.1em; }
+.ovm-deleted { color: var(--text-muted, #93a0b4); }
 
 /* The newest message arrives (only the last: a repaint never replays the whole list). */
 .ovm-group:last-child { animation: ovm-in .24s cubic-bezier(.2, .8, .2, 1) both; }
