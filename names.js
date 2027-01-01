@@ -232,7 +232,8 @@ fun: Yoyo wheel, Pinwheel wheel, Carousel wheel, Jigsaw cube, Giggle bubble, Whi
 
     /** Up to three names joined with a word that fits (the same first letter first), never a digit. */
     function near(wanted, taken) {
-        if (typeof wanted !== 'string' || !/^[A-Za-z0-9_]{3,20}$/.test(wanted)) return [];
+        // Any name a person may type (3 to 24, as usernames.js allows); a pair over 24 is skipped below.
+        if (typeof wanted !== 'string' || !/^[A-Za-z0-9_]{3,24}$/.test(wanted)) return [];
         const own = wanted[0].toUpperCase() + wanted.slice(1), isTaken = takenTest(taken), r = random('near:' + wanted.toLowerCase());
         const shuffle = (list) => { const a = list.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
         // Each shape walks its own words in a dealt order: VelvetAlex, AlexComet, CometAlex. A word that does not fit (too

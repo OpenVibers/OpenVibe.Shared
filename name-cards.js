@@ -30,7 +30,8 @@
     const MOMENTS = { newyear: 'New Year\'s', night: 'tonight\'s', morning: 'this morning\'s', evening: 'this evening\'s', winter: 'this winter\'s',
         spring: 'this spring\'s', summer: 'this summer\'s', autumn: 'this autumn\'s', rain: 'a rainy day\'s' };
     const WORD = /^[A-Za-z]{1,20}$/;
-    const OWN_OK = /^[A-Za-z0-9_]{3,20}$/;
+    // A username as the platform allows it (usernames.js, Network's NAME_RE): 3 to 24 letters, digits and _.
+    const OWN_MAX = 24, OWN_OK = /^[A-Za-z0-9_]{3,24}$/;
     const DEAL_MS = 140, LAND_MS = 700;
     let mounted = 0;
 
@@ -105,7 +106,7 @@
 
         const current = () => own ? own.value.trim() : (cards[chosen] || {}).name || '';
         function paint() {
-            const n = cards.length;
+            const n = hand.children.length;
             [...hand.children].forEach((c, i) => {
                 const d = (i - chosen + n) % n, at = d === 0 ? 0 : d === 1 ? 1 : -1;
                 c.dataset.pos = String(at);
@@ -156,12 +157,13 @@
             else if (typeof o.onPick === 'function') o.onPick(name, { own: !!how.own, kept: !!how.kept });
         }
         function ownMode(on) {
-            const mid = hand.children[Math.min(1, cards.length - 1)];
-            if (!mid) return;
             if (on) {
-                choose(Math.min(1, cards.length - 1));
+                // No card was dealt: the field comes on a blank card of its own, so Type my own is never a dead button.
+                if (!hand.children.length) { const b = card({ name: 'Your name' }, 0, 'off'); b.setAttribute('aria-label', 'Your own name'); hand.append(b); }
+                chosen = Math.min(1, hand.children.length - 1);
+                const mid = hand.children[chosen];
                 own = make('input', 'ovnc-field');
-                Object.assign(own, { type: 'text', autocomplete: 'username', spellcheck: false, maxLength: 20, placeholder: 'Your name' });
+                Object.assign(own, { type: 'text', autocomplete: 'username', spellcheck: false, maxLength: OWN_MAX, placeholder: 'Your name' });
                 own.setAttribute('aria-label', 'Your own name'); own.setAttribute('autocapitalize', 'off');
                 mid.querySelector('.ovnc-name').replaceWith(own);
                 mid.querySelector('.ovnc-from').textContent = 'yours';
@@ -183,14 +185,14 @@
             own.dataset.free = '';
             chips.replaceChildren();
             if (!v) status.textContent = '';
-            else if (!OWN_OK.test(v)) status.textContent = 'Letters, digits and _, 3 to 20 of them';
+            else if (!OWN_OK.test(v)) status.textContent = 'Letters, digits and _, 3 to ' + OWN_MAX + ' of them';
             else {
                 status.textContent = 'Looking…';
                 Promise.resolve(o.check(v)).then((r) => {
                     if (me !== asked || !own) return;
                     own.dataset.free = r && r.free ? 'yes' : 'no';
                     status.textContent = r && r.free ? v + ' is free' : v + ' is taken. These are free:';
-                    if (!(r && r.free)) chips.replaceChildren(...(Array.isArray(r && r.near) ? r.near : []).filter((n) => /^[A-Za-z]{3,24}$/.test(n)).slice(0, 3).map((n) => {
+                    if (!(r && r.free)) chips.replaceChildren(...(Array.isArray(r && r.near) ? r.near : []).filter((n) => typeof n === 'string' && OWN_OK.test(n)).slice(0, 3).map((n) => {
                         const c = button('ovnc-chip', n);
                         c.addEventListener('click', () => { own.value = n; typed(); own.focus(); });
                         return c;

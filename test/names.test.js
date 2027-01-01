@@ -135,6 +135,11 @@ const long = N.near('JellyfishAdventurers');
 assert.strictEqual(long.length, 3, `no J first word fits 24 letters, three others (${long})`);
 assert.ok(long.every((n) => n.length <= 24 && usernameOk(n)) && long.includes('JellyfishAdventurersJar'), String(long));
 assert.deepStrictEqual(N.near('quartz', () => true), [], 'every pair taken, none');
+// A name may be typed up to 24 (usernames.js): a taken 21-letter one is joined with a three-letter word; over 21 none fits.
+const longest = N.near('Jellyfishadventurers1', ['jellyfishadventurers1']);
+assert.strictEqual(longest.length, 3, `a 21-letter name is joined too (${longest})`);
+assert.ok(longest.every((n) => n.length === 24 && U.normalizeUsername(n)), String(longest));
+assert.deepStrictEqual(N.near('Jellyfishadventurers12'), [], 'a 22-letter name has no pair within 24');
 assert.deepStrictEqual(N.near('al'), [], 'too short is not a name');
 assert.deepStrictEqual(N.near('<b>x</b>'), []);
 assert.ok(N.near('j_99').every((n) => (n.match(/\d/g) || []).length === 2), 'their own digits stay, none is added');
