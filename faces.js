@@ -19,7 +19,7 @@
  */
 (function (root) {
     'use strict';
-    const ART_REV = { 'names.js': 'aa041d4995d5', 'name-art.js': '8f7727604fc3' };
+    const ART_REV = { 'names.js': 'aa041d4995d5', 'name-art.js': '574631ff2e15' };
     const SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     const nodeArt = typeof module !== 'undefined' && module.exports && typeof module.require === 'function' ? module.require('./name-art') : null;
     // The library's setting: 'letters' until every site turns it on together (navbar.js holds the same default).

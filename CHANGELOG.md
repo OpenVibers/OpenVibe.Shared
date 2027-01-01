@@ -1,5 +1,10 @@
 # Changelog
 
+## 4.596.0 — 2026-12-31
+
+- Somebody without a picture wears the one their name draws (#1504)
+- Small drawn faces are read at a glance: contrast, redraws, more colours for letter names (#1507)
+
 ## 4.595.0 — 2026-12-31
 
 - Search: signed in, recent searches are the account's only (#1483)
