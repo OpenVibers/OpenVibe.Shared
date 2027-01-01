@@ -208,7 +208,7 @@
     }));
     const sameUrl = (u) => String(u || '').replace(/\/+$/, '');
     const siteKey = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9-]/g, '');
-    const mark = (id, size = 18) => `<span class="ov-mark" data-size="${size}" data-wide data-variant="${esc(siteKey(id))}" data-static="1" aria-hidden="true"></span>`;
+    const mark = (id, size = 18) => `<span class="ov-mark" data-size="${size}" style="width:${size}px" data-wide data-variant="${esc(siteKey(id))}" data-static="1" aria-hidden="true"></span>`;
     // The footer owns the 18px slot; the menu owns the artwork, not this element.
     // On a server footer-server.js hands over the stylesheet's text (for CSS, below): this file is a browser's and reads no other file.
     let onServer = null;
