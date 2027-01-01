@@ -82,6 +82,7 @@ const server = http.createServer((req, res) => {
     if (u.pathname === '/got') { got.push({ origin: u.searchParams.get('origin'), token: u.searchParams.get('token'), path: req.headers.referer || '' }); return json(200, {}); }
     const file = /^\/([a-z0-9-]+\.js)$/.exec(u.pathname);
     if (file && fs.existsSync(path.join(ROOT, file[1]))) { res.writeHead(200, { 'content-type': 'text/javascript; charset=utf-8' }); return res.end(fs.readFileSync(path.join(ROOT, file[1]))); }
+    if (u.pathname === '/api/dm/conversations' && req.method === 'POST') return json(200, { conversation: { id: 77 } });
     if (FIX[u.pathname]) return json(200, FIX[u.pathname]);
     if (u.pathname === '/api/v1/me/dock') return json(200, { state: { open: false, tab: 'chats', pinned: true, place: { phone: {}, desktop: {} }, ...(remembered ? { chat: remembered } : {}) }, counts: { unread: 0 } });
     if (u.pathname === '/api/dm/unread') return json(200, { unread: 0 });
@@ -106,13 +107,17 @@ async function eventually(fn, ms = 6000, what = 'condition') {
         await p.goto(base, { maxMs: 6000 });
         const src = await eventually(() => p.evaluate("(() => { const f = document.querySelector('.ovdk-chatapp iframe'); return f && f.src; })()"), 6000, 'the frame');
         assert.strictEqual(src, `http://localhost:${port}/embed/app?path=%2F`);
-        {   // A remembered conversation opens at Chat's /messages/<id>, never /inbox/<id> (a support inbox).
+        {   // A conversation remembered on the account from long ago is not opened (the owner, 01-01), and it is forgotten.
             remembered = '42';
             const ctx2 = await browser.newContext();
             const p2 = await h.openPage(browser, ctx2, { width: 390, height: 780 });
             await p2.goto(base, { maxMs: 6000 });
             const src2 = await eventually(() => p2.evaluate("(() => { const f = document.querySelector('.ovdk-chatapp iframe'); return f && f.src; })()"), 6000, 'the frame (remembered)');
-            assert.strictEqual(src2, `http://localhost:${port}/embed/app?path=%2Fmessages%2F42`);
+            assert.strictEqual(src2, `http://localhost:${port}/embed/app?path=%2F`, "Chat's start, not the old conversation");
+            // "Message @name" from the search asks for one conversation: that one opens, in the frame that is there.
+            const ran = await p2.evaluate(`(async () => { const P = (window.OVSearchProviders || []).find((x) => x.id === 'chat'); const key = Object.keys(P).find((k) => typeof P[k] === 'function' && k !== 'when'); const rows = await P[key]('@velvet', { token: 't' }); const row = (rows || []).find((r) => /^Message @velvet/.test(r.title)); if (!row) return JSON.stringify(rows); await row.run(); return 'ran'; })()`);
+            assert.strictEqual(ran, 'ran', `the row "Message @velvet" runs (${ran})`);
+            await eventually(async () => (await p2.evaluate("document.querySelector('.ovdk-chatapp iframe').src")) === `http://localhost:${port}/embed/app?path=%2Fmessages%2F77`, 6000, 'the conversation asked for');
             remembered = null;
         }
         await eventually(() => got.length > 0, 6000, 'the token');

@@ -1,5 +1,10 @@
 # Changelog
 
+## 4.597.0 — 2026-12-31
+
+- In openvibe-shared, make ov-chat-embed.js (#1474)
+- The menu's button is the menu: an open O of its five tabs and a V (#1511)
+
 ## 4.596.0 — 2026-12-31
 
 - Somebody without a picture wears the one their name draws (#1504)
