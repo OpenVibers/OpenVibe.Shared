@@ -43,7 +43,9 @@ function offsetIcons(opts) {
     };
     // Where an svg's glyph is painted, in its own user space: a part at opacity 0, hidden or not displayed draws nothing (the
     // open menu's close keeps its hand's cards beside the X, faded out), so it neither offsets the glyph nor balances it.
-    // An svg with no such part is its own getBBox(), as before.
+    // An svg with no such part is its own getBBox(), as before. A straight stroke's box is a line, one dimension zero (the
+    // stroke's width is not in getBBox): it still says where the glyph is. Where nothing at all is painted there is no box
+    // (null), which is not a box at 0,0.
     const paintedBox = (svg) => {
         const shapes = [...svg.querySelectorAll('path, rect, circle, ellipse, line, polyline, polygon, text, use, image')].filter((el) => !el.closest('defs, clipPath, mask, symbol, marker, pattern'));
         const unseen = (el) => {
@@ -54,16 +56,17 @@ function offsetIcons(opts) {
         const to = svg.getScreenCTM();
         if (!to || !shapes.some(unseen)) return svg.getBBox();
         const from = to.inverse();
-        let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+        let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, painted = false;
         for (const el of shapes) {
             if (unseen(el) || !el.getScreenCTM()) continue;
+            painted = true;
             const b = el.getBBox(), m = from.multiply(el.getScreenCTM());
             for (const [x, y] of [[b.x, b.y], [b.x + b.width, b.y], [b.x, b.y + b.height], [b.x + b.width, b.y + b.height]]) {
                 const q = new DOMPoint(x, y).matrixTransform(m);
                 x0 = Math.min(x0, q.x); y0 = Math.min(y0, q.y); x1 = Math.max(x1, q.x); y1 = Math.max(y1, q.y);
             }
         }
-        return x1 > x0 ? { x: x0, y: y0, width: x1 - x0, height: y1 - y0 } : { x: 0, y: 0, width: 0, height: 0 };
+        return painted ? { x: x0, y: y0, width: x1 - x0, height: y1 - y0 } : null;
     };
     const seen = new Set();
     for (const box of document.querySelectorAll('button, a, summary, [role="button"], [class*="-ic"], [class*="icon"]')) {
@@ -84,7 +87,7 @@ function offsetIcons(opts) {
                 const bb = paintedBox(ic);
                 const vb = ic.viewBox && ic.viewBox.baseVal && ic.viewBox.baseVal.width ? ic.viewBox.baseVal : { x: 0, y: 0, width: r.width, height: r.height };
                 const k = Math.min(r.width / vb.width, r.height / vb.height);
-                if (bb.width > 0 && bb.height > 0) {
+                if (bb && (bb.width > 0 || bb.height > 0)) {
                     drawn = [((bb.x + bb.width / 2) - (vb.x + vb.width / 2)) * k, ((bb.y + bb.height / 2) - (vb.y + vb.height / 2)) * k];
                 }
             } catch { /* not rendered */ }
