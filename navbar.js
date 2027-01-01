@@ -111,9 +111,7 @@
     let _own = [];   // the You tab's small items
     let faceWait = null;   // OV.face's boxes while faces.js loads
     const faceWho = new Map();   // the accounts the bar drew, by username (avatarImg's data-ov-who)
-    // A face's size from the picture's own width attribute: img.width is its laid-out width, and reading it while the page
-    // starts restyled the whole page once more for every signed-in person without a picture (01-01). 0 lets faces.js measure
-    // the box when it draws, later.
+    // The width attribute, not img.width: reading the laid-out width restyles the page while it starts. 0: faces.js measures.
     const faceSize = (img) => Number(img.getAttribute('width')) || 0;
     // Also asked where there is no document: the server draws the signed-in bar (serverHTML). Only 'letters' keeps the
     // letters, as init's data-ov-faces and faces.js read any other value: names, the default.
