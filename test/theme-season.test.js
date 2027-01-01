@@ -122,10 +122,11 @@ assert.strictEqual(JSON.parse(load(at(2026, 12, 29), new Map([['ov_display', JSO
         assert.strictEqual(r.status, 304);
         r = await fetch(`${base}/shared/theme-season.css`, { headers: { 'If-None-Match': `"${yesterday}"` } });
         assert.strictEqual(r.status, 200, 'yesterday\'s copy is not revalidated as today\'s');
-        // theme-first.js as a visitor gets it: minified, compressed, under 1.5 KB.
+        // theme-first.js as a visitor gets it: minified, compressed, under 1.6 KB (1.5 KB until 01-01: Live mode's cover
+        // reads your own choice apart from a carried look's, and holds a first visit, #1518; brotli is about 1.37 KB).
         r = await fetch(base + serve.url('theme-first.js'));
         const sent = Buffer.from(await r.arrayBuffer());
-        assert.ok(require('zlib').gzipSync(sent).length < 1536 && require('zlib').brotliCompressSync(sent).length < 1536, `theme-first.js sent under 1.5 KB (${sent.length} B minified)`);
+        assert.ok(require('zlib').gzipSync(sent).length < 1638 && require('zlib').brotliCompressSync(sent).length < 1638, `theme-first.js sent under 1.6 KB (${sent.length} B minified)`);
         console.log('theme-season: the season\'s look in the first stylesheet, its address and cache life follow the answer, theme-loader writes none of it');
     } finally { srv.close(); }
 })().catch((e) => { console.error(e); process.exit(1); });

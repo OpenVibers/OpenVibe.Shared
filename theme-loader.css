@@ -133,3 +133,7 @@ form.intent-bar input::placeholder { color: var(--ov-glass-soft-text); }
 html[data-ov-live-mode] [data-ov-private]:not([data-ov-shown]){color:transparent!important;-webkit-text-fill-color:transparent!important;text-shadow:none!important;background:var(--bg-tertiary,var(--bg-hover))!important;border-radius:6px;-webkit-user-select:none;user-select:none;cursor:pointer}
 html[data-ov-live-mode] [data-ov-private]:not([data-ov-shown]) *{visibility:hidden!important}
 html[data-ov-live-mode] [data-ov-private]:not([data-ov-shown])::placeholder{color:transparent!important}
+/* What it draws before or after itself (an icon font, a counted value), and a marked picture itself (a QR code, an avatar,
+   a chart drawn on a canvas): a colour does not hide those, so they are not painted at all. */
+html[data-ov-live-mode] [data-ov-private]:not([data-ov-shown])::before,html[data-ov-live-mode] [data-ov-private]:not([data-ov-shown])::after{visibility:hidden!important}
+html[data-ov-live-mode] :is(img,svg,video,canvas,iframe,object,embed,input[type=image])[data-ov-private]:not([data-ov-shown]){opacity:0!important}

@@ -134,5 +134,46 @@ const display = (store) => JSON.parse(store.get('ov_display') || 'null');
     assert.ok(!Object.values(vars).some((v) => /url|expression/.test(v)), 'no url() or expression() in a stored theme');
     assert.strictEqual(vars['--bg-secondary'], '#101828', 'the colours pass');
 
+    // ── Live mode's cover (#1518 review (2)): a look a link carried may turn it on, never off, and the account keeps the
+    // cover as chosen. A crafted link on any OpenVibe page, clicked while live, must not uncover this site or the account.
+    const look = (o) => `https://openvibe.live/?ov_look=${Buffer.from(JSON.stringify(Object.assign({ v: 1, t: 'vibe', c: 0, ta: 0 }, o)), 'binary').toString('base64')}`;
+    const from = 'https://openvibe.network/';
+    p = load({ store: new Map([['ov_display', JSON.stringify({ cover: 'auto', at: NOW - 86400000 })], ['ov_live_cover', '1']]), href: look({ d: { cover: 'never', seasonal: 'off' }, da: NOW - 10 }), referrer: from });
+    assert.strictEqual(display(p.store).cover, 'auto', "a carried Never is not this person's choice");
+    assert.strictEqual(p.L.display.get().cover, 'auto');
+    assert.strictEqual(display(p.store).seasonal, 'off', 'the rest of the look still travels');
+    assert.strictEqual(p.store.get('ov_live_cover'), '1', 'and the kept cover stays');
+    p = load({ store: new Map([['ov_display', JSON.stringify({ cover: 'always', at: NOW - 86400000 })]]), href: look({ d: { cover: 'auto' }, da: NOW - 10 }), referrer: from });
+    assert.strictEqual(display(p.store).cover, 'always', 'nor does a carried Auto lower Always');
+    p = load({ store: new Map([['ov_display', JSON.stringify({ cover: 'auto', at: NOW - 86400000 })]]), href: look({ d: { cover: 'always' }, da: NOW - 10 }), referrer: from });
+    assert.deepStrictEqual([display(p.store).cover, display(p.store).cat], ['always', NOW - 10], 'a carried Always turns it on, dated as carried');
+    // The account catches up with a newer record here, but a link dates the record, not the cover: the account's cover,
+    // chosen after the one kept here, is what goes back (the old code sent this site's stale Never to every site).
+    p = load({ store: new Map([['ov_display', JSON.stringify({ cover: 'never', at: NOW - 86400000, cat: NOW - 86400000 })]]), href: look({ d: { cover: 'never', seasonal: 'off' }, da: NOW - 10 }), referrer: from,
+        active: { theme_id: 'vibe', display: { cover: 'auto', seasonal: 'on' }, display_at: NOW - 3600000 } });
+    await settle(); await settle();
+    let put = p.puts.filter((x) => /me\/display$/.test(x.url)).pop();
+    assert.ok(put && put.body.cover === 'auto' && put.body.seasonal === 'off', `the account keeps its own cover (${JSON.stringify(put && put.body)})`);
+    assert.strictEqual(display(p.store).cover, 'auto', 'and so does this site');
+    // A cover chosen here after the account's record still goes to the account.
+    p = load({ store: new Map([['ov_display', JSON.stringify({ cover: 'always', at: NOW - 100, cat: NOW - 100 })]]), active: { theme_id: 'vibe', display: { cover: 'auto' }, display_at: NOW - 3600000 } });
+    await settle(); await settle();
+    put = p.puts.filter((x) => /me\/display$/.test(x.url)).pop();
+    assert.ok(put && put.body.cover === 'always' && !('cat' in put.body), 'a newer choice here reaches the account');
+    p = load();
+    p.L.display.set({ cover: 'never' });
+    assert.deepStrictEqual([display(p.store).cover, display(p.store).cat], ['never', NOW], 'a choice made here is dated as a choice');
+    p.L.display.set({ seasonal: 'off' });
+    assert.strictEqual(display(p.store).cat, NOW, 'and keeps that date through other changes');
+    // (5) A page covered while live says so on its links, and the next site holds the cover from its first frame.
+    p = load({ store: new Map(), href: 'https://openvibe.network/my' });
+    p.html.setAttribute('data-ov-live-mode', 'live');
+    const lc = new URL(p.click('https://openvibe.live/')).searchParams.get('ov_look');
+    assert.strictEqual(JSON.parse(Buffer.from(lc.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('binary')).lc, 1, 'a covered page carries lc');
+    p = load({ store: new Map(), href: look({ d: {}, da: 0, lc: 1 }), referrer: from });
+    assert.strictEqual(p.store.get('ov_live_cover'), '1', 'the next site keeps the cover for live-mode.js to hold');
+    p = load({ store: new Map([['ov_display', JSON.stringify({ cover: 'never', at: NOW - 1000 })]]), href: look({ d: {}, da: 0, lc: 1 }), referrer: from });
+    assert.strictEqual(p.store.get('ov_live_cover'), undefined, 'unless the person chose Never');
+
     console.log('look travel: Calm keeps the O; dated copies, newest wins both ways; the look rides OpenVibe links, adopted before first paint when newer, only from OpenVibe pages, only colours');
 })().catch((e) => { console.error(e); process.exit(1); });

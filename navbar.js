@@ -1934,14 +1934,21 @@
     }
     // Live mode (live-mode.js): private things covered while you are live. liveMode: true asks Network whether you are;
     // a cover kept from the last visit or your own Always or Never loads it on any site, so it can be shown or lifted.
+    // Whose answer it is (ov_live_now is kept per person): the subject, or for an account the data names without one, its
+    // id, so nobody signed in goes unasked. Network answers for the token; this only keys the answer.
+    const liveWho = (u) => subjectOf(u) || (u.id != null && /^[\w.:@-]{1,80}$/.test(String(u.id)) ? 'id:' + u.id : null);
+    let _liveTries = 0;
     function mountLiveMode(u) {
         const L = root.OpenVibeThemeLoader, c = L && L.display ? L.display.get().cover : 'auto';
-        const ask = _config.liveMode === true, subject = u && !u.is_anon && _config.token ? subjectOf(u) : null;
+        const ask = _config.liveMode === true, subject = u && !u.is_anon && _config.token ? liveWho(u) : null;
         if (!root.OVLiveMode && !((ask || (c && c !== 'auto')) && subject) && !document.documentElement.hasAttribute('data-ov-live-mode')) return;
         const go = () => root.OVLiveMode && root.OVLiveMode.start(subject ? { subject, ask, token: () => _config.token, apiBase: _config.apiBase || 'https://openvibe.network' } : null);
         if (root.OVLiveMode) return go();
         if (document.getElementById('ov-live-mode-loader')) return;
-        const sc = document.createElement('script'); sc.id = 'ov-live-mode-loader'; sc.src = siblingV('live-mode.js'); sc.async = true; sc.onload = go; document.head.appendChild(sc);
+        const sc = document.createElement('script'); sc.id = 'ov-live-mode-loader'; sc.src = siblingV('live-mode.js'); sc.async = true; sc.onload = go;
+        // A load that failed leaves no tag behind and tries again (15, 30, 45 s), so a page is not left unasked.
+        sc.onerror = () => { sc.remove(); if (++_liveTries < 4) setTimeout(() => { if (_navEl) mountLiveMode(_config.user); }, 15000 * _liveTries); };
+        document.head.appendChild(sc);
     }
     if (typeof window !== 'undefined' && window.addEventListener) window.addEventListener('ov:display', () => { if (_navEl) mountLiveMode(_config.user); });
     // Load portable cards on arrival or on request. A script that fails (or loads without OVOverlay) settles every waiter

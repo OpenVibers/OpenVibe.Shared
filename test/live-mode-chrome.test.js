@@ -15,7 +15,7 @@ const USER = { id: 'u1', subject_id: 'usr_01HZZZZZZZZZZZZZZZZZZZZZZZ', username:
 const LINKS = [{ id: 'chat', label: 'Chat', href: '/chat', icon: 'fa-comments' }, { id: 'tasks', label: 'Tasks', href: '/tasks', icon: 'fa-list-check' }];
 const DARK = '--bg-primary:#0f1117;--bg-secondary:#161922;--bg-tertiary:#1d2130;--bg-card:#1b1d27;--bg-hover:#242838;--text-primary:#f1f2f6;--text-secondary:#b7bccb;--text-muted:#8d93a5;--border:#2c3142;--accent:#7c5cff';
 const LIGHT = '--bg-primary:#ffffff;--bg-secondary:#f3f4f8;--bg-tertiary:#e6e8ef;--bg-card:#ffffff;--bg-hover:#eceef4;--text-primary:#15171f;--text-secondary:#4a5063;--text-muted:#676d80;--border:#d5d8e2;--accent:#5b3df5';
-const page = (mode) => `<!doctype html><html lang="en" data-theme-mode="${mode}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Live mode</title><link rel="icon" href="data:,">
+const page = (mode, live = true) => `<!doctype html><html lang="en" data-theme-mode="${mode}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Live mode</title><link rel="icon" href="data:,">
 <script src="/shared/theme-first.js"></script>
 <script>window.__first = document.documentElement.getAttribute('data-ov-live-mode');</script>
 <style>:root{${mode === 'light' ? LIGHT : DARK}}body{margin:0;background:var(--bg-primary);color:var(--text-primary);font:16px system-ui}</style></head><body>
@@ -23,11 +23,11 @@ const page = (mode) => `<!doctype html><html lang="en" data-theme-mode="${mode}"
 <script>
   const J = (b, ok = true, status = 200) => Promise.resolve({ ok, status, json: async () => b, text: async () => JSON.stringify(b) });
   window.__asked = 0;
-  window.fetch = (u) => { const s = String(u); if (s.includes('/api/v1/me/live-now')) { window.__asked++; return J({ openvibe: false, twitch: true, kick: null, youtube: null }); } if (s.includes('/api/frame?')) return J({ nav: [], groups: [], soon: [], footer: {} }); return J({}, false, 404); };
+  window.fetch = (u) => { const s = String(u); if (s.includes('/api/v1/me/live-now')) { window.__asked++; return J({ openvibe: false, twitch: ${live}, kick: null, youtube: null }); } if (s.includes('/api/frame?')) return J({ nav: [], groups: [], soon: [], footer: {} }); return J({}, false, 404); };
 </script>
 <script src="/shared/navbar.js"></script>
 <script>OpenVibeNavbar.init({ service: 'chat', auth: 'external', apiBase: 'https://openvibe.network', user: ${JSON.stringify(USER)}, token: 't', liveMode: true, presence: false, dock: false, notifications: false, countViews: false, wallet: false, messages: false, releaseWatch: false, links: ${JSON.stringify(LINKS)} });</script>
-<main style="padding:16px"><a id="row" href="/dm/1" style="display:block;padding:12px 0"><b>Ann</b> <span id="text" data-ov-private="message">see you at 5</span></a><p id="mail" data-ov-private="mail">ann@example.test</p></main></body></html>`;
+<main style="padding:16px"><a id="row" href="/dm/1" style="display:block;padding:12px 0"><b>Ann</b> <span id="text" data-ov-private="message">see you at 5</span></a><p id="mail" data-ov-private="mail">ann@example.test</p><img id="qr" data-ov-private="code" alt="" width="40" height="40" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'/%3E"></main></body></html>`;
 const server = http.createServer((req, res) => {
     const [u, q] = req.url.split('?');
     if (u.startsWith('/shared/')) {
@@ -35,7 +35,9 @@ const server = http.createServer((req, res) => {
         if (fs.existsSync(f) && fs.statSync(f).isFile()) { res.writeHead(200, { 'content-type': f.endsWith('.css') ? 'text/css' : 'application/javascript' }); return res.end(fs.readFileSync(f)); }
         res.writeHead(404); return res.end();
     }
-    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(page(/mode=light/.test(q || '') ? 'light' : 'dark'));
+    // ?hint=1: the site's sign-in hint, as a signed-in person's first visit here carries it.
+    res.writeHead(200, Object.assign({ 'content-type': 'text/html; charset=utf-8' }, /hint=1/.test(q || '') ? { 'set-cookie': 'ov_sso_hint=account; Path=/' } : {}));
+    return res.end(page(/mode=light/.test(q || '') ? 'light' : 'dark', !/live=0/.test(q || '')));
 });
 
 (async () => {
@@ -61,6 +63,7 @@ const server = http.createServer((req, res) => {
             assert.strictEqual(look.pic, 'ovnav-avatar-wrap', `${label}: beside the picture`);
             assert.strictEqual(look.color, 'rgba(0, 0, 0, 0)', `${label}: the message is not painted`);
             assert.strictEqual(look.said, 'Live: private things are covered');
+            assert.strictEqual(await p.evaluate("getComputedStyle(document.getElementById('qr')).opacity"), '0', `${label}: a marked picture is not painted (#1518 review (5))`);
             // A tap on the covered line shows it, and the link does not open.
             await p.evaluate("document.getElementById('text').click(), true");
             const shown = await p.evaluate("[location.pathname, getComputedStyle(document.getElementById('text')).color, getComputedStyle(document.getElementById('mail')).color]");
@@ -81,7 +84,16 @@ const server = http.createServer((req, res) => {
             assert.strictEqual(await p.evaluate("getComputedStyle(document.getElementById('text')).color"), 'rgba(0, 0, 0, 0)', `${label}: and its text is not painted`);
             await p.close();
         }
-        console.log('live-mode-chrome: covered at 390 and 1280 px, dark and light, a 44 px mark, shown on a tap, covered before the next first paint');
+        // #1518 review (5): a signed-in first visit here is covered from its first frame until Network answers: kept when
+        // live, lifted when not.
+        for (const [live, want] of [[1, 'live'], [0, null]]) {
+            const p = await h.openPage(browser, await browser.newContext(), { width: 390, height: 800 });
+            await p.goto(`${base}/?hint=1&live=${live}`, { maxMs: 8000 });
+            assert.strictEqual(await p.evaluate('window.__first'), 'on', `live=${live}: a signed-in first visit is covered before the first paint`);
+            assert.ok(await until(p, `window.__asked === 1 && document.documentElement.getAttribute('data-ov-live-mode') === ${JSON.stringify(want)}`), `live=${live}: then as Network says`);
+            await p.close();
+        }
+        console.log('live-mode-chrome: covered at 390 and 1280 px, dark and light, a 44 px mark, shown on a tap, a marked picture hidden, covered before the next first paint and a signed-in first one');
     } finally {
         await browser.close();
         server.close();

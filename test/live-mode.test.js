@@ -18,13 +18,14 @@ const FIRST = read('theme-first.js');
 const MODE = read('live-mode.js');
 
 // ── theme-first.js: the cover before the first paint ──
-function first(store) {
+function first(store, { search = '', referrer = '', cookie = '' } = {}) {
     const attrs = {}, links = [];
     const html = { style: { setProperty() {} }, setAttribute: (k, v) => { attrs[k] = String(v); } };
     vm.runInNewContext(FIRST, {
-        document: { documentElement: html, referrer: '', head: { appendChild: (l) => links.push(l) }, currentScript: null,
+        document: { documentElement: html, referrer, cookie, head: { appendChild: (l) => links.push(l) }, currentScript: null,
             getElementById: () => null, querySelector: () => null, createElement: () => ({ setAttribute(k, v) { this[k] = v; } }) },
-        location: { search: '' }, localStorage: { getItem: (k) => (k in store ? store[k] : null) },
+        location: { search }, localStorage: { getItem: (k) => (k in store ? store[k] : null) },
+        atob: (x) => Buffer.from(x, 'base64').toString('binary'),
         URL, JSON, Date, String, addEventListener() {}, window: { addEventListener() {} },
     });
     return { attrs, links };
@@ -35,6 +36,18 @@ assert.deepStrictEqual([p.links.length, p.links[0] && p.links[0].blocking], [1, 
 assert.strictEqual(first({ ov_display: JSON.stringify({ cover: 'always' }) }).attrs['data-ov-live-mode'], 'on', 'Always covers from the first frame');
 assert.strictEqual(first({ ov_live_cover: '1', ov_display: JSON.stringify({ cover: 'never' }) }).attrs['data-ov-live-mode'], undefined, 'Never wins over a kept cover');
 assert.strictEqual(first({}).attrs['data-ov-live-mode'], undefined, 'nothing kept: nothing covered');
+// #1518 review (2): a look carried by a link may turn the cover on, never off. A crafted ?ov_look= with cover: never, from
+// any OpenVibe page, does not uncover a kept cover or Always.
+const carried = (o) => ({ search: '?ov_look=' + Buffer.from(JSON.stringify(Object.assign({ v: 1 }, o)), 'binary').toString('base64'), referrer: 'https://openvibe.network/x' });
+assert.strictEqual(first({ ov_live_cover: '1' }, carried({ d: { cover: 'never' } })).attrs['data-ov-live-mode'], 'on', "a carried Never does not lift a kept cover");
+assert.strictEqual(first({ ov_display: JSON.stringify({ cover: 'always' }) }, carried({ d: { cover: 'never' } })).attrs['data-ov-live-mode'], 'on', 'nor Always');
+assert.strictEqual(first({}, carried({ d: { cover: 'always' }, lc: 1 })).attrs['data-ov-live-mode'], 'on', 'a look from an Always page (covered, so lc) turns it on');
+// (5) A first visit: after a covered OpenVibe page (lc), or signed in and not asked here yet, covered until Network answers.
+assert.strictEqual(first({}, carried({ d: {}, lc: 1 })).attrs['data-ov-live-mode'], 'on', 'from a covered page: covered from the first frame');
+assert.strictEqual(first({ ov_display: JSON.stringify({ cover: 'never' }) }, carried({ d: {}, lc: 1 })).attrs['data-ov-live-mode'], undefined, 'unless this person chose Never');
+assert.strictEqual(first({}, { cookie: 'a=1; ov_sso_hint=account' }).attrs['data-ov-live-mode'], 'on', 'signed in, never asked here: held until the answer');
+assert.strictEqual(first({}, { cookie: 'ov_sso_hint=guest' }).attrs['data-ov-live-mode'], undefined, 'signed out: nothing held');
+assert.strictEqual(first({ ov_live_cover: '0' }, { cookie: 'ov_sso_hint=account' }).attrs['data-ov-live-mode'], undefined, 'asked here and not live: not covered');
 
 // ── theme-loader.css: the one cover, for every site ──
 const CSS = read('theme-loader.css');
@@ -42,6 +55,8 @@ assert.ok(CSS.includes('html[data-ov-live-mode] [data-ov-private]:not([data-ov-s
 assert.ok(CSS.includes('html[data-ov-live-mode] [data-ov-private]:not([data-ov-shown]) *{visibility:hidden!important}'), 'nor anything inside it');
 assert.ok(/\[data-ov-private\]:not\(\[data-ov-shown\]\)\{[^}]*user-select:none/.test(CSS), 'and it cannot be selected and copied');
 assert.ok(!/#[0-9a-f]{3,8}/i.test(CSS.slice(CSS.indexOf('/* Live mode'))), 'theme tokens only');
+assert.ok(/html\[data-ov-live-mode\] :is\(img,[^)]*svg[^)]*\)\[data-ov-private\]:not\(\[data-ov-shown\]\)\{opacity:0!important\}/.test(CSS), 'a marked picture itself is not painted (#1518 review (5))');
+assert.ok(CSS.includes('[data-ov-private]:not([data-ov-shown])::before,html[data-ov-live-mode] [data-ov-private]:not([data-ov-shown])::after{visibility:hidden!important}'), 'nor what it draws before or after itself');
 
 // ── live-mode.js in a page ──
 let now = 1_800_000_000_000;
@@ -66,7 +81,11 @@ function page() {
     const ctx = {
         window: root, document, localStorage, JSON, URL, Promise, String, Number, Object, Array, Math, Boolean, Set,
         Date: { now: () => now },
-        fetch: (url, init) => { asked.push({ url, auth: init && init.headers && init.headers.Authorization }); const a = answer; return Promise.resolve({ ok: a.status === 200, status: a.status, json: async () => a.body }); },
+        fetch: (url, init) => {
+            asked.push({ url, auth: init && init.headers && init.headers.Authorization });
+            const reply = (a) => (a.status === 0 ? Promise.reject(new TypeError('offline')) : { ok: a.status === 200, status: a.status, json: async () => a.body });
+            return answer.held ? answer.held.then(() => reply(answer)) : Promise.resolve(reply(answer));
+        },
     };
     ctx.globalThis = ctx;
     vm.createContext(ctx);
@@ -126,7 +145,7 @@ const SUBJECT = 'usr_01HZZZZZZZZZZZZZZZZZZZZZZZ';
         [['While I am live', 'true'], ['Always', 'false'], ['Never', 'false']]);
     pop.querySelectorAll('[role=radio]')[2].dispatchEvent(new A.window.Event('click', { bubbles: true, cancelable: true }));
     assert.strictEqual(html.getAttribute('data-ov-live-mode'), null, 'Never: nothing covered while live');
-    assert.ok(!store.has('ov_live_cover') && !A.document.getElementById('ov-live-mark') && !A.document.querySelector('.ovlm-pop'), 'no kept cover, no mark');
+    assert.ok(store.get('ov_live_cover') === '0' && !A.document.getElementById('ov-live-mark') && !A.document.querySelector('.ovlm-pop'), 'no kept cover, no mark');
     assert.strictEqual(JSON.parse(store.get('ov_display')).cover, 'never', 'kept with the display settings');
     assert.ok(!text.hasAttribute('tabindex'), 'the tab stops it added are gone');
     A.L.choose('auto');
@@ -156,9 +175,22 @@ const SUBJECT = 'usr_01HZZZZZZZZZZZZZZZZZZZZZZZ';
     await pass(6 * 60000);
     assert.strictEqual(asked.length, n + 1, 'then asks again');
 
+    // #1518 review (3): a 200 whose body says nothing (null, a list, a word, an object without a place) is no answer:
+    // the cover stays as it was, and the next minute asks again.
+    A.document.dispatchEvent(new A.window.CustomEvent('ov:live-now', { detail: { live: true } }));
+    for (const body of [null, [], 'ok', 0, {}, { live: 'yes' }]) {
+        answer = { status: 200, body };
+        await pass(11 * 60000);
+        assert.strictEqual(html.getAttribute('data-ov-live-mode'), 'live', `a body of ${JSON.stringify(body)} keeps the cover`);
+        assert.strictEqual(JSON.parse(store.get('ov_live_now')).live, true, 'and the kept answer');
+    }
+    answer = { status: 200, body: { live: false } };
+    await pass(61000);
+    assert.strictEqual(html.getAttribute('data-ov-live-mode'), null, '{ live: false } is an answer');
+
     // Signed out: nothing of the person's is kept.
     A.L.stop();
-    assert.ok(!store.has('ov_live_now') && !store.has('ov_live_cover') && html.getAttribute('data-ov-live-mode') === null, 'signed out: nothing kept');
+    assert.ok(!store.has('ov_live_now') && store.get('ov_live_cover') === '0' && html.getAttribute('data-ov-live-mode') === null, 'signed out: nothing kept, and no cover held next time');
 
     // A site that does not ask (liveMode off): the choice still works, Network is not asked.
     B.L.stop();
@@ -167,16 +199,72 @@ const SUBJECT = 'usr_01HZZZZZZZZZZZZZZZZZZZZZZZ';
     await pass(120000);
     assert.strictEqual(asked.length, before, 'liveMode off: no question');
     assert.strictEqual(C.document.documentElement.getAttribute('data-ov-live-mode'), null);
+    C.L.stop();
+
+    // #1518 review (5): a first visit whose cover theme-first.js held (from a covered page, or signed in and not asked
+    // here yet) stays covered until Network answers, through a failed question; Network's "cannot answer yet" lifts it.
+    for (const [why, ans, covered] of [['an error', { status: 500, body: null }, 'live'], ['no answer yet (404)', { status: 404, body: null }, null], ['not live', { status: 200, body: { live: false } }, null], ['live', { status: 200, body: { live: true } }, 'live']]) {
+        store.clear();
+        const D = page(), dh = D.document.documentElement;
+        dh.setAttribute('data-ov-live-mode', 'on');   // theme-first.js's
+        let release;
+        answer = { status: 0, held: new Promise((r) => { release = r; }) };
+        D.L.start({ subject: SUBJECT, token: 't' });
+        assert.strictEqual(dh.getAttribute('data-ov-live-mode'), 'live', `${why}: held while Network is asked`);
+        answer = ans; release();
+        await settle(); await settle(); await settle();
+        assert.strictEqual(dh.getAttribute('data-ov-live-mode'), covered, `${why}: then as Network says`);
+        D.L.stop();
+    }
+    // A site that does not ask lifts what theme-first.js held, and keeps that it is not covered.
+    store.clear();
+    const E = page();
+    E.document.documentElement.setAttribute('data-ov-live-mode', 'on');
+    E.L.start({ subject: SUBJECT, token: 't', ask: false });
+    assert.deepStrictEqual([E.document.documentElement.getAttribute('data-ov-live-mode'), store.get('ov_live_cover')], [null, '0'], 'not asked: not held');
+    E.L.stop();
 
     // ── Wiring ──
     const nav = read('navbar.js');
     assert.ok(nav.includes("const ask = _config.liveMode === true") && nav.includes("siblingV('live-mode.js')") && nav.includes('mountLiveMode(u); }, 0);'), 'navbar.js loads it, asking only where liveMode: true');
     assert.ok(nav.includes("localStorage.removeItem('ov_live_now'); localStorage.removeItem('ov_live_cover');"), 'sign-out forgets it');
+    assert.ok(nav.includes('? liveWho(u) : null') && !nav.includes('? subjectOf(u) : null;\n        if (!root.OVLiveMode'), 'anyone signed in is asked, with or without a usr_ subject');
     assert.ok(/cover: \['auto', 'always', 'never'\]/.test(read('theme-loader.js')), 'a display setting, with the others');
     assert.ok(read('ov-look.js').includes("row('cover', 'Cover private things'"), 'in the Look settings');
     const bell = read('notification-ui.js');
     assert.ok(bell.includes('<div class="msg" data-ov-private="message">') && bell.includes('data-role="msg" data-ov-private="message">'), 'what a notification says is covered, in the list and the toast');
     assert.ok(read('ov-wallet.js').includes("value.setAttribute('data-ov-private', 'money')"), 'and the balances in the wallet');
+    // #1518 review (4): navbar.js's own mountLiveMode, run as written: a person without a usr_ subject is asked too, and a
+    // live-mode.js that failed to load leaves no tag and is tried again, instead of never on that page.
+    {
+        const src = nav.slice(nav.indexOf('    const SUBJECT_RE ='), nav.indexOf('    // The attribute a name wears'))
+            + nav.slice(nav.indexOf('    const liveWho ='), nav.indexOf("    if (typeof window !== 'undefined' && window.addEventListener) window.addEventListener('ov:display'"));
+        const head = [], later = [], started = [];
+        const doc = {
+            documentElement: { hasAttribute: () => false },
+            getElementById: (id) => head.find((x) => x.id === id) || null,
+            createElement: () => { const sc = { remove() { head.splice(head.indexOf(sc), 1); } }; return sc; },
+            head: { appendChild: (x) => head.push(x) },
+        };
+        const w = { _config: { liveMode: true, token: 't', apiBase: 'https://openvibe.network', user: { id: 42, username: 'ada' } }, _navEl: {} };
+        const ctx = { document: doc, root: w, setTimeout: (f, ms) => later.push([f, ms]), siblingV: (f) => '/shared/' + f, get _config() { return w._config; }, get _navEl() { return w._navEl; } };
+        vm.runInNewContext(src + '\nthis.mount = mountLiveMode;', ctx);
+        ctx.mount(w._config.user);
+        assert.strictEqual(head.length, 1, 'an account without a usr_ subject loads it');
+        head[0].onerror();
+        assert.deepStrictEqual([head.length, later.length, later[0][1]], [0, 1, 15000], 'a failed load leaves no tag and is tried again');
+        later.shift()[0]();
+        assert.strictEqual(head.length, 1, 'the second try asks for it again');
+        w.OVLiveMode = { start: (o) => started.push(o) };
+        head[0].onload();
+        assert.strictEqual(started[0].subject, 'id:42', "keyed by the account's id");
+        assert.strictEqual(started[0].ask, true);
+        ctx.mount({ id: 1, subject_id: SUBJECT });
+        assert.strictEqual(started[1].subject, SUBJECT, 'a usr_ subject is used when there is one');
+        head.length = 0; later.length = 0; delete w.OVLiveMode;
+        for (let i = 0; i < 5; i++) { ctx.mount(w._config.user); if (head[0]) head[0].onerror(); if (later[0]) later.shift()[0](); }
+        assert.strictEqual(later.length, 0, 'and it stops trying after a few');
+    }
     const files = require('../files');
     assert.ok(files.BROWSER.includes('live-mode.js') && files.STYLES.includes('live-mode.css'), 'served');
     console.log('live-mode: covered before the first paint, asked once a minute, pushed at once, shown one at a time');

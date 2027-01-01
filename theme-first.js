@@ -4,7 +4,7 @@
 (function () {
     try {
         // Joined (look-boot.js) this reads ",ok=/…/i,m=": OpenVibe.Chat reads the colour test by that shape.
-        var d = document.documentElement, P = null, D, i, n, v, css = 0, mo = 0, mq = window.matchMedia
+        var d = document.documentElement, P = null, D, S, C, F, i, n, v, css = 0, mo = 0, mq = window.matchMedia
             ,ok=/^(#[0-9a-f]{3,8}|rgba?\([0-9.,\s%]+\)|[0-9.,\s]+|light|dark|(-?[0-9.]+(px)?\s+){2,4}rgba?\([0-9.,\s%]+\))$/i,m=/[?&]ov_look=([^&#]+)/.exec(location.search);
         // theme-loader.js's guard, for a page where it loads late: a view transition's promises, handled on arrival.
         if (!window.__ovQuietReveal) { window.__ovQuietReveal = true; addEventListener('pagereveal', function (e) { var t = e.viewTransition; if (t) [t.finished, t.ready, t.updateCallbackDone].forEach(function (p) { p && p.catch && p.catch(function () {}); }); }); }
@@ -15,14 +15,17 @@
         const CSS_REV = { 'theme-loader.css': 'dc404f29ae59' };
         if (m && document.referrer && /(^|\.)(openvibe\.[a-z]{2,12}|openre\.stream)$/i.test(new URL(document.referrer).hostname) && m[1].length < 4000) {
             var L = JSON.parse(atob(decodeURIComponent(m[1]).replace(/-/g, '+').replace(/_/g, '/')));
-            if (L && L.v === 1) { P = L.p; D = L.d; }
+            if (L && L.v === 1) { P = L.p; D = L.d; C = L.lc; }
         }
         if (!P) P = JSON.parse(localStorage.getItem('ov_paint') || 'null');
         // Its display settings (ov_display, or carried): what the system decided is asked again, never kept as a choice.
         // A broken one reads as the defaults (theme-loader.js's readDisplay()), and the paint goes on.
-        try { D = D || JSON.parse(localStorage.getItem('ov_display')) || {}; } catch (e) { D = {}; }
-        // Live mode (live-mode.js): private things covered from the first frame, while live here last time or Always.
-        if (D.cover == 'always' || (D.cover != 'never' && localStorage.getItem('ov_live_cover'))) { d.setAttribute('data-ov-live-mode', 'on'); css = 1; }
+        try { S = JSON.parse(localStorage.getItem('ov_display')) || {}; } catch (e) { S = {}; }
+        D = D || S;
+        // Live mode (live-mode.js): covered from the first frame on your own Always; unless your own Never, when covered
+        // here last time, after a covered OpenVibe page (lc), or signed in and unasked here. A link's cover is never read.
+        v = S.cover; F = localStorage.getItem('ov_live_cover');
+        if (v == 'always' || v != 'never' && (C || F == 1 || F == null && /(^|; )ov_sso_hint=account/.test(document.cookie))) { d.setAttribute('data-ov-live-mode', 'on'); css = 1; }
         if (P && P.k && !(P.f === 0 && document.querySelector('link[href*="theme-season.css"]'))) {
             var A = P.a || {}, k = P.k, o = P.o || {}, u = P.u;
             // Calm not chosen was the system's (an older record keeps it): the motion line below decides.

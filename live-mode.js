@@ -65,17 +65,20 @@
     function choose(c) {
         if (!CHOICES.some((x) => x[0] === c)) return;
         if (display()) display().set({ cover: c });
-        else write('ov_display', Object.assign(read('ov_display') || {}, { cover: c, at: Date.now() }));
+        else { const at = Date.now(); write('ov_display', Object.assign(read('ov_display') || {}, { cover: c, at, cat: at })); }
         apply();
     }
-    /** Network's answer, or Live's shape ({ openvibe, twitch, kick, youtube }): live anywhere. */
-    const liveIn = (b) => !!b && (b.live === true || ['openvibe', 'twitch', 'kick', 'youtube'].some((k) => b[k] === true));
+    /** Network's answer, or Live's shape ({ openvibe, twitch, kick, youtube }): live anywhere. null when the body says
+     *  neither (null, an array, a string, an object without one of them): no answer, so the last state stays. */
+    const PLACES = ['live', 'openvibe', 'twitch', 'kick', 'youtube'];
+    const liveIn = (b) => (b && typeof b === 'object' && !Array.isArray(b) && PLACES.some((k) => typeof b[k] === 'boolean')
+        ? PLACES.some((k) => b[k] === true) : null);
 
     function apply() {
         const c = choice();
         const why = c === 'always' ? 'always' : c === 'auto' && o && live ? 'live' : null;
         if (why) { html.setAttribute(ATTR, why); cssOnce('ov-display-css', 'theme-loader.css'); } else html.removeAttribute(ATTR);
-        write(FLAG_KEY, why ? 1 : null);
+        write(FLAG_KEY, why ? 1 : 0);   // 0: not covered here, so theme-first.js holds no first-visit cover (nobody's data)
         if (!why && shown) hide(shown);
         reach(!!why);
         paintMark();
@@ -127,14 +130,20 @@
         const s = o.subject, k = read(NOW_KEY), mine = k && k.s === s, age = mine ? Date.now() - Number(k.at || 0) : Infinity;
         const wait = mine && k.quiet ? QUIET_MS : ASK_MS;
         if (age < wait) { if (mine) heard(!!k.live); timer = root.setTimeout(ask, Math.max(1000, wait - age + 50)); return; }
-        const last = !!(mine && k.live);
+        // No answer for this person here yet: a cover already on (kept, carried, a signed-in first visit) holds until one.
+        const last = mine ? !!k.live : live;
         write(NOW_KEY, { s, at: Date.now(), live: last });   // the minute is taken: another tab waits for this answer
         const tok = typeof o.token === 'function' ? o.token() : o.token;
         const asked = o;
         ovFetch(o.apiBase + '/api/v1/me/live-now', { headers: tok ? { Authorization: 'Bearer ' + tok } : {}, credentials: 'omit', cache: 'no-store' })
             .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
-            .then((b) => { if (o !== asked) return; const on = liveIn(b); write(NOW_KEY, { s, at: Date.now(), live: on }); heard(on); },
-                (st) => { if (o !== asked) return; if (st === 404 || st === 501) write(NOW_KEY, { s, at: Date.now(), live: last, quiet: 1 }); heard(last); })
+            .then((b) => { if (o !== asked) return; const on = liveIn(b); if (on === null) return heard(last); write(NOW_KEY, { s, at: Date.now(), live: on }); heard(on); },
+                (st) => {
+                    if (o !== asked) return;
+                    // Network cannot answer yet: what it last said stands, a cover only held for an answer is lifted.
+                    if (st === 404 || st === 501) { const was = !!(mine && k.live); write(NOW_KEY, { s, at: Date.now(), live: was, quiet: 1 }); return heard(was); }
+                    heard(last);
+                })
             .finally(() => { if (o === asked && !timer) timer = root.setTimeout(ask, ASK_MS); });
     }
     document.addEventListener('ov:live-now', (e) => {
@@ -215,11 +224,17 @@
             if (!next) return api.stop();
             const base = String(next.apiBase || 'https://openvibe.network').replace(/\/+$/, '');
             if (o && o.subject === next.subject && o.ask === (next.ask !== false)) { o.apiBase = base; o.token = next.token; }
-            else { o = { apiBase: base, token: next.token, subject: next.subject, ask: next.ask !== false }; const k = read(NOW_KEY); live = !!(o.ask && k && k.s === o.subject && k.live); ask(); }
+            else {
+                o = { apiBase: base, token: next.token, subject: next.subject, ask: next.ask !== false };
+                // What Network said for this person, or, before it has said anything here, a cover already on holds.
+                const k = read(NOW_KEY);
+                live = !!(o.ask && (k && k.s === o.subject ? k.live : html.getAttribute(ATTR) === 'on' || read(FLAG_KEY) === 1));
+                ask();
+            }
             apply();
             return api;
         },
-        /** Signed out: nothing of the last person's is kept; Always still covers. */
+        /** Signed out: nothing of the last person's is kept (ov_live_cover 0 says only "not covered"); Always still covers. */
         stop() { o = null; live = false; root.clearTimeout(timer); timer = null; write(NOW_KEY, null); apply(); return api; },
         choose,
         state: () => ({ choice: choice(), live, on: html.getAttribute(ATTR) }),
