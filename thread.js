@@ -461,10 +461,11 @@ function renderThread({ answer, base, post, remove, signedIn, attachmentsAllowed
         const user = username(c);
         const subject = ovcSubjectOf(c);
         const profile = subject ? 'https://openvibe.network/u/' + subject : USERNAME.test(user) ? `https://openvibe.network/@${encodeURIComponent(user)}` : null;
-        const avatar = safeHttps(author(c).avatar_url || c.avatar_url) || (subject ? `https://openvibe.network/avatar/u/${subject}?s=80` : profile ? `https://openvibe.network/avatar/${encodeURIComponent(user)}?s=80` : null);
-        // Item 124: with faces 'names', an author the data says has no picture (avatar_url given and empty) wears the
-        // drawing of their name, drawn here (faces.js svg), so the page shows it from its first paint and never redraws it.
-        const a = author(c), drawn = faces === 'names' && 'avatar_url' in a && !safeHttps(a.avatar_url) ? require('./faces').svg({ ...a, username: user }, { size: 32, faces }) : '';
+        const own = safeHttps(author(c).avatar_url || c.avatar_url), avatar = own || (subject ? `https://openvibe.network/avatar/u/${subject}?s=80` : profile ? `https://openvibe.network/avatar/${encodeURIComponent(user)}?s=80` : null);
+        // Item 124: with faces 'names', an author the data says has no picture (avatar_url given and empty, and none beside
+        // the comment either) wears the drawing of their name, drawn here (faces.js svg), so the page shows it from its
+        // first paint and never redraws it.
+        const a = author(c), drawn = faces === 'names' && !own && 'avatar_url' in a ? require('./faces').svg({ is_anon: c.is_anon, anon_number: c.anon_number, is_bot: c.is_bot, ...a, username: user }, { size: 32, faces }) : '';
         const face = drawn ? `<span class="ovc-face" data-ov-face="${esc(user.replace(/^@/, ''))}" data-ov-face-drawn aria-hidden="true">${drawn}</span>` : avatar ? `<img src="${esc(avatar)}" alt="" width="32" height="32" loading="lazy">` : '';
         const when = date(c.created_at);
         const targetId = ID.test(String(c.reply_to_id || '')) ? String(c.reply_to_id) : null;

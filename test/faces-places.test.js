@@ -166,6 +166,16 @@ function page(faces) {
     assert.ok(/<header><img src="https:\/\/openvibe\.network\/avatar\/VelvetComet\?s=80"/.test(html({ username: 'VelvetComet', avatar_url: null }, undefined)), 'letters: as before');
     assert.ok(/<header><img src="https:\/\/openvibe\.network\/avatar\/VelvetComet\?s=80"/.test(html({ username: 'VelvetComet' }, 'names')), 'data that does not say: the Network picture, which may be theirs');
     assert.ok(/<header><img src="https:\/\/openvibe\.media\/o\/med_01KZK5GRQ088Y3CW1TMEF4Z4RN"/.test(html({ username: 'SleepyLantern', avatar_url: PIC.avatar_url }, 'names')), 'a picture is kept');
+    const marked = (mark) => thread.renderThread({ answer: { comments: [{ ...comment({ username: 'HelperBot', avatar_url: null }), ...mark }] }, base: '/x', post: '/c', remove: '/d', signedIn: false, faces: 'names' });
+    assert.ok(!/ovc-face/.test(marked({ is_bot: true })) && !/ovc-face/.test(marked({ anon_number: 12 })) && /ovc-face/.test(marked({})), 'a mark beside the comment counts too');
+    // The picture may stand beside the comment instead of in its author: theirs all the same, in a reply too.
+    const beside = (author, avatar_url, faces) => thread.renderThread({ answer: { comments: [{ ...comment(author), avatar_url, replies: [{ ...comment(author), id: 42, avatar_url }] }] }, base: '/x', post: '/c', remove: '/d', signedIn: false, faces });
+    const nobody = { username: 'SleepyLantern', avatar_url: null };
+    const kept = beside(nobody, PIC.avatar_url, 'names');
+    assert.ok(!/ovc-face/.test(kept), "a person's own picture is never drawn over");
+    assert.strictEqual((kept.match(/<img src="https:\/\/openvibe\.media\/o\/med_01KZK5GRQ088Y3CW1TMEF4Z4RN"/g) || []).length, 2, 'the comment and its reply both show it');
+    assert.strictEqual(beside(nobody, PIC.avatar_url, 'letters'), kept, 'and the setting changes nothing for them');
+    assert.strictEqual((beside(nobody, null, 'names').match(/class="ovc-face"/g) || []).length, 2, 'without one: drawn, in both');
     assert.ok(!/ovc-face/.test(html({ username: 'HelperBot', avatar_url: null, is_bot: true }, 'names')), 'a bot keeps its mark');
     assert.match(read('thread-inline.css'), /\.ovc-comment header \.ovc-face \{[^}]*width: 32px; height: 32px;[^}]*border-radius: 50%/, "the drawing takes the picture's place and size");
     const shell = require('../shell');
