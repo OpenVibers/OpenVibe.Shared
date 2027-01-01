@@ -77,73 +77,52 @@ games: Retro coral neon flicker, Bouncy lime clay bounce, Speedy sky metal glide
 food: Tangy lime glass bounce, Sugary rose paper twinkle, Minty mint ice glide, Crispy amber paper hop, Sweet rose clay breathe,
  Buttery gold velvet breathe, Peppery coral ember flicker, Lemony gold glass bounce
 chat: Chatty teal paper bounce, Friendly rose paper sway, Cheerful gold paper bounce
-blog: Wordy teal paper sway, Inked indigo paper sway
-design: Painted coral paper sway, Pastel rose chalk breathe, Chalky pearl chalk breathe, Striped silver paper wave
+news: Wordy teal paper sway, Inked indigo paper sway
+pics: Painted coral paper sway, Pastel rose chalk breathe, Chalky pearl chalk breathe, Striped silver paper wave
 codes: Digital teal neon flicker, Robotic blue metal spin, Cyber violet neon flicker, Wired teal metal pulse
 fun: Bouncing lime clay bounce`;
 
-    // Second words, by family: Word figure.
+    // Second words, by family: Word figure. One word, one figure: a second word for a figure only when it names exactly
+    // the same thing (Comet, Meteor). A word alone, without a figure, is a word of another family this one deals too.
     const SECOND_TEXT = `
-any: Otter seal, Panda bear, Koala bear, Sloth bear, Llama sheep, Alpaca sheep, Pelican bird, Heron bird, Swan bird, Goose bird,
- Tiger cat, Lion cat, Lynx cat, Kitten cat, Leopard cat, Wolf fox, Coyote fox, Moose deer, Fawn deer, Bison bear, Yak bear,
- Pony horse, Zebra horse, Unicorn horse, Turtle turtle, Lizard lizard, Gecko lizard, Iguana lizard, Dragon lizard,
- Octopus octopus, Squid octopus, Seahorse fish, Beetle bee, Ladybug bee, Ant bee, Finch bird, Wren bird, Magpie bird, Raven bird,
- Crow bird, Hawk bird, Falcon bird, Condor bird, Dodo bird, Teapot cup, Mug cup, Vase cup, Jar cup, Basket cup, Bell bell, Clock clock, Button gem, Pebble gem, Gem gem, Jewel gem, Topaz gem, Nugget gem, Planet planet, Nova star,
- Pulsar star, Cosmos planet, Breeze cloud, River wave, Brook wave, Creek wave, Canyon peak, Summit peak, Ridge peak, Volcano peak,
- Valley peak, Dune peak, Grove tree, Forest tree, Willow tree, Aspen tree, Cedar tree, Birch tree, Oak tree, Pine tree,
- Bonsai tree, Cactus cactus, Fern leaf, Moss leaf, Orchid flower, Bloom flower, Ivy leaf, Bamboo tree, Flame flame,
- Spark spark, Flare spark, Beam lamp, Torch flame, Aurora rainbow, Raft boat, Ferry boat, Blimp balloon, Glider kite,
- Mouse mouse, Hamster mouse, Gerbil mouse, Hedgehog mouse, Puffin bird, Dolphin whale, Orca whale, Whale whale, Seal seal,
- Walrus seal, Goldfish fish, Minnow fish, Salmon fish, Trout fish, Marlin fish, Tuna fish, Robin bird, Sparrow bird,
- Bear bear, Fox fox, Cat cat, Rabbit rabbit, Hare rabbit, Deer deer, Owl owl, Bee bee, Snail snail, Frog frog, Moth moth, Penguin penguin, Fish fish, Bird bird, Rocket rocket, Kite kite, Boat boat, Anchor anchor, Compass compass,
- Feather feather, Mushroom mushroom, Acorn acorn, Cup cup, Book book, Bubble bubble, Island island, Wheel wheel, Cube cube,
- Prism gem, Star star, Cloud cloud, Leaf leaf, Flower flower, Tree tree, Sprout sprout, Peak peak, Shell shell, Lamp lamp,
- Balloon balloon, Drum drum, Note note, Tower tower, Robot robot, Gear gear, Pencil pencil,
- Palette palette, House house, Umbrella umbrella, Rainbow rainbow, Flake flake, Camera camera, Guitar guitar, Horn horn,
- Disc disc, Chip chip, Badge badge, Cookie cookie, Fruit fruit, Sheep sheep, Horse horse
-night: Comet comet, Lantern lantern, Moon moon, Nebula cloud, Meteor comet, Orbit planet, Badger bear, Raccoon fox,
- Moonbeam moon, Firefly bee, Starling bird
-morning: Lark bird, Sunrise sun, Dewdrop drop, Rooster bird, Daisy flower, Sunbeam sun, Bluebird bird
-evening: Ember flame, Candle flame, Sunset sun, Cricket bee, Nook house, Cabin house, Dusk moon, Glowworm bee
-winter: Mitten feather, Icicle drop, Igloo house, Pinecone acorn, Yeti bear, Sled boat, Cocoa cup, Frost flake, Glacier peak,
- Elk deer, Reindeer deer, Snowball bubble, Scarf feather
-spring: Tulip flower, Blossom flower, Seedling sprout, Lamb sheep, Clover leaf, Daffodil flower, Petal flower, Meadow leaf, Catkin leaf, Duckling bird
-summer: Seashell shell, Lagoon wave, Wave wave, Lemonade cup, Starfish star, Flamingo bird, Coconut fruit, Parasol umbrella,
- Sandbar island, Sun sun
-autumn: Maple leaf, Pumpkin fruit, Pear fruit, Fig fruit, Walnut acorn, Cocoon moth, Hazelnut acorn
-rain: Puddle drop, Raindrop drop, Drizzle drop, Thunder cloud, Newt frog, Tadpole fish, Storm cloud, Pond wave,
- Drop drop, Toad frog
-newyear: Sparkler spark, Confetti spark, Firework spark, Fanfare horn, Glitter spark, Streamer kite
-live: Signal tower, Beacon tower, Antenna tower, Encore note, Studio house, Channel wave, Airwave wave, Radio tower, Stage lamp,
- Mic mic
-music: Echo bell, Tempo note, Chord note, Melody note, Banjo guitar, Cello guitar, Fiddle guitar, Harp guitar, Flute horn,
- Tuba horn, Trumpet horn, Bugle horn, Cymbal drum, Lyric note, Ballad note, Bongo drum, Vinyl disc, Record disc, Jukebox disc,
- Kazoo horn, Ukulele guitar
-games: Pixel pixel, Portal portal, Arcade pixel, Combo spark, Dice cube, Token gem, Puzzle cube, Castle tower, Pinball bubble, Domino cube,
- Joystick pad, Maze portal
-food: Pepper fruit, Plum fruit, Mango fruit, Lemon fruit, Olive fruit, Basil leaf, Radish fruit, Turnip fruit, Waffle cookie,
- Noodle cup, Biscuit cookie, Pretzel cookie, Dumpling cookie, Sorbet cup, Truffle mushroom, Crumble cookie, Bagel cookie, Papaya fruit, Berry fruit, Sesame sprout, Sprinkle spark, Cupcake cookie, Pudding cup, Saffron flower,
- Nutmeg acorn, Teacup cup, Honey drop, Tofu cube, Onion fruit, Carrot fruit, Tomato fruit, Lime fruit
-chat: Parrot bird, Pigeon bird, Toucan bird, Chirp bird, Chatter bubble
-blog: Quill feather, Journal book, Inkwell cup, Scroll book, Story book, Fable book, Sonnet book, Notebook book, Chapter book,
- Poem book
-design: Brush pencil, Crayon pencil, Canvas palette, Easel palette, Sketch pencil, Doodle pencil, Stencil pencil, Mosaic cube,
- Origami bird, Ribbon kite
-cam: Lens camera, Shutter camera, Tripod camera, Snapshot camera, Flash spark
-tours: Sail boat, Sailboat boat, Voyage boat, Atlas book, Kayak boat, Canoe boat, Globe planet, Map compass, Seagull bird
-codes: Rover robot, Cog gear, Byte pixel, Circuit chip, Widget gear, Gizmo robot, Module cube, Sprocket gear, Bitmap pixel, Bolt spark
-quest: Trophy cup, Medal badge, Banner kite, Laurel leaf, Emblem badge, Riddle cube, Clue key
-wiki: Almanac book, Library house, Archive book, Bulletin book
-fun: Yoyo wheel, Pinwheel wheel, Carousel wheel, Jigsaw cube, Giggle bubble, Whistle horn, Rattle drum, Sticker badge`;
+any: Fox fox, Wolf wolf, Cat cat, Tiger tiger, Bear bear, Panda panda, Seal seal, Otter otter, Sheep sheep, Llama llama,
+ Deer deer, Horse horse, Turtle turtle, Lizard lizard, Octopus octopus, Mouse mouse, Whale whale, Dolphin dolphin, Fish fish,
+ Seahorse seahorse, Pelican pelican, Beetle beetle, Moth moth, Tree tree, Cactus cactus, Feather feather, Wheel wheel,
+ Planet planet, Spark spark, Sparkle spark
+newyear: Firework firework, Sparkler sparkler, Confetti confetti, Candle, Clock clock, Bell bell, Star, Lantern
+night: Moon moon, Comet comet, Meteor comet, Star star, Lantern lantern, Owl owl, Firefly firefly, Bat bat, Badger badger
+morning: Sun sun, Rooster rooster, Daisy flower, Flower flower, Toast toast, Cup cup, Bee, Sprout, Duckling
+evening: Sunset sunset, Candle candle, Campfire campfire, House house, Home house, Lamp lamp, Flame flame, Lantern, Book
+winter: Flake snowflake, Snowman snowman, Penguin penguin, Mitten mitten, Igloo igloo, Sled sled, Pinecone pinecone, Seal
+spring: Tulip tulip, Clover clover, Ladybug ladybug, Duckling duck, Bee bee, Rabbit rabbit, Bunny rabbit, Snail snail,
+ Sprout sprout, Seedling sprout
+summer: Wave wave, Shell shell, Seashell shell, Island island, Starfish starfish, Flamingo flamingo, Crab crab,
+ Popsicle popsicle, Sun, Dolphin
+autumn: Leaf leaf, Acorn acorn, Pumpkin pumpkin, Mushroom mushroom, Hedgehog hedgehog, Squirrel squirrel, Apple apple, Kite kite
+rain: Raindrop drop, Umbrella umbrella, Cloud cloud, Rainbow rainbow, Frog frog, Bolt bolt, Snail, Duckling
+live: Mic mic, Beacon beacon, Radio radio, Ticket ticket, Bullhorn bullhorn, Camera, Note, Screen
+music: Note note, Drum drum, Guitar guitar, Trumpet trumpet, Record record, Vinyl record, Fiddle fiddle, Violin fiddle,
+ Piano piano, Harp harp
+games: Dice dice, Domino domino, Joystick joystick, Puzzle puzzle, Pixel pixel, Portal portal, Cube cube, Trophy
+food: Waffle waffle, Olive olive, Teapot teapot, Cookie cookie, Lemon lemon, Carrot carrot, Apple, Popcorn, Popsicle
+chat: Toucan toucan, Parrot parrot, Envelope envelope, Letter envelope, Phone phone, Smiley smiley, Bell, Mic, Laptop
+pics: Camera camera, Frame frame, Brush brush, Crayon crayon, Pencil pencil, Palette palette, Rainbow, Daisy
+video: Screen screen, Clapper clapper, Reel reel, Popcorn popcorn, Ticket, Camera, Star, Moon
+news: Book book, Scroll scroll, Inkwell inkwell, Feather, Pencil, Radio, Bullhorn, Envelope
+codes: Robot robot, Droid robot, Gear gear, Cog gear, Chip chip, Laptop laptop, Magnet magnet, Rocket, Bolt, Cube
+tours: Compass compass, Boat boat, Sailboat boat, Anchor anchor, Balloon balloon, Peak peak, Summit peak, Globe globe,
+ Map map, Tent tent, Island
+quest: Trophy trophy, Medal medal, Crown crown, Flag flag, Gem gem, Jewel gem, Map, Compass, Scroll
+fun: Bubble bubble, Rocket rocket, Pinwheel pinwheel, Kite, Balloon, Confetti, Smiley, Popsicle`;
 
     // Sites about private things (sign-in, mail, money, files, logs and reports) bring no words of their own.
     const PRIVATE = ['network', 'mail', 'billing', 'locker', 'zone', 'report', 'events', 'exchange', 'trade', 'tips', 'vip',
         'casino', 'coupons', 'deals', 'inventory', 'vision', 'host', 'space', 'domains', 'actor', 'connect', 'computer', 'run'];
-    // A site id → the family it brings (Live's cam words are Cam's, Play's are Games').
+    // A site id → the family it brings (Live's words are OpenRe's too, Play's are Games', Cam's and Studio's are Pics').
     const SITE = { live: 'live', openre: 'live', music: 'music', games: 'games', play: 'games', food: 'food', chat: 'chat',
-        blog: 'blog', publishing: 'blog', design: 'design', studio: 'design', cam: 'cam', tours: 'tours', surf: 'tours',
-        codes: 'codes', git: 'codes', bot: 'codes', quest: 'quest', wiki: 'wiki', news: 'wiki', fun: 'fun', meme: 'fun',
-        community: 'fun' };
+        news: 'news', today: 'news', blog: 'news', publishing: 'news', wiki: 'news', design: 'pics', studio: 'pics', cam: 'pics',
+        watch: 'video', media: 'video', 'media-hub': 'video', codes: 'codes', git: 'codes', bot: 'codes', quest: 'quest',
+        tours: 'tours', surf: 'tours', fun: 'fun', meme: 'fun', community: 'fun' };
     const MOMENTS = ['newyear', 'night', 'morning', 'evening', 'winter', 'spring', 'summer', 'autumn', 'rain'];
 
     function hash(s) {
@@ -160,24 +139,29 @@ fun: Yoyo wheel, Pinwheel wheel, Carousel wheel, Jigsaw cube, Giggle bubble, Whi
             return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
         };
     }
-    function table(text, parse) {
+    function table(text, parse, shared) {
         const list = [];
         for (const block of text.trim().split(/\n(?=[a-z]+:)/)) {
             const [family, rest] = [block.slice(0, block.indexOf(':')), block.slice(block.indexOf(':') + 1)];
             for (const item of rest.split(',')) {
                 const [word, ...art] = item.trim().split(/\s+/);
+                if (!art.length && shared) { shared.push([family, word]); continue; }
                 list.push(Object.freeze({ word, family, ...parse(art, word) }));
             }
         }
         return Object.freeze(list);
     }
     const FIRST = table(FIRST_TEXT, ([colour, material, motion]) => ({ colour, material, motion }));
-    const SECOND = table(SECOND_TEXT, ([figure], w) => ({ figure, detail: hash(w.toLowerCase()) % 8 }));
+    const SHARED = [];
+    const SECOND = table(SECOND_TEXT, ([figure], w) => ({ figure, detail: hash(w.toLowerCase()) % 8 }), SHARED);
     const FIGURES = Object.freeze([...new Set(SECOND.map((s) => s.figure))]);
     const index = (list) => new Map(list.map((w) => [w.word.toLowerCase(), w]));
     const FIRST_BY = index(FIRST), SECOND_BY = index(SECOND);
     const families = (list) => list.reduce((m, w) => ((m[w.family] = m[w.family] || []).push(w), m), {});
     const FIRST_IN = families(FIRST), SECOND_IN = families(SECOND);
+    for (const [family, word] of SHARED) if (SECOND_BY.has(word.toLowerCase())) (SECOND_IN[family] = SECOND_IN[family] || []).push(SECOND_BY.get(word.toLowerCase()));
+    /** The second words a family deals: its own, then the ones it shares with another family. */
+    const FAMILIES = Object.freeze(Object.fromEntries(Object.entries(SECOND_IN).map(([k, v]) => [k, Object.freeze(v.slice())])));
 
     /** The moment's families at a time (ms, Date or ISO) seen `offset` minutes east of UTC: New Year, time of day, season, rain. */
     function moments(at, offset = 0) {
@@ -231,10 +215,9 @@ fun: Yoyo wheel, Pinwheel wheel, Carousel wheel, Jigsaw cube, Giggle bubble, Whi
     }
 
     /** Up to three names joined with a word that fits (the same first letter first), never a digit. */
-    // A username is at most 24 letters (usernames.js), so a wanted name can be as long as 24 less the shortest word.
-    const NAME_MAX = 24, WANTED_MAX = NAME_MAX - Math.min(...FIRST.concat(SECOND).map((w) => w.word.length));
     function near(wanted, taken) {
-        if (typeof wanted !== 'string' || wanted.length > WANTED_MAX || !/^[A-Za-z0-9_]{3,}$/.test(wanted)) return [];
+        // Any name a person may type (3 to 24, as usernames.js allows); a pair over 24 is skipped below.
+        if (typeof wanted !== 'string' || !/^[A-Za-z0-9_]{3,24}$/.test(wanted)) return [];
         const own = wanted[0].toUpperCase() + wanted.slice(1), isTaken = takenTest(taken), r = random('near:' + wanted.toLowerCase());
         const shuffle = (list) => { const a = list.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
         // Each shape walks its own words in a dealt order: VelvetAlex, AlexComet, CometAlex. A word that does not fit (too
@@ -250,7 +233,7 @@ fun: Yoyo wheel, Pinwheel wheel, Carousel wheel, Jigsaw cube, Giggle bubble, Whi
                     if (out.length >= 3) break;
                     while (q.words.length) {
                         const word = q.words.shift().word, name = q.join(word), low = name.toLowerCase();
-                        if (used.has(word) || name.length > NAME_MAX || seen.has(low) || isTaken(name)) continue;
+                        if (used.has(word) || name.length > 24 || seen.has(low) || isTaken(name)) continue;
                         out.push(name);
                         seen.add(low);
                         used.add(word);
@@ -275,7 +258,7 @@ fun: Yoyo wheel, Pinwheel wheel, Carousel wheel, Jigsaw cube, Giggle bubble, Whi
         return null;
     }
 
-    const api = { deal, near, read, moments, FIRST, SECOND, FIGURES, COLOURS, MATERIALS, MOTIONS, PRIVATE: Object.freeze(PRIVATE), SITE: Object.freeze(SITE), MOMENTS: Object.freeze(MOMENTS) };
+    const api = { deal, near, read, moments, FIRST, SECOND, FIGURES, FAMILIES, COLOURS, MATERIALS, MOTIONS, PRIVATE: Object.freeze(PRIVATE), SITE: Object.freeze(SITE), MOMENTS: Object.freeze(MOMENTS) };
     if (root) root.OVNames = api;
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : null);

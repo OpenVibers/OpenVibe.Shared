@@ -162,6 +162,7 @@ const OWN = { 'player.js': { name: 'CREDENTIALS_REV', files: ['credentials.js'] 
     'ov-float-ui.js': { name: 'CSS_REV', files: ['ov-float-ui.css'] },
     'ov-view-switch.js': { name: 'CSS_REV', files: ['ov-view-switch.css'] },
     'ov-card-preview.js': { name: 'CSS_REV', files: ['ov-card-preview.css'] },
+    'name-cards.js': { name: 'CSS_REV', files: ['name-cards.css'] },
     // 4.566.0: a page without a navbar gets the player of animated names from items.js.
     'items.js': { name: 'MOTION_REV', files: ['name-motion.js'] } };
 const table = (name, files) => `    const ${name} = { ${files.map((f) => `'${f}': '${hashAsset(fs.readFileSync(path.join(ROOT, f)))}'`).join(', ')} };`;
