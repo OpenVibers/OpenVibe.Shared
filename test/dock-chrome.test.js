@@ -708,7 +708,8 @@ const NO_FLOATING = "!document.querySelector('#ovdk-pill, .ovdk-pill') && [...do
             const readsBeforeSend = runsReads;
             await p.evaluate("(() => { const t = document.querySelector('.ovs-door-host .ovse-compose textarea'); t.value = 'Remind me to stretch every 2 hours'; t.dispatchEvent(new Event('input', { bubbles: true })); const f = t.closest('form'); if (f.requestSubmit) f.requestSubmit(); else f.dispatchEvent(new Event('submit', { cancelable: true })); return 1; })()");
             await until(p, "!!document.querySelector('.ovs-door-host .ovse-thread .ovse-me')", 'my words at once');
-            assert.strictEqual(asked[0].message, 'Remind me to stretch every 2 hours');
+            // My words stand there before the request has reached the server (12-31: read too early on a busy machine).
+            await eventually(async () => assert.strictEqual(asked[0]?.message, 'Remind me to stretch every 2 hours'));
             assert.strictEqual(asked[0].kind, null, 'no kind: the Frame places the words');
             const answer = await until(p, "(() => { const m = document.querySelector('.ovs-door-host .ovse-say'); return m ? m.innerText : null; })()", 'the answer in place');
             assert.match(answer, /Reminder set: Stretch, every 2 hours/);
