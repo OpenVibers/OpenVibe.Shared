@@ -1,5 +1,9 @@
 # Changelog
 
+## 4.600.0 — 2027-01-01
+
+- First paint: the person's theme also where the browser refuses cookies (#1535)
+
 ## 4.599.0 — 2027-01-01
 
 - Hold the legacy player display-wake contract (#1510)
