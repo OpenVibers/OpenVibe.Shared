@@ -136,7 +136,7 @@
     const TABS = [['vibe', 'Vibe', G.spark], ['code', 'Code', G.code], ['agent', 'Agents', ROBOT], ['chats', 'Chat', G.chat]];
     const DEFAULT_STATE = { tab: 'vibe', agent: null, chat: null, vibe: null };
 
-    let bodyEl = null, inline = null, panelEpoch = 0, o = {}, doc = null, tab = 'vibe', saveT = 0, pending = {};
+    let bodyEl = null, inline = null, panelEpoch = 0, o = {}, doc = null, tab = 'vibe', saveT = 0, pending = {}, stateGen = 0;
     let part = null;   // 'top': only the top of the Agents panel is lent (mountInto … part: 'top', 4.225.0)
     let partOpen = null;   // 4.405.0: what a tap on the live line opens (the menu's Vibe opens the session)
     const mounts = {};
@@ -178,16 +178,18 @@
         saveT = setTimeout(flush, 700);
     }
     async function flush() {
-        const body = pending; pending = {};
+        // gen: forgetState advances it, so an answer to a PUT sent before a switch (even a switch back to the same
+        // account, whose fresh read is newer) is dropped; the identity alone would let it overwrite that read.
+        const body = pending, who = reader(), gen = stateGen; pending = {};
         if (!Object.keys(body).length) return;
         try {
             const r = await call('/api/v1/me/dock', { method: 'PUT', body: JSON.stringify(body) });
-            if (r && r.state && !Object.keys(pending).length) { doc = { ...doc, state: r.state, counts: r.counts || counts() }; notify(); }
+            if (r && r.state && !Object.keys(pending).length && who === reader() && gen === stateGen) { doc = { ...doc, state: r.state, counts: r.counts || counts() }; notify(); }
         } catch { /* offline, or no route yet: the copy stands and the next change tries again */ }
     }
 
     // Each sibling's content hash (scripts/sibling-revs.js writes it), so a release gives each a new URL.
-    const DOCK_REV = { 'ov-chat-cards.js': '3e5da6ed4354', 'ov-tabs.js': 'bbf1fe8ebd07', 'dock-vibe.js': '5487fe8410d9', 'dock-code.js': 'e94e0f7579a7', 'dock-mount.js': 'c5fca805030f', 'dock-runs.js': 'ef15ae7335d0', 'ai-marks-client.js': 'f4a880a9f206', 'action-center.js': 'db16a8e9672a', 'dock-timeline.js': 'e51bb55c87c7', 'dock-actor.js': 'a97482f290e5', 'dock-agent.js': '5a3b26ae33b8', 'dock-timer.js': 'ad50f65c80e6', 'dock-share.js': 'b4a37eaf16c0', 'dock-card.js': '40e27865adb6', 'dock-chat-edits.js': '6cf8c6b6daa5', 'ov-linkcard.js': 'd1b1a744bc75', 'dock.css': '879bb0a18af9', 'ov-chat-embed.js': '543fc055b615', 'ov-picker.js': '38d9abc082e4', 'ov-composer.js': '8d191ef3debd' };
+    const DOCK_REV = { 'ov-chat-cards.js': '3e5da6ed4354', 'ov-tabs.js': 'bbf1fe8ebd07', 'dock-vibe.js': '936e29410270', 'dock-code.js': 'e94e0f7579a7', 'dock-mount.js': 'c5fca805030f', 'dock-runs.js': 'ef15ae7335d0', 'ai-marks-client.js': 'f4a880a9f206', 'action-center.js': 'db16a8e9672a', 'dock-timeline.js': 'e51bb55c87c7', 'dock-actor.js': 'a97482f290e5', 'dock-agent.js': '5a3b26ae33b8', 'dock-timer.js': 'ad50f65c80e6', 'dock-share.js': 'b4a37eaf16c0', 'dock-card.js': '40e27865adb6', 'dock-chat-edits.js': '6cf8c6b6daa5', 'ov-linkcard.js': 'd1b1a744bc75', 'dock.css': '5666b6c1b96e', 'ov-chat-embed.js': '543fc055b615', 'ov-picker.js': '38d9abc082e4', 'ov-composer.js': '8c659b1e358b' };
     function load(src, test) {
         return new Promise((ok) => {
             if (test()) return ok(true);
@@ -529,6 +531,36 @@
         chatApp_.timer = setTimeout(() => chatAppFallback('no answer'), CHAT_APP_WAIT_MS);
         if (!chatApp_.listening) { chatApp_.listening = true; window.addEventListener('message', chatAppMessage); }
     }
+    function chatAppTrouble(c) {
+        const wrap = c.wrap, frame = c.frame, origin = c.origin;
+        const wait = wrap && wrap.querySelector('.ovdk-wait');
+        if (!wait || wait.classList.contains('is-trouble')) return;
+        clearTimeout(c.timer); // the frame answered; keep its existing retry path visible
+        wrap.classList.remove('is-ready');
+        wait.classList.add('is-trouble');
+        wait.textContent = '';
+        const notice = h('div', 'ovdk-chat-trouble');
+        const text = h('p', '', 'Chat is not answering. It keeps trying by itself.');
+        text.setAttribute('role', 'status');
+        const retry = h('button', 'ovdk-chat-retry', 'Try again');
+        retry.type = 'button';
+        retry.addEventListener('click', () => {
+            if (!retry.isConnected || c.failed || c.wrap !== wrap || c.frame !== frame) return;
+            try { frame.contentWindow.postMessage({ type: 'ov-chat-retry' }, origin); } catch { /* the frame went away */ }
+        });
+        notice.append(text, retry);
+        wait.append(notice);
+    }
+    function chatAppReady(c) {
+        if (!c.wrap) return;
+        const wait = c.wrap.querySelector('.ovdk-wait.is-trouble');
+        if (wait) {
+            wait.classList.remove('is-trouble');
+            wait.textContent = '';
+            wait.append(h('span'));
+        }
+        c.wrap.classList.add('is-ready');
+    }
     async function chatAppMessage(e) {
         const c = chatApp_;
         if (c.failed || !c.frame || e.origin !== c.origin || e.source !== c.frame.contentWindow || !e.data || typeof e.data !== 'object') return;
@@ -549,10 +581,12 @@
             c.sent = !!token;
             try { e.source.postMessage({ type: 'ov-chat-token', token }, c.origin); } catch { /* the frame went away */ }
             // Chat's own page (not its sign-in step) is up: it shows.
-            if (e.data.path && !/^\/embed\//.test(String(e.data.path)) && c.wrap) c.wrap.classList.add('is-ready');
+            if (e.data.path && !/^\/embed\//.test(String(e.data.path))) chatAppReady(c);
         } else if (e.data.type === 'ov-chat-ready') {
             if (c.sent && !e.data.signed_in) return chatAppFallback('not signed in');
-            if (c.wrap) c.wrap.classList.add('is-ready');
+            chatAppReady(c);
+        } else if (e.data.type === 'ov-chat-trouble') {
+            chatAppTrouble(c);
         }
     }
     function chatAppFallback() {
@@ -1876,9 +1910,10 @@
     }
 
     // ── Status (4.220.0): what the pill used to say rides on the bar's menu button (navbar.js passes o.status) ──
-    let readT = 0, bound = false, off = false;
+    let readT = 0, readSeq = 0, bound = false, off = false;
+    // The copy is this browser's, so it names its account (who): another person signing in here never sees it painted.
     function store(v) {
-        try { if (v === undefined) return JSON.parse(localStorage.getItem('ov-dock') || 'null'); localStorage.setItem('ov-dock', JSON.stringify(v)); } catch { /* */ }
+        try { if (v === undefined) return JSON.parse(localStorage.getItem('ov-dock') || 'null'); localStorage.setItem('ov-dock', JSON.stringify({ ...v, who: reader() })); } catch { /* */ }
         return null;
     }
     /** An agent needs you (first), a timer's minutes, or agents working; null when there is nothing to say. */
@@ -1948,24 +1983,30 @@
     async function read() {
         clearTimeout(readT);
         if (off || !o.token || document.hidden) return;
+        const seq = ++readSeq, who = reader();
         const t = await tokenOf();
         if (!t) return;
         try {
             const r = await ovFetch(`${String(o.apiBase || 'https://openvibe.network').replace(/\/+$/, '')}/api/v1/me/dock`, { headers: { authorization: `Bearer ${t}`, accept: 'application/json' }, credentials: 'omit' });
             if (r.status === 404) { off = true; store({ off: Date.now() + 864e5 }); paintStatus(); return; }
             const next = r.ok ? await r.json() : null;
-            if (!next || !next.state) return;
+            if (!next || !next.state || seq !== readSeq || who !== reader()) return; // a later read, or another account's
             update(next);
             const c = next.counts || {};
             if (c.running || c.waiting || next.state.timer) readT = setTimeout(read, 30000);
         } catch { /* offline: the copy stands */ }
+    }
+    /** Another account: the one before's state, its unsent change, its read still out and its timer's "time's up" go. */
+    function forgetState() {
+        doc = null; pending = {}; clearTimeout(saveT); clearTimeout(readT); readSeq += 1; stateGen += 1;
+        if (timerMod) { timerMod.stop(); timerMod = null; timerLoading = null; }
     }
     /** A signed-in person's state and counts (navbar.js), or none (null: signed out, or the site turned it off). */
     function mount(opts) {
         if (!opts) {
             if (mountHandle) mountHandle.destroy();
             clearTimeout(readT);
-            const was = o.status; o = {}; doc = null;
+            const was = o.status; o = {}; forgetState();
             if (typeof was === 'function') { try { was(null); } catch { /* */ } paintBar(null); }
             return;
         }
@@ -1975,12 +2016,12 @@
         // the list were fetched for the one before, so they go and the chats are drawn again for this one. Each account
         // acknowledges only the messages it fetched itself.
         if ((before && before !== reader()) || (chats.view && chats.view.owner !== reader())) accountChanged();
-        if (before !== reader()) forgetReport();
+        if (before !== reader()) { forgetReport(); forgetState(); }
         styles();
         offerSearchRows();
         const kept = store();
         off = !!(kept && kept.off > Date.now());
-        if (kept && kept.state && !doc) doc = kept;
+        if (kept && kept.state && !doc && kept.who && kept.who === reader()) doc = kept;
         paintStatus();
         if (!bound) { bound = true; document.addEventListener('visibilitychange', () => { if (!document.hidden) { read(); readBadge(); } }); }
         read(); readBadge();

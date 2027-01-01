@@ -9,7 +9,10 @@ agent.mount(app, { descriptor, render: renderPublicPage });
 ```
 
 `renderPublicPage(path, { query })` returns (or resolves to) `{ html, title?, updated? }`,
-or `null` for an unknown/non-public page. `query` is a URLSearchParams with `format` removed.
+or `null` for an unknown/non-public page. To report the site's own refusal, return `{ status: 401 }`
+or `{ status: 403 }` instead of `null`. Even with `auto: false`, a named twin then returns that status
+with a generic, uncached Markdown response and no page content. Other requests continue to the site.
+`query` is a URLSearchParams with `format` removed.
 Use the **existing server renderer** (e.g. `shell.page` and Kit builders) for `html`.
 The mount serves both HTML and Markdown from that same renderer. Extract existing route
 rendering into this function; do not fetch your own HTTP server, duplicate page content, or
