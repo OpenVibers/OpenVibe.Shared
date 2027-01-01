@@ -68,9 +68,16 @@
     function configure(o) { cfg = { ...cfg, ...(o || {}) }; cfg.machine = cfg.machine === true; }
     const signed = () => (typeof cfg.headers === 'function' ? cfg.headers() : cfg.headers || {}) || {};
     // Whose words these are: the sign-in a request carries. Words are read for the person signed in
-    // when they were queued, and only while that person is still the one signed in.
-    const signer = (h = signed()) => JSON.stringify(h);
-    const signedIn = (h) => Object.keys(h).some((k) => k.toLowerCase() === 'authorization' && typeof h[k] === 'string' && h[k].trim() !== '');
+    // when they were queued, and only while that person is still the one signed in. The person is the token's account
+    // (sub) when it reads as one, so a token renewed mid-answer (the navbar refreshes it at expiry) goes on reading as
+    // them, and another account never does; a token that is not a JWT is compared whole.
+    const auth = (h) => { const k = Object.keys(h).find((x) => x.toLowerCase() === 'authorization'); return k && typeof h[k] === 'string' ? h[k].trim() : ''; };
+    const signer = (h = signed()) => {
+        const a = auth(h);
+        try { const p = JSON.parse(atob(a.replace(/^Bearer\s+/i, '').split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))); if (p && (p.sub || p.id)) return `u:${p.sub || p.id}`; } catch { /* not a JWT */ }
+        return a;
+    };
+    const signedIn = (h) => auth(h) !== '';
     const SWITCHED = 'The sign-in changed: reading stopped';
 
     // The person's own computer, as the Frame says it is now: { name, voices: [{ id, name, line }] } or null. Asked once

@@ -32,7 +32,7 @@ function sandbox(saved, frame, { holdDevice = false } = {}) {
         },
         CustomEvent: function (type, o) { this.type = type; this.detail = o && o.detail; },
         dispatchEvent() { return true; },
-        setTimeout, clearTimeout, console, Promise,
+        setTimeout, clearTimeout, console, Promise, atob, // a browser has atob: the token's account is read with it
     };
     ctx.window = ctx;
     vm.runInNewContext(SRC, ctx, { filename: 'ov-speak.js' });
@@ -103,6 +103,33 @@ const answer = (status, body) => ({ ok: status < 300, status, json: async () => 
         assert.strictEqual(t.utterances.length, 1, 'device: the rest is not read after another sign-in');
         assert.strictEqual(t.S.speaking(), false);
         assert.deepStrictEqual(t.asked, [], 'and this device sends nothing anywhere');
+    }
+
+    // The same person's token renewed mid-answer (the navbar refreshes it at expiry): the reading goes on, as them, with the
+    // new token. Another account's token (another sub) still stops it.
+    const jwt = (claims) => `h.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.s`;
+    for (const engine of ['openvibe', 'machine', 'device']) {
+        for (const [later, goesOn] of [[jwt({ sub: 'u1', exp: 2000 }), true], [jwt({ sub: 'u2', exp: 2000 }), false]]) {
+            let token = jwt({ sub: 'u1', exp: 1000 });
+            const first = `Bearer ${token}`;
+            const t = sandbox({ on: true, engine }, (call) => (call.method === 'GET' ? answer(200, { ok: true }) : answer(200, {})), { holdDevice: true });
+            t.S.configure({ base: 'https://frame.test', headers: () => ({ Authorization: `Bearer ${token}` }), machine: true });
+            const errors = []; t.S.on(({ error }) => { if (error) errors.push(error); });
+            t.S.say(`${'The first sentence of it. '.repeat(8)}${'And the second part. '.repeat(10)}${'A third part of it. '.repeat(10)}`);
+            await tick();
+            const played = () => (engine === 'device' ? t.utterances : t.audios);
+            assert.strictEqual(played().length, 1, `${engine}: the first piece plays`);
+            token = later;
+            if (engine === 'device') t.utterances[0].onend(); else t.audios[0].onended();
+            await tick();
+            const why = `${engine}, ${goesOn ? 'renewed for the same person' : 'another account'}`;
+            assert.strictEqual(played().length, goesOn ? 2 : 1, `${why}: the second piece ${goesOn ? 'is' : 'is not'} read`);
+            assert.deepStrictEqual(errors, goesOn ? [] : ['The sign-in changed: reading stopped'], `${why}: what the person is told`);
+            if (engine !== 'device') {
+                const posts = t.asked.filter((c) => c.method === 'POST').map((c) => c.auth);
+                assert.deepStrictEqual(posts, goesOn ? [first, first, `Bearer ${later}`] : [first, first], `${why}: each piece signed as the person, with the renewed token once it is there`);
+            }
+        }
     }
 
     // Signed out: OpenVibe voices and the computer get no words, the computer is not asked about, and the person is told.
