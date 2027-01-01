@@ -581,7 +581,11 @@
         const who = h('a', 'ovh-who'); who.href = profile; who.setAttribute('data-ov-tip', 'Your profile');
         const av = h('span', 'ovh-av');
         const pic = /^https:\/\//.test(String(u.avatar_url || '')) ? u.avatar_url : '';
-        if (pic) faceImg(av, pic, ovAccountLabel(u)); else av.textContent = String(ovAccountLabel(u) || '?').trim().charAt(0).toUpperCase();
+        // Item 124: no picture (or one that breaks), the drawing of your name where the page has faces 'names' (navbar.js
+        // OV.face), as on the bar's button; never for a first-paint hint, which does not say whether there is a picture.
+        const drawn = (broken) => !u.__ssoHint && root.OV && typeof root.OV.face === 'function' && root.OV.face(av, u, 0, broken);
+        if (pic) faceImg(av, pic, ovAccountLabel(u)).addEventListener('error', () => drawn(true));
+        else { av.textContent = String(ovAccountLabel(u) || '?').trim().charAt(0).toUpperCase(); drawn(false); }
         const txt = h('span', 'ovh-who-txt');
         txt.append(h('b', '', ovAccountLabel(u) || 'You'), h('small', '', [u.username ? `@${u.username}` : '', 'Online'].filter(Boolean).join(' · ')));
         who.append(av, txt);
