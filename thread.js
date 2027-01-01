@@ -410,7 +410,7 @@ function query(base, sort, extra = {}, anchor = 'comments') {
 // 4.364.0: layout 'forum' (the owner, 12-05: "that forum type feel of the old school days" on OpenVibe.Community): posts
 // numbered #1, #1.1 … with a permalink, an author block (a column on a wide screen, a bar on a phone), Quote beside Reply.
 // forumLink false leaves out the link to the forum thread (the forum's own page).
-function renderThread({ answer, base, post, remove, signedIn, attachmentsAllowed = true, mediaAttachments = false, sort = 'top', replyId = null, expandedId = null, expandedReplies = null, error = null, draft = '', layout = 'comments', forumLink = true, faces = 'letters' }) {
+function renderThread({ answer, base, post, remove, signedIn, attachmentsAllowed = true, mediaAttachments = false, sort = 'top', replyId = null, expandedId = null, expandedReplies = null, error = null, draft = '', layout = 'comments', forumLink = true, faces = require('./faces').DEFAULT }) {
     const forum = layout === 'forum';
     const comments = Array.isArray(answer && answer.comments) ? answer.comments : [];
     const accessId = answer && answer.thread && String(answer.thread.access_id || answer.thread.id || '');
@@ -462,10 +462,10 @@ function renderThread({ answer, base, post, remove, signedIn, attachmentsAllowed
         const subject = ovcSubjectOf(c);
         const profile = subject ? 'https://openvibe.network/u/' + subject : USERNAME.test(user) ? `https://openvibe.network/@${encodeURIComponent(user)}` : null;
         const own = safeHttps(author(c).avatar_url || c.avatar_url), avatar = own || (subject ? `https://openvibe.network/avatar/u/${subject}?s=80` : profile ? `https://openvibe.network/avatar/${encodeURIComponent(user)}?s=80` : null);
-        // Item 124: with faces 'names', an author the data says has no picture (avatar_url given and empty, and none beside
-        // the comment either) wears the drawing of their name, drawn here (faces.js svg), so the page shows it from its
-        // first paint and never redraws it.
-        const a = author(c), drawn = faces === 'names' && !own && 'avatar_url' in a ? require('./faces').svg({ is_anon: c.is_anon, anon_number: c.anon_number, is_bot: c.is_bot, ...a, username: user }, { size: 32, faces }) : '';
+        // Item 124: unless faces is 'letters' (the library's DEFAULT is 'names', as in navbar.js), an author the data says
+        // has no picture (avatar_url given and empty, and none beside the comment either) wears the drawing of their name,
+        // drawn here (faces.js svg), so the page shows it from its first paint and never redraws it.
+        const a = author(c), drawn = faces !== 'letters' && !own && 'avatar_url' in a ? require('./faces').svg({ is_anon: c.is_anon, anon_number: c.anon_number, is_bot: c.is_bot, ...a, username: user }, { size: 32, faces }) : '';
         const face = drawn ? `<span class="ovc-face" data-ov-face="${esc(user.replace(/^@/, ''))}" data-ov-face-drawn aria-hidden="true">${drawn}</span>` : avatar ? `<img src="${esc(avatar)}" alt="" width="32" height="32" loading="lazy">` : '';
         const when = date(c.created_at);
         const targetId = ID.test(String(c.reply_to_id || '')) ? String(c.reply_to_id) : null;

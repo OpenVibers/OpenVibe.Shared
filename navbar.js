@@ -111,8 +111,9 @@
     let _own = [];   // the You tab's small items
     let faceWait = null;   // OV.face's boxes while faces.js loads
     const faceWho = new Map();   // the accounts the bar drew, by username (avatarImg's data-ov-who)
-    // Also asked where there is no document: the server draws the signed-in bar (serverHTML).
-    const namesOn = () => ((typeof document !== 'undefined' && document.documentElement?.getAttribute?.('data-ov-faces')) || _config.faces) === 'names';
+    // Also asked where there is no document: the server draws the signed-in bar (serverHTML). Only 'letters' keeps the
+    // letters, as init's data-ov-faces and faces.js read any other value: names, the default.
+    const namesOn = () => ((typeof document !== 'undefined' && document.documentElement?.getAttribute?.('data-ov-faces')) || _config.faces) !== 'letters';
     let _runtimeLinks = null;
     let _navEl = null;
     // A site's own buttons (lead before the brand, actions before the bell): nav-slots.js.
