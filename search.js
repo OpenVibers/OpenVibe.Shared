@@ -355,8 +355,8 @@
     /**
      * Recent searches (4.252.0, plan §AB.34: "search history … across all sites"): signed in, they are kept on the account
      * (Network's history, kind `search`) and the same on every site; this browser's own list (localStorage, per site) is
-     * kept beside them for anonymous use only: a signed-in search is never written to it (the owner, audit 12-24), and
-     * signing out or switching accounts removes it (navbar.js, account-switcher.js). Clear empties both.
+     * for anonymous use only: a signed-in search is never written to it (the owner, audit 12-24), it is never shown signed
+     * in, and signing out or switching accounts removes it (navbar.js, account-switcher.js). Clear empties both.
      */
     const signedIn = () => !!(ctx && ctx.token && ctx.user && !ctx.user.is_anon);
     const historyApi = (path) => `${(ctx && ctx.apiBase) || 'https://openvibe.network'}/api/history${path || ''}`;
@@ -364,8 +364,11 @@
     const recent = {
         local() { try { return (JSON.parse(localStorage.getItem(RECENT_KEY) || '[]') || []).filter((x) => typeof x === 'string').slice(0, 8); } catch { return []; } },
         get() {
+            // Signed in, only the account's own: this browser's list is an anonymous person's, who may not be this one (a
+            // sign-in after an expired token clears nothing), so it is never shown beside the account's.
             const out = [];
-            for (const x of [...((mine && Array.isArray(mine.searches)) ? mine.searches : []), ...recent.local()]) if (!out.some((y) => sameText(x, y))) out.push(x);
+            const own = signedIn() ? ((mine && Array.isArray(mine.searches)) ? mine.searches : []) : recent.local();
+            for (const x of own) if (!out.some((y) => sameText(x, y))) out.push(x);
             return out.slice(0, 8);
         },
         add(q) {
@@ -2704,7 +2707,7 @@
         // A family of addresses (Link's) keeps its family's name; an address that is a name people read (not an IP) is said.
         const readable = /^(?:[a-z0-9-]+\.)+[a-z]{2,}$/i.test(hostName);
         if (pages.length) groups.push({ title: `Pages on ${fam ? fam.name : (readable ? hostName : here())}`, as: 'links', items: pages, section: 'here' });
-        // Your recent searches (4.252.0, plan §AB.34): the account's on every site, then this browser's; Clear empties both.
+        // Your recent searches (4.252.0, plan §AB.34): the account's on every site, signed out this browser's; Clear empties both.
         // Recent searches are under the field while it is focused and empty (4.262.0, the owner: "not a section on the site
         // tab"), never a section here.
         // 4.411.0: the Apps (You's home screen, yours to arrange) follow the pages; the sites' sections only until it loads.
