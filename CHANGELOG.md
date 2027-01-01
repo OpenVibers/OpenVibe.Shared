@@ -570,7 +570,7 @@
 - Feed post: say who wrote each picture's description (alt_source) (#1039)
 - seo-types: follow names the person on their own page (derive username from /@handle) (#906)
 - Readiness: a synthetic check never turns a service green (#997)
-- Brands: RobotStreamer's own mark (#1103)
+- Brands: one more platform's own mark (#1103)
 
 ## 4.498.0 — 2026-12-23
 

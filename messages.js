@@ -190,10 +190,11 @@ const ovmSender = m => ovmSubjectOf(m) || String(m.sender_id ?? m.user_id ?? m.f
 const ovmMine = (message, me) => me != null && (typeof me === 'string' && me.startsWith('usr_')
     ? ovmSubjectOf(message) === me : String(message.sender_id ?? message.user_id ?? '') === String(me));
 // The platforms a relayed line comes from (Chat's names): the badge before the name, the brand's drawing when brands.js
-// is there (a server always has it), its letters otherwise.
-const OVM_FROM = { __proto__: null, twitch: 'Twitch', kick: 'Kick', youtube: 'YouTube', tiktok: 'TikTok', x: 'X', facebook: 'Facebook', discord: 'Discord', rs: 'RobotStreamer' };
-const OVM_FROM_MARK = { __proto__: null, rs: 'RS', youtube: 'YT' };
-const ovmSlug = (v) => { const s = String(v || '').toLowerCase(); return { __proto__: null, yt: 'youtube', robotstreamer: 'rs' }[s] || s; };
+// is there (a server always has it), its letters otherwise. A line from a platform not on this list wears no badge and
+// no [Platform] tag on its name.
+const OVM_FROM = { __proto__: null, twitch: 'Twitch', kick: 'Kick', youtube: 'YouTube', tiktok: 'TikTok', x: 'X', facebook: 'Facebook', discord: 'Discord' };
+const OVM_FROM_MARK = { __proto__: null, youtube: 'YT' };
+const ovmSlug = (v) => { const s = String(v || '').toLowerCase(); return { __proto__: null, yt: 'youtube' }[s] || s; };
 const OVM_RANK = { __proto__: null, admin: 'staff', global_mod: 'mod' };
 /** OVEmotes' list ([{ code, url, title }]), or a Map of code → emote, as a map of code → emote; only https or same-site
  *  pictures, a Map a caller hands over too (only a map made here is taken as it is). */
@@ -249,11 +250,13 @@ function roomRow(message, { doc = document, emotes = null, brands = null, card =
     row.appendChild(time);
     let name = ovAccountLabel(m) || m.display_name || m.anon_id || '';
     const tag = /^\[([a-z]+)\]\s*/i.exec(String(name)), from = OVM_FROM[ovmSlug(m.source_platform)] ? ovmSlug(m.source_platform) : (tag && OVM_FROM[ovmSlug(tag[1])] ? ovmSlug(tag[1]) : '');
-    if (tag && from === ovmSlug(tag[1])) name = String(name).slice(tag[0].length);
+    // A relayed line (no OpenVibe account, no guest id) keeps no tag of a platform this list does not know either.
+    const relayed = !ovmSubjectOf(m) && !m.user_id && !m.sender_id && !m.core_username && !m.anon_id;
+    if (tag && (from === ovmSlug(tag[1]) || (!from && relayed))) name = String(name).slice(tag[0].length);
     if (from) {
-        const badge = el('span', 'ovm-from'), brand = from === 'rs' ? 'robotstreamer' : from, info = B && B.get && B.get(brand), title = `From ${OVM_FROM[from]}`;
+        const badge = el('span', 'ovm-from'), info = B && B.get && B.get(from), title = `From ${OVM_FROM[from]}`;
         badge.setAttribute('data-from', from); badge.setAttribute('title', title); badge.setAttribute('role', 'img'); badge.setAttribute('aria-label', title);
-        if (info) { badge.style.setProperty('--ovm-pc', info.hex); badge.innerHTML = B.svg(brand, { size: 12 }); }
+        if (info) { badge.style.setProperty('--ovm-pc', info.hex); badge.innerHTML = B.svg(from, { size: 12 }); }
         else text(badge, OVM_FROM_MARK[from] || OVM_FROM[from].charAt(0));
         row.appendChild(badge);
     }

@@ -1,6 +1,6 @@
 'use strict';
 // Thirty invented chat lines of every kind a room shows (no real person): long names, right-to-left words, links, code,
-// emotes, an anon, a relayed line from each platform, ranks, replies, cards, edits, deleted and covered words, and
+// emotes, an anon, a relayed line from each platform (and one from a platform no longer listed), ranks, replies, cards, edits, deleted and covered words, and
 // hostile markup in every field. test/message-row.test.js and test/message-row-chrome.test.js draw them.
 const EVIL = '<img src=x onerror=alert(1)>"\'><script>alert(2)</script>';
 const at = (n) => `2026-12-30 18:${String(n).padStart(2, '0')}:00`;
@@ -27,7 +27,7 @@ const messages = [
     { id: 13, username: 'xposter', source_platform: 'x', created_at: at(13), message: 'hi from X' },
     { id: 14, username: 'fbfriend', source_platform: 'facebook', created_at: at(14), message: 'hi from Facebook' },
     { id: 15, username: 'discordian', source_platform: 'discord', created_at: at(15), message: 'hi from Discord' },
-    { id: 16, username: '[RS] robotfan', created_at: at(16), message: 'hi from RobotStreamer' },
+    { id: 16, username: '[RS] oldfan', source_platform: 'rs', created_at: at(16), message: 'hi from an older service' },
     { id: 17, username: 'boss', user_id: 1, role: 'admin', profile_color: '#e11d48', created_at: at(17), message: 'Staff here' },
     { id: 18, username: 'keeper', user_id: 2, user_role: 'global_mod', profile_color: '#22c55e', created_at: at(18), message: 'Mod here' },
     { id: 19, username: 'answerer', user_id: 13, created_at: at(19), message: 'yes, I agree', reply_to: { id: 1, username: 'maple', message: 'Good evening, everyone' } },

@@ -1,7 +1,7 @@
 # Connectors: linked accounts and outside places
 
 `ov-connectors.js` (with `ov-connectors.css` beside it) draws one card per place a person has linked: where a stream
-goes out to (Twitch, YouTube, Kick, RobotStreamer, any RTMP or SRT address), the accounts an app acts as (Discord,
+goes out to (Twitch, YouTube, Kick, any RTMP or SRT address), the accounts an app acts as (Discord,
 GitHub, Google), storage, AI keys, payments, webhooks. Every site draws them the same way: Live's Restreams, OpenRestream
 (openre.stream), Network's connected accounts, an app's integrations.
 
