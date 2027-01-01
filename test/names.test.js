@@ -28,9 +28,10 @@ function usernameOk(name) {
 const filterOk = (text) => frontPageOk(text) && !containsCoreSlur(text);
 
 // The words: enough of them, each with its family and its drawing.
-assert.ok(N.FIRST.length >= 220, `at least 220 first words (${N.FIRST.length})`);
-assert.ok(N.SECOND.length >= 320, `at least 320 second words (${N.SECOND.length})`);
-assert.ok(N.FIGURES.length >= 40, `at least 40 figures (${N.FIGURES.length})`);
+assert.ok(N.FIRST.length >= 200, `at least 200 first words (${N.FIRST.length})`);
+assert.ok(N.SECOND.length >= 120, `at least 120 second words (${N.SECOND.length})`);
+assert.ok(N.FIGURES.length >= 127, `at least 127 figures (${N.FIGURES.length})`);
+assert.ok(N.FIRST.length * N.SECOND.length >= 24000, `over 24,000 names (${N.FIRST.length * N.SECOND.length})`);
 for (const [list, label] of [[N.FIRST, 'first'], [N.SECOND, 'second']]) {
     const seen = new Set();
     for (const w of list) {
@@ -48,6 +49,34 @@ for (const w of N.FIRST) {
 for (const w of N.SECOND) assert.ok(N.FIGURES.includes(w.figure) && Number.isInteger(w.detail), `${w.word}: a figure and its details`);
 for (const f of N.MOMENTS) assert.ok((N.FIRST.some((w) => w.family === f) || N.SECOND.some((w) => w.family === f)), `the moment ${f} brings words`);
 console.log(`  ✓ ${N.FIRST.length} first words, ${N.SECOND.length} second words, ${N.FIGURES.length} figures, each with its family and drawing`);
+
+// names::one-word-one-figure: the picture is what the word says. A figure is named by one word, or by two that name
+// exactly the same thing; the words the first table drew as a neighbour now have their own figure, or went.
+const SAME = ['Comet Meteor', 'Daisy Flower', 'House Home', 'Rabbit Bunny', 'Sprout Seedling', 'Shell Seashell', 'Record Vinyl',
+    'Fiddle Violin', 'Envelope Letter', 'Robot Droid', 'Gear Cog', 'Boat Sailboat', 'Peak Summit', 'Gem Jewel', 'Spark Sparkle'];
+const byFigure = new Map();
+for (const w of N.SECOND) byFigure.set(w.figure, (byFigure.get(w.figure) || []).concat(w.word));
+for (const [figure, words] of byFigure) {
+    if (words.length > 1) assert.ok(SAME.includes(words.join(' ')), `${figure} is drawn for ${words.join(', ')}: one word, or two that are the same thing`);
+}
+const OWN = { Wolf: 'wolf', Tiger: 'tiger', Panda: 'panda', Otter: 'otter', Llama: 'llama', Dolphin: 'dolphin', Seahorse: 'seahorse',
+    Pelican: 'pelican', Toucan: 'toucan', Beetle: 'beetle', Teapot: 'teapot', Waffle: 'waffle', Olive: 'olive', Domino: 'domino',
+    Joystick: 'joystick', Firework: 'firework', Sparkler: 'sparkler', Confetti: 'confetti', Clock: 'clock' };
+for (const [word, figure] of Object.entries(OWN)) assert.strictEqual(N.read('Happy' + word)?.second.figure, figure, `${word} draws a ${figure}`);
+for (const word of ['Button', 'Canyon', 'Clue', 'Nutmeg', 'Chatter', 'Koala', 'Lion', 'Moose', 'Blimp', 'Mug', 'Vase', 'Echo', 'Maze']) {
+    assert.ok(!N.SECOND.some((w) => w.word === word), `${word} went: no figure shows exactly that`);
+}
+// Every family deals at least eight things of its own kind, its own words and the ones it shares.
+const SHARED_SRC = SRC.slice(SRC.indexOf('const SECOND_TEXT'), SRC.indexOf('`;', SRC.indexOf('const SECOND_TEXT')));
+for (const item of SHARED_SRC.split(/[,\n]/).map((x) => x.replace(/^[a-z]+:/, '').trim()).filter((x) => /^[A-Z][a-z]+$/.test(x))) {
+    assert.ok(N.SECOND.some((w) => w.word === item), `the shared word ${item} is a word of another family`);
+}
+for (const family of [...N.MOMENTS, ...new Set(Object.values(N.SITE))]) {
+    const words = N.FAMILIES[family] || [];
+    assert.strictEqual(new Set(words).size, words.length, `${family}: each word once`);
+    assert.ok(new Set(words.map((w) => w.figure)).size >= 8, `${family}: at least eight things (${words.map((w) => w.word)})`);
+}
+console.log(`  ✓ one word, one figure (${SAME.length} pairs name the same thing); every family deals at least eight things`);
 
 // Every pair: at most 16 letters, no digit, a valid username, one reading, and clean across the seam.
 let pairs = 0;
@@ -130,10 +159,11 @@ assert.ok(without.every((n) => !near.slice(0, 2).includes(n)), 'a taken suggesti
 const quartz = N.near('quartz', ['quartz', 'QuietQuartz', 'QuirkyQuartz']);
 assert.strictEqual(quartz.length, 3, `the Q first words taken, three others (${quartz})`);
 assert.ok(quartz.every((n) => /quartz/i.test(n) && !['quietquartz', 'quirkyquartz'].includes(n.toLowerCase()) && usernameOk(n)), String(quartz));
-assert.ok(quartz.includes('QuartzQuill'), 'the same first letter after the name, before a wider word');
+assert.ok(quartz.some((n) => /^Quartz[A-Z]/.test(n)), 'no second word starts with Q: a wider word after the name');
+assert.ok(N.near('pixie', ['pixie']).includes('PixiePixel'), 'the same first letter after the name, before a wider word');
 const long = N.near('JellyfishAdventurers');
-assert.strictEqual(long.length, 3, `no J first word fits 24 letters, three others (${long})`);
-assert.ok(long.every((n) => n.length <= 24 && usernameOk(n)) && long.includes('JellyfishAdventurersJar'), String(long));
+assert.strictEqual(long.length, 3, `no J word fits 24 letters, three others (${long})`);
+assert.ok(long.every((n) => n.length <= 24 && usernameOk(n)) && long.includes('JellyfishAdventurersDrum'), String(long));
 assert.deepStrictEqual(N.near('quartz', () => true), [], 'every pair taken, none');
 assert.deepStrictEqual(N.near('al'), [], 'too short is not a name');
 assert.deepStrictEqual(N.near('<b>x</b>'), []);

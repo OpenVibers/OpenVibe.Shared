@@ -1,5 +1,5 @@
 'use strict';
-// name-art.js (item 124, 12-31): the name alone draws its picture. Every one of the 82 figures is drawn and every pair of
+// name-art.js (item 124, 12-31): the name alone draws its picture. Every figure names.js knows is drawn and every pair of
 // words draws; the same name is the same drawing in Node and in a page; the picture stays under 6 KB at 160 px and 1.2 KB
 // at 24 px; it moves with transforms and opacity only, stands still under Off and moves a third under Calm; nothing in it
 // comes from outside, and a hostile name is only letters to it. mount() lets at most twelve move, the ones on the screen.
@@ -57,6 +57,49 @@ for (const f of A.FIGURES) {
 const same = N.FIRST.filter((a) => a.colour === 'gold' && a.material === 'paper' && a.motion === 'bounce').map((a) => A.art(a.word + 'Comet', { id: 'x' }));
 assert.ok(same.length >= 3 && new Set(same).size === same.length, 'first words that share a look still draw their own picture');
 console.log('  ✓ the same figure in another colour or material is another picture at 24 px');
+
+// name-art::materials-fit: cloud makes hard things soft without losing them: a light body that fades at its lower edge and
+// two or three puffs at the foot, not a dotted blob round the outline. Gold and lime grounds are fresh, not brown and
+// olive, and still dark enough for white. Eyes stay clear on water (over the ripples) and on chalk (light on dark).
+{
+    const mic = A.art('FluffyMic', { id: 'c', still: true });
+    assert.ok(!/stroke-dasharray="0 /.test(mic), 'cloud no longer puffs the outline into dots');
+    assert.ok(/stop-opacity="0\.\d"/.test(mic.slice(mic.indexOf('id="c-fb"'))), 'a cloud body fades at its lower edge');
+    const puffs = mic.match(/<path d="((?:M[^"M]+)+)" fill="[^"]+" fill-opacity="\.55"\/>/);
+    assert.ok(puffs && puffs[1].split('M').length - 1 === 3, 'three puffs at its foot');
+    const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
+    const lum = (h) => rgb(h).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)).reduce((a, c, i) => a + c * [0.2126, 0.7152, 0.0722][i], 0);
+    const hue = (h) => { const [r, g, b] = rgb(h), mx = Math.max(r, g, b), d = mx - Math.min(r, g, b); return d === 0 ? 0 : (mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4) * 60; };
+    for (const [word, lo, hi] of [['Sunny', 32, 44], ['Lucky', 95, 130]]) {
+        const svg = A.art(word + 'Fox', { id: 'g', still: true }), ground = svg.match(/id="g-g"[^>]*><stop offset="0" stop-color="(#[0-9a-f]{6})"/)[1];
+        const h = (hue(ground) + 360) % 360;
+        assert.ok(h >= lo && h <= hi, `${word}: a fresh ground (${ground}, hue ${Math.round(h)})`);
+        assert.ok(1.05 / (lum(ground) + 0.05) >= 3, `${word}: white reads on its ground (${ground})`);
+    }
+    const eyes = (svg) => [...svg.matchAll(/<path d="M[\d.]+ [\d.]+a([\d.]+) ([\d.]+) 0 1 0[^"]*" fill="(#[0-9a-f]{6})"/g)].filter((m) => Math.abs(m[2] / m[1] - 1.1) < 0.06);
+    for (const f of ['owl', 'fox', 'bear', 'frog', 'tiger', 'wolf', 'rabbit']) {
+        const word = N.SECOND.find((w) => w.figure === f).word;
+        const water = A.art('Azure' + word, { id: 'w', still: true }), chalk = A.art('Pastel' + word, { id: 'k', still: true });
+        const we = eyes(water), ce = eyes(chalk);
+        assert.ok(we.length >= 1 && we.every((m) => m.index > water.lastIndexOf('<g clip-path="url(#w-u)">')), `Azure${word}: the eyes are over the ripples`);
+        assert.ok(we.every((m) => water.slice(m.index, water.indexOf('/>', m.index)).includes('fill-opacity="1"')), `Azure${word}: the eyes are solid`);
+        assert.ok(ce.length >= 1 && ce.every((m) => lum(m[3]) > 0.4), `Pastel${word}: light eyes on the chalk's dark ground`);
+    }
+}
+console.log('  ✓ cloud stays the figure, fresh gold and lime grounds, clear eyes on water and chalk');
+
+// name-art::chat-size-readable: at 24 px the bell, shell, acorn, portal and medal are drawn for that size: the shell's
+// ribs, the portal's swirl not hidden under its disc, the acorn's cap and the medal's ribbon and star stay.
+{
+    const chat = (word) => [...A.art('Happy' + word, { size: 24, id: 's' }).matchAll(/<path [^>]*d="([^"]+)"/g)].map((m) => m[1].split('M').length - 1);
+    const [shell, portal, acorn, medal, bell] = ['Shell', 'Portal', 'Acorn', 'Medal', 'Bell'].map(chat);
+    assert.ok(shell.length >= 2 && shell[1] >= 5, `the shell keeps its ribs (${shell})`);
+    assert.ok(portal[0] >= 5 && portal.slice(1).every((n) => n === 1), `the portal's swirl is not under a disc (${portal})`);
+    assert.ok(acorn.length >= 2, `the acorn keeps its cap (${acorn})`);
+    assert.ok(medal.length >= 3, `the medal keeps its ribbon and its star (${medal})`);
+    assert.ok(bell[0] >= 4 && bell.length >= 2, `the bell keeps its clapper and its band (${bell})`);
+}
+console.log('  ✓ bell, shell, acorn, portal and medal are drawn for chat size');
 
 // The same name is the same drawing in a page (window.OVNames, no require) as in Node.
 const win = {};
