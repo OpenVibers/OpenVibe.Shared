@@ -56,7 +56,7 @@ function sandbox(saved) {
 
     // An OpenVibe voice plays at the chosen volume; a change while it reads is heard at once and holds.
     t = sandbox({ on: true, engine: 'openvibe', volume: 0.75 });
-    t.S.configure({ base: 'https://frame.test', headers: () => ({}) });
+    t.S.configure({ base: 'https://frame.test', headers: () => ({ Authorization: 'Bearer a' }) });
     let endFirst = null;
     t.S.say(`${'One sentence that goes on. '.repeat(9)}Then another one.`);
     for (let i = 0; i < 10 && !t.audios.length; i++) await tick();
