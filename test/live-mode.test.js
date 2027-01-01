@@ -18,13 +18,14 @@ const FIRST = read('theme-first.js');
 const MODE = read('live-mode.js');
 
 // ── theme-first.js: the cover before the first paint ──
-function first(store, { search = '', referrer = '', cookie = '' } = {}) {
+function first(store, { search = '', referrer = '', cookie = '', refused = '' } = {}) {
+    const no = () => { throw new Error('SecurityError'); };
     const attrs = {}, links = [];
     const html = { style: { setProperty() {} }, setAttribute: (k, v) => { attrs[k] = String(v); } };
     vm.runInNewContext(FIRST, {
-        document: { documentElement: html, referrer, cookie, head: { appendChild: (l) => links.push(l) }, currentScript: null,
+        document: { documentElement: html, referrer, get cookie() { return refused.includes('cookies') ? no() : cookie; }, head: { appendChild: (l) => links.push(l) }, currentScript: null,
             getElementById: () => null, querySelector: () => null, createElement: () => ({ setAttribute(k, v) { this[k] = v; } }) },
-        location: { search }, localStorage: { getItem: (k) => (k in store ? store[k] : null) },
+        location: { search }, localStorage: { getItem: (k) => (refused.includes(k) ? no() : k in store ? store[k] : null) },
         atob: (x) => Buffer.from(x, 'base64').toString('binary'),
         URL, JSON, Date, String, addEventListener() {}, window: { addEventListener() {} },
     });
@@ -36,6 +37,12 @@ assert.deepStrictEqual([p.links.length, p.links[0] && p.links[0].blocking], [1, 
 assert.strictEqual(first({ ov_display: JSON.stringify({ cover: 'always' }) }).attrs['data-ov-live-mode'], 'on', 'Always covers from the first frame');
 assert.strictEqual(first({ ov_live_cover: '1', ov_display: JSON.stringify({ cover: 'never' }) }).attrs['data-ov-live-mode'], undefined, 'Never wins over a kept cover');
 assert.strictEqual(first({}).attrs['data-ov-live-mode'], undefined, 'nothing kept: nothing covered');
+// A browser that refuses cookies (or this one entry) paints the person's theme all the same (4.599.0 gave the paint up).
+const paper = { ov_paint: JSON.stringify({ f: 1, m: 'light', a: { 'data-theme': 'paper', 'data-theme-mode': 'light' }, k: [] }) };
+for (const refused of ['', 'cookies', 'ov_live_cover', 'cookies ov_live_cover']) {
+    const q = first(paper, { refused }).attrs;
+    assert.deepStrictEqual([q['data-theme-mode'], q['data-ov-live-mode']], ['light', undefined], `refused (${refused || 'nothing'}): the theme is painted, nothing is covered`);
+}
 // #1518 review (2): a look carried by a link may turn the cover on, never off. A crafted ?ov_look= with cover: never, from
 // any OpenVibe page, does not uncover a kept cover or Always.
 const carried = (o) => ({ search: '?ov_look=' + Buffer.from(JSON.stringify(Object.assign({ v: 1 }, o)), 'binary').toString('base64'), referrer: 'https://openvibe.network/x' });

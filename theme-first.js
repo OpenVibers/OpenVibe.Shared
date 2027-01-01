@@ -24,8 +24,10 @@
         D = D || S;
         // Live mode (live-mode.js): covered from the first frame on your own Always; unless your own Never, when covered
         // here last time, after a covered OpenVibe page (lc), or signed in and unasked here. A link's cover is never read.
-        v = S.cover; F = localStorage.getItem('ov_live_cover');
-        if (v == 'always' || v != 'never' && (C || F == 1 || F == null && /(^|; )ov_sso_hint=account/.test(document.cookie))) { d.setAttribute('data-ov-live-mode', 'on'); css = 1; }
+        try {
+            v = S.cover; F = localStorage.getItem('ov_live_cover');
+            if (v == 'always' || v != 'never' && (C || F == 1 || F == null && /(^|; )ov_sso_hint=account/.test(document.cookie))) { d.setAttribute('data-ov-live-mode', 'on'); css = 1; }
+        } catch (e) { /* cookies refused: the paint goes on */ }
         if (P && P.k && !(P.f === 0 && document.querySelector('link[href*="theme-season.css"]'))) {
             var A = P.a || {}, k = P.k, o = P.o || {}, u = P.u;
             // Calm not chosen was the system's (an older record keeps it): the motion line below decides.
