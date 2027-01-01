@@ -280,17 +280,50 @@
     // handle they have now, which the equipped answer names for every subject, public or private (Network's relay).
     // Never the handle the words were written with: after a rename it can belong to someone else. No answer (Inventory
     // read directly, a failed read, a banned, deleted or merged person): no address, the mention stays words.
+    // An address given is only as good as the read behind it (60 s): a row that stays on the page is pointed again,
+    // by its subject, whenever the page is decorated again and before it is followed, never left at a handle that may
+    // have passed to someone else since. A mention a page drew with its own href is not ours and is left alone.
     const HANDLE = /^[A-Za-z0-9_]{3,24}$/;
+    const MENTION = 'a[data-ov-mention]';
+    const ours = (el) => SUBJECT.test(el.dataset.ovMention || '') && (!el.hasAttribute('href') || el.dataset.ovMentionRead === '1');
+    function point(el) {
+        const name = (cache.get(el.dataset.ovMention) || {}).username;
+        if (typeof name === 'string' && HANDLE.test(name)) el.setAttribute('href', 'https://openvibe.network/@' + name.toLowerCase());
+        else el.removeAttribute('href');
+    }
+    // Every mention of these subjects in the scope and in the page it sits in takes the answer just read.
+    function pointAll(scope, subjects) {
+        const doc = scope.nodeType === 9 ? scope : scope.ownerDocument;
+        const els = new Set([...scope.querySelectorAll(MENTION)].filter(ours));
+        if (doc && doc !== scope && doc.querySelectorAll) for (const el of doc.querySelectorAll(MENTION)) if (ours(el)) els.add(el);
+        for (const el of els) if (subjects.has(el.dataset.ovMention)) { el.dataset.ovMentionRead = '1'; point(el); }
+    }
     async function linkMentions(scope) {
-        const els = [...scope.querySelectorAll('a[data-ov-mention]:not([href])')].filter((el) => !el.dataset.ovMentionRead && SUBJECT.test(el.dataset.ovMention || ''));
+        const els = [...scope.querySelectorAll(MENTION)].filter(ours);
         if (!els.length) return;
         for (const el of els) el.dataset.ovMentionRead = '1';
-        await equipped(els.map((el) => el.dataset.ovMention));
-        for (const el of els) {
-            const name = (cache.get(el.dataset.ovMention) || {}).username;
-            if (typeof name === 'string' && HANDLE.test(name)) el.setAttribute('href', 'https://openvibe.network/@' + name.toLowerCase());
-        }
+        const subjects = new Set(els.map((el) => el.dataset.ovMention));
+        await equipped([...subjects]);
+        pointAll(scope, subjects);
     }
+    // Followed (a click, Enter, a tap, a middle click): a fresh read is used as it is; an old one is read again first
+    // and the mention goes where its person is now, or nowhere. A plain click then opens it; a new-tab click leaves the
+    // new address for the next press rather than open a window the browser would block.
+    function onMentionFollow(e) {
+        const el = e.target && e.target.closest ? e.target.closest(MENTION) : null;
+        if (!el || e.defaultPrevented || !el.hasAttribute('href') || !ours(el)) return;
+        const s = el.dataset.ovMention, h = cache.get(s);
+        if (h && Date.now() - h.at <= TTL_MS && !waiting.has(s)) { point(el); if (!el.hasAttribute('href')) e.preventDefault(); return; }
+        e.preventDefault();
+        const plain = e.type === 'click' && !e.button && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey;
+        equipped([s]).then(() => {
+            if (el.ownerDocument) pointAll(el.ownerDocument, new Set([s]));
+            point(el);
+            const href = el.getAttribute('href');
+            if (plain && href && el.isConnected && root.location && typeof root.location.assign === 'function') root.location.assign(href);
+        }, () => { el.removeAttribute('href'); });
+    }
+    if (root.document && root.document.addEventListener) for (const type of ['click', 'auxclick']) root.document.addEventListener(type, onMentionFollow, true);
 
     async function decorate(node) {
         const scope = node || (root.document && root.document);
