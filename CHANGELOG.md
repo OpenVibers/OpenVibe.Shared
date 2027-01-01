@@ -1,5 +1,10 @@
 # Changelog
 
+## 4.595.0 — 2026-12-31
+
+- Search: signed in, recent searches are the account's only (#1483)
+- Signing in removes this browser's signed-out recent searches (#1492)
+
 ## 4.594.0 — 2026-12-31
 
 - A tool's answer says its whole title on a phone (#1498)
