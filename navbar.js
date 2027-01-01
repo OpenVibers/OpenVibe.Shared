@@ -701,7 +701,7 @@
     // across all sites using a shared versatile reusable system"): every name a page draws later (a chat line, a feed page,
     // a comment, a list a script fills) wears its items too, on every site, with no call from the page. What is added under
     // the body is looked at once a frame; a name is read once (items.js marks it), so a busy chat costs a selector a frame.
-    const NAME_SEL = '[data-ov-subject], [data-ov-user], [data-ov-mention]';   // a mention gets its address there (items.js)
+    const NAME_SEL = '[data-ov-subject], [data-ov-user], [data-ov-mention]';
     let namesPending = new Set(), namesQueued = false;
     const namesFlush = () => {
         namesQueued = false;
@@ -3141,7 +3141,6 @@
 
             const otherAccounts = accounts.filter(a => isAnon ? !a.is_anon : String(a.id) !== String(u.id));
             // The avatar and name lead to the person's profile (an anonymous visitor's account page): people press them.
-            // /@handle, never /u/<subject>: that route is a 404 for a private profile.
             const meHref = !isAnon && u.username ? `https://openvibe.network/@${encodeURIComponent(u.username)}` : 'https://openvibe.network/my';
             const menuCfg = _config.menu || {};
             const before = ((_config.menu && _config.menu.before) || []).concat(_runtimeMenu.before);
