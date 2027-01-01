@@ -441,10 +441,11 @@
             .ovmb-f { transform-origin: 19px 30px; transition: transform .42s cubic-bezier(.3, 1.35, .4, 1); }
             .ovmb-t1 { stop-color: color-mix(in srgb, var(--accent, #3b82f6) 74%, #fff); } .ovmb-t2 { stop-color: color-mix(in srgb, var(--accent, #3b82f6) 88%, #0a1038); } .ovmb-t3 { stop-color: color-mix(in srgb, var(--accent, #3b82f6) 42%, #2a1a9a); }
             .ovmb-v { fill: none; stroke: #fff; stroke-width: 2.7; stroke-linecap: round; transform-box: fill-box; transform-origin: center; transition: transform .42s cubic-bezier(.3, 1.35, .4, 1), stroke-width .3s; }
-            /* Under the pointer: the hand spreads, the middle card comes up most; pressed, it is gathered. */
+            /* Under the pointer: the hand spreads, the middle card comes up and the front tile down by as much, so the drawing stays in the
+               middle of its button; pressed, it is gathered. */
             :is(.ovnav-orb, .ovs-orb):is(:hover, :focus-visible) .ovmb-c { --ovmb-sp: 1.34; --ovmb-up: 1; } :is(.ovnav-orb, .ovs-orb):is(:hover, :focus-visible) .ovmb-c1 { --ovmb-up: 2.8; transition-delay: .04s; }
-            :is(.ovnav-orb, .ovs-orb):is(:hover, :focus-visible) .ovmb-c2 { transition-delay: .08s; } :is(.ovnav-orb, .ovs-orb):is(:hover, :focus-visible) .ovmb-f { transform: translateY(calc(.8px * var(--ov-move, 1))); }
-            :is(.ovnav-orb, .ovs-orb):active .ovmb-c { --ovmb-sp: .7; --ovmb-up: -1.5; transition-duration: .12s; transition-delay: 0s; }
+            :is(.ovnav-orb, .ovs-orb):is(:hover, :focus-visible) .ovmb-c2 { transition-delay: .08s; } :is(.ovnav-orb, .ovs-orb):is(:hover, :focus-visible) .ovmb-f { transform: translateY(calc(2.2px * var(--ov-move, 1))); }
+            :is(.ovnav-orb, .ovs-orb):active .ovmb-c { --ovmb-sp: .7; --ovmb-up: -1; transition-duration: .12s; transition-delay: 0s; } :is(.ovnav-orb, .ovs-orb):active .ovmb-f { transform: translateY(calc(-.9px * var(--ov-move, 1))); transition-duration: .12s; }
             /* The first time it is seen: the cards are dealt from behind the front tile. */
             .ovnav-orb.ovo-intro:not(:hover) .ovmb-c { animation: ovmb-deal .6s cubic-bezier(.3, 1.45, .4, 1) backwards; }
             .ovnav-orb.ovo-intro:not(:hover) .ovmb-c1 { animation-delay: .12s; } .ovnav-orb.ovo-intro:not(:hover) .ovmb-c2 { animation-delay: .24s; }
