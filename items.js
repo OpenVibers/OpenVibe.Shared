@@ -276,16 +276,33 @@
         }
     }
 
+    // A mention (usernames.js ovMentionText: <a data-ov-mention="usr_…">, no address) opens its person's profile at the
+    // handle they have now, which the equipped answer names for every subject, public or private (Network's relay).
+    // Never the handle the words were written with: after a rename it can belong to someone else. No answer (Inventory
+    // read directly, a failed read, a banned, deleted or merged person): no address, the mention stays words.
+    const HANDLE = /^[A-Za-z0-9_]{3,24}$/;
+    async function linkMentions(scope) {
+        const els = [...scope.querySelectorAll('a[data-ov-mention]:not([href])')].filter((el) => !el.dataset.ovMentionRead && SUBJECT.test(el.dataset.ovMention || ''));
+        if (!els.length) return;
+        for (const el of els) el.dataset.ovMentionRead = '1';
+        await equipped(els.map((el) => el.dataset.ovMention));
+        for (const el of els) {
+            const name = (cache.get(el.dataset.ovMention) || {}).username;
+            if (typeof name === 'string' && HANDLE.test(name)) el.setAttribute('href', 'https://openvibe.network/@' + name.toLowerCase());
+        }
+    }
+
     async function decorate(node) {
         const scope = node || (root.document && root.document);
         if (!scope || !scope.querySelectorAll) return 0;
         try { await resolveUsers(scope); } catch { /* a name known only by its username stays plain */ }
+        const mentions = linkMentions(scope).catch(() => { /* a mention stays words */ });
         const els = [...scope.querySelectorAll('[data-ov-subject]')].filter((el) => !el.dataset.ovItems && SUBJECT.test(el.dataset.ovSubject || ''));
-        if (!els.length) return 0;
+        if (!els.length) { await mentions; return 0; }
         const subjects = new Map(els.map((el) => [el, el.dataset.ovSubject]));
         for (const el of els) el.dataset.ovItems = '1';
         let sets;
-        try { sets = await equipped(els.map((el) => el.dataset.ovSubject)); } catch { return 0; }
+        try { sets = await equipped(els.map((el) => el.dataset.ovSubject)); } catch { await mentions; return 0; }
         const needsDefs = [...sets.values()].some((slots) => slotOf(slots, 'live.hat') || slotOf(slots, 'live.particle'));
         const defs = needsDefs ? await definitions() : new Map();
         for (const el of els) {
@@ -293,6 +310,7 @@
             spellName(el, cache.get(el.dataset.ovSubject));
             apply(el, sets.get(el.dataset.ovSubject), defs);
         }
+        await mentions;
         return els.length;
     }
 

@@ -72,7 +72,10 @@ assert.ok(row(23).classList.contains('is-deleted'));
 assert.deepStrictEqual([...row(24).querySelectorAll('.ovm-bar')].map((b) => b.textContent), ['██████', '██████'], 'covered words as given');
 assert.strictEqual(row(24).querySelector('.ovm-room-text').textContent, 'my address is ██████ and my name ██████, ok');
 assert.strictEqual(row(22).querySelector('.ovm-room-text').nextElementSibling.className, 'ovm-edited');
-assert.strictEqual(row(28).querySelector('.ovm-room-text a').getAttribute('href'), 'https://openvibe.network/@maple', 'a mention opens /@handle, which answers for a private profile too');
+// A mention is its ref's subject, never the handle in its words: a server's line gives it no address (see reassigned-handle).
+assert.strictEqual(row(28).querySelector('.ovm-room-text a').getAttribute('data-ov-mention'), 'usr_01JF0000000000000000000000', 'a mention carries its subject');
+assert.strictEqual(row(28).querySelector('.ovm-room-text a').getAttribute('href'), null, 'and no address from the handle it was written with');
+assert.doesNotMatch(row(28).outerHTML, /openvibe\.network\/(?:@|u\/)/, 'neither /@maple nor the public-only /u/<subject>');
 assert.strictEqual(row(30).querySelector('time').textContent, '18:30');
 
 // 3. Hostile markup in every field stays text: only these elements, no handler, every address https or same-site.
@@ -252,7 +255,44 @@ for (const sel of ['.ovm-from', '.ovm-rank', '.ovm-bar', '.ovm-deleted', '.ovm-r
 // bytes and messages.css 1 552; the row for the server adds about 1.8 KB together, under the 3 KB this was allowed.
 const zlib = require('zlib'), { minifyFile } = require('../minify');
 const sent = async (f) => zlib.brotliCompressSync(Buffer.from(String(await minifyFile(f, require('fs').readFileSync(require('path').join(__dirname, '..', f))))), { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 11 } }).length;
+// reassigned-handle: row 28 keeps the words it was written with, "@maple", and its ref's subject (A). A renames to cedar;
+// with name reuse on, once maple's reservation runs out B takes maple. /@maple then opens B. The mention opens A's
+// handle today, which items.js reads with what A wears (Network's equipped relay names every subject's current handle,
+// public or private); with no such answer it stays words. Never B, never /u/<subject> (a 404 for a private profile).
+async function reassignedHandle() {
+    const A = 'usr_01JF0000000000000000000000', realFetch = global.fetch;
+    let answer = null;
+    const asked = [];
+    global.fetch = async (url) => {
+        asked.push(String(url));
+        if (answer === 'down') throw new Error('offline');
+        const subjects = decodeURIComponent(String(url).split('subjects=')[1] || '').split(',');
+        return { ok: true, json: async () => ({ equipped: subjects.map((s) => ({ subject: s, slots: {}, ...(s === A && answer ? { username: answer } : {}) })) }) };
+    };
+    require('../items.js');
+    const Items = window.OpenVibeItems;
+    const mention = async (now) => {
+        Items._cache.clear();
+        answer = now;
+        const box = document.createElement('div');
+        box.innerHTML = server.rowHtml(messages[27], { emotes });
+        await Items.decorate(box);
+        const a = box.querySelector('.ovm-room-text a');
+        assert.strictEqual(a.textContent, '@maple', 'the words stay as written');
+        return a.getAttribute('href');
+    };
+    // Private A, never renamed: maple is still A's, /@maple is A's short profile (/u/<subject> would be a 404).
+    assert.strictEqual(await mention('maple'), 'https://openvibe.network/@maple', 'unchanged private maple: A\'s /@maple');
+    // A renamed to cedar, maple reserved (it would redirect to cedar) or already reassigned to B: A's current handle.
+    assert.strictEqual(await mention('cedar'), 'https://openvibe.network/@cedar', 'renamed A: /@cedar, never /@maple (B)');
+    assert.strictEqual(await mention('Cedar'), 'https://openvibe.network/@cedar', 'a handle is lower-cased');
+    // Unresolved: no handle for A (banned, deleted, merged away), a failed read, a handle of another shape: words.
+    for (const now of [null, 'down', 'x', 'ce/dar', '../maple']) assert.strictEqual(await mention(now), null, `unresolved (${now}): no address`);
+    assert.ok(asked.every((u) => u.startsWith('https://openvibe.network/api/frame/items/equipped?subjects=' + A)), 'asked by subject, never by the written handle');
+    global.fetch = realFetch;
+}
 (async () => {
+    await reassignedHandle();
     const js = await sent('messages.js'), styles = await sent('messages.css');
     assert.ok(js + styles <= 3668 + 1552 + 2 * 1024, `messages.js ${js} + messages.css ${styles} bytes sent: at most 2 KB more than before`);
     console.log('message-row: 30 lines, server HTML = browser HTML; names, ranks, badges, times, replies, cards, emotes, bars, deleted; hostile fields escaped; adopt() keeps every line; ' + `${js} + ${styles} bytes sent`);

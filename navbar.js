@@ -674,7 +674,7 @@
         try {
             const node = scope || document;
             if (!node || typeof node.querySelector !== 'function') return 0;
-            if (!node.querySelector('[data-ov-subject], [data-ov-user]')) return 0;
+            if (!node.querySelector('[data-ov-subject], [data-ov-user], [data-ov-mention]')) return 0;
             const Items = root.OpenVibeItems;
             if (Items && typeof Items.decorate === 'function') { items(() => { }); return Items.decorate(node); }
             items(() => { try { if (root.OpenVibeItems) root.OpenVibeItems.decorate(node); } catch { /* names stay plain */ } });
@@ -699,7 +699,7 @@
     // across all sites using a shared versatile reusable system"): every name a page draws later (a chat line, a feed page,
     // a comment, a list a script fills) wears its items too, on every site, with no call from the page. What is added under
     // the body is looked at once a frame; a name is read once (items.js marks it), so a busy chat costs a selector a frame.
-    const NAME_SEL = '[data-ov-subject], [data-ov-user]';
+    const NAME_SEL = '[data-ov-subject], [data-ov-user], [data-ov-mention]';   // a mention gets its address there (items.js)
     let namesPending = new Set(), namesQueued = false;
     const namesFlush = () => {
         namesQueued = false;
