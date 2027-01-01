@@ -1,5 +1,18 @@
 # Changelog
 
+## 4.599.0 — 2027-01-01
+
+- Hold the legacy player display-wake contract (#1510)
+- Read aloud: words go only as the person they were queued for (#1482)
+- Brands: every place of OpenRestream's list has its mark or a letter tile (#1521)
+- Keep Kit result badges and actions inside their card (#1499)
+- Live mode: every site covers what is private while you are live (#1518)
+- ov-flow: see where a stream goes and how much of your line it uses (#1519)
+- Somebody without a picture wears the one their name draws, on every site (#1525)
+- The menu's button is a hand of your own places: three app tiles behind the V (#1527)
+- The menu's button stays in the middle of its box under a finger and pressed (#1529)
+- The menu's button: its V reads on every theme's accent (#1532)
+
 ## 4.598.0 — 2027-01-01
 
 - The menu's Chat opens at the list, not in an old conversation (#1514)
