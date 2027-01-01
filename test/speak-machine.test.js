@@ -70,11 +70,11 @@ const frame = (call) => (call.method === 'GET' ? answer(200, yes) : answer(200, 
     assert.deepStrictEqual([t.asked[0].url, t.asked[0].method, t.asked[0].auth], ['https://frame.test/speech/machine', 'GET', 'Bearer a'], 'asked of the Frame as the person');
     for (const [status, body, why] of [[404, { error: 'not_found' }, 'a Frame without it'], [200, { ok: 'yes' }, 'not a clear yes'], [200, null, 'an empty answer'], [503, { ok: true }, 'a failed answer with ok in it']]) {
         const n = sandbox(null, () => answer(status, body));
-        n.S.configure({ base: 'https://frame.test', machine: true });
+        n.S.configure({ base: 'https://frame.test', headers: () => ({ authorization: 'Bearer a' }), machine: true });
         assert.strictEqual(await n.S.machine(), null, `${why} is none`);
     }
     const down = sandbox(null, () => { throw new Error('offline'); });
-    down.S.configure({ base: 'https://frame.test', machine: true });
+    down.S.configure({ base: 'https://frame.test', headers: () => ({ authorization: 'Bearer a' }), machine: true });
     assert.strictEqual(await down.S.machine(), null, 'an error is none, never yes');
 
     // The account changes while the answer is on its way: the old account's computer is not shown to the new one.
@@ -89,7 +89,7 @@ const frame = (call) => (call.method === 'GET' ? answer(200, yes) : answer(200, 
 
     // Words go to the computer only: never the paid /speech. A failure is said, not replaced by another voice.
     t = sandbox({ on: true, engine: 'machine', voice: 'piper:amy' }, (call) => (call.method === 'GET' ? answer(200, yes) : answer(503, null)));
-    t.S.configure({ base: 'https://frame.test', machine: true });
+    t.S.configure({ base: 'https://frame.test', headers: () => ({ authorization: 'Bearer a' }), machine: true });
     said = null; t.S.on(({ error }) => { if (error) said = error; });
     t.S.say('Read this on my computer.');
     await tick();
@@ -100,7 +100,7 @@ const frame = (call) => (call.method === 'GET' ? answer(200, yes) : answer(200, 
 
     // It plays here, at the chosen volume; another voice chosen mid-answer stops it, and the rest is not sent on.
     t = sandbox({ on: true, engine: 'machine', volume: 0.5 }, frame);
-    t.S.configure({ base: 'https://frame.test', machine: true });
+    t.S.configure({ base: 'https://frame.test', headers: () => ({ authorization: 'Bearer a' }), machine: true });
     t.S.say(`${'One sentence that goes on for a while. '.repeat(6)}${'Then more that goes on for a while. '.repeat(6)}${'And the last part of it. '.repeat(9)}`);
     await tick();
     assert.strictEqual(t.audios.length, 1, 'the first piece plays here');
@@ -120,7 +120,7 @@ const frame = (call) => (call.method === 'GET' ? answer(200, yes) : answer(200, 
     for (const [engine, leave, url] of [['openvibe', (S) => S.stop(), 'https://frame.test/speech'], ['machine', (S) => S.save({ engine: 'device' }), 'https://frame.test/speech/machine']]) {
         const held = [];
         t = sandbox({ on: true, engine }, (call) => new Promise((ok) => held.push(() => ok(answer(200, {})))));
-        t.S.configure({ base: 'https://frame.test', machine: true });
+        t.S.configure({ base: 'https://frame.test', headers: () => ({ authorization: 'Bearer a' }), machine: true });
         t.S.say(long);
         await tick();
         assert.deepStrictEqual(t.asked.map((c) => c.url), [url], `${engine}: the first piece is asked for`);
@@ -136,7 +136,7 @@ const frame = (call) => (call.method === 'GET' ? answer(200, yes) : answer(200, 
     {
         const held = [];
         t = sandbox({ on: true, engine: 'machine' }, (call) => new Promise((ok) => held.push(() => ok(answer(503, null)))), { holdDevice: true });
-        t.S.configure({ base: 'https://frame.test', machine: true });
+        t.S.configure({ base: 'https://frame.test', headers: () => ({ authorization: 'Bearer a' }), machine: true });
         const errors = []; t.S.on(({ error }) => { if (error) errors.push(error); });
         t.S.say('First answer.');
         await tick();

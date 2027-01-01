@@ -159,6 +159,9 @@ p.setMedia(nextVideo);
   shows it, as before, and so does a press that began on the host's layer while the row was hidden and is let go over
   a button that has since appeared. A press that began on the whole row still counts when the row fades out under it
   and a small move shows it again. It returns the player. `test/player-api-wake-chrome.test.js` covers it.
+  Older hosts can still wake the row by dispatching a plain `Event('pointermove')` on `api.root`: the signal does not
+  need coordinates or a trusted pointer event. It wakes the row only, not playback. Prefer `api.wake()` in new code;
+  `test/player-legacy-wake-chrome.test.js` holds the older host contract.
 - The row's glyphs (play, pause, the sound in all its states, captions, picture in picture, full screen) are the
   registry's solid drawings, 22 px in a 40 px button (44 px on touch), with the time's shadow centred under them. A
   host's own registry glyphs in the row (Live's quality and clip) show their solid drawing too, unless the person chose
