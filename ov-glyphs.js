@@ -81,7 +81,7 @@
     const SRC = (document.currentScript && document.currentScript.src) || '';
     let brandState = 0;   // 0 idle, 1 loading, 2 ready, 3 unavailable
     const waiting = new Set();
-    const BRANDS_REV = 'ea98e03de8d2';
+    const BRANDS_REV = '216c8bf03422';
     // A logo far below the fold (a footer's social links) waits until it comes near the screen (4.138.0): most visits
     // never get there, and brands.js is 26 KB. One that is in view, or hidden in a closed fold that opens, loads then.
     let brandSeen = null;
@@ -117,9 +117,10 @@
         if (!b || (!el.dataset.ovg && el.textContent.trim())) return;
         el.classList.add('ovg', 'ovg-brand');
         el.dataset.ovg = 'brand:' + slug; if (fa) el.dataset.ovgFa = fa;
-        // A near-black brand (GitHub, X, Apple…) would vanish on a dark page: it wears the text's colour instead.
+        // A near-black brand (GitHub, X, Apple…) would vanish on a dark page, a white one (LiveKit) on a light page: it
+        // wears the text's colour instead.
         const n = parseInt(b.hex.slice(1), 16), lum = (0.2126 * (n >> 16) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255)) / 255;
-        el.style.setProperty('--ovg-brand', lum < 0.12 ? 'currentColor' : b.hex);
+        el.style.setProperty('--ovg-brand', lum < 0.12 || lum > 0.95 ? 'currentColor' : b.hex);
         const title = el.getAttribute('title');
         if (title && !el.hasAttribute('aria-label')) { el.setAttribute('role', 'img'); el.setAttribute('aria-label', title); }
         else if (!el.hasAttribute('aria-label') && !title) el.setAttribute('aria-hidden', 'true');
