@@ -12,7 +12,7 @@
         var K = ['--bg-primary','--bg-secondary','--bg-tertiary','--bg-card','--bg-hover','--bg-input','--text-primary','--text-secondary','--text-muted','--accent','--accent-light','--accent-dark','--border','--border-light','--live-red','--success','--warning','--danger','--info','--shadow','--shadow-lg','--success-text','--warning-text','--danger-text','--info-text','--live-red-text','--accent-strong','--on-accent-strong','--on-accent','--accent-rgb','--accent-glow','--color-scheme'];
         // KEYS:END
         // The display styles, by content hash (scripts/sibling-revs.js).
-        const CSS_REV = { 'theme-loader.css': 'dc404f29ae59' };
+        const CSS_REV = { 'theme-loader.css': '836e1c109ed1' };
         if (m && document.referrer && /(^|\.)(openvibe\.[a-z]{2,12}|openre\.stream)$/i.test(new URL(document.referrer).hostname) && m[1].length < 4000) {
             var L = JSON.parse(atob(decodeURIComponent(m[1]).replace(/-/g, '+').replace(/_/g, '/')));
             if (L && L.v === 1) { P = L.p; D = L.d; C = L.lc; }

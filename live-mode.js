@@ -51,7 +51,7 @@
     const CHOICES = [['auto', 'While I am live'], ['always', 'Always'], ['never', 'Never']];
     const html = document.documentElement;
     const CSS_SELF = (document.currentScript && document.currentScript.src) || '';
-    const CSS_REV = { 'live-mode.css': '67a341028506', 'theme-loader.css': 'b872f02f72eb' };
+    const CSS_REV = { 'live-mode.css': '67a341028506', 'theme-loader.css': '836e1c109ed1' };
     let o = null, live = false, timer = null, pop = null, watch = null, shown = null;
 
     const read = (k) => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch { return null; } };

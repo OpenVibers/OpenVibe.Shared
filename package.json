@@ -141,6 +141,7 @@
     "./ov-labels": "./ov-labels.js",
     "./ov-related": "./ov-related.js",
     "./ov-termcard": "./ov-termcard.js",
+    "./live-mode": "./live-mode.js",
     "./ov-look": "./ov-look.js",
     "./ov-fold": "./ov-fold.js",
     "./ov-fold-first": "./ov-fold-first.js",
