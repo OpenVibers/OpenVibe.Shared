@@ -2364,6 +2364,10 @@
             const src = o.user.avatar_url || o.user.avatar;
             const av = src ? el('img', 'ovc-av') : el('span', 'ovc-av');
             if (src) { av.src = src; av.alt = ''; av.loading = 'lazy'; } else av.textContent = initial(o.user);
+            // Item 124: no picture, the drawing of their name where the page has faces 'names' (navbar.js OV.face); a
+            // picture that breaks gets it from the navbar's rescue, which reads __ovWho.
+            av.__ovWho = o.user;
+            if (!src && root.OV && typeof root.OV.face === 'function') root.OV.face(av, o.user, 0, false);
             av.setAttribute('aria-hidden', 'true');
             // §Z.3: the name wears its effect, hat and badge (the account's subject, when it carries one).
             const nm = setSubject(el('span', 'ovc-head-n'), o.user); nm.textContent = String(ovAccountLabel(o.user) || '');

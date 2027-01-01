@@ -105,9 +105,14 @@
         brand: null, brandName: null, brandIcon: null, compact: 'auto',
         links: null, menu: null, recent: true,
         history: null, silentLogin: null, fedcm: 'optional', fedcmLogin: null,   // README.md, "The navbar"
+        faces: 'letters',   // 'names': somebody without a picture wears their name's drawing (faces.js); every site at once
     };
     const _runtimeMenu = { before: [], after: [] };
     let _own = [];   // the You tab's small items
+    let faceWait = null;   // OV.face's boxes while faces.js loads
+    const faceWho = new Map();   // the accounts the bar drew, by username (avatarImg's data-ov-who)
+    // Also asked where there is no document: the server draws the signed-in bar (serverHTML).
+    const namesOn = () => ((typeof document !== 'undefined' && document.documentElement?.getAttribute?.('data-ov-faces')) || _config.faces) === 'names';
     let _runtimeLinks = null;
     let _navEl = null;
     // A site's own buttons (lead before the brand, actions before the bell): nav-slots.js.
@@ -318,7 +323,7 @@
      * serves its own pinned copy at /shared/ gets its own), else the network's copy.
      */
     // The files loaded from beside this one, by content (scripts/sibling-revs.js): a release changes their URLs.
-    const SIBLING_REV = { 'ov-upload.js': '3446a42c1fe1', 'link-names.js': 'f727eb46453c', 'ov-related.js': 'e6bad404a0d4', 'ov-termcard.js': 'e261d2e977f9', 'ov-mark.js': 'd4b3bbb4b144', 'ov-glyphs.js': '46b4f6b8c965', 'ov-brand.woff2': '3b4e6a8a5878', 'ov-look.js': 'a028179b24b5', 'ov-fx.js': 'b4c754d75f07', 'ov-labels.js': 'c1916bf4a95b', 'ov-emotes.js': '34067c23acef', 'ov-views.js': '35348d8c2187', 'kit-web.js': '995a8b7c2c09', 'ov-forms.js': '1e869f80b66d', 'ov-color-picker.js': '81adb0e358f1', 'ov-color-picker.css': 'bc07f08a95e8', 'ov-forms.css': '708ff84b613c', 'ov-share.js': 'f71c2a3067a9', 'ov-share.css': 'd9ecd14b50d6', 'search.js': '609a9567baa4', 'dock.js': '6cd0f52c2726', 'presence.js': 'a074ed6cb1d2', 'panels.js': '47e40ec30839', 'surfaces.js': 'd5d813ba99e9', 'notification-ui.js': '9ac177ceb0f7', 'history.js': 'b4cc5412b1f0', 'bottom.js': '3a4b05a737b1', 'appbar.js': 'f1df535f10a5', 'release-watch.js': '3dbb42e838b2', 'ov-icons.js': '3344cb85a31c', 'sso-client.js': 'c28ec8813888', 'overlay.js': '7f35ad03ce4d', 'ov-home.js': '0fde8f3d852c', 'nav-slots.js': '007df880306d', 'ov-scroll.js': '2a69b251fdf9', 'ov-wallet.js': '433da65da38c', 'ov-wallet.css': '93fe84546c05', 'purse.js': 'e6651190c6b1', 'ov-harness.js': '32d7bbb6d455', 'ov-trending.js': 'e4a93626b520', 'ov-compat.js': 'cf1d654db278', 'ov-agent.js': '4b6a9a730a19', 'ov-drop.js': '9cc6ada69b13', 'ov-tip.js': '18dcaa86bcb0', 'ov-arrange.js': 'be64777d25a0', 'soft.js': 'e83a4cca5a99', 'ov-run.js': 'a6d8a268e30f', 'ov-composer.js': '8c659b1e358b', 'ov-timeline.js': 'b6ddb4a24ae3', 'items.js': '8d44f189680b', 'items.css': '6a648a034b01', 'name-motion.js': '9eb74f17be10', 'ov-gate.js': 'e0622e255e76', 'ov-session.js': '4ba05f6b5355', 'ov-guest-ask.js': 'ecf6df89c839', 'ov-face.js': '8d590c3ff076', 'ov-embeds.js': '862becad2653', 'navbar.css': '9325d3fb7eb4', 'guide.js': 'b562f77f64c6', 'ov-picker.js': '38d9abc082e4', 'ov-speak.js': 'a8bc2a418db0', 'ov-tv.js': '638b43d999ed', 'ov-card-preview.js': 'b32de666a847', 'ov-upload.css': '681d3c0ed7c8', 'ov-related.css': '73fb5bcf2d12', 'ov-termcard.css': '323c4e04d0b8', 'ov-mark.css': 'f241bdaf828e', 'ov-glyphs.css': 'a9de4fdc9431', 'ov-look.css': '559dfd945071', 'ov-fx.css': '3fac5c0723ec', 'ov-labels.css': '441426ce081d', 'ov-emotes.css': '94d25f95d57a', 'ov-views.css': 'eee03b1af697', 'search.css': '0f8739b2bf33', 'dock.css': '66cc76fcbed8', 'presence.css': 'a15d6e66718a', 'surfaces.css': '11583057e3f0', 'notification-ui.css': '7a8896edc334', 'bottom.css': '3f34bff93cec', 'appbar.css': '33c84a15bcd4', 'ov-icons.css': 'b3add59d92f8', 'overlay.css': '7da98e497bdb', 'ov-home.css': 'a3364ca9b184', 'nav-slots.css': '66e1ecccffc3', 'ov-scroll.css': '762b47cb4956', 'purse.css': 'f419759e7cfc', 'ov-harness.css': 'd5d41c54315b', 'ov-trending.css': '44deb24e3b41', 'ov-agent.css': 'c9df6c4b5b45', 'ov-drop.css': '1f206021eb9e', 'ov-tip.css': 'aa55cc4c4a07', 'ov-arrange.css': 'e63a4e59e3af', 'soft.css': '26cacd0ba39e', 'ov-run.css': '1ed11ef61ac8', 'ov-composer.css': '451ce641409d', 'ov-timeline.css': '84985b9ff4f8', 'ov-gate.css': 'bf45ff864e85', 'ov-session.css': 'cbbb060cd143', 'ov-face.css': 'd80731ee4e1a', 'ov-embeds.css': 'bac5d34e276b', 'ov-picker.css': '49a556619e84', 'ov-tv.css': 'eafdf5956e74', 'ov-card-preview.css': '86e6024f0129' };
+    const SIBLING_REV = { 'ov-upload.js': '3446a42c1fe1', 'link-names.js': 'f727eb46453c', 'ov-related.js': 'e6bad404a0d4', 'ov-termcard.js': 'e261d2e977f9', 'ov-mark.js': 'd4b3bbb4b144', 'ov-glyphs.js': '46b4f6b8c965', 'ov-brand.woff2': '3b4e6a8a5878', 'ov-look.js': 'a028179b24b5', 'ov-fx.js': 'b4c754d75f07', 'ov-labels.js': 'c1916bf4a95b', 'ov-emotes.js': '34067c23acef', 'ov-views.js': '35348d8c2187', 'kit-web.js': '995a8b7c2c09', 'ov-forms.js': '1e869f80b66d', 'ov-color-picker.js': '81adb0e358f1', 'ov-color-picker.css': 'bc07f08a95e8', 'ov-forms.css': '708ff84b613c', 'ov-share.js': 'a8ac82b1ec81', 'ov-share.css': 'd9ecd14b50d6', 'search.js': '9c62834db0f1', 'dock.js': '75525cc7eb84', 'presence.js': 'a074ed6cb1d2', 'panels.js': '47e40ec30839', 'surfaces.js': 'd5d813ba99e9', 'notification-ui.js': 'b5d18484f169', 'history.js': 'b4cc5412b1f0', 'bottom.js': '3a4b05a737b1', 'appbar.js': 'f1df535f10a5', 'release-watch.js': '3dbb42e838b2', 'ov-icons.js': '3344cb85a31c', 'sso-client.js': 'c28ec8813888', 'overlay.js': '128fae5a903f', 'ov-home.js': 'd9da8115329c', 'nav-slots.js': '007df880306d', 'ov-scroll.js': '2a69b251fdf9', 'ov-wallet.js': '433da65da38c', 'ov-wallet.css': '93fe84546c05', 'purse.js': 'e6651190c6b1', 'ov-harness.js': '32d7bbb6d455', 'ov-trending.js': 'e4a93626b520', 'ov-compat.js': 'cf1d654db278', 'ov-agent.js': '4b6a9a730a19', 'ov-drop.js': '9cc6ada69b13', 'ov-tip.js': '18dcaa86bcb0', 'ov-arrange.js': 'be64777d25a0', 'soft.js': 'e83a4cca5a99', 'ov-run.js': 'a6d8a268e30f', 'ov-composer.js': '064e734924d2', 'ov-timeline.js': 'b6ddb4a24ae3', 'items.js': '8d44f189680b', 'items.css': '6a648a034b01', 'name-motion.js': '9eb74f17be10', 'faces.js': 'ed8ad4e823ec', 'ov-gate.js': 'e0622e255e76', 'ov-session.js': '4ba05f6b5355', 'ov-guest-ask.js': 'ecf6df89c839', 'ov-face.js': '8d590c3ff076', 'ov-embeds.js': '862becad2653', 'navbar.css': '47ee94b0f7b9', 'guide.js': 'b562f77f64c6', 'ov-picker.js': '38d9abc082e4', 'ov-speak.js': 'a8bc2a418db0', 'ov-tv.js': '638b43d999ed', 'ov-card-preview.js': 'b32de666a847', 'ov-upload.css': '681d3c0ed7c8', 'ov-related.css': '73fb5bcf2d12', 'ov-termcard.css': '323c4e04d0b8', 'ov-mark.css': 'f241bdaf828e', 'ov-glyphs.css': 'a9de4fdc9431', 'ov-look.css': '559dfd945071', 'ov-fx.css': '3fac5c0723ec', 'ov-labels.css': '441426ce081d', 'ov-emotes.css': '94d25f95d57a', 'ov-views.css': 'eee03b1af697', 'search.css': '423cd661c2b9', 'dock.css': '66cc76fcbed8', 'presence.css': 'a15d6e66718a', 'surfaces.css': '11583057e3f0', 'notification-ui.css': '792a6c21e1eb', 'bottom.css': '3f34bff93cec', 'appbar.css': '33c84a15bcd4', 'ov-icons.css': 'b3add59d92f8', 'overlay.css': '7da98e497bdb', 'ov-home.css': 'a3364ca9b184', 'nav-slots.css': '66e1ecccffc3', 'ov-scroll.css': '762b47cb4956', 'purse.css': 'f419759e7cfc', 'ov-harness.css': 'd5d41c54315b', 'ov-trending.css': '44deb24e3b41', 'ov-agent.css': 'c9df6c4b5b45', 'ov-drop.css': '1f206021eb9e', 'ov-tip.css': 'aa55cc4c4a07', 'ov-arrange.css': 'e63a4e59e3af', 'soft.css': '26cacd0ba39e', 'ov-run.css': '1ed11ef61ac8', 'ov-composer.css': '451ce641409d', 'ov-timeline.css': '84985b9ff4f8', 'ov-gate.css': 'bf45ff864e85', 'ov-session.css': 'cbbb060cd143', 'ov-face.css': 'd80731ee4e1a', 'ov-embeds.css': 'bac5d34e276b', 'ov-picker.css': '49a556619e84', 'ov-tv.css': 'eafdf5956e74', 'ov-card-preview.css': '86e6024f0129' };
     // A crawler that renders the page reads it whole without the bar's extras: of Googlebot's 29,772 visits in ten days 25 % read a page and
     // 52 % went to these scripts and their live data (2026-12-06, real Googlebot by its published addresses). The page's own content never
     // comes from here. CUBOT is a phone, not a bot.
@@ -479,17 +484,20 @@
             const img = e.target;
             if (!img || img.tagName !== 'IMG') return;
             const src = img.currentSrc || img.src || '';
-            const m = /\/avatar\/([A-Za-z0-9_.-]{1,64})/.exec(src);
+            const m = /\/avatar\/([A-Za-z0-9_.-]{1,64})/.exec(src), name = m && m[1] !== 'u' ? m[1] : '';
             if (!m && !(img.closest && img.closest('[class*="avatar"], [class*="-av"]'))) return;
             const tries = Number(img.dataset.ovAvTry || 0);
             if (tries === 0 && /^https:/.test(src) && !/^data:/.test(src)) { img.dataset.ovAvTry = '1'; img.src = src + (src.includes('?') ? '&' : '?') + 'r=' + Date.now().toString(36); return; }
             if (tries >= 2) return;
             img.dataset.ovAvTry = '2';
-            const who = (m && m[1]) || img.getAttribute('alt') || img.closest('a')?.textContent || '?';
+            const who = name || img.getAttribute('alt') || img.closest('a')?.textContent || '?';
             const ch = String(who).replace(/^@/, '').trim().charAt(0).toUpperCase() || '?';
             let h = 0; for (const c of String(who)) h = (h * 31 + c.charCodeAt(0)) >>> 0;
             const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><rect width="40" height="40" fill="hsl(${h % 360} 42% 42%)"/><text x="20" y="26" font-family="system-ui,sans-serif" font-size="18" font-weight="700" fill="#fff" text-anchor="middle">${ch.replace(/[<&>"]/g, '')}</text></svg>`;
             img.src = 'data:image/svg+xml,' + encodeURIComponent(svg);
+            // Item 124: where the page has faces 'names', the drawing of the person's name (the place's img.__ovWho or the
+            // name in the address; /avatar/u/<subject> names nobody), as everywhere else.
+            if (img.__ovWho || name) root.OV?.face?.(img, img.__ovWho || { username: name }, img.width, true);
         }, true);
     }
     // kit-web.js (4.382.0, UI notes #266 #267): a page that draws the kit's strips, menus or sheets but never loaded their
@@ -1411,21 +1419,20 @@
         try { const sc = document.createElement('script'); sc.id = 'ov-slots-loader'; sc.src = siblingV('nav-slots.js'); sc.async = true; sc.onload = () => paintSlots(); document.head.appendChild(sc); } catch { /* */ }
     }
 
-    // The OpenVibe menu's button (2026-12-26, the owner: "it is time to completely remake / redesign the icon … that menu is
-    // completely different now … make a better one now with improved animations and effects considering our powerful cross
-    // site multipurpose shared menu"): the menu's four doors, one shape each. A tile (the apps), a face (you), a bubble
-    // (chat) and a spark (Vibe, lit). Under the pointer they trade places round the middle, each staying upright; open, they
-    // run together in the middle and the close mark turns out of them, so the button that opens the menu is, in the same
-    // place, the one that closes it (rule opens-it-closes-it). One drawing for the bar, the menu's sheet and the Dock's
-    // (root.OpenVibeOrb); its styles are in navbar.css (.ovmb).
-    const ORB_PARTS = '<g class="ovmb-g">'
-        + '<g class="ovmb-p ovmb-p0"><rect x="3" y="3" width="8" height="8" rx="2.6"/></g>'
-        + '<g class="ovmb-p ovmb-p1"><circle cx="17" cy="7" r="4"/></g>'
-        + '<g class="ovmb-p ovmb-p2"><path d="M5.6 13h2.8A2.6 2.6 0 0 1 11 15.6v2a2.6 2.6 0 0 1-2.6 2.6H7l-2.3 1.5c-.5.3-1.1 0-1.1-.6v-1.7A2.6 2.6 0 0 1 3 17.6v-2A2.6 2.6 0 0 1 5.6 13Z"/></g>'
-        + '<g class="ovmb-p ovmb-p3"><path d="M17 12.1c.55 3.05 1.85 4.35 4.9 4.9-3.05.55-4.35 1.85-4.9 4.9-.55-3.05-1.85-4.35-4.9-4.9 3.05-.55 4.35-1.85 4.9-4.9Z"/></g>'
-        + '</g><g class="ovmb-x"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></g>';
+    // The OpenVibe menu's button (2026-12-31, the owner: "the icon that opens this menu doesn't truly represent the menu it
+    // opens … more customized and thoughtful and creative based on everything"): an open O and a V. The O is the menu's five
+    // tabs in their own colours and order, left to right over the top: this site (in its tile's hue, --ovmb-h), Feed, Chat,
+    // Vibe and My. It is open at the bottom, where the menu drops out of the bar, and the V comes through there. Under the
+    // pointer the five step out one after the other and the V dips; open, they leave and the V's two strokes cross into the
+    // close mark, so the button that opens the menu is, in the same place, the one that closes it (opens-it-closes-it).
+    // One drawing for the bar, the menu's sheet and the Dock's (root.OpenVibeOrb); its styles are in navbar.css (.ovmb).
+    const ORB_RING = ['M2.87 16.36A10.3 10.3 0 0 1 1.75 10.54L3.82 11.06A8.2 8.2 0 0 0 4.59 15.11Z', 'M2.51 7.59A10.3 10.3 0 0 1 6.29 3.03L7.2 4.95A8.2 8.2 0 0 0 4.57 8.13Z',
+        'M9.04 1.74A10.3 10.3 0 0 1 14.96 1.74L14.06 3.66A8.2 8.2 0 0 0 9.94 3.66Z', 'M17.71 3.03A10.3 10.3 0 0 1 21.49 7.59L19.43 8.13A8.2 8.2 0 0 0 16.8 4.95Z', 'M22.25 10.54A10.3 10.3 0 0 1 21.13 16.36L19.41 15.11A8.2 8.2 0 0 0 20.18 11.06Z'];
+    const ORB_PARTS = ORB_RING.map((d, i) => `<path class="ovmb-r ovmb-r${i}" d="${d}"/>`).join('') + '<path class="ovmb-v ovmb-v0" d="M7.5 9.2L12 21"/><path class="ovmb-v ovmb-v1" d="M16.5 9.2L12 21"/>';
+    /** This site's hue, the same sum as its tile in the menu (ov-home.js hueOf). */
+    const siteHue = () => { let x = 7; for (const c of String(_config.service || 'live')) x = (x * 31 + c.charCodeAt(0)) % 360; return x; };
     function orbSVG(size = 22, open = false) {
-        return `<svg class="ovmb${open ? ' is-x' : ''}" viewBox="0 0 24 24" width="${size}" height="${size}" aria-hidden="true">${ORB_PARTS}</svg>`;
+        return `<svg class="ovmb${open ? ' is-x' : ''}" viewBox="0 0 24 24" width="${size}" height="${size}" aria-hidden="true" style="--ovmb-h:${siteHue()}">${ORB_PARTS}</svg>`;
     }
     root.OpenVibeOrb = { svg: orbSVG };
     function orbHTML() {
@@ -2804,21 +2811,28 @@
         const retry = current && current !== src ? ` data-retry-src="${escapeAttr(current)}"` : '';
         const idAttr = id ? ` id="${escapeAttr(id)}"` : '';
         const alt = escapeAttr(ovAccountLabel(user) || 'Avatar');
-        return `<img class="${escapeAttr(className)}" src="${escapeAttr(src)}"${retry} data-fallback-src="${escapeAttr(fallback)}" alt="${alt}"${idAttr} width="${escapeAttr(size)}" height="${escapeAttr(size)}" decoding="async">`;
+        // Item 124: an account the session says has no picture (or whose picture breaks) wears its name's drawing where
+        // faces is 'names'. Never a first-paint hint's account: it does not say whether there is a picture.
+        const who = namesOn() && user?.username && !user.__ssoHint && 'avatar_url' in user ? ` data-ov-who="${escapeAttr(user.username)}"` : '';
+        if (who) faceWho.set(user.username, user);
+        return `<img class="${escapeAttr(className)}" src="${escapeAttr(src)}"${retry}${who} data-fallback-src="${escapeAttr(fallback)}" alt="${alt}"${idAttr} width="${escapeAttr(size)}" height="${escapeAttr(size)}" decoding="async">`;
     }
 
-    // A picture that does not load: the current one once (data-retry-src), then the initial.
+    // A picture that does not load: the current one once (data-retry-src), then the initial (or its drawing, item 124).
     function attachAvatarFallbacks(rootEl) {
         rootEl?.querySelectorAll('img[data-fallback-src]').forEach((img) => {
+            const who = faceWho.get(img.dataset.ovWho), face = (broken) => who && root.OV.face(img, who, img.width, broken);
             const onError = () => {
                 const retry = img.dataset.retrySrc;
                 if (retry) { delete img.dataset.retrySrc; img.src = retry; return; }
                 img.removeEventListener('error', onError);
                 const fallback = img.dataset.fallbackSrc;
                 if (fallback && img.src !== fallback) img.src = fallback;
+                face(true);
             };
             img.addEventListener('error', onError);
             if (img.complete && img.naturalWidth === 0 && img.getAttribute('src')) onError();
+            if (who && !who.avatar_url) face(false);
         });
     }
 
@@ -3705,6 +3719,9 @@
             if (opts.user) { _userEpoch++; opts = { ...opts, user: sessionPerson(opts.user) }; }
             ovConfigureNetwork(opts.apiBase);
             Object.assign(_config, opts);
+            // A server-drawn page's own data-ov-faces stands; else the setting, for faces.js and the page's CSS.
+            const de = document.documentElement;
+            if (de && de.hasAttribute && !de.hasAttribute('data-ov-faces')) de.setAttribute('data-ov-faces', _config.faces === 'names' ? 'names' : 'letters');
             // Balances and Messages on every site unless it says false or brings its own (4.130.0).
             if (opts.wallet === undefined) _config.wallet = true;
             if (opts.messages === undefined) _config.messages = { __default: true };
@@ -3968,6 +3985,21 @@
         // The one short name apps and mods read (§Z.2): OV.viewer() → { signedIn, rank, staff, owner, visit, device }.
         root.OV = root.OV || {};
         if (typeof root.OV.viewer !== 'function') root.OV.viewer = () => viewer();
+        // Item 124: OV.face(box, person, size, broken) — a person without a picture (or whose picture broke) wears their
+        // name's drawing where faces is 'names'. The box keeps its letter until faces.js is here; loaded once, when needed.
+        if (typeof root.OV.face !== 'function') root.OV.face = (el, person, size, broken) => {
+            if (!el || !namesOn()) return false;
+            const o = { size, broken: !!broken };
+            if (root.OVFaces) return root.OVFaces.paint(el, person, o);
+            if (!faceWait) {
+                faceWait = [];
+                const sc = document.createElement('script'); sc.id = 'ov-faces-loader'; sc.src = siblingV('faces.js'); sc.async = true;
+                sc.onload = () => { for (const a of faceWait.splice(0)) if (root.OVFaces) root.OVFaces.paint(...a); };
+                document.head.appendChild(sc);
+            }
+            faceWait.push([el, person, o]);
+            return true;
+        };
     }
     // §Z.3: OV.names(scope) — every person's name under the scope wears its effect, hat and badge. It is here in the
     // browser and in Node (a site that renders names server-side asks for it the same way), so a renderer's call never

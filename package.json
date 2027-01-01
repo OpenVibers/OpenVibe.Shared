@@ -1,6 +1,6 @@
 {
   "name": "openvibe-shared",
-  "version": "4.594.0",
+  "version": "4.597.0",
   "description": "Shared navbar, footer, themes, icons, legal pages, SEO, auth and analytics for every OpenVibe site",
   "main": "index.js",
   "bin": {
@@ -206,6 +206,7 @@
     "./usernames": "./usernames.js",
     "./names": "./names.js",
     "./name-art": "./name-art.js",
+    "./faces": "./faces.js",
     "./name-cards": "./name-cards.js",
     "./ov-user": "./ov-user.js",
     "./user-card": "./user-card.js",

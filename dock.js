@@ -189,7 +189,7 @@
     }
 
     // Each sibling's content hash (scripts/sibling-revs.js writes it), so a release gives each a new URL.
-    const DOCK_REV = { 'ov-chat-cards.js': '3e5da6ed4354', 'ov-tabs.js': 'bbf1fe8ebd07', 'dock-vibe.js': '936e29410270', 'dock-code.js': 'e94e0f7579a7', 'dock-mount.js': 'c5fca805030f', 'dock-runs.js': 'ef15ae7335d0', 'ai-marks-client.js': 'f4a880a9f206', 'action-center.js': 'db16a8e9672a', 'dock-timeline.js': 'e51bb55c87c7', 'dock-actor.js': 'a97482f290e5', 'dock-agent.js': '5a3b26ae33b8', 'dock-timer.js': 'ad50f65c80e6', 'dock-share.js': 'b4a37eaf16c0', 'dock-card.js': '40e27865adb6', 'dock-chat-edits.js': '6cf8c6b6daa5', 'ov-linkcard.js': 'd1b1a744bc75', 'dock.css': '66cc76fcbed8', 'ov-chat-embed.js': '543fc055b615', 'ov-picker.js': '38d9abc082e4', 'ov-composer.js': '8c659b1e358b' };
+    const DOCK_REV = { 'ov-chat-cards.js': '3e5da6ed4354', 'ov-tabs.js': 'bbf1fe8ebd07', 'dock-vibe.js': '8adf1b3b56a6', 'dock-code.js': 'e94e0f7579a7', 'dock-mount.js': 'c5fca805030f', 'dock-runs.js': 'ef15ae7335d0', 'ai-marks-client.js': 'f4a880a9f206', 'action-center.js': 'db16a8e9672a', 'dock-timeline.js': 'e51bb55c87c7', 'dock-actor.js': 'a97482f290e5', 'dock-agent.js': '5a3b26ae33b8', 'dock-timer.js': 'ad50f65c80e6', 'dock-share.js': 'b4a37eaf16c0', 'dock-card.js': '40e27865adb6', 'dock-chat-edits.js': '6cf8c6b6daa5', 'ov-linkcard.js': 'd1b1a744bc75', 'dock.css': '66cc76fcbed8', 'ov-chat-embed.js': '3aafec8f54ad', 'ov-picker.js': '38d9abc082e4', 'ov-composer.js': '064e734924d2' };
     function load(src, test) {
         return new Promise((ok) => {
             if (test()) return ok(true);
@@ -248,7 +248,7 @@
             vibe.api = root.OpenVibeDockVibe.mount(panel, { chatCall, active: () => panelActive('vibe'), state, save, wantList: () => { const v = vibeOnList; vibeOnList = false; return v; }, styles: () => document.getElementById('ovdk-styles'), icons: { vibe: G.vibe, send: G.send, clock: G.clock, bell: G.bell }, refresh: () => read() });
             return;
         }
-        if (id === 'chats') { chats.panel = panel; mounts.chats = mounts.chats || { refresh: null }; if (chats.draft) return chatList(); if (chatAppOk()) { leaveChat(); return chatApp(panel); } const thread = state().chat || chats.view?.id; return thread ? openChat(thread, false) : chatList(); }
+        if (id === 'chats') { chats.panel = panel; mounts.chats = mounts.chats || { refresh: null }; if (chats.draft) return chatList(); if (chatAppOk()) { leaveChat(); return chatApp(panel); } const thread = chats.asked || chats.view?.id; chats.asked = null; return thread ? openChat(thread, false) : chatList(); }
         // The Agent panel reads the step.
         if (mounts[id]) { if (mounts[id].refresh) mounts[id].refresh(); if (mounts[id + 'Timeline']) mounts[id + 'Timeline'].refresh(); if (mounts[id + 'Report']) mounts[id + 'Report'].refresh(); return; }
         mounts[id] = { refresh: null };
@@ -494,7 +494,16 @@
     const chatApp_ = { wrap: null, frame: null, origin: '', sent: false, failed: false, timer: 0, listening: false };
     const chatAppOk = () => o.chatApp !== false && !chatApp_.failed && typeof window !== 'undefined' && typeof window.postMessage === 'function';
     function chatApp(panel) {
-        if (chatApp_.wrap && chatApp_.wrap.isConnected && chatApp_.wrap.parentElement === panel) return;
+        // Chat opens at its start. A conversation opens only when somebody asked for that one just now ("Message @name"):
+        // one remembered on the account once was opened on every visit from then on, for everybody at the screen to read
+        // (the owner, 01-01: "why does chat always automatically open to this private DM").
+        const asked = /^\d{1,12}$/.test(String(chats.asked || '')) ? `/messages/${chats.asked}` : '';
+        chats.asked = null;
+        if (state().chat) save({ chat: null });
+        if (chatApp_.wrap && chatApp_.wrap.isConnected && chatApp_.wrap.parentElement === panel) {
+            if (asked) chatApp_.frame.src = `${chatBase()}/embed/app?path=${encodeURIComponent(asked)}`;
+            return;
+        }
         let origin = '';
         try { origin = new URL(chatBase()).origin; } catch { chatApp_.failed = true; return chatList(); }
         // On OpenVibe.Chat itself the site is the app: the panel keeps the list.
@@ -504,9 +513,8 @@
         frame.title = 'OpenVibe.Chat';
         frame.setAttribute('allow', 'microphone; camera; display-capture; autoplay; clipboard-write; fullscreen');
         frame.referrerPolicy = 'origin';
-        // A remembered conversation is Chat's /messages/<id> (a whole number); /inbox/<id> is a support inbox, and the
-        // owner's Chat door said "Inbox not found" (12-12). Anything else opens Chat's start.
-        const open = /^\d{1,12}$/.test(String(state().chat || '')) ? `/messages/${state().chat}` : '/';
+        // A conversation is Chat's /messages/<id> (a whole number); /inbox/<id> is a support inbox (12-12).
+        const open = asked || '/';
         // A site whose CSP leaves Chat out of frame-src refuses the frame before it is asked for (12-11: most sites); the
         // browser says so at once, and the list shows then, not after the 12-second wait.
         if (!chatApp_.csp) {
@@ -681,8 +689,10 @@
         const url = p && /^https:\/\//.test(String(p.avatar_url || '')) ? p.avatar_url : '';
         const first = () => String((p && (ovAccountLabel(p))) || '?').trim().charAt(0).toUpperCase() || '?';
         // A picture that does not load (a moved or deleted file) shows the initial, never an empty circle.
-        if (url && !group) { const img = h('img'); img.src = url; img.alt = ''; img.loading = 'lazy'; img.referrerPolicy = 'no-referrer'; img.onerror = () => { img.remove(); a.textContent = first(); a.classList.add('is-initial'); }; a.append(img); }
-        else a.textContent = group ? '#' : first();
+        // Item 124: or the drawing their name makes, where the page has faces 'names' (navbar.js OV.face; faces.js).
+        const face = (broken) => root.OV && typeof root.OV.face === 'function' && root.OV.face(a, p, 0, broken);
+        if (url && !group) { const img = h('img'); img.src = url; img.alt = ''; img.loading = 'lazy'; img.referrerPolicy = 'no-referrer'; img.onerror = () => { img.remove(); a.textContent = first(); a.classList.add('is-initial'); face(true); }; a.append(img); }
+        else { a.textContent = group ? '#' : first(); if (!group) face(false); }
         if (!url || group) { let hue = 0; for (const c of String((p && (p.username || '')) || '')) hue = (hue * 31 + c.charCodeAt(0)) % 360; a.classList.add('is-initial'); a.style.setProperty('--ovdk-hue', String(hue)); }
         return a;
     }
@@ -1607,7 +1617,7 @@
         li.title = new Date(m.created_at).toLocaleString();
         return li;
     }
-    async function openChat(id, remember) {
+    async function openChat(id) {
         const panel = chats.panel; if (!panel || !panelActive('chats')) return;
         leaveChat();
         const list = h('ol', 'ovdk-msgs'); list.setAttribute('aria-live', 'polite');
@@ -1627,7 +1637,6 @@
         scroll.addEventListener('scroll', () => { const t = scroll.scrollTop, up = t < lastTop; lastTop = t; if (up && t < 240) void loadOlder(view, request); }, { passive: true });
         const draft = chats.draft && canWriteChat() ? chats.draft.text : '';
         chats.draft = null;
-        if (remember) save({ chat: view.id });
         const conv = (chats.list || []).find((c) => String(c.id) === view.id);
         panel.textContent = '';
         const head = h('div', 'ovdk-thread-h');
@@ -2056,12 +2065,15 @@
         else (root.OVSearchProviders = root.OVSearchProviders || []).push(provider);
     }
     async function chatWith(username) {
-        open({ tab: 'chats' });
         try {
             const out = await chatCall('/api/dm/conversations', { method: 'POST', body: JSON.stringify({ usernames: [username] }) });
             const id = out && (out.conversation ? out.conversation.id : out.id);
-            if (id != null) setTimeout(() => openChat(String(id), true), 120);
-        } catch { /* the list shows; the person can try again there */ }
+            if (id != null) chats.asked = String(id);
+        } catch { /* Chat's start shows; the person can try again there */ }
+        if (!panelActive('chats') || !chats.panel) return open({ tab: 'chats' });
+        // Chat is open already: that conversation comes up in it.
+        if (chatAppOk()) return chatApp(chats.panel);
+        const id = chats.asked; chats.asked = null; if (id) openChat(id);
     }
     async function befriend(username) {
         chats.seg = 'friends'; try { localStorage.setItem('ovdk-chat-seg', 'friends'); } catch { /* private mode */ }

@@ -7,6 +7,29 @@ const { BUILTIN_THEMES } = require('../../builtin-themes');
 const { start } = require('./icon-ink-fixture');
 const { auditPage, pseudoStates, stateFindings, assertAligned, keepRed } = require('../../scripts/icon-alignment');
 
+// A state is measured once the page has drawn it: its fonts are in and every motion that ends (a sheet sliding in, a
+// hover's colour, a press) has ended, in the page's own time, then two frames are drawn; then the network has been quiet
+// for 0.6 s (what the state asked for has come), and what that brought has stopped moving too. A busy machine draws those
+// frames late; the audit then sees the state, not a moment on its way there, and a quick machine does not sit out a fixed
+// second per state. Motion that never ends, or takes longer than 5 s (an idle turn of an icon), is paused by the audit.
+const STILL_JS = `(async () => {
+    await document.fonts.ready;
+    const end = performance.now() + 20000;
+    const ends = (a) => { const t = a.effect && a.effect.getComputedTiming(); return !!t && t.endTime <= 5000; };
+    for (;;) {
+        const moving = document.getAnimations().filter((a) => a.playState === 'running' && ends(a));
+        if (!moving.length || performance.now() > end) break;
+        await Promise.race([Promise.all(moving.map((a) => a.finished.catch(() => {}))), new Promise((ok) => setTimeout(ok, 1000))]);
+    }
+    await new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)));
+    return true;
+})()`;
+async function still(p) {
+    await p.evaluate(STILL_JS, 30000);
+    await p.settle({ minMs: 0, quietMs: 600, maxMs: 30000 });
+    await p.evaluate(STILL_JS, 30000);
+}
+
 async function run(width, part = '') {
     if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) {
         console.log(`${path.basename(process.argv[1] || 'icon-alignment', '.test.js')}: skipped (no Chrome; set CHROME_BIN)`);
@@ -33,7 +56,7 @@ async function run(width, part = '') {
                 const selected = BUILTIN_THEMES.find((t) => t.id === (theme === 'light' ? 'paper' : 'vibe'));
                 await p.evaluate(`for (const [key, value] of Object.entries(${JSON.stringify(selected.variables)})) document.documentElement.style.setProperty(key, value); document.documentElement.setAttribute('data-theme-mode', '${theme}'); document.fonts.ready.then(()=>true)`);
                 const measure = async (state, baseline) => {
-                    await p.settle({ minMs: 600, maxMs: 1000 });
+                    await still(p);
                     // The menu search field is owned by the concurrent menu-one-view repair.
                     const root = isFrame ? '.openvibe-navbar, .ovs-tabs, #ovs-list, .ovs-foot' : 'body';
                     const label = `${part || 'kit-composer'}-${width}-${theme}-${state}`;
@@ -89,7 +112,6 @@ async function run(width, part = '') {
                 const controls = [...new Set(baseline.entries.filter((e) => !e.clipped && !e.occluded).map((e) => e.interaction || e.control))];
                 for (const state of (part === 'menu' || part === 'account' ? [] : ['hover', 'focus', 'active'])) {
                     await pseudoStates(p, controls.map((selector) => ({ selector, states: state === 'focus' ? ['focus', 'focus-visible'] : [state] })));
-                    await p.settle({ minMs: 300, maxMs: 500 });
                     await measure(state, baseline);
                     await pseudoStates(p, controls.map((selector) => ({ selector, states: [] })));
                 }
@@ -99,7 +121,6 @@ async function run(width, part = '') {
                     await p.evaluate('chat.setBusy(false); post.setBusy(false); chat.setRunning(true); post.setRunning(true)');
                     await measure('running-stop');
                     await p.evaluate('chat.setRunning(false); post.setRunning(false); document.querySelector("#chat .ovc-more").click()');
-                    await p.settle({ minMs: 350, maxMs: 500 });
                     const sheet = await measure('open-add-sheet');
                     const sheetControls = [...new Set(sheet.entries.filter((e) => !e.clipped && !e.occluded).map((e) => e.interaction || e.control))];
                     for (const state of ['hover', 'focus', 'active']) {
@@ -142,7 +163,7 @@ async function run(width, part = '') {
                         }
                         await p.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
                         await p.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
-                        await p.settle({ minMs: 400, maxMs: 1000 });
+                        await still(p);
                     }
                 }
                 if (part === 'notifications') {

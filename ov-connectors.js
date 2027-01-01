@@ -1,6 +1,6 @@
 /*!
  * ov-connectors.js (openvibe-shared, 12-20): the cards for a person's linked accounts and outside places, drawn the same
- * on every site: where a stream goes out to (Twitch, YouTube, Kick, RobotStreamer, any RTMP or SRT address), the
+ * on every site: where a stream goes out to (Twitch, YouTube, Kick, any RTMP or SRT address), the
  * accounts an app acts as (Discord, GitHub, Google), storage, AI keys, payments, webhooks.
  *
  * The owner, 12-20 (Live's Restreams list: "show user name, live below … redesign, ugly, skinny"; then "make sure you
@@ -76,7 +76,6 @@
         ['twitch', { name: 'Twitch', kind: 'stream', color: '#9146ff', brand: 'twitch', hint: 'Stream to your Twitch channel' }],
         ['youtube', { name: 'YouTube', kind: 'stream', color: '#ff0000', brand: 'youtube', hint: 'Go live on your YouTube channel' }],
         ['kick', { name: 'Kick', kind: 'stream', color: '#53fc18', brand: 'kick', hint: 'Stream to your Kick channel' }],
-        ['robotstreamer', { name: 'RobotStreamer', kind: 'stream', color: '#f97316', glyph: 'robot', hint: 'Your robots, signed in once' }],
         ['tiktok', { name: 'TikTok', kind: 'stream', color: '#ff0050', brand: 'tiktok' }],
         ['facebook', { name: 'Facebook', kind: 'stream', color: '#0866ff', brand: 'facebook' }],
         ['x', { name: 'X', kind: 'social', color: '#000000', brand: 'x' }],

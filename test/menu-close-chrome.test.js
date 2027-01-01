@@ -80,7 +80,7 @@ async function openMenu(p) {
         assert.strictEqual(x.vw, 390, 'a phone layout');
         assert.ok(x.w >= 40 && x.h >= 40 && x.right <= x.vw && x.top >= 0, `a 40 px target on screen: ${JSON.stringify(x)}`);
         assert.deepStrictEqual([x.label, x.icon, x.word], ['Close the menu', true, false], 'the orb, named for a screen reader');
-        await eventually(async () => assert.strictEqual(await p.evaluate(`(() => { const o = document.querySelector('.ovs.is-open .ovs-orb'); return o.classList.contains('is-x') && o.querySelectorAll('.ovmb .ovmb-p').length === 4 && getComputedStyle(o.querySelector('.ovmb-x')).opacity === '1' && getComputedStyle(o.querySelector('.ovmb-g')).opacity === '0'; })()`), true, 'its four shapes have folded into an x'));
+        await eventually(async () => assert.strictEqual(await p.evaluate(`(() => { const o = document.querySelector('.ovs.is-open .ovs-orb'); return o.classList.contains('is-x') && [...o.querySelectorAll('.ovmb .ovmb-r')].map((x) => getComputedStyle(x).opacity).join() === '0,0,0,0,0' && [...o.querySelectorAll('.ovmb-v')].map((x) => { const m = new DOMMatrix(getComputedStyle(x).transform); return Math.round(Math.atan2(m.b, m.a) * 180 / Math.PI); }).join() === '-24,24'; })()`), true, 'the five tabs have left and the V is an x'));
         await eventually(async () => assert.strictEqual(await p.evaluate(`getComputedStyle(document.querySelector('.ovs.is-open .ovs-x')).display`), 'none', 'one close: the round x steps aside for the orb'));
         // 4.260.0 (the owner, 11-15: "the close button is offset which causes wasted space"): the close's right edge is the
         // tabs' (their gutter), the field ends one 6 px gap before it, and both are centred on one line.

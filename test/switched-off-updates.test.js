@@ -10,7 +10,7 @@ const shipped = require('../shipped'), ssr = require('../shipped-ssr');
 const off = [
     "Live player: the shared player's buttons over Live's picture, behind LIVE_SHARED_PLAYER (off by default)",
     'Media plane step 2: a WebRTC recording goes on while Live restarts',
-    'Media plane step 3b: the RobotStreamer passthrough goes on while Live restarts (still off)',
+    'Media plane step 3b: the restream passthrough goes on while Live restarts (still off)',
     'Media plane step 5: thumbnails, AI frames and speech go on after a Live restart (still off)',
     "Media plane: a look that takes nothing over, the plane's update sequence, and the review fixes of step 3b (still off)",
 ];

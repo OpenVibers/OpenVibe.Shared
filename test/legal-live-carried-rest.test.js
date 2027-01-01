@@ -68,7 +68,8 @@ for (const profile of ALL) {
     assert.ok(!/Deleting a recording or clip deletes its/.test(text.privacy), `${profile}: the deletion promise names where it holds`);
     assert.ok(!/<p>\s*<\/p>|<li>\s*<\/li>/.test(pages.privacy + pages.terms + pages.dmca), `${profile}: no empty paragraph or item`);
     // Date and change history as for the earlier 12-24 changes.
-    for (const kind of ['terms', 'privacy', 'dmca']) assert.strictEqual(legal.build(kind, site).updated, '2026-12-24', `${profile}/${kind} is dated 2026-12-24`);
+    for (const kind of ['terms', 'dmca']) assert.strictEqual(legal.build(kind, site).updated, '2026-12-24', `${profile}/${kind} is dated 2026-12-24`);
+    assert.strictEqual(legal.build('privacy', site).updated, '2026-12-31', `${profile}/privacy is dated 2026-12-31, the chat log's new words`);
     assert.ok(text.terms.includes('From OpenVibe.Live’s own terms: where you post or stream, we don’t sell your content or license it to other companies; and on every site, a link to the replies we have published.'), `${profile}: the change history says it`);
 }
 

@@ -488,7 +488,7 @@ const NO_FLOATING = "!document.querySelector('#ovdk-pill, .ovdk-pill') && [...do
                 const acks = readAcks.filter((a) => a.conv === '11' && a.body && Array.isArray(a.body.message_ids) && a.body.message_ids.includes(101));
                 assert.ok(acks.length >= 2 && acks[0].ok === false && acks[acks.length - 1].ok === true && acks[acks.length - 1].body.message_ids.includes(102), 'the failed ack\'s ids are retried until accepted: ' + JSON.stringify(readAcks));
             });
-            await eventually(async () => assert.ok(puts.some((b) => b.chat === '11'), `the open chat is the Dock's state (${JSON.stringify(puts)})`));
+            assert.ok(!puts.some((b) => b.chat), `the open chat is not kept on the account: the next visit starts at the list (${JSON.stringify(puts)})`);
             await p.evaluate("document.querySelector('.ovdk-back').click()");
             await until(p, "document.querySelectorAll('.ovdk .ovdk-chat').length === 2", 'back to the list');
             await p.close();

@@ -46,6 +46,7 @@ const BROWSER = Object.freeze([
     'usernames.js',         // opt-in ASCII spelling and structured mention helpers
     'names.js',             // two-word names: read and drawn by every site, dealt by the server (OVNames, item 124)
     'name-art.js',          // a name draws its own picture: art(name) → SVG, mount() for the living one (OVNameArt, item 124)
+    'faces.js',             // somebody without a picture wears their name's drawing: OV.face, OVFaces.paint / svg (item 124)
     'name-cards.js',        // three names dealt as living cards: mount(el, { cards, onPick, … }) (OVNameCards, item 124)
     'ov-user.js',           // public user-card read and opt-in mention/avatar hook; plain kit markup
     'ov-mark.js',           // the OV brand mark drop-in

@@ -1,5 +1,20 @@
 # Changelog
 
+## 4.597.0 — 2026-12-31
+
+- In openvibe-shared, make ov-chat-embed.js (#1474)
+- The menu's button is the menu: an open O of its five tabs and a V (#1511)
+
+## 4.596.0 — 2026-12-31
+
+- Somebody without a picture wears the one their name draws (#1504)
+- Small drawn faces are read at a glance: contrast, redraws, more colours for letter names (#1507)
+
+## 4.595.0 — 2026-12-31
+
+- Search: signed in, recent searches are the account's only (#1483)
+- Signing in removes this browser's signed-out recent searches (#1492)
+
 ## 4.594.0 — 2026-12-31
 
 - A tool's answer says its whole title on a phone (#1498)
@@ -560,7 +575,7 @@
 - Feed post: say who wrote each picture's description (alt_source) (#1039)
 - seo-types: follow names the person on their own page (derive username from /@handle) (#906)
 - Readiness: a synthetic check never turns a service green (#997)
-- Brands: RobotStreamer's own mark (#1103)
+- Brands: one more platform's own mark (#1103)
 
 ## 4.498.0 — 2026-12-23
 

@@ -58,7 +58,8 @@ const measure=`(()=>{const ctx=document.createElement('canvas').getContext('2d',
                 m=await ev(measure);assert.ok(m.menu.alpha>=210&&m.menu.alpha<=220&&m.menu.filter!=='none',label+' row menu uses floating tint/backdrop: '+JSON.stringify(m.menu));
                 assert.notEqual(m.menu.sheen,'none');
                 assert.ok(await ev("document.activeElement.matches('.ovn-menu button')"),label+' menu gets keyboard focus');
-                assert.ok(await ev("[...document.querySelectorAll('.openvibe-notif-panel .ovn-menu:not([hidden]) button')].every(b=>{const r=b.getBoundingClientRect();return r.width>=44&&r.height>=44})"),label+' menu targets 44px');
+                // The menu grows as it opens: measured once it has (a busy machine was still in the middle, 12-31).
+                await wait(async()=>assert.ok(await ev("[...document.querySelectorAll('.openvibe-notif-panel .ovn-menu:not([hidden]) button')].every(b=>{const r=b.getBoundingClientRect();return r.width>=44&&r.height>=44})"),label+' menu targets 44px'));
                 // Static swipe-presentation state: underlay must NOT shine through the moving row's text.
                 await ev("document.querySelector('.openvibe-notif-panel .openvibe-notif-item.unread').setAttribute('data-swipe','read')");
                 await wait(async()=>assert.equal((await ev(measure)).unread.alpha,255,label+' opaque moving row masks its underlay'));

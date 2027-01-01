@@ -24,8 +24,9 @@ assert.match(c, /security\.txt/);
 assert.match(c, /Arlington, Washington/);
 assert.doesNotMatch(legal.page('contact', site), /17914|43RD|425-367|4253673997/, 'no street address or phone on a public page');
 
-// Each document dates itself: the new ones say December 5, the older ones keep theirs.
-assert.match(legal.article('refunds', site), /datetime="2026-12-05"/);
+// Each document dates itself: Contact says December 5, Refunds December 31 (payments closed, 12-31), the older ones keep theirs.
+assert.match(legal.article('contact', site), /datetime="2026-12-05"/);
+assert.match(legal.article('refunds', site), /datetime="2026-12-31"/);
 assert.doesNotMatch(legal.article('terms', site), /datetime="2026-12-05"/);
 
 // Every document links the other four.
