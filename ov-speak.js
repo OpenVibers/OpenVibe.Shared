@@ -18,7 +18,9 @@
  *   OpenVibeSpeak.save(partial)         → the prefs, saved (and an 'ov-speak-prefs' event on window)
  *   OpenVibeSpeak.configure({ base, headers, machine })   where the Frame is, how to sign a request, own computer on
  *   OpenVibeSpeak.machine()             → Promise<{ name, voices } | null>: the person's computer, when it can read
- *   OpenVibeSpeak.say(text, { who })    queue words (markdown, code and links made speakable; `who` read first)
+ *   OpenVibeSpeak.say(text, { who, headers })   queue words (markdown, code and links made speakable; `who` read
+ *                                       first; `headers`, the sign-in they arrived under, read only as that person;
+ *                                       the sign-in now when not given)
  *   OpenVibeSpeak.stop()                stop and empty the queue
  *   OpenVibeSpeak.speaking()            is it reading now
  *   OpenVibeSpeak.on(fn)                fn({ speaking, error }) on every change; returns an off()
@@ -68,13 +70,19 @@
     function configure(o) { cfg = { ...cfg, ...(o || {}) }; cfg.machine = cfg.machine === true; }
     const signed = () => (typeof cfg.headers === 'function' ? cfg.headers() : cfg.headers || {}) || {};
     // Whose words these are: the sign-in a request carries. Words are read for the person signed in
-    // when they were queued, and only while that person is still the one signed in. The person is the token's account
-    // (sub) when it reads as one, so a token renewed mid-answer (the navbar refreshes it at expiry) goes on reading as
-    // them, and another account never does; a token that is not a JWT is compared whole.
-    const auth = (h) => { const k = Object.keys(h).find((x) => x.toLowerCase() === 'authorization'); return k && typeof h[k] === 'string' ? h[k].trim() : ''; };
+    // when they were queued, and only while that person is still the one signed in. The person is the token's account:
+    // its subject_id (the usr_… person a Network token names, as ov-composer.js reads it) first, else its sub or id, so
+    // a token renewed mid-answer (the navbar refreshes it at expiry) goes on reading as them, and another account never
+    // does, even where two accounts' tokens share a sub; a token that names no one is compared whole.
+    const auth = (h) => { const k = Object.keys(h || {}).find((x) => x.toLowerCase() === 'authorization'); return k && typeof h[k] === 'string' ? h[k].trim() : ''; };
+    const claim = (v) => (typeof v === 'string' && v.trim() ? v.trim() : typeof v === 'number' && Number.isFinite(v) ? String(v) : '');
     const signer = (h = signed()) => {
         const a = auth(h);
-        try { const p = JSON.parse(atob(a.replace(/^Bearer\s+/i, '').split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))); if (p && (p.sub || p.id)) return `u:${p.sub || p.id}`; } catch { /* not a JWT */ }
+        try {
+            const p = JSON.parse(atob(a.replace(/^Bearer\s+/i, '').split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+            if (p && claim(p.subject_id)) return `s:${claim(p.subject_id)}`;
+            if (p && claim(p.sub || p.id)) return `u:${claim(p.sub || p.id)}`;
+        } catch { /* not a JWT */ }
         return a;
     };
     const signedIn = (h) => auth(h) !== '';
@@ -223,17 +231,28 @@
         } catch (err) {
             // A late failure of a reading already stopped (Stop, Try it, another voice) is not said, and does not empty
             // the queue the reading after it now owns.
-            if (ticket === stopped) { lastError = (err && err.message) || 'Reading aloud stopped'; queue.length = 0; }
+            // Another sign-in: the last person's words go, and words queued since for the person signed in now stay
+            // theirs and are read next (as them); any other failure empties the queue.
+            if (ticket === stopped) {
+                lastError = (err && err.message) || 'Reading aloud stopped';
+                const now = err && err.message === SWITCHED ? signer() : null;
+                const keep = now === null ? [] : queue.filter((q) => q.as === now);
+                queue.length = 0;
+                queue.push(...keep);
+            }
         } finally {
             // stop() already said it ended; a newer reading may be on now, and stays "speaking" (its Stop still works).
-            if (ticket === stopped) { busy = false; tell(); }
+            if (ticket === stopped) { busy = false; tell(); if (queue.length) pump(); }
         }
     }
 
-    function say(text, { who = '' } = {}) {
+    function say(text, { who = '', headers } = {}) {
         const words = speakable(text);
         if (!words) return;
-        queue.push({ text: who ? `${who}: ${words}` : words, as: signer() });
+        // Whose words: the sign-in they arrived under when the caller says so (an answer that finished before this file
+        // loaded, or before a switch), so a sign-in since never has them sent or read as its own.
+        const h = typeof headers === 'function' ? headers() : headers;
+        queue.push({ text: who ? `${who}: ${words}` : words, as: signer(h && typeof h === 'object' ? h : signed()) });
         pump();
     }
     function stop() {

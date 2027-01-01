@@ -1515,9 +1515,12 @@
                 && st.status !== 'running' && st.text && !state.spoken.has(st.seq)).sort((x, y) => x.seq - y.seq);
             if (!fresh.length) return;
             for (const st of fresh) state.spoken.add(st.seq);
+            // The sign-in these answers arrived under, taken now: ov-speak.js may still be loading, and another account
+            // signed in by then never has them sent or read as its own.
+            const as = headers();
             speakNow().then((S) => {
                 if (!S) return;
-                for (const st of fresh) S.say(groupWords(st).text || st.text, { who: state.run && state.run.kind === 'group' && st.author && st.author.name ? st.author.name : '' });
+                for (const st of fresh) S.say(groupWords(st).text || st.text, { who: state.run && state.run.kind === 'group' && st.author && st.author.name ? st.author.name : '', headers: as });
             });
         }
         const SPEAK_FROM = { device: 'this device\'s voice', openvibe: 'OpenVibe voices', machine: 'your computer\'s voice' };
