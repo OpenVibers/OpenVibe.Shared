@@ -168,6 +168,17 @@ const scope = (withSubject) => ({
         assert.strictEqual(scripts.filter((s) => /items\.js/.test(s.src)).length, 0, 'items.js is not loaded again');
     }
 
+    // A mention with no name beside it (usernames.js: <a data-ov-mention="usr_…">, no address): items.js gives it its
+    // person's current handle, so a scope holding only a mention is read too; otherwise it would stay words for good.
+    {
+        const { navbar } = load();
+        const seen = [];
+        global.OpenVibeItems = { decorate: (s) => { seen.push(s); return 0; } };
+        const mentionOnly = { querySelector: (sel) => (/\[data-ov-mention\]/.test(sel) ? {} : null), querySelectorAll: () => [] };
+        navbar.names(mentionOnly);
+        assert.deepStrictEqual(seen, [mentionOnly], 'a scope with only a mention is given to items.js');
+    }
+
     // The one call every renderer makes: OV.names(scope) — the same thing, under its short name.
     {
         const { navbar } = load();

@@ -81,7 +81,7 @@
             const end = m.index + m[0].length, start = end - m[1].length - 1;
             node.appendChild(doc.createTextNode(raw.slice(at, start)));
             const a = doc.createElement('a');
-            a.href = 'https://openvibe.network/u/' + id;
+            a.setAttribute('data-ov-mention', id);
             a.textContent = raw.slice(start, end);
             node.appendChild(a);
             at = end;
