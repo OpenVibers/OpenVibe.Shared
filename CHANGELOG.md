@@ -1,5 +1,10 @@
 # Changelog
 
+## 4.599.0 — 2027-01-01
+
+- Hold the legacy player display-wake contract (#1510)
+- Read aloud: words go only as the person they were queued for (#1482)
+
 ## 4.598.0 — 2027-01-01
 
 - The menu's Chat opens at the list, not in an old conversation (#1514)
