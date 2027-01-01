@@ -231,8 +231,10 @@ fun: Yoyo wheel, Pinwheel wheel, Carousel wheel, Jigsaw cube, Giggle bubble, Whi
     }
 
     /** Up to three names joined with a word that fits (the same first letter first), never a digit. */
+    // A username is at most 24 letters (usernames.js), so a wanted name can be as long as 24 less the shortest word.
+    const NAME_MAX = 24, WANTED_MAX = NAME_MAX - Math.min(...FIRST.concat(SECOND).map((w) => w.word.length));
     function near(wanted, taken) {
-        if (typeof wanted !== 'string' || !/^[A-Za-z0-9_]{3,20}$/.test(wanted)) return [];
+        if (typeof wanted !== 'string' || wanted.length > WANTED_MAX || !/^[A-Za-z0-9_]{3,}$/.test(wanted)) return [];
         const own = wanted[0].toUpperCase() + wanted.slice(1), isTaken = takenTest(taken), r = random('near:' + wanted.toLowerCase());
         const shuffle = (list) => { const a = list.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
         // Each shape walks its own words in a dealt order: VelvetAlex, AlexComet, CometAlex. A word that does not fit (too
@@ -248,7 +250,7 @@ fun: Yoyo wheel, Pinwheel wheel, Carousel wheel, Jigsaw cube, Giggle bubble, Whi
                     if (out.length >= 3) break;
                     while (q.words.length) {
                         const word = q.words.shift().word, name = q.join(word), low = name.toLowerCase();
-                        if (used.has(word) || name.length > 24 || seen.has(low) || isTaken(name)) continue;
+                        if (used.has(word) || name.length > NAME_MAX || seen.has(low) || isTaken(name)) continue;
                         out.push(name);
                         seen.add(low);
                         used.add(word);

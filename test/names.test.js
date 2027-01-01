@@ -134,6 +134,12 @@ assert.ok(quartz.includes('QuartzQuill'), 'the same first letter after the name,
 const long = N.near('JellyfishAdventurers');
 assert.strictEqual(long.length, 3, `no J first word fits 24 letters, three others (${long})`);
 assert.ok(long.every((n) => n.length <= 24 && usernameOk(n)) && long.includes('JellyfishAdventurersJar'), String(long));
+// names::near-last-fitting-word: a wanted name of 21 letters still fits a 3-letter word in 24; 22 fits none.
+const at21 = N.near('JellyfishAdventurersX', ['JellyfishAdventurersX']);
+assert.ok(at21.length >= 1 && at21.includes('JellyfishAdventurersXJar'), `21 letters and a 3-letter word (${at21})`);
+assert.ok(at21.every((n) => n.length === 24 && usernameOk(n)), String(at21));
+assert.deepStrictEqual(N.near('JellyfishAdventurersXY'), [], '22 letters: no word fits 24');
+assert.deepStrictEqual(N.near('JellyfishAdventurersX', () => true), [], '21 letters, every pair taken: none');
 assert.deepStrictEqual(N.near('quartz', () => true), [], 'every pair taken, none');
 assert.deepStrictEqual(N.near('al'), [], 'too short is not a name');
 assert.deepStrictEqual(N.near('<b>x</b>'), []);
