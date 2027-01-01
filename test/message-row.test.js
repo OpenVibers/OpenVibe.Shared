@@ -46,12 +46,16 @@ assert.match(row(17).querySelector('.ovm-room-author').getAttribute('style'), /-
 assert.strictEqual(row(17).querySelector('.ovm-rank').textContent, 'staff');
 assert.strictEqual(row(18).querySelector('.ovm-rank').getAttribute('data-rank'), 'mod');
 assert.ok(!row(2).querySelector('.ovm-rank, .ovm-from'), 'a role or platform named like an Object key draws nothing');
-for (const [id, from] of [[9, 'twitch'], [10, 'kick'], [11, 'youtube'], [12, 'tiktok'], [13, 'x'], [14, 'facebook'], [15, 'discord'], [16, 'rs']]) {
+for (const [id, from] of [[9, 'twitch'], [10, 'kick'], [11, 'youtube'], [12, 'tiktok'], [13, 'x'], [14, 'facebook'], [15, 'discord']]) {
     const badge = row(id).querySelector('.ovm-from');
     assert.strictEqual(badge && badge.getAttribute('data-from'), from, `line ${id}: the badge of ${from}`);
     assert.ok(badge.querySelector('svg') && /^From /.test(badge.getAttribute('aria-label')), `line ${id}: the brand's drawing, named`);
     assert.ok(!/^\[/.test(row(id).querySelector('.ovm-room-author').textContent), `line ${id}: the [Platform] tag is the badge, not the name`);
 }
+// A line an older service relayed from a platform no longer listed: no badge, no tag, no name of the platform.
+assert.ok(!row(16).querySelector('.ovm-from'), 'line 16: no badge for a platform not listed');
+assert.strictEqual(row(16).querySelector('.ovm-room-author').textContent, 'oldfan', 'line 16: the name without its platform tag');
+assert.doesNotMatch(row(16).outerHTML, /\[RS\]|data-from|\brs\b/i, 'line 16: nothing of the platform is drawn');
 assert.ok(row(8).querySelector('.ovm-room-author.is-anon'), 'an anon is marked');
 assert.strictEqual(row(8).querySelector('.ovm-room-author').textContent, 'anon-4821');
 assert.strictEqual(row(3).querySelector('.ovm-room-text').getAttribute('dir'), 'auto', 'right-to-left words find their own direction');
@@ -122,6 +126,13 @@ try {
         assert.strictEqual(r.querySelector('.ovm-edited').getAttribute('title'), 'Edited at 18:02', `${JSON.stringify(o)}: the edit in UTC`);
     }
 } finally { if (zone === undefined) delete process.env.TZ; else process.env.TZ = zone; }
+// A [Tag] of a platform not listed: gone from a relayed line (no account, no guest id), kept on a name a person chose.
+const tagOnly = one({ id: 44, username: '[RS] tagonly', message: 'tag only' });
+assert.ok(!tagOnly.querySelector('.ovm-from'), 'a tag alone draws no badge');
+assert.strictEqual(tagOnly.querySelector('.ovm-room-author').textContent, 'tagonly', 'a relayed line loses a tag no platform claims');
+assert.strictEqual(one({ id: 45, username: '[RS] mine', user_id: 45, message: 'my name' }).querySelector('.ovm-room-author').textContent, '[RS] mine', 'an account\'s own name stays whole');
+assert.strictEqual(one({ id: 46, display_name: '[AFK] guest', anon_id: 'anon-46', message: 'brb' }).querySelector('.ovm-room-author').textContent, '[AFK] guest', 'a guest\'s own name stays whole');
+assert.strictEqual(one({ id: 47, username: '[Kick] kicker', user_id: 47, message: 'hi' }).querySelector('.ovm-from').getAttribute('data-from'), 'kick', 'a listed platform\'s tag is still its badge');
 // Cards: three are drawn, counted after the ones that cannot be. The server sliced first ([bad, 1, 2, 3] → 2 cards), the
 // chat's ov-linkcard.js render() draws 3; both draw 3 now.
 window.OVLinkCard = linkcard;

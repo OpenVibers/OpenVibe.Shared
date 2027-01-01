@@ -84,7 +84,7 @@ assert.doesNotMatch(legal.page('terms', { host: 'x.example', name: 'X', profile:
     assert.match(p, /The public chat archive\n/, 'chat privacy carries the archive section');
     assert.match(p, /Anyone can read and search it/, 'the archive is open since 2026-12-23');
     assert.doesNotMatch(p, /At launch|is preparing/, 'no launch wording is left');
-    assert.match(p, /on a streamer’s other platforms, like RobotStreamer, Kick, Twitch or YouTube, once the streamer connects them: every message, also from people who are hidden or banned on OpenVibe/, 'the relayed log is stated, and that a ban does not take anybody out of it');
+    assert.match(p, /on a streamer’s other platforms, like Kick, Twitch or YouTube, once the streamer connects them: every message, also from people who are hidden or banned on OpenVibe/, 'the relayed log is stated, and that a ban does not take anybody out of it');
     assert.match(p, /makes eligible archive pages available to search engines/, 'first-party discoverability, not promised indexing');
     assert.match(p, /Global chat uses the name stored with the message when available; room messages use the account’s current display name when available/, 'name source depends on the archive surface');
     assert.doesNotMatch(p, /search engines will index|renaming your account renames your archived messages/, 'no indexing or historic rename guarantee');

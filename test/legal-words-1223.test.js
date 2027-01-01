@@ -82,7 +82,7 @@ assert.ok(served(NETWORK, '/dmca').html.includes('dmca@openvibe.live'), 'copyrig
 // PRIVACY: the chat log, with the self-serve page, open since 2026-12-23.
 const LOG = [
     'The chat log',
-    'Public chat is public here, and we keep it. That includes chat from other sites when a streamer connects them, like RobotStreamer or Kick. Every line has its own link, you can search it, and search engines and AI may read it.',
+    'Public chat is public here, and we keep it. That includes chat from other sites when a streamer connects them, like Kick or Twitch. Every line has its own link, you can search it, and search engines and AI may read it.',
     'We keep the name you typed under, the message, the time and the room. We don’t show IP addresses, and private messages are never in it.',
     // link-names.js shows a link as its site's name: the address reads OpenVibe.Chat/logs/mine, the link goes to https://openvibe.chat/logs/mine.
     'Want something gone? Prove the name is yours with a code in chat at OpenVibe.Chat/logs/mine and take out your lines yourself. With an account, you can also switch the log off for your own name in Chat settings. For anything else press “Request removal” on the line; no account needed, a person reads it.',
