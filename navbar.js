@@ -3538,29 +3538,41 @@
         // A boosted site prefetches through boost.js already (and Chrome's prefetch beside it kept parsed pages alive).
         // A crawler gets no rules: Google read their patterns as addresses (/*.pdf, /*logout*) and listed them as missing pages (2026-12-06).
         if (!CRAWLER && _config.speculate !== false && !root.OVBoost && !document.querySelector('meta[name="ov-boost"]') && typeof HTMLScriptElement !== 'undefined' && HTMLScriptElement.supports && HTMLScriptElement.supports('speculationrules') && !document.querySelector('script[type="speculationrules"]')) {
-            try {
-                const sr = document.createElement('script');
-                sr.type = 'speculationrules';
-                // A page whose policy names a nonce (Chat, Search…) runs inline speculation rules only with it: Chrome 156
-                // ignores 'inline-speculation-rules' beside a nonce (2026-11-02). The page's own nonce is read from any of
-                // its nonced scripts (the attribute is blanked once parsed; the property keeps it).
-                const nonce = [].slice.call(document.scripts || []).map((x) => x.nonce).find(Boolean);
-                if (nonce) sr.nonce = nonce;
-                // The rules (the owner, 2026-11-09: "how come when you change sites it doesn't load more asynchronously and
-                // dynamically, so it's faster across sites?"): a same-site page is prefetched, and — where the browser has
-                // prerendering — rendered in the background before the click lands; a link to another OpenVibe site is
-                // prefetched too, so the next site is already warm when the person arrives.
-                const sameSite = { and: [{ href_matches: '/*' }, { not: { href_matches: ['/auth/*', '/api/*', '/logout*', '/*logout*', '/signout*', '/internal/*', '/*.zip', '/*.pdf'] } }, { not: { selector_matches: '[data-no-prefetch], [download], [rel~=nofollow]' } }] };
-                const rules = { prefetch: [{ where: sameSite, eagerness: 'moderate' }] };
-                // Prerendering a page the site's own router draws would be work thrown away: a site says no with
-                // prerender: false, and marks the links it draws itself with data-no-prefetch.
-                if (_config.prerender !== false) rules.prerender = [{ where: sameSite, eagerness: 'moderate' }];
-                // Another OpenVibe site: the browser fetches it when the pointer arrives (Chrome leaves a site alone when
-                // the person has cookies on it, which is right: that page is theirs, not a public copy).
-                rules.prefetch.push({ where: { selector_matches: '[data-ov-net-link]' }, eagerness: 'moderate' });
-                sr.textContent = JSON.stringify(rules);
-                document.head.appendChild(sr);
-            } catch { /* an old browser: links load as they always did */ }
+            let ownRules = null;
+            const syncRules = () => {
+                if (document.documentElement?.getAttribute?.('data-ov-data') === 'saver') {
+                    if (ownRules) { ownRules.remove(); ownRules = null; }
+                    return;
+                }
+                // A return to Auto or Full restores only our own usual rules, never a site's own or a Boost page's.
+                if (ownRules || _config.speculate === false || root.OVBoost || document.querySelector('meta[name="ov-boost"]') || document.querySelector('script[type="speculationrules"]')) return;
+                try {
+                    const sr = document.createElement('script');
+                    sr.type = 'speculationrules';
+                    // A page whose policy names a nonce (Chat, Search…) runs inline speculation rules only with it: Chrome 156
+                    // ignores 'inline-speculation-rules' beside a nonce (2026-11-02). The page's own nonce is read from any of
+                    // its nonced scripts (the attribute is blanked once parsed; the property keeps it).
+                    const nonce = [].slice.call(document.scripts || []).map((x) => x.nonce).find(Boolean);
+                    if (nonce) sr.nonce = nonce;
+                    // The rules (the owner, 2026-11-09: "how come when you change sites it doesn't load more asynchronously and
+                    // dynamically, so it's faster across sites?"): a same-site page is prefetched, and — where the browser has
+                    // prerendering — rendered in the background before the click lands; a link to another OpenVibe site is
+                    // prefetched too, so the next site is already warm when the person arrives.
+                    const sameSite = { and: [{ href_matches: '/*' }, { not: { href_matches: ['/auth/*', '/api/*', '/logout*', '/*logout*', '/signout*', '/internal/*', '/*.zip', '/*.pdf'] } }, { not: { selector_matches: '[data-no-prefetch], [download], [rel~=nofollow]' } }] };
+                    const rules = { prefetch: [{ where: sameSite, eagerness: 'moderate' }] };
+                    // Prerendering a page the site's own router draws would be work thrown away: a site says no with
+                    // prerender: false, and marks the links it draws itself with data-no-prefetch.
+                    if (_config.prerender !== false) rules.prerender = [{ where: sameSite, eagerness: 'moderate' }];
+                    // Another OpenVibe site: the browser fetches it when the pointer arrives (Chrome leaves a site alone when
+                    // the person has cookies on it, which is right: that page is theirs, not a public copy).
+                    rules.prefetch.push({ where: { selector_matches: '[data-ov-net-link]' }, eagerness: 'moderate' });
+                    sr.textContent = JSON.stringify(rules);
+                    document.head.appendChild(sr);
+                    ownRules = sr;
+                } catch { /* an old browser: links load as they always did */ }
+            };
+            syncRules();
+            window.addEventListener('ov:display', syncRules);
         }
         // 4.229.0 (the owner, 11-12: "when you click links and pages and other domains within the menu or navigation it
         // loads async dynamically and is highly optimized"): a link to another OpenVibe site warms up as a finger lands on
