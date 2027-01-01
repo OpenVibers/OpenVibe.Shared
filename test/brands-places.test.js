@@ -29,8 +29,6 @@ for (const { id, name } of places) {
 assert.strictEqual(marked.length + tiled.length, places.length, 'every place has a mark or the tile');
 assert.deepStrictEqual(Object.keys(brands.PLACES).filter((id) => !places.some((p) => p.id === id)), [], 'no mark for a place the catalogue does not have');
 
-// RobotStreamer is one place of the list like every other, with its own mark.
-assert.strictEqual(brands.place('robotstreamer'), 'robotstreamer');
 for (const [id, slug] of [['vk-video-live', 'vk'], ['ok-ru', 'odnoklassniki'], ['picarto', 'picartodottv'], ['cloudflare-stream', 'cloudflare'], ['peertube', 'peertube']]) {
     assert.strictEqual(brands.place(id), slug, `${id} wears ${slug}`);
 }

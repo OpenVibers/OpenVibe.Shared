@@ -38,7 +38,7 @@
         'google.com': 'Google', 'apple.com': 'Apple', 'microsoft.com': 'Microsoft', 'mozilla.org': 'Mozilla', 'developer.mozilla.org': 'MDN',
         'w3.org': 'W3C', 'stackoverflow.com': 'Stack Overflow', 'stripe.com': 'Stripe', 'bitwarden.com': 'Bitwarden', 'ovhcloud.com': 'OVHcloud',
         'coreweave.com': 'CoreWeave', 'vast.ai': 'Vast.ai', 'salad.com': 'Salad', 'foldingathome.org': 'Folding@home', 'boinc.berkeley.edu': 'BOINC',
-        'robotstreamer.com': 'RobotStreamer', 'steamcommunity.com': 'Steam', 'store.steampowered.com': 'Steam', 'spotify.com': 'Spotify',
+        'steamcommunity.com': 'Steam', 'store.steampowered.com': 'Steam', 'spotify.com': 'Spotify',
         'amazon.com': 'Amazon', 'ebay.com': 'eBay', 'etsy.com': 'Etsy', 'patreon.com': 'Patreon', 'ko-fi.com': 'Ko-fi', 'buymeacoffee.com': 'Buy Me a Coffee',
     };
     // Only registered first-party properties; an arbitrary openvibe.<tld> is not necessarily ours.

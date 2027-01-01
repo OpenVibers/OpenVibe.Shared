@@ -45,7 +45,6 @@ their owners'. A mark is used only to name the place it belongs to, at its own c
 | Python | `python` | https://www.python.org/community/logos/ | https://www.python.org/community/logos/ | CC0-1.0, Simple Icons |
 | Raspberry Pi | `raspberrypi` | https://www.raspberrypi.org/trademark-rules | https://www.raspberrypi.org/trademark-rules | CC0-1.0, Simple Icons |
 | Reddit | `reddit` | https://www.redditinc.com/brand | https://www.redditinc.com/brand | CC0-1.0, Simple Icons |
-| RobotStreamer | `robotstreamer` | https://robotstreamer.com/images/robotlogo.svg | | redrawn here from its owner's logo |
 | Signal | `signal` | https://signal.org/brand | https://signal.org/brand | CC0-1.0, Simple Icons |
 | Snapchat | `snapchat` | https://www.snapchat.com/brand-guidelines | https://www.snapchat.com/brand-guidelines | CC0-1.0, Simple Icons |
 | SoundCloud | `soundcloud` | https://press.soundcloud.com |  | CC0-1.0, Simple Icons |

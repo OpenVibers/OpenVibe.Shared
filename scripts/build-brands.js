@@ -29,13 +29,9 @@ const FA = {
 };
 
 // Brands Simple Icons does not carry, from their owners' own logos, redrawn on the 24-unit grid as one path filled by
-// the nonzero rule (ov-glyphs.js draws a bare <path>). RobotStreamer (the owner's ask 55, for the chat lines OpenVibe
-// relays from it): robotstreamer.com's /images/robotlogo.svg, 61 by 45 scaled to 24 wide and centred, the holes wound
-// against the body; its colour is the site's own green.
-const OWN = {
-    robotstreamer: { title: 'RobotStreamer', hex: '#1dd1a1', path: 'M11.478 4.572C12.631 4.572 13.565 5.483 13.565 6.607L9.391 6.607C9.391 5.483 10.326 4.572 11.478 4.572ZM9.096 3.267C9.259 3.108 9.523 3.108 9.686 3.267L11.478 5.014L13.27 3.267C13.433 3.108 13.697 3.108 13.86 3.267C14.023 3.426 14.023 3.683 13.86 3.842L11.478 6.165L9.096 3.842C8.933 3.683 8.933 3.426 9.096 3.267ZM0 7.116C0 6.835 .234 6.607 .522 6.607L23.478 6.607C23.766 6.607 24 6.835 24 7.116L24 18.309C24 18.59 23.766 18.817 23.478 18.817L.522 18.817C.234 18.817 0 18.59 0 18.309L0 7.116ZM16.696 16.782C17.848 16.782 18.783 15.871 18.783 14.747L14.609 14.747C14.609 15.871 15.543 16.782 16.696 16.782ZM4.956 11.695L4.956 13.475L3.13 13.475L3.13 15.002L4.956 15.002L4.956 16.782L6.521 16.782L6.521 15.002L8.348 15.002L8.348 13.475L6.521 13.475L6.521 11.695L4.956 11.695ZM14.609 13.73C14.609 13.168 14.142 12.712 13.565 12.712C12.989 12.712 12.522 13.168 12.522 13.73C12.522 14.292 12.989 14.747 13.565 14.747C14.142 14.747 14.609 14.292 14.609 13.73ZM19.826 14.747C20.403 14.747 20.87 14.292 20.87 13.73C20.87 13.168 20.403 12.712 19.826 12.712C19.25 12.712 18.783 13.168 18.783 13.73C18.783 14.292 19.25 14.747 19.826 14.747ZM4.174 18.817C4.174 19.941 3.24 20.852 2.087 20.852C.934 20.852 0 19.941 0 18.817C0 17.693 .934 16.782 2.087 16.782C3.24 16.782 4.174 17.693 4.174 18.817ZM24 18.817C24 19.941 23.066 20.852 21.913 20.852C20.761 20.852 19.826 19.941 19.826 18.817C19.826 17.693 20.761 16.782 21.913 16.782C23.066 16.782 24 17.693 24 18.817ZM18.783 18.817C18.783 19.941 17.848 20.852 16.696 20.852C15.543 20.852 14.609 19.941 14.609 18.817C14.609 17.693 15.543 16.782 16.696 16.782C17.849 16.782 18.783 17.693 18.783 18.817ZM9.391 18.817C9.391 19.941 8.457 20.852 7.304 20.852C6.152 20.852 5.217 19.941 5.217 18.817C5.217 17.693 6.152 16.782 7.304 16.782C8.457 16.782 9.391 17.693 9.391 18.817Z' },
-};
-const OWN_SOURCE = { robotstreamer: 'https://robotstreamer.com/images/robotlogo.svg' };
+// the nonzero rule (ov-glyphs.js draws a bare <path>). Say where each comes from.
+const OWN = {};
+const OWN_SOURCE = {};
 
 // OpenRestream's catalogue (the one list of outside places): place id → the brand that is its mark. Only a mark its
 // maker publishes for others to use: on a brand, press or logo page, or under an open licence (Simple Icons' `source`,
@@ -44,7 +40,7 @@ const OWN_SOURCE = { robotstreamer: 'https://robotstreamer.com/images/robotlogo.
 // (CHZZK is not Naver's mark, VRCDN not VRChat's, Vault not HashiCorp's), wears the letter tile: brands.tile().
 const PLACES = {
     twitch: 'twitch', youtube: 'youtube', facebook: 'facebook', tiktok: 'tiktok', instagram: 'instagram', kick: 'kick', x: 'x',
-    telegram: 'telegram', vimeo: 'vimeo', robotstreamer: 'robotstreamer', picarto: 'picartodottv', odysee: 'odysee', mixcloud: 'mixcloud',
+    telegram: 'telegram', vimeo: 'vimeo', picarto: 'picartodottv', odysee: 'odysee', mixcloud: 'mixcloud',
     'vk-video-live': 'vk', 'ok-ru': 'odnoklassniki', aparat: 'aparat', kuaishou: 'kuaishou', 'cloudflare-stream': 'cloudflare',
     livekit: 'livekit', peertube: 'peertube', onlyfans: 'onlyfans',
 };
