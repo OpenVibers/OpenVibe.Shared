@@ -2997,6 +2997,9 @@
         if (hinted) _hintPainted = true;
         const u = _config.user || hinted;
         rememberAccount(u);
+        // Signed in (search.js's own test: a person and a token, not a hint), this browser's signed-out searches go: they
+        // may be someone else's, and would show again to whoever is next once this session ends without a sign-out.
+        if (_config.user && _config.token && !_config.user.is_anon) forgetSearches();
         const accounts = getAccounts();
         const isAnon = u && u.is_anon;
         const loginHref = resolveLoginHref(currentHost(), pageHref());
