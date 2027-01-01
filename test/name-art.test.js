@@ -101,6 +101,76 @@ console.log('  ✓ cloud stays the figure, fresh gold and lime grounds, clear ey
 }
 console.log('  ✓ bell, shell, acorn, portal and medal are drawn for chat size');
 
+// name-art::small-stands-off (12-31, the 24 px sheet of all 154: sheep, otter, drop, mic, whale … too pale): at 24 and
+// 32 px the figure's main tone stands at least 3:1 off its ground, in every colour, material and ground a name can draw
+// (seen-through glass and water as they look over the ground). Neon and chalk stand on a lighter night than the large
+// one's, and a dark part keeps a rim of the main tone, so a head or a runner on the ground is not lost in it.
+{
+    const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
+    const lum = (c) => c.map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((a, v, i) => a + v * [0.2126, 0.7152, 0.0722][i], 0);
+    const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+    const drawn = new Map();
+    for (const a of N.FIRST) drawn.set(`${a.colour}/${a.material}/${a.colour}`, a.word + 'Sheep');
+    for (let i = 0; i < 120000; i++) { const L = A.look('u' + i.toString(36)); const k = `${L.colour}/${L.material}/${L.ground}`; if (!drawn.has(k)) drawn.set(k, 'u' + i.toString(36)); }
+    assert.ok(drawn.size > 2000, `every colour, material and ground is drawn (${drawn.size})`);
+    let least = Infinity, where = '';
+    for (const [k, name] of drawn) {
+        for (const size of [24, 32]) {
+            const s = A.art(name, { size, id: 's' }), m = s.match(/<rect width="100" height="100" fill="(#[0-9a-f]{6})"\/><path ([^>]*)\/>/);
+            const ground = rgb(m[1]), fill = m[2].match(/^fill="([^"]+)"/)[1], o = +((m[2].match(/ fill-opacity="([^"]+)"/) || [])[1] || 1);
+            const tone = fill === 'none' ? rgb(m[2].match(/ stroke="(#[0-9a-f]{6})"/)[1]) : rgb(fill).map((v, i) => v * o + ground[i] * (1 - o));
+            const r = ratio(tone, ground);
+            if (r < least) { least = r; where = `${k} at ${size} px`; }
+            const inner = s.slice(m.index + m[0].length).match(/^<path fill="(#[0-9a-f]{6})" stroke="([^"]+)"/);
+            if (inner && fill !== 'none') assert.strictEqual(inner[2], fill, `${k}: a dark part keeps a rim of the main tone`);
+        }
+        if (/\/(neon|chalk)\//.test(k)) {
+            const g = A.art(name, { size: 24, id: 's' }).match(/<rect width="100" height="100" fill="(#[0-9a-f]{6})"/)[1];
+            const night = A.art(name, { size: 160, id: 'b', still: true }).match(/id="b-g"[^>]*><stop offset="0" stop-color="#[0-9a-f]{6}"\/><stop offset="1" stop-color="(#[0-9a-f]{6})"/)[1];
+            assert.ok(lum(rgb(g)) > lum(rgb(night)) * 2, `${k}: a lighter night at 24 px (${g}, the large one ends at ${night})`);
+        }
+    }
+    assert.ok(least >= 3, `the main tone stands 3:1 off its ground everywhere, least ${least.toFixed(2)} (${where})`);
+    console.log(`  ✓ at 24 and 32 px the figure stands off its ground in all ${drawn.size} colours, materials and grounds (least ${least.toFixed(2)}:1)`);
+}
+
+// name-art::small-not-a-blot: the sled, clapper, sparkler, firework, confetti, map, screen, panda and otter have a
+// drawing of their own for 24 px, of parts that are not the large one's.
+for (const f of ['sled', 'clapper', 'sparkler', 'firework', 'confetti', 'map', 'screen', 'panda', 'otter']) {
+    const name = 'Happy' + N.SECOND.find((w) => w.figure === f).word;
+    const big = A.art(name, { size: 160, id: 'b', still: true }), tiny = A.art(name, { size: 24, id: 't' });
+    const body = tiny.match(/<rect [^>]*\/><path [^>]* d="([^"]+)"\/>/)[1];
+    const large = [...big.matchAll(/<path id="b-p\d+" d="([^"]+)"\/>/g)].map((m) => m[1]);
+    assert.ok(large.length && large.every((d) => !body.includes(d)), `${f}: drawn again for 24 px`);
+}
+console.log('  ✓ sled, clapper, sparkler, firework, confetti, map, screen, panda and otter are drawn again for 24 px');
+
+// name-art::letters-apart: in a list of twelve people whose names are only letters, two wear the same figure in the same
+// colours (figure, colour and ground) in under 2 % of lists; the same names keep the figures they had.
+{
+    let seed = 7;
+    const rnd = () => (seed = (Math.imul(seed, 1103515245) + 12345) >>> 0) / 4294967296;
+    const syl = ['an', 'el', 'ma', 'ri', 'jo', 'ka', 'lee', 'sam', 'tom', 'ne', 'ox', 'ul', 'ia', 'ko', 'zu', 'pe', 'da', 'vi'];
+    const names = [], seen = new Set();
+    while (names.length < 60000) {
+        let s = '';
+        for (let i = 0, n = 2 + Math.floor(rnd() * 3); i < n; i++) s += syl[Math.floor(rnd() * syl.length)];
+        if (rnd() < 0.3) s += Math.floor(rnd() * 100);
+        if (!seen.has(s) && !N.read(s)) { seen.add(s); names.push(s); }
+    }
+    let same = 0;
+    for (let i = 0; i < names.length; i += 12) {
+        const keys = names.slice(i, i + 12).map((n) => { const L = A.look(n); return `${L.figure}/${L.colour}/${L.ground}`; });
+        if (new Set(keys).size < 12) same++;
+    }
+    const share = same / (names.length / 12);
+    assert.ok(share < 0.02, `two alike in ${(share * 100).toFixed(2)} % of lists of twelve, under 2 %`);
+    const had = ['guitar', 'starfish', 'star', 'tulip', 'flamingo', 'pixel', 'flower', 'reel', 'clock', 'bubble', 'feather', 'cup'];
+    assert.deepStrictEqual(['alex', 'maria', 'kim', 'dot', 'sam', 'noor', 'lee', 'ana', 'tom', 'eve', '3rdshift', 'j_99'].map((n) => A.look(n).figure), had, 'the same names keep their figures');
+    assert.ok(A.COLOURS.length > N.COLOURS.length && N.COLOURS.every((c) => A.COLOURS.includes(c)), 'more colours for names that are only letters');
+    console.log(`  ✓ two alike in ${(share * 100).toFixed(2)} % of lists of twelve names of letters; they keep their figures`);
+}
+
 // The same name is the same drawing in a page (window.OVNames, no require) as in Node.
 const win = {};
 vm.runInNewContext(NAMES_SRC, { window: win });
@@ -194,7 +264,7 @@ console.log('  ✓ nothing from outside and no script; a hostile name is only le
 const alex = A.look('alex');
 assert.deepStrictEqual(A.look('Alex'), alex, 'in any case');
 assert.deepStrictEqual(A.look('alex'), alex, 'always the same');
-assert.ok(!alex.ours && A.FIGURES.includes(alex.figure) && N.COLOURS.includes(alex.colour) && N.MATERIALS.includes(alex.material) && N.MOTIONS.includes(alex.motion));
+assert.ok(!alex.ours && A.FIGURES.includes(alex.figure) && A.COLOURS.includes(alex.colour) && A.COLOURS.includes(alex.ground) && N.MATERIALS.includes(alex.material) && N.MOTIONS.includes(alex.motion));
 const others = new Set(['alex', '3rdshift', 'j_99', 'maria', 'kim', 'dot', 'sam', 'noor', 'lee', 'ana', 'tom', 'eve'].map((n) => A.art(n, { id: 'o', size: 24 })));
 assert.ok(others.size >= 11, 'other names spread over the figures, colours and materials');
 console.log('  ✓ a name that is not ours draws from its letters, always the same');
