@@ -1217,8 +1217,8 @@ the first gives its colour, material and motion, so the name alone is enough to 
 the words (each with its family and its drawing) and works in Node (`require('openvibe-shared/names')`) and in a page
 (`/shared/names.js`, `window.OVNames`). The server deals; a page only reads:
 
-- `deal({ site, at, seed, taken, count = 3, offset })` gives three names: one with the site's words (Live: Signal,
-  Beacon; Food: Pepper, Plum), one with the moment's (night, the season, rain, New Year's Eve, seen `offset` minutes
+- `deal({ site, at, seed, taken, count = 3, offset })` gives three names: one with the site's words (Live: Radio,
+  Beacon; Food: Waffle, Olive), one with the moment's (night, the season, rain, New Year's Eve, seen `offset` minutes
   east of UTC) and one from anywhere. The server hands in the seed; the same seed deals the same names. `taken` (a
   list, a Set or a function) holds the taken and held names, so none is dealt. Sites about private things (sign-in,
   mail, money, files, logs: `PRIVATE`) bring no words.
@@ -1228,13 +1228,15 @@ the words (each with its family and its drawing) and works in Node (`require('op
 - `read(name)` gives the two words and their drawing, in any case, or null for a name that is not two of ours.
 
 Every pair is at most 16 letters, has no digit, is a valid username, and passes the word filter
-(`openvibe-sdk/front-page`), also across the seam between the two words (`test/names.test.js`). No page loads
-`names.js` yet.
+(`openvibe-sdk/front-page`), also across the seam between the two words (`test/names.test.js`). One word, one figure:
+the picture is exactly what the word says, and a figure has a second word only when it names the same thing (Comet,
+Meteor). Every family (each site's words and each moment) deals at least eight things; a family may share a word of
+another one (Star is the night's and New Year's Eve's), `FAMILIES` lists what each deals. No page loads `names.js` yet.
 
 ### A name draws its own picture (`name-art.js`, `OVNameArt`)
 
 The picture of everybody who has none, and of the cards a new person is dealt, comes from the name alone: the second
-word is the figure (82 of them: fox, comet, lantern, kettle …), the first gives its colour, its material (glass you see
+word is the figure (154 of them: fox, wolf, tiger, panda, comet, lantern, teapot, waffle, firework …), the first gives its colour, its material (glass you see
 through, folded paper with a cut edge, neon tubes, ember lit from inside, metal, velvet, ice, moss, cloud, stone, wood,
 water, star dust, silk, glow, chalk, clay) and how it moves. A name that is not ours (alex) gets all of them from its
 letters, always the same ones. It works in Node (`require('openvibe-shared/name-art')`) and in a page that has loaded
@@ -1242,7 +1244,8 @@ letters, always the same ones. It works in Node (`require('openvibe-shared/name-
 
 - `art(name, { size = 160, still, id })` gives an SVG string: a full-bleed tile (cut it round or as a rounded square)
   under 6 KB at 160 px. Below 40 px it is the chat size: figure and ground only, under 1.2 KB, never moving, and two
-  people with the same second word are still told apart by colour and material. Ids inside start with `id` (unique
+  people with the same second word are still told apart by colour and material. A figure whose lines would be lost
+  there (the shell's ribs, the portal's swirl) has a drawing of its own for that size. Ids inside start with `id` (unique
   per picture when none is given; pass one when a server and a page both draw on one page). The name is never written
   into the picture and nothing in it comes from outside.
 - It moves with the first word (drift, spin, pulse, sway …, a 3 to 7 s loop) plus one thing only that figure does (the
