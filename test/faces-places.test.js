@@ -172,5 +172,12 @@ function page(faces) {
     assert.match(shell.page({ name: 'video', service: 'video', navbar: { faces: 'names' } }), /<html lang="en" data-ov-service="video" data-ov-faces="names">/, 'shell.js writes the setting from the first paint');
     assert.doesNotMatch(shell.page({ name: 'video' }), /data-ov-faces/, 'letters: nothing');
     console.log('  ✓ thread.js draws the author the data says has no picture; shell.js writes html[data-ov-faces]');
+    // The server draws the signed-in bar where there is no document at all (frame.js finishedNav): a process of its own.
+    for (const faces of ['letters', 'names']) {
+        const run = require('child_process').spawnSync(process.execPath, ['-e', `const bar = require('./frame').finishedNav({ name: 'OpenVibe.Video', service: 'video', url: 'https://openvibe.video/',
+            navbar: { faces: '${faces}', auth: 'external', user: { username: 'VelvetComet', avatar_url: null } } }); process.stdout.write(String(/<img class="openvibe-navbar-avatar"/.test(bar)));`], { cwd: path.join(__dirname, '..'), encoding: 'utf8' });
+        assert.strictEqual(run.stdout, 'true', `${faces}: the bar with its account picture (${run.stderr.slice(0, 300)})`);
+    }
+    console.log('  ✓ the server draws the signed-in bar with either setting');
     process.exit(0);
 })().catch((e) => { console.error(e); process.exit(1); });
