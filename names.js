@@ -12,7 +12,7 @@
  *   const names = require('openvibe-shared/names');
  *   names.deal({ site: 'live', at: Date.now(), seed: crypto.randomUUID(), taken: held })
  *   // → [{ name: 'SpotlitBeacon', words: ['Spotlit', 'Beacon'], from: 'site', family: 'live' }, …]
- *   names.near('alex', taken) // → ['AmberAlex', 'AlexAcorn', 'AlpacaAlex']
+ *   names.near('alex', taken) // → ['AcousticAlex', 'AlexAurora', 'AntAlex']
  *   names.read('velvetcomet') // → { name: 'VelvetComet', first: { word, family, colour, material, motion }, second: { … } }
  *
  * Words: 3 to 8 letters, plain English, easy to say and to spell after hearing them once. None is about a person's
@@ -234,12 +234,30 @@ fun: Yoyo wheel, Pinwheel wheel, Carousel wheel, Jigsaw cube, Giggle bubble, Whi
     function near(wanted, taken) {
         if (typeof wanted !== 'string' || !/^[A-Za-z0-9_]{3,20}$/.test(wanted)) return [];
         const own = wanted[0].toUpperCase() + wanted.slice(1), isTaken = takenTest(taken), r = random('near:' + wanted.toLowerCase());
-        const fits = (list) => { const same = list.filter((w) => w.word[0] === own[0]); return same.length ? same : list; };
-        const out = [];
-        for (let tries = 0; tries < 30 && out.length < 3; tries++) {
-            const shape = out.length; // VelvetAlex, AlexComet, CometAlex
-            const name = shape === 0 ? pick(fits(FIRST), r).word + own : shape === 1 ? own + pick(fits(SECOND), r).word : pick(fits(SECOND), r).word + own;
-            if (name.length <= 24 && !isTaken(name) && !out.some((x) => x.toLowerCase() === name.toLowerCase())) out.push(name);
+        const shuffle = (list) => { const a = list.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+        // Each shape walks its own words in a dealt order: VelvetAlex, AlexComet, CometAlex. A word that does not fit (too
+        // long, taken) moves that shape on to its next word and the turn to the next shape; the words with the same first
+        // letter go first, and only when none of those is left does the pool widen to every word.
+        const shapes = [[FIRST, (w) => w + own], [SECOND, (w) => own + w], [SECOND, (w) => w + own]];
+        const out = [], seen = new Set(), used = new Set();
+        for (const same of [true, false]) {
+            const queues = shapes.map(([list, join]) => ({ join, words: shuffle(list.filter((w) => (w.word[0] === own[0]) === same)) }));
+            for (let live = true; live && out.length < 3;) {
+                live = false;
+                for (const q of queues) {
+                    if (out.length >= 3) break;
+                    while (q.words.length) {
+                        const word = q.words.shift().word, name = q.join(word), low = name.toLowerCase();
+                        if (used.has(word) || name.length > 24 || seen.has(low) || isTaken(name)) continue;
+                        out.push(name);
+                        seen.add(low);
+                        used.add(word);
+                        live = true;
+                        break;
+                    }
+                    if (q.words.length) live = true;
+                }
+            }
         }
         return out;
     }

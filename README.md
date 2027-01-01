@@ -1222,8 +1222,9 @@ the words (each with its family and its drawing) and works in Node (`require('op
   east of UTC) and one from anywhere. The server hands in the seed; the same seed deals the same names. `taken` (a
   list, a Set or a function) holds the taken and held names, so none is dealt. Sites about private things (sign-in,
   mail, money, files, logs: `PRIVATE`) bring no words.
-- `near(wanted, taken)` gives up to three names that join a wanted name with a word that fits (AmberAlex,
-  AlexAcorn, AlpacaAlex), never a digit.
+- `near(wanted, taken)` gives up to three names that join a wanted name with a word that fits (AcousticAlex,
+  AlexAurora, AntAlex), never a digit. It tries words with the same first letter in every shape before it widens
+  to every word, so a taken or too long pair never blocks the rest; only when every pair is taken does it give none.
 - `read(name)` gives the two words and their drawing, in any case, or null for a name that is not two of ours.
 
 Every pair is at most 16 letters, has no digit, is a valid username, and passes the word filter

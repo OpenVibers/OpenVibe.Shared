@@ -123,7 +123,18 @@ for (const n of near) {
 assert.ok(near.some((n) => /^Alex[A-Z]/.test(n)) && near.some((n) => /[a-z]Alex$/.test(n)), 'before and after');
 assert.ok(near.every((n) => n.replace(/alex/i, '')[0].toUpperCase() === 'A'), 'a word with the same first letter fits best');
 const without = N.near('alex', near.slice(0, 2));
+assert.strictEqual(without.length, 3, 'two suggestions taken, three others');
 assert.ok(without.every((n) => !near.slice(0, 2).includes(n)), 'a taken suggestion is not suggested');
+// names::near-exhausted-prefix: every word with the same first letter in one shape taken (or too long) moves on to the
+// other shapes, then to every word; only when every pair is taken are there none.
+const quartz = N.near('quartz', ['quartz', 'QuietQuartz', 'QuirkyQuartz']);
+assert.strictEqual(quartz.length, 3, `the Q first words taken, three others (${quartz})`);
+assert.ok(quartz.every((n) => /quartz/i.test(n) && !['quietquartz', 'quirkyquartz'].includes(n.toLowerCase()) && usernameOk(n)), String(quartz));
+assert.ok(quartz.includes('QuartzQuill'), 'the same first letter after the name, before a wider word');
+const long = N.near('JellyfishAdventurers');
+assert.strictEqual(long.length, 3, `no J first word fits 24 letters, three others (${long})`);
+assert.ok(long.every((n) => n.length <= 24 && usernameOk(n)) && long.includes('JellyfishAdventurersJar'), String(long));
+assert.deepStrictEqual(N.near('quartz', () => true), [], 'every pair taken, none');
 assert.deepStrictEqual(N.near('al'), [], 'too short is not a name');
 assert.deepStrictEqual(N.near('<b>x</b>'), []);
 assert.ok(N.near('j_99').every((n) => (n.match(/\d/g) || []).length === 2), 'their own digits stay, none is added');
