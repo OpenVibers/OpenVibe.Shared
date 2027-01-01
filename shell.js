@@ -110,6 +110,7 @@ function scripts(o = {}) {
  *                       SVG, added unless `head` already has a rel=icon link; `false` opts out (4.157.0)
  *   body                the page's main content (trusted markup — the caller escaped it)
  *   bodyAttributes      attributes for <body>, escaped; bodyClass is shorthand for `class`
+ *   footerFloor         false leaves a site-owned page layout with the measured footer floor
  *   navLinks, home      the `frame.noscriptNav` no-JavaScript navigation
  *   footer              `frame.footer` config; defaults to { service: name, variant: 'compact' }
  *   navbar, features, routes, versions   the runtime boot (see `scripts`)
@@ -198,7 +199,10 @@ function page(o = {}) {
     let head = tags({});
     const inHead = namesBoth(head);
     if (!inHead) head = tags({ siteNodes: false });
+    // A printed, direct footer has its place before the first paint. A site with a
+    // different page layout may leave the old measured floor in place.
     const bodyAttributes = { ...(o.bodyClass ? { class: o.bodyClass } : {}), ...(o.bodyAttributes || {}) };
+    if (o.footerFloor !== false && bodyAttributes['data-ovf-floor'] === undefined) bodyAttributes['data-ovf-floor'] = true;
     return [
         '<!doctype html>',
         // data-ov-service: which site this is, so theme-loader.js can ask for the person's theme for this site (4.43.0).

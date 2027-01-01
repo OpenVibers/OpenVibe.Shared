@@ -278,3 +278,14 @@ html[data-ov-motion=reduced] .ovf-network-pulse .ovf-who::details-content{transi
 @media(min-width:561px) and (pointer:fine){.ovf[data-ov-fold]{--ov-fold-guess:1070px}}
 @media(min-width:1100px){.ovf[data-ov-fold]{--ov-fold-guess:620px}}
 @media(min-width:1200px){.ovf[data-ov-fold]{--ov-fold-guess:520px}}
+
+/* The server prints the stylesheet immediately before the footer. In ordinary
+   document flow its otherwise empty box can absorb the free height above the
+   footer, with its own usual margin unchanged. The full-page renderer names
+   that layout before paint; no whole-document :has() or late class toggle.
+   The site's explicit body rules win; nested and legacy mounts keep the
+   measured floor. */
+@media screen{
+  :where(body[data-ovf-floor]:not([hidden])){display:flex;flex-direction:column;min-height:100vh;box-sizing:border-box}
+  :where(body[data-ovf-floor]:not([hidden]) > link#ovf-css){display:block;flex:1 0 0;min-height:0}
+}
