@@ -161,7 +161,7 @@
         }
         function ownMode(on) {
             if (on) {
-                dealt++; busy = false; hand.classList.remove('is-gathering');   // a deal on its way comes too late for the table
+                busy = false; hand.classList.remove('is-gathering');   // a deal on its way waits behind the field
                 // No card was dealt: the field comes on a blank card of its own, so Type my own is never a dead button.
                 if (!hand.children.length) { const b = card({ name: 'Your name' }, 0, 'off'); b.setAttribute('aria-label', 'Your own name'); hand.append(b); }
                 chosen = Math.min(1, hand.children.length - 1);
@@ -215,13 +215,13 @@
             if (m === 'full') hand.classList.add('is-gathering');
             try {
                 const [next] = await Promise.all([Promise.resolve(o.onAgain()), new Promise((ok) => m === 'full' ? later(ok, 320) : ok())]);
-                if (Array.isArray(next) && next.length) {
-                    // Somebody types by now: the three wait behind the field, they are the ones held for this visit.
-                    if (me !== dealt) { hold(next); paint(); return; }
-                    deal(next);
-                }
-            } catch (e) { if (me === dealt) status.textContent = 'Could not deal just now. Try again.'; }
-            if (me !== dealt) return;
+                if (me !== dealt) return;   // asked again meanwhile: only the newest three are held for this visit
+                // Somebody types by now: the three wait behind the field. Back at the cards already: they are dealt.
+                if (Array.isArray(next) && next.length) { if (own) hold(next); else deal(next); }
+            } catch (e) {
+                if (me !== dealt) return;
+                if (!own) status.textContent = 'Could not deal just now. Try again.';
+            }
             hand.classList.remove('is-gathering');
             busy = false; paint();
         }

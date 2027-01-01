@@ -128,6 +128,14 @@ const awake = (p) => eventually(async () => { const s = await p.evaluate(hand); 
         assert.ok(s.cards.length === 3 && s.cards[0].name !== first && s.go === `I'm ${s.cards[0].name}` && s.keep === `Closing this keeps ${s.cards[0].name}.`, `back to the cards shows the newer three: ${JSON.stringify(s.cards.map((x) => x.name))}`);
         first = s.cards[0].name;
 
+        // And back at the cards before the deal came in: what is shown is what the button says and what is kept.
+        await p.evaluate("document.querySelector('.ovnc-again').click(); document.querySelector('.ovnc-own').click(); document.querySelector('.ovnc-own').click()");
+        await new Promise((r) => setTimeout(r, 900));
+        await awake(p);
+        s = await p.evaluate(hand);
+        assert.ok(s.cards.length === 3 && s.cards[0].name !== first && s.go === `I'm ${s.cards[0].name}` && s.keep === `Closing this keeps ${s.cards[0].name}.`, `the shown card is the one meant: ${JSON.stringify([s.go, s.keep, s.cards.map((x) => x.name)])}`);
+        first = s.cards[0].name;
+
         // Type my own: the middle card becomes a field; its picture follows every letter.
         await tap(p, '.ovnc-own');
         await eventually(async () => assert.ok(await p.evaluate("document.activeElement && document.activeElement.classList.contains('ovnc-field') && !!document.activeElement.closest('.ovnc-card[aria-checked=true]')"), 'the middle card is a field, in front and focused'));
