@@ -150,7 +150,7 @@ const OWN = { 'player.js': { name: 'CREDENTIALS_REV', files: ['credentials.js'] 
     'tooltip.js': { name: 'CSS_REV', files: ['tooltip.css'] },
     'ui.js': { name: 'CSS_REV', files: ['ui.css'] },
     // 4.476.0: the old card's API opens the one person card (ov-user.js), loaded from beside it.
-    'user-card.js': { name: 'CSS_REV', files: ['user-card.css', 'ov-user.js'] },
+    'user-card.js': { name: 'CSS_REV', files: ['user-card.css', 'ov-user.js', 'name-motion.js'] },
     'vibes-pay.js': { name: 'CSS_REV', files: ['vibes-pay.css'] },
     'web-runtime.js': { name: 'CSS_REV', files: ['web-runtime.css'] },
     'ov-captions.js': { name: 'CSS_REV', files: ['ov-captions.css'] },
