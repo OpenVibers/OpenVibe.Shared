@@ -46,6 +46,7 @@ const BROWSER = Object.freeze([
     'usernames.js',         // opt-in ASCII spelling and structured mention helpers
     'names.js',             // two-word names: read and drawn by every site, dealt by the server (OVNames, item 124)
     'name-art.js',          // a name draws its own picture: art(name) → SVG, mount() for the living one (OVNameArt, item 124)
+    'name-cards.js',        // three names dealt as living cards: mount(el, { cards, onPick, … }) (OVNameCards, item 124)
     'ov-user.js',           // public user-card read and opt-in mention/avatar hook; plain kit markup
     'ov-mark.js',           // the OV brand mark drop-in
     'ov-icon-picker.js',    // pick an icon from the glyphs: input[data-ov-icon-picker] (4.366.0; served from 4.366.1)
@@ -181,6 +182,7 @@ const STYLES = Object.freeze([
     'ov-linkcard.css',      // 4.321.0: OVLinkCard's look, for a page that draws link cards on the server (OVLinkCard.html)
     'ov-preview.css',       // OvPreview cards and rich tooltip
     'ov-card-preview.css',  // the card preview's video, still, strip, progress line and hold (ov-card-preview.js links it)
+    'name-cards.css',       // the dealt cards' hand, field and buttons (name-cards.js links it)
     'ov-share.css',         // ov-share.js's look: the sheet, the recipient's offer banner, the not-on-the-list gate (docs/share.md)
     'ov-upload.css',        // picker, queue and ov-progress states
     'chat-ai-mark.css',   // shared, always-on AI viewer disclosure

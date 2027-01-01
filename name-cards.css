@@ -1,0 +1,60 @@
+/* name-cards.css — three names dealt as living cards (name-cards.js links it). Theme tokens only; phone first: one card
+   in front and two peeping out behind it, swiped like a hand; from 720 px of room the three lie side by side. */
+.ovnc { container-type: inline-size; display: flex; flex-direction: column; gap: 12px; max-width: 880px; margin: 0 auto; padding: 8px 0 0; color: var(--text-primary, CanvasText); font-family: var(--ov-font, inherit); }
+.ovnc-hello { margin: 0 16px; font-size: 1.35rem; line-height: 1.25; text-align: center; }
+.ovnc-hand { position: relative; display: grid; place-items: center; padding: 18px 0 8px; overflow-x: clip; touch-action: pan-y; -webkit-user-select: none; user-select: none; }
+.ovnc-card { grid-area: 1 / 1; container-type: inline-size; box-sizing: border-box; width: min(62cqi, 270px); padding: 10px 10px 14px; border: 1px solid var(--border, transparent); border-radius: var(--ov-radius-3, 20px);
+    background: var(--bg-card, var(--bg-secondary, Canvas)); box-shadow: var(--shadow-lg, none); text-align: center; cursor: pointer;
+    transition: transform var(--ov-dur-3, .32s) var(--ov-ease-out, ease), opacity var(--ov-dur-3, .32s), box-shadow var(--ov-dur-2, .2s); }
+.ovnc-card[data-pos="0"] { z-index: 3; }
+.ovnc-card[data-pos="1"] { z-index: 1; transform: translateX(31%) rotate(7deg) scale(.86); opacity: .9; }
+.ovnc-card[data-pos="-1"] { z-index: 2; transform: translateX(-31%) rotate(-7deg) scale(.86); opacity: .9; }
+.ovnc-card[aria-checked="true"] { box-shadow: 0 0 0 3px var(--accent, Highlight), var(--shadow-lg, none); }
+.ovnc-card:focus-visible { outline: 3px solid var(--accent, Highlight); outline-offset: 4px; }
+.ovnc-art { aspect-ratio: 1; border-radius: calc(var(--ov-radius-3, 20px) - 6px); overflow: hidden; }
+.ovnc-art svg { display: block; width: 100%; height: auto; }
+/* The name on one line: smaller as it grows longer (--len, its letters), never below what fits the card. */
+.ovnc-name { margin: 10px 0 2px; font-size: min(1.85rem, calc(100cqi * 1.55 / var(--len, 12))); font-weight: 800; line-height: 1.15; letter-spacing: -.01em; overflow-wrap: break-word; }
+.ovnc-from { color: var(--text-muted, var(--text-secondary, GrayText)); font-size: .9rem; }
+.ovnc-field { box-sizing: border-box; width: 100%; min-height: 48px; margin: 8px 0 2px; padding: 0 10px; border: 2px solid var(--accent, Highlight); border-radius: var(--ov-radius-1, 10px);
+    background: var(--bg-input, var(--bg-tertiary, Field)); color: var(--text-primary, FieldText); font: inherit; font-size: 1.35rem; font-weight: 800; text-align: center; }
+.ovnc-field:focus { outline: 3px solid color-mix(in srgb, var(--accent, Highlight) 45%, transparent); outline-offset: 1px; }
+.ovnc-status { min-height: 1.4em; margin: 0 16px; color: var(--text-secondary, GrayText); text-align: center; }
+.ovnc-chips, .ovnc-more { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 0 16px; }
+.ovnc-chips:empty { display: none; }
+.ovnc-status:empty { min-height: 0; margin-block: -6px; }
+.ovnc-acts { position: sticky; bottom: 0; z-index: 4; display: flex; gap: 8px; margin: 0; padding: 8px 16px calc(8px + env(safe-area-inset-bottom, 0px)); background: var(--bg-primary, Canvas); }
+.ovnc-btn { min-height: 44px; min-width: 44px; padding: 0 18px; border: 1px solid var(--border, ButtonBorder); border-radius: 999px; background: var(--bg-tertiary, ButtonFace);
+    color: var(--text-primary, ButtonText); font: inherit; font-weight: 700; cursor: pointer; }
+.ovnc-btn:focus-visible { outline: 3px solid var(--accent, Highlight); outline-offset: 2px; }
+.ovnc-btn:disabled { opacity: .55; cursor: default; }
+.ovnc-go { flex: 1; min-height: 52px; border: 0; background: var(--accent-strong, var(--accent, Highlight)); color: var(--on-accent-strong, var(--on-accent, HighlightText)); font-size: 1.1rem; overflow-wrap: anywhere; }
+.ovnc-say { display: inline-flex; align-items: center; gap: 6px; padding: 0 14px; }
+.ovnc-chip { background: var(--bg-card, var(--bg-secondary, Canvas)); }
+.ovnc-sign, .ovnc-keep { margin: 0 16px; color: var(--text-muted, var(--text-secondary, GrayText)); font-size: .9rem; text-align: center; }
+.ovnc-suggested { min-height: 44px; padding: 0 4px; border: 0; background: none; color: var(--accent, LinkText); font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
+.ovnc-only { display: block; font-size: .8rem; }
+.ovnc-keep { padding-bottom: 12px; }
+
+/* Dealt like cards from a hand: up from below, a small overshoot, settled. */
+.ovnc-card.is-dealing { animation: ovnc-deal var(--ov-dur-4, .52s) var(--ov-ease-out, ease-out) both; animation-delay: calc(var(--i, 0) * 140ms); }
+.ovnc-card.is-fading { animation: ovnc-fade var(--ov-dur-3, .32s) ease both; animation-delay: calc(var(--i, 0) * 140ms); }
+.ovnc-card.is-awake .ovnc-art svg { animation: ovnc-wake var(--ov-dur-4, .52s) var(--ov-ease-spring, ease-out); }
+.ovnc-hand.is-gathering .ovnc-card { translate: 0 24%; scale: .82; opacity: 0; transition: translate .3s ease-in, scale .3s ease-in, opacity .3s ease-in; }
+@keyframes ovnc-deal { 0% { translate: 0 80%; rotate: -16deg; opacity: 0; } 65% { translate: 0 -5%; rotate: 2deg; opacity: 1; } 100% { translate: none; rotate: none; } }
+@keyframes ovnc-fade { from { opacity: 0; } }
+@keyframes ovnc-wake { 0% { scale: var(--ovnc-wake, .92); } 100% { scale: 1; } }
+/* Calm wakes the figure with a smaller start; only Off stands it still. */
+html[data-ov-motion=reduced] .ovnc { --ovnc-wake: .98; }
+@media (prefers-reduced-motion: reduce) { html:not([data-ov-motion]) .ovnc { --ovnc-wake: .98; } }
+html[data-ov-motion=off] .ovnc *, html[data-ov-motion=off] .ovnc-card { animation: none !important; transition: none !important; }
+
+/* Room for three: side by side, the chosen one forward. */
+@container (min-width: 720px) {
+    .ovnc-hand { display: flex; align-items: flex-start; justify-content: center; gap: 24px; padding: 24px 16px 12px; }
+    .ovnc-card { width: 248px; }
+    .ovnc-card[data-pos] { transform: scale(.95); opacity: .82; }
+    .ovnc-card[aria-checked="true"] { transform: translateY(-10px) scale(1.03); opacity: 1; }
+    .ovnc-acts { position: static; justify-content: center; background: none; }
+    .ovnc-go { flex: 0 1 340px; }
+}

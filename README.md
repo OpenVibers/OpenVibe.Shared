@@ -1251,6 +1251,25 @@ letters, always the same ones. It works in Node (`require('openvibe-shared/name-
 - `mount(el, name, opts)` draws the living one into `el` and gives `{ svg, set(name), destroy() }`: it moves while it
   is on the screen, at most `MOST` (12) at once, the newest first.
 
+### Three names dealt as living cards (`name-cards.js`, `name-cards.css`, `OVNameCards`)
+
+The three names a new person is dealt (`names.deal` on the server), as cards from a hand: they land one after another,
+settle, and each figure wakes up (`name-art.js`). A page loads `/shared/names.js`, `/shared/name-art.js`, then
+`/shared/name-cards.js`, which links its sheet beside itself. No page loads it yet; `docs/names-demo.html` is the gallery
+(the cards and every figure).
+
+- `mount(el, { cards, onPick, onAgain, onOwn, check, suggested, hello })` gives `{ name(), close(), destroy() }`. Each card
+  has its picture, the name large and one short line saying where it comes from ("from OpenVibe.Live", "tonight's",
+  "from anywhere"). Pressing a card brings it forward and the button says "I'm VelvetComet" (`onPick(name, { own, kept })`).
+  Say it reads the two words in the browser's own voice. Deal again gathers them and deals what `onAgain()` gives.
+- Type my own (shown when `check` is given) turns the middle card into a field: the picture changes with every letter,
+  `check(name)` says free or taken, and a taken name shows `near` as three chips. A free one goes to `onOwn(name)`.
+  `suggested` ("Or use the name from Google: …", only you see this) fills the field, so it is checked like any other.
+- `close()` keeps the first card (`onPick(first, { kept: true })`); the cards say so before ("Closing this keeps …").
+- Narrow (a phone, the 420 px sign-in popup): one card in front, two peeping out behind it, swiped like a hand; the buttons
+  stay at the bottom. From 720 px of room the three lie side by side. A radio group: arrows choose, Enter takes it. Targets
+  are 44 px; Off deals without motion and Calm fades the cards in where they lie.
+
 ### A person's stuff on any site (`profile-panel.js`, `profile-panel.css`)
 
 Steam-style: what someone wears, how many items, badges and achievements they have, their games with the latest
