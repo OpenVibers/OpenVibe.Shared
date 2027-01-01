@@ -422,44 +422,54 @@
             /* The person (or Sign In) is last, after the menu button, with a little air between them. */
             .openvibe-navbar .ovnav-burger + :is(.openvibe-navbar-avatar), .openvibe-navbar .ovnav-burger + :is(.openvibe-navbar-login) { margin-left: 3px; }
             .openvibe-navbar .ovnav-burger + .openvibe-navbar-login { margin-left: 6px; }
-            /* The OpenVibe menu's button (2026-12-31): an open O of the menu's five tabs and a V (navbar.js ORB_PARTS). Transform,
+            /* The OpenVibe menu's button (2027-01-01): a hand of three app tiles behind the V (navbar.js orbSVG). Transform, translate,
                opacity and stroke width only, and nothing moves while it rests. */
             .openvibe-navbar .ovnav-orb { all: unset; box-sizing: border-box; position: relative; display: inline-grid; place-items: center; flex: none; width: 34px; height: 34px; border-radius: 11px; cursor: pointer; color: var(--text-secondary, #a8b3c4); --ovo-a: var(--accent-light, var(--accent, #60a5fa)); --ovo-b: color-mix(in oklab, var(--accent, #3b82f6) 45%, #e879f9); }
             .openvibe-navbar .ovnav-orb::before { content: ""; position: absolute; inset: -3px; border-radius: 50%; background: radial-gradient(closest-side, color-mix(in srgb, var(--accent, #3b82f6) 38%, transparent), transparent); opacity: 0; transform: scale(.5); transition: opacity .25s, transform .4s cubic-bezier(.2,1.4,.3,1); pointer-events: none; }
             .openvibe-navbar .ovnav-orb:hover::before, .openvibe-navbar .ovnav-orb:focus-visible::before, .openvibe-navbar .ovnav-orb[aria-expanded="true"]::before { opacity: 1; transform: none; }
             .openvibe-navbar .ovnav-orb svg { position: relative; display: block; overflow: visible; }
-            .ovmb { display: block; overflow: visible; --ovmb-l: 62%; --ovmb-s: 84%; }
-            html[data-theme-mode="light"] .ovmb { --ovmb-l: 43%; --ovmb-s: 74%; }
-            /* The open O: one piece for each tab, in the tab's hue; --x and --y point away from the middle. */
-            .ovmb-r { --c: hsl(var(--h) var(--ovmb-s) var(--ovmb-l)); fill: var(--c); stroke: var(--c); stroke-width: 1.8; stroke-linejoin: round; transition: transform .42s cubic-bezier(.3, 1.5, .4, 1), opacity .2s; }
-            .ovmb-r0 { --h: var(--ovmb-h, 139); --x: -.98; --y: .19; } .ovmb-r1 { --h: 286; --x: -.77; --y: -.64; } .ovmb-r2 { --h: 22; --x: 0; --y: -1; }
-            .ovmb-r3 { --h: 326; --x: .77; --y: -.64; } .ovmb-r4 { --h: 214; --x: .98; --y: .19; }
-            .ovmb-v { fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; transform-box: fill-box; transform-origin: center; transition: transform .42s cubic-bezier(.3, 1.35, .4, 1), stroke-width .3s; }
-            /* Under the pointer: the tabs step out in their order and the V dips to where the menu comes from. */
-            :is(.ovnav-orb, .ovs-orb):is(:hover, :focus-visible) .ovmb-r { transform: translate(calc(var(--x) * 1.3px * var(--ov-move, 1)), calc(var(--y) * 1.3px * var(--ov-move, 1))); }
-            :is(.ovnav-orb, .ovs-orb):is(:hover, :focus-visible) .ovmb-r1 { transition-delay: .05s; } :is(.ovnav-orb, .ovs-orb):is(:hover, :focus-visible) .ovmb-r2 { transition-delay: .1s; }
-            :is(.ovnav-orb, .ovs-orb):is(:hover, :focus-visible) .ovmb-r3 { transition-delay: .15s; } :is(.ovnav-orb, .ovs-orb):is(:hover, :focus-visible) .ovmb-r4 { transition-delay: .2s; }
-            :is(.ovnav-orb, .ovs-orb):is(:hover, :focus-visible) .ovmb-v { transform: translateY(calc(1.1px * var(--ov-move, 1))); }
-            /* The first time it is seen: the O is laid piece by piece. */
-            .ovnav-orb.ovo-intro:not(:hover) .ovmb-r { animation: ovmb-lay .5s cubic-bezier(.3, 1.4, .4, 1) backwards; }
-            .ovnav-orb.ovo-intro:not(:hover) .ovmb-r1 { animation-delay: .09s; } .ovnav-orb.ovo-intro:not(:hover) .ovmb-r2 { animation-delay: .18s; } .ovnav-orb.ovo-intro:not(:hover) .ovmb-r3 { animation-delay: .27s; } .ovnav-orb.ovo-intro:not(:hover) .ovmb-r4 { animation-delay: .36s; }
-            /* Something runs for you (an agent working, set by the menu's stack): Vibe's piece breathes. */
-            .ovnav-orb.is-working .ovmb-r3 { animation: ovmb-busy 2.4s ease-in-out infinite; }
-            /* While the menu loads: the tabs light in turn. */
-            .ovnav-orb.is-busy .ovmb-r { animation: ovmb-busy 1s ease-in-out infinite; }
-            .ovnav-orb.is-busy .ovmb-r1 { animation-delay: .1s; } .ovnav-orb.is-busy .ovmb-r2 { animation-delay: .2s; } .ovnav-orb.is-busy .ovmb-r3 { animation-delay: .3s; } .ovnav-orb.is-busy .ovmb-r4 { animation-delay: .4s; }
-            /* Open: the tabs leave for the menu and the V's two strokes cross. */
-            :is(.ovnav-orb[aria-expanded="true"], .ovs-orb.is-x, .ovmb.is-x) .ovmb-r { transform: translate(calc(var(--x) * 5px * var(--ov-move, 1)), calc(var(--y) * 5px * var(--ov-move, 1))); opacity: 0; animation: none; }
-            :is(.ovnav-orb[aria-expanded="true"], .ovs-orb.is-x, .ovmb.is-x) .ovmb-v { stroke-width: 2.15; transform: translate(2.25px, -3.1px) rotate(-24.13deg) scale(1.2); }
-            :is(.ovnav-orb[aria-expanded="true"], .ovs-orb.is-x, .ovmb.is-x) .ovmb-v1 { transform: translate(-2.25px, -3.1px) rotate(24.13deg) scale(1.2); }
+            .ovmb { display: block; overflow: visible; }
+            .ovmb-u { fill: var(--ovmb-gap, var(--bg-secondary, #0f1726)); } .ovmb-e { fill: none; stroke-width: .8; }
+            /* A card: its place's hue, turned round the hand's wrist by --ovmb-a; --ovmb-sp spreads the hand, --ovmb-up slides
+               the card out (long names: a page's own --sp, as Live's, would fold the hand). */
+            .ovmb-c { transform-origin: 19px 29px; transform: rotate(calc(var(--ovmb-a) * var(--ovmb-sp, 1) * 1deg)) translateY(calc(var(--ovmb-up, 0) * var(--ov-move, 1) * -1px)); transition: transform .5s cubic-bezier(.3, 1.5, .4, 1), opacity .2s; }
+            .ovmb-c0 { --ovmb-a: -27; } .ovmb-c1 { --ovmb-a: 0; } .ovmb-c2 { --ovmb-a: 27; }
+            .ovmb-s1 { stop-color: hsl(var(--ovmb-h) 96% 77%); } .ovmb-s2 { stop-color: hsl(var(--ovmb-h) 88% 60%); } .ovmb-s3 { stop-color: hsl(calc(var(--ovmb-h) + 14) 82% 30%); }
+            html[data-theme-mode="light"] .ovmb-s1 { stop-color: hsl(var(--ovmb-h) 90% 67%); } html[data-theme-mode="light"] .ovmb-s2 { stop-color: hsl(var(--ovmb-h) 84% 50%); }
+            .ovmb-i { fill: hsl(var(--ovmb-h) 72% 12%); stroke: none; } .ovmb-o, .ovmb-i .ln { fill: none; stroke: hsl(var(--ovmb-h) 72% 12%); stroke-width: 2.7; stroke-linecap: round; stroke-linejoin: round; }
+            /* The front tile: the site's accent, and the V that is the arrow down too. */
+            .ovmb-f { transform-origin: 19px 30px; transition: transform .42s cubic-bezier(.3, 1.35, .4, 1); }
+            .ovmb-t1 { stop-color: color-mix(in srgb, var(--accent, #3b82f6) 74%, #fff); } .ovmb-t2 { stop-color: color-mix(in srgb, var(--accent, #3b82f6) 88%, #0a1038); } .ovmb-t3 { stop-color: color-mix(in srgb, var(--accent, #3b82f6) 42%, #2a1a9a); }
+            .ovmb-v { fill: none; stroke: #fff; stroke-width: 2.7; stroke-linecap: round; transform-box: fill-box; transform-origin: center; transition: transform .42s cubic-bezier(.3, 1.35, .4, 1), stroke-width .3s; }
+            /* Under the pointer: the hand spreads, the middle card comes up most; pressed, it is gathered. */
+            :is(.ovnav-orb, .ovs-orb):is(:hover, :focus-visible) .ovmb-c { --ovmb-sp: 1.34; --ovmb-up: 1; } :is(.ovnav-orb, .ovs-orb):is(:hover, :focus-visible) .ovmb-c1 { --ovmb-up: 2.8; transition-delay: .04s; }
+            :is(.ovnav-orb, .ovs-orb):is(:hover, :focus-visible) .ovmb-c2 { transition-delay: .08s; } :is(.ovnav-orb, .ovs-orb):is(:hover, :focus-visible) .ovmb-f { transform: translateY(calc(.8px * var(--ov-move, 1))); }
+            :is(.ovnav-orb, .ovs-orb):active .ovmb-c { --ovmb-sp: .7; --ovmb-up: -1.5; transition-duration: .12s; transition-delay: 0s; }
+            /* The first time it is seen: the cards are dealt from behind the front tile. */
+            .ovnav-orb.ovo-intro:not(:hover) .ovmb-c { animation: ovmb-deal .6s cubic-bezier(.3, 1.45, .4, 1) backwards; }
+            .ovnav-orb.ovo-intro:not(:hover) .ovmb-c1 { animation-delay: .12s; } .ovnav-orb.ovo-intro:not(:hover) .ovmb-c2 { animation-delay: .24s; }
+            /* Something new in the Feed: the middle card stands out of the hand with the dot on its corner (search.css). */
+            .ovnav-orb:has(.ovs-feed-dot:not([hidden])):not(:hover, [aria-expanded="true"]) .ovmb-c1 { --ovmb-up: 2.6; }
+            /* Something runs for you (an agent working, set by the menu's stack): the middle card breathes. */
+            .ovnav-orb.is-working .ovmb-c1 { animation: ovmb-hop 2.6s ease-in-out infinite; }
+            /* While the menu loads: the cards come up in turn. */
+            .ovnav-orb.is-busy .ovmb-c { animation: ovmb-hop .9s ease-in-out infinite; } .ovnav-orb.is-busy .ovmb-c1 { animation-delay: .12s; } .ovnav-orb.is-busy .ovmb-c2 { animation-delay: .24s; }
+            /* Open: the cards go to their places in the menu, the front tile moves to the middle and the V's two strokes cross. */
+            :is(.ovnav-orb[aria-expanded="true"], .ovs-orb.is-x, .ovmb.is-x) .ovmb-c { --ovmb-sp: 2.9; --ovmb-up: 5; opacity: 0; animation: none; transition-delay: 0s; }
+            :is(.ovnav-orb[aria-expanded="true"], .ovs-orb.is-x, .ovmb.is-x) .ovmb-c1 { --ovmb-up: 11; }
+            :is(.ovnav-orb[aria-expanded="true"], .ovs-orb.is-x, .ovmb.is-x) .ovmb-f { transform: translateY(-6.3px); }
+            :is(.ovnav-orb[aria-expanded="true"], .ovs-orb.is-x, .ovmb.is-x) .ovmb-hand .ovmb-v, .ovmb-hand.is-x .ovmb-v { stroke-width: 2.05; transform: translate(1.85px, 0) rotate(-10.6deg) scale(1.32); }
+            :is(.ovnav-orb[aria-expanded="true"], .ovs-orb.is-x, .ovmb.is-x) .ovmb-hand .ovmb-v1, .ovmb-hand.is-x .ovmb-v1 { transform: translate(-1.85px, 0) rotate(10.6deg) scale(1.32); }
             /* A close mark that arrives already made (the Dock's sheet) forms from the button it came from. */
-            .ovmb.is-forming .ovmb-v { animation: ovmb-form .5s cubic-bezier(.3, 1.35, .4, 1) backwards; }
-            @keyframes ovmb-form { from { transform: none; stroke-width: 3; } }
-            @keyframes ovmb-lay { from { transform: translate(calc(var(--x) * -5px * var(--ov-move, 1)), calc(var(--y) * -5px * var(--ov-move, 1))); opacity: 0; } }
-            @keyframes ovmb-busy { 0%, 100% { opacity: 1; } 50% { opacity: .3; } }
-            html[data-ov-motion=reduced] .ovnav-orb.is-working .ovmb-r3 { animation-duration: 6s; }
-            html[data-ov-motion=off] .ovmb-r, html[data-ov-motion=off] .ovmb-v { animation: none !important; transition: none !important; }
-            @media (forced-colors: active) { .ovmb-r { --c: CanvasText; } }
+            .ovmb.is-forming .ovmb-f { animation: ovmb-form .5s cubic-bezier(.3, 1.35, .4, 1) backwards; } .ovmb.is-forming .ovmb-v { animation: ovmb-form .5s cubic-bezier(.3, 1.35, .4, 1) backwards; }
+            @keyframes ovmb-form { from { transform: none; } }
+            @keyframes ovmb-deal { from { transform: rotate(0deg) translateY(13px); opacity: 0; } }
+            @keyframes ovmb-hop { 0%, 60%, 100% { translate: 0 0; } 30% { translate: 0 calc(-2.8px * var(--ov-move, 1)); } }
+            html[data-ov-motion=reduced] .ovnav-orb.is-working .ovmb-c1 { animation-duration: 6s; }
+            html[data-ov-motion=off] :is(.ovmb-c, .ovmb-f, .ovmb-v) { animation: none !important; transition: none !important; }
+            @media (forced-colors: active) { .ovmb-hand rect { fill: Canvas; stroke: CanvasText; } .ovmb-hand .ovmb-i { fill: CanvasText; } .ovmb-hand .ovmb-v { stroke: CanvasText; } }
+            /* The open O before it (12-31), on a page kept from then: its five tabs in one colour and its V in the text's. */
+            .ovmb-r { fill: var(--ovo-a, #60a5fa); } .ovmb:not(.ovmb-hand) .ovmb-v { stroke: currentColor; stroke-width: 3; }
             /* The four doors before it (12-26), on a page kept from then: in the text colour, and its close mark when open. */
             .ovmb-p { fill: currentColor; } .ovmb-p1 { opacity: .82; } .ovmb-p2 { opacity: .64; }
             .ovmb-x { fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; opacity: 0; }
@@ -542,7 +552,7 @@
                picture, the balances and a featured link. The orb draws its dots at 26 px (24) so it reads as large as
                Sign In beside it; Sign In's corners follow the orb's. */
             .openvibe-navbar .ovnav-orb { width: 44px; height: 44px; }
-            .openvibe-navbar .ovnav-orb svg { width: 28px; height: 28px; }
+            .openvibe-navbar .ovnav-orb svg { width: 39px; height: 33px; }
             .openvibe-navbar .ovnav-featured-phone { width: 44px; height: 44px; }
             .openvibe-navbar .openvibe-navbar-avatar { width: 44px; height: 44px; box-sizing: border-box; }
             /* The picture is the account's target: a site's own size for it (Live's .openvibe-navbar.navbar
@@ -552,7 +562,7 @@
             .openvibe-navbar .openvibe-navbar-login { box-sizing: border-box; width: 44px; height: 44px; min-height: 44px; padding: 0; border-radius: 50%; }
             @media (max-width: 400px) {
                 .openvibe-navbar .ovnav-orb, .openvibe-navbar .ovnav-featured-phone, .openvibe-navbar .openvibe-navbar-avatar { width: 44px; height: 44px; }
-                .openvibe-navbar .ovnav-orb svg { width: 28px; height: 28px; }
+                .openvibe-navbar .ovnav-orb svg { width: 38px; height: 32px; }
                 .openvibe-navbar .ovnav-chip { min-height: 44px; } .openvibe-navbar .openvibe-navbar-login { min-height: 44px; }
                 .openvibe-navbar .openvibe-navbar-login { width: 44px; }
             }

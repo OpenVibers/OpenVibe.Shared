@@ -53,7 +53,7 @@ const MEASURE = `(() => {
     const all = [...bar.querySelectorAll('.ovnav-chip--all .ovnav-chip-mini')];
     const minis = all.filter((m) => getComputedStyle(m).opacity === '1').length + ' of ' + all.length;
     const menu = bar.querySelector('#openvibe-burger');
-    const orbMenu = !!(menu && menu.classList.contains('ovnav-orb') && menu.querySelectorAll('.ovmb .ovmb-r').length === 5 && menu.querySelectorAll('.ovmb-v').length === 2 && !menu.querySelector('span'));
+    const orbMenu = !!(menu && menu.classList.contains('ovnav-orb') && menu.querySelectorAll('.ovmb .ovmb-c').length === 3 && menu.querySelectorAll('.ovmb-v').length === 2 && !menu.querySelector('span'));
     const blocked = [...bar.querySelectorAll('button,a')].filter(vis).filter(b => {
         const r = b.getBoundingClientRect();
         return r.height && !b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
