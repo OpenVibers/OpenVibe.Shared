@@ -1,7 +1,7 @@
 'use strict';
 // faces.js (item 124): somebody without a picture wears the one their name draws, where the page has faces 'names'.
 //   - who draws: a person with a username and no picture (or a broken one); anons, bots, agents and services keep theirs;
-//   - the setting is 'letters' by default, the same in navbar.js and faces.js, and nothing is drawn then;
+//   - the setting is 'names' by default, the same in navbar.js and faces.js, and a page that says 'letters' draws nothing;
 //   - in a page the box keeps its letter; names.js and name-art.js are fetched once, only when such a face is seen,
 //     and then every waiting box is drawn in place (an <img> gets the drawing as its src); a box a server drew is left;
 //   - from Node, svg() is name-art's own drawing, so a server-drawn page shows the same picture;
@@ -32,12 +32,13 @@ for (const keep of [{ username: 'anon_12', is_anon: true }, { username: 'Someone
 }
 console.log('  ✓ people without a picture draw their name; anons, bots, agents, services and pictures keep theirs');
 
-// The setting: letters until every site turns it on together.
-assert.strictEqual(F.DEFAULT, 'letters');
-assert.ok(/faces: 'letters',/.test(fs.readFileSync(path.join(ROOT, 'navbar.js'), 'utf8')), "navbar.js's setting defaults to letters too");
-assert.strictEqual(F.svg(person, { size: 40 }), '', 'letters: nothing is drawn');
-assert.strictEqual(F.mode(), 'letters');
-console.log('  ✓ faces is letters by default, in navbar.js and faces.js');
+// The setting: names on every site together (since 4.599.0); a page that says letters keeps them.
+assert.strictEqual(F.DEFAULT, 'names');
+assert.ok(/faces: 'names',/.test(fs.readFileSync(path.join(ROOT, 'navbar.js'), 'utf8')), "navbar.js's setting defaults to names too");
+assert.ok(F.svg(person, { size: 40 }).startsWith('<svg'), 'names: their drawing');
+assert.strictEqual(F.svg(person, { size: 40, faces: 'letters' }), '', 'letters: nothing is drawn');
+assert.strictEqual(F.mode(), 'names');
+console.log('  ✓ faces is names by default, in navbar.js and faces.js');
 
 // Node: the same drawing name-art makes, still in a list and living when large.
 const strip = (s) => s.replace(/\bn[0-9a-z]+(?=[-"#)\s.{])/g, 'ID');

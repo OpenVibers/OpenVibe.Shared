@@ -2,7 +2,7 @@
 // The same drawn face in every place (item 124, after faces.js): where a page has faces 'names', somebody without a
 // picture wears the drawing of their name in the navbar (the account button, the account menu, the switcher), in a
 // comment's header, in the composer's own line and on a notice that names them. Every place asks the one function
-// (navbar.js OV.face; faces.js decides who draws), and with 'letters' (the default) nothing changes.
+// (navbar.js OV.face; faces.js decides who draws), and with 'letters' nothing changes.
 //   - navbar.js: an account the session says has no picture is drawn; one with a picture is drawn only when it breaks;
 //     a first-paint hint (which cannot say) never is; a broken /avatar/<name> anywhere on the page is drawn too; the
 //     sheet the button opens (ov-home.js meRow) asks the same;
@@ -163,7 +163,13 @@ function page(faces) {
     const strip = (svg) => svg.replace(/\bn[0-9a-z]+(?=[-"#)\s.{])/g, 'ID');   // each drawing has an id of its own
     assert.strictEqual(strip(box[1]), strip(F.svg({ username: 'VelvetComet' }, { size: 32, faces: 'names' })), "faces.js's own drawing, still at 32 px");
     assert.ok(!/<header><img/.test(named), 'not the letter picture from the Network');
-    assert.ok(/<header><img src="https:\/\/openvibe\.network\/avatar\/VelvetComet\?s=80"/.test(html({ username: 'VelvetComet', avatar_url: null }, undefined)), 'letters: as before');
+    assert.ok(/<header><img src="https:\/\/openvibe\.network\/avatar\/VelvetComet\?s=80"/.test(html({ username: 'VelvetComet', avatar_url: null }, 'letters')), 'letters: as before');
+    // A server that says nothing (Community's render/comments.js) has the library's default, names, as the bar does;
+    // a value that is neither is names too, as in the browser (faces.js mode, navbar.js init).
+    for (const faces of [undefined, 'bogus']) {
+        const drawn = /<span class="ovc-face" data-ov-face="VelvetComet" data-ov-face-drawn aria-hidden="true"><svg/.test(html({ username: 'VelvetComet', avatar_url: null }, faces));
+        assert.ok(drawn, `faces ${faces}: the drawing, as with 'names'`);
+    }
     assert.ok(/<header><img src="https:\/\/openvibe\.network\/avatar\/VelvetComet\?s=80"/.test(html({ username: 'VelvetComet' }, 'names')), 'data that does not say: the Network picture, which may be theirs');
     assert.ok(/<header><img src="https:\/\/openvibe\.media\/o\/med_01KZK5GRQ088Y3CW1TMEF4Z4RN"/.test(html({ username: 'SleepyLantern', avatar_url: PIC.avatar_url }, 'names')), 'a picture is kept');
     const marked = (mark) => thread.renderThread({ answer: { comments: [{ ...comment({ username: 'HelperBot', avatar_url: null }), ...mark }] }, base: '/x', post: '/c', remove: '/d', signedIn: false, faces: 'names' });
@@ -180,14 +186,18 @@ function page(faces) {
     assert.match(read('thread-inline.css'), /\.ovc-comment header \.ovc-face \{[^}]*width: 32px; height: 32px;[^}]*border-radius: 50%/, "the drawing takes the picture's place and size");
     const shell = require('../shell');
     assert.match(shell.page({ name: 'video', service: 'video', navbar: { faces: 'names' } }), /<html lang="en" data-ov-service="video" data-ov-faces="names">/, 'shell.js writes the setting from the first paint');
-    assert.doesNotMatch(shell.page({ name: 'video' }), /data-ov-faces/, 'letters: nothing');
+    assert.doesNotMatch(shell.page({ name: 'video' }), /data-ov-faces/, 'without a word: nothing, the library decides');
+    assert.match(shell.page({ name: 'video', service: 'video', navbar: { faces: 'letters' } }), /<html lang="en" data-ov-service="video" data-ov-faces="letters"/, 'a page may keep its letters');
     console.log('  ✓ thread.js draws the author the data says has no picture; shell.js writes html[data-ov-faces]');
     // The server draws the signed-in bar where there is no document at all (frame.js finishedNav): a process of its own.
-    for (const faces of ['letters', 'names']) {
+    // Without a word or with a value that is neither, the bar marks the account to draw (data-ov-who) as the browser
+    // would; only 'letters' keeps the letter.
+    for (const [faces, who] of [['letters', false], ['names', true], [undefined, true], ['bogus', true]]) {
+        const word = faces === undefined ? '' : `faces: '${faces}', `;
         const run = require('child_process').spawnSync(process.execPath, ['-e', `const bar = require('./frame').finishedNav({ name: 'OpenVibe.Video', service: 'video', url: 'https://openvibe.video/',
-            navbar: { faces: '${faces}', auth: 'external', user: { username: 'VelvetComet', avatar_url: null } } }); process.stdout.write(String(/<img class="openvibe-navbar-avatar"/.test(bar)));`], { cwd: path.join(__dirname, '..'), encoding: 'utf8' });
-        assert.strictEqual(run.stdout, 'true', `${faces}: the bar with its account picture (${run.stderr.slice(0, 300)})`);
+            navbar: { ${word}auth: 'external', user: { username: 'VelvetComet', avatar_url: null } } }); process.stdout.write(String(/<img class="openvibe-navbar-avatar"/.test(bar)) + ' ' + /data-ov-who="VelvetComet"/.test(bar));`], { cwd: path.join(__dirname, '..'), encoding: 'utf8' });
+        assert.strictEqual(run.stdout, `true ${who}`, `${faces}: the bar with its account picture, ${who ? '' : 'not '}marked to draw (${run.stderr.slice(0, 300)})`);
     }
-    console.log('  ✓ the server draws the signed-in bar with either setting');
+    console.log('  ✓ the server draws the signed-in bar with every setting, names unless it says letters');
     process.exit(0);
 })().catch((e) => { console.error(e); process.exit(1); });
