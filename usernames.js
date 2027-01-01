@@ -23,6 +23,9 @@
 
     // Only trusted structured references supplied at creation. Never look up historical text by handle.
     // Reject ambiguous targets for a token. Link a complete handle, not an email address or a URL fragment.
+    // The link is Network's /@handle address (its own profileUrl): a ref says nothing about privacy, and /u/<subject>
+    // answers only for a public profile, so a private person's mention would open a 404. The subject still decides
+    // whether the handle is trusted enough to link at all.
     function ovMentionText(node, raw, refs) {
         const doc = node.ownerDocument || document;
         if (!Array.isArray(refs) || !refs.length || !raw.includes('@')) {
@@ -43,7 +46,7 @@
             const end = m.index + m[0].length, start = end - m[1].length - 1;
             node.appendChild(doc.createTextNode(raw.slice(at, start)));
             const a = doc.createElement('a');
-            a.href = 'https://openvibe.network/u/' + id;
+            a.href = 'https://openvibe.network/@' + m[1].toLowerCase();
             a.textContent = raw.slice(start, end);
             node.appendChild(a);
             at = end;

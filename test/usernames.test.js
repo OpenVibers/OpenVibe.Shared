@@ -41,7 +41,8 @@ assert.strictEqual(U.ovNewSpelling(SUBJECT, 1, { subject_id: SUBJECT, username: 
 assert.strictEqual(U.ovNewSpelling(SUBJECT, 1, { subject_id: SUBJECT, username: 'ada', display_name: 'Ada Lovelace', identity_version: 2 }), null, 'mismatched label ignored');
 assert.strictEqual(U.ovNewSpelling('not-a-subject', 1, { subject_id: 'not-a-subject', username: 'ada', display_name: 'Ada', identity_version: 2 }), null, 'invalid subject ignored');
 
-// Mentions: only trusted structured refs supplied at creation become links, by username, to the subject URL.
+// Mentions: only trusted structured refs supplied at creation become links, to Network's /@handle address. A ref carries
+// no privacy, and /u/<subject> answers only for a public profile: a private person's mention must not open a 404.
 {
     const { document } = parseHTML('<!doctype html><html><body><p id="t"></p></body></html>');
     const node = document.getElementById('t');
@@ -50,8 +51,9 @@ assert.strictEqual(U.ovNewSpelling('not-a-subject', 1, { subject_id: 'not-a-subj
     assert.strictEqual(node.textContent, 'Hi @Ada and @bob; mail me@ada or see https://x.test/@ada', 'text is kept as written');
     const links = [...node.querySelectorAll('a')];
     assert.deepStrictEqual(links.map((a) => [a.textContent, a.getAttribute('href')]),
-        [['@Ada', 'https://openvibe.network/u/' + SUBJECT], ['@bob', 'https://openvibe.network/u/' + OTHER]],
-        'a complete handle links to its subject; emails and URL fragments stay text');
+        [['@Ada', 'https://openvibe.network/@ada'], ['@bob', 'https://openvibe.network/@bob']],
+        'a complete handle with a trusted subject links to its profile; emails and URL fragments stay text');
+    assert.ok(!node.innerHTML.includes('/u/'), 'never the public-only subject route');
     const unknown = document.createElement('p');
     U.ovMentionText(unknown, 'Hi @nobody', refs);
     assert.strictEqual(unknown.querySelectorAll('a').length, 0, 'references without a trusted subject become no link');

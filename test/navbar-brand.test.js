@@ -328,6 +328,18 @@ function load(hostname, opts = {}) {
     const id = navbar.addMenuItem({ label: 'Runtime row', href: '/r', position: 'before' });
     assert.ok(id, 'addMenuItem returns an id');
 }
+// ── your profile link is /@handle, even with a subject: /u/<subject> answers only for a public profile ────
+{
+    const SUBJECT = 'usr_01JAB2C3D4E5F6G7H8J9K0MNPQ';
+    const { navbar, created } = load('openvibe.live');
+    navbar.init({ service: 'live', user: { id: 7, username: 'ada', subject_id: SUBJECT, profile_public: 0 } });
+    const dd = created.find(e => e.tag === 'div' && /openvibe-navbar-dropdown-menu/.test(e.innerHTML));
+    assert.ok(dd, 'the account menu is drawn');
+    assert.ok(dd.innerHTML.includes('<a class="name ud-me" href="https://openvibe.network/@ada"'), 'a private person\'s name opens their /@handle page');
+    assert.ok(dd.innerHTML.includes('<a class="ud-me" href="https://openvibe.network/@ada" tabindex="-1"'), 'and so does their picture');
+    assert.ok(!dd.innerHTML.includes('openvibe.network/u/' + SUBJECT), 'never the subject route, which is a 404 for a private profile');
+    assert.ok(dd.innerHTML.includes(`data-ov-subject="${SUBJECT}"`), 'the subject still marks the name');
+}
 // ── the season lives in the mark (ov-mark.js), not in a badge beside the brand; the switch stays in the account menu ────
 {
     const HALLOWEEN = { id: 'halloween', name: 'Halloween', theme: 'halloween' };

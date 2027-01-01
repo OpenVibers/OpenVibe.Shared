@@ -3139,7 +3139,8 @@
 
             const otherAccounts = accounts.filter(a => isAnon ? !a.is_anon : String(a.id) !== String(u.id));
             // The avatar and name lead to the person's profile (an anonymous visitor's account page): people press them.
-            const meHref = !isAnon && subjectOf(u) ? 'https://openvibe.network/u/' + subjectOf(u) : !isAnon && u.username ? `https://openvibe.network/@${encodeURIComponent(u.username)}` : 'https://openvibe.network/my';
+            // /@handle, never /u/<subject>: that route is a 404 for a private profile.
+            const meHref = !isAnon && u.username ? `https://openvibe.network/@${encodeURIComponent(u.username)}` : 'https://openvibe.network/my';
             const menuCfg = _config.menu || {};
             const before = ((_config.menu && _config.menu.before) || []).concat(_runtimeMenu.before);
             const after = ((_config.menu && _config.menu.after) || []).concat(_runtimeMenu.after);

@@ -72,7 +72,7 @@ assert.ok(row(23).classList.contains('is-deleted'));
 assert.deepStrictEqual([...row(24).querySelectorAll('.ovm-bar')].map((b) => b.textContent), ['██████', '██████'], 'covered words as given');
 assert.strictEqual(row(24).querySelector('.ovm-room-text').textContent, 'my address is ██████ and my name ██████, ok');
 assert.strictEqual(row(22).querySelector('.ovm-room-text').nextElementSibling.className, 'ovm-edited');
-assert.strictEqual(row(28).querySelector('.ovm-room-text a').getAttribute('href'), 'https://openvibe.network/u/usr_01JF0000000000000000000000');
+assert.strictEqual(row(28).querySelector('.ovm-room-text a').getAttribute('href'), 'https://openvibe.network/@maple', 'a mention opens /@handle, which answers for a private profile too');
 assert.strictEqual(row(30).querySelector('time').textContent, '18:30');
 
 // 3. Hostile markup in every field stays text: only these elements, no handler, every address https or same-site.
