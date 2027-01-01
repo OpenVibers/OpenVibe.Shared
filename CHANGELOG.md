@@ -1,5 +1,24 @@
 # Changelog
 
+## 4.593.0 — 2026-12-31
+
+- Find card: amounts written by the SDK's factText, from a generated ov-find-core.js (#1466)
+- App row Chrome test: the drag's mouse move holds the button, so the drag is not lost under load (#1470)
+- Have the menu Feed cards in OpenVibe.Shared show the data-ov-view-count place (#1469)
+- Dock: another person on the same browser no longer sees your timer on the dot (#1472)
+- Dock chat: when the room cannot open, it says so and offers one Try again (#1475)
+- Data: Saver holds pages and scripts fetched ahead, Full lifts Save-Data (#1460)
+- Menu: each game world shows how often it was seen (#1476)
+- Keep explicit renderer refusal status on named Markdown twins (#1487)
+- Record a reproducible seasonal fall compositor diagnostic (#1491)
+- The footer's height on the first screen is right on a computer too (#1478)
+- Keep the left button held during timeline test drags (#1486)
+- Use the floating glass tier for the notification bell panel (#1490)
+- Load name motion for standalone legacy user cards (#1484)
+- Animated names rest when the page rests, the glitch effect included (#1481)
+- Dock test: the words are on the screen before the request has arrived (#1494)
+- Let navbar dropdowns sample the page through floating glass (#1489)
+
 ## 4.592.0 — 2026-12-31
 
 - Composer Tools: Run again after a lost answer is the same run (#1458)
