@@ -318,7 +318,7 @@
      * serves its own pinned copy at /shared/ gets its own), else the network's copy.
      */
     // The files loaded from beside this one, by content (scripts/sibling-revs.js): a release changes their URLs.
-    const SIBLING_REV = { 'ov-upload.js': '3446a42c1fe1', 'link-names.js': 'f727eb46453c', 'ov-related.js': 'e6bad404a0d4', 'ov-termcard.js': 'e261d2e977f9', 'ov-mark.js': 'd4b3bbb4b144', 'ov-glyphs.js': '46b4f6b8c965', 'ov-brand.woff2': '3b4e6a8a5878', 'ov-look.js': 'a028179b24b5', 'ov-fx.js': 'b4c754d75f07', 'ov-labels.js': 'c1916bf4a95b', 'ov-emotes.js': '34067c23acef', 'ov-views.js': '35348d8c2187', 'kit-web.js': '995a8b7c2c09', 'ov-forms.js': '1e869f80b66d', 'ov-color-picker.js': '81adb0e358f1', 'ov-color-picker.css': 'bc07f08a95e8', 'ov-forms.css': '708ff84b613c', 'ov-share.js': 'f71c2a3067a9', 'ov-share.css': 'd9ecd14b50d6', 'search.js': 'ee4973c0ec30', 'dock.js': '0e0c381dcf9d', 'presence.js': 'a074ed6cb1d2', 'panels.js': '47e40ec30839', 'surfaces.js': 'd5d813ba99e9', 'notification-ui.js': 'bffe11cc8fe3', 'history.js': 'b4cc5412b1f0', 'bottom.js': '3a4b05a737b1', 'appbar.js': 'f1df535f10a5', 'release-watch.js': '3dbb42e838b2', 'ov-icons.js': '3344cb85a31c', 'sso-client.js': 'c28ec8813888', 'overlay.js': '7f35ad03ce4d', 'ov-home.js': '1f6d80a7de15', 'nav-slots.js': '007df880306d', 'ov-scroll.js': '2a69b251fdf9', 'ov-wallet.js': '433da65da38c', 'ov-wallet.css': '93fe84546c05', 'purse.js': 'e6651190c6b1', 'ov-harness.js': '32d7bbb6d455', 'ov-trending.js': 'e4a93626b520', 'ov-compat.js': 'cf1d654db278', 'ov-agent.js': '4b6a9a730a19', 'ov-drop.js': '9cc6ada69b13', 'ov-tip.js': '18dcaa86bcb0', 'ov-arrange.js': 'be64777d25a0', 'soft.js': 'e3e3ded3b7d9', 'ov-run.js': 'a6d8a268e30f', 'ov-composer.js': '8c659b1e358b', 'ov-timeline.js': 'b6ddb4a24ae3', 'items.js': '4ee91ab1e3f4', 'items.css': '6a648a034b01', 'name-motion.js': '6dd9c82ff77f', 'ov-gate.js': 'e0622e255e76', 'ov-session.js': '4ba05f6b5355', 'ov-guest-ask.js': 'ecf6df89c839', 'ov-face.js': '8d590c3ff076', 'ov-embeds.js': '862becad2653', 'navbar.css': '192ebceb816f', 'guide.js': 'b562f77f64c6', 'ov-picker.js': '38d9abc082e4', 'ov-speak.js': 'a8bc2a418db0', 'ov-tv.js': '638b43d999ed', 'ov-card-preview.js': 'b32de666a847', 'ov-upload.css': '681d3c0ed7c8', 'ov-related.css': '73fb5bcf2d12', 'ov-termcard.css': '323c4e04d0b8', 'ov-mark.css': 'f241bdaf828e', 'ov-glyphs.css': 'a9de4fdc9431', 'ov-look.css': '559dfd945071', 'ov-fx.css': '3fac5c0723ec', 'ov-labels.css': '441426ce081d', 'ov-emotes.css': '94d25f95d57a', 'ov-views.css': 'eee03b1af697', 'search.css': '0f8739b2bf33', 'dock.css': '5666b6c1b96e', 'presence.css': 'a15d6e66718a', 'surfaces.css': '11583057e3f0', 'notification-ui.css': '0f9aade10720', 'bottom.css': '3f34bff93cec', 'appbar.css': '33c84a15bcd4', 'ov-icons.css': 'b3add59d92f8', 'overlay.css': '7da98e497bdb', 'ov-home.css': '9fc7d0a96c23', 'nav-slots.css': '66e1ecccffc3', 'ov-scroll.css': '762b47cb4956', 'purse.css': 'f419759e7cfc', 'ov-harness.css': 'd5d41c54315b', 'ov-trending.css': '44deb24e3b41', 'ov-agent.css': 'c9df6c4b5b45', 'ov-drop.css': '1f206021eb9e', 'ov-tip.css': 'aa55cc4c4a07', 'ov-arrange.css': 'e63a4e59e3af', 'soft.css': '26cacd0ba39e', 'ov-run.css': '1ed11ef61ac8', 'ov-composer.css': '451ce641409d', 'ov-timeline.css': '84985b9ff4f8', 'ov-gate.css': 'bf45ff864e85', 'ov-session.css': 'cbbb060cd143', 'ov-face.css': 'd80731ee4e1a', 'ov-embeds.css': 'bac5d34e276b', 'ov-picker.css': '49a556619e84', 'ov-tv.css': 'eafdf5956e74', 'ov-card-preview.css': '86e6024f0129' };
+    const SIBLING_REV = { 'ov-upload.js': '3446a42c1fe1', 'link-names.js': 'f727eb46453c', 'ov-related.js': 'e6bad404a0d4', 'ov-termcard.js': 'e261d2e977f9', 'ov-mark.js': 'd4b3bbb4b144', 'ov-glyphs.js': '46b4f6b8c965', 'ov-brand.woff2': '3b4e6a8a5878', 'ov-look.js': 'a028179b24b5', 'ov-fx.js': 'b4c754d75f07', 'ov-labels.js': 'c1916bf4a95b', 'ov-emotes.js': '34067c23acef', 'ov-views.js': '35348d8c2187', 'kit-web.js': '995a8b7c2c09', 'ov-forms.js': '1e869f80b66d', 'ov-color-picker.js': '81adb0e358f1', 'ov-color-picker.css': 'bc07f08a95e8', 'ov-forms.css': '708ff84b613c', 'ov-share.js': 'f71c2a3067a9', 'ov-share.css': 'd9ecd14b50d6', 'search.js': '609a9567baa4', 'dock.js': '6cd0f52c2726', 'presence.js': 'a074ed6cb1d2', 'panels.js': '47e40ec30839', 'surfaces.js': 'd5d813ba99e9', 'notification-ui.js': '9ac177ceb0f7', 'history.js': 'b4cc5412b1f0', 'bottom.js': '3a4b05a737b1', 'appbar.js': 'f1df535f10a5', 'release-watch.js': '3dbb42e838b2', 'ov-icons.js': '3344cb85a31c', 'sso-client.js': 'c28ec8813888', 'overlay.js': '7f35ad03ce4d', 'ov-home.js': '0fde8f3d852c', 'nav-slots.js': '007df880306d', 'ov-scroll.js': '2a69b251fdf9', 'ov-wallet.js': '433da65da38c', 'ov-wallet.css': '93fe84546c05', 'purse.js': 'e6651190c6b1', 'ov-harness.js': '32d7bbb6d455', 'ov-trending.js': 'e4a93626b520', 'ov-compat.js': 'cf1d654db278', 'ov-agent.js': '4b6a9a730a19', 'ov-drop.js': '9cc6ada69b13', 'ov-tip.js': '18dcaa86bcb0', 'ov-arrange.js': 'be64777d25a0', 'soft.js': 'e83a4cca5a99', 'ov-run.js': 'a6d8a268e30f', 'ov-composer.js': '8c659b1e358b', 'ov-timeline.js': 'b6ddb4a24ae3', 'items.js': '8d44f189680b', 'items.css': '6a648a034b01', 'name-motion.js': '9eb74f17be10', 'ov-gate.js': 'e0622e255e76', 'ov-session.js': '4ba05f6b5355', 'ov-guest-ask.js': 'ecf6df89c839', 'ov-face.js': '8d590c3ff076', 'ov-embeds.js': '862becad2653', 'navbar.css': '9325d3fb7eb4', 'guide.js': 'b562f77f64c6', 'ov-picker.js': '38d9abc082e4', 'ov-speak.js': 'a8bc2a418db0', 'ov-tv.js': '638b43d999ed', 'ov-card-preview.js': 'b32de666a847', 'ov-upload.css': '681d3c0ed7c8', 'ov-related.css': '73fb5bcf2d12', 'ov-termcard.css': '323c4e04d0b8', 'ov-mark.css': 'f241bdaf828e', 'ov-glyphs.css': 'a9de4fdc9431', 'ov-look.css': '559dfd945071', 'ov-fx.css': '3fac5c0723ec', 'ov-labels.css': '441426ce081d', 'ov-emotes.css': '94d25f95d57a', 'ov-views.css': 'eee03b1af697', 'search.css': '0f8739b2bf33', 'dock.css': '66cc76fcbed8', 'presence.css': 'a15d6e66718a', 'surfaces.css': '11583057e3f0', 'notification-ui.css': '7a8896edc334', 'bottom.css': '3f34bff93cec', 'appbar.css': '33c84a15bcd4', 'ov-icons.css': 'b3add59d92f8', 'overlay.css': '7da98e497bdb', 'ov-home.css': 'a3364ca9b184', 'nav-slots.css': '66e1ecccffc3', 'ov-scroll.css': '762b47cb4956', 'purse.css': 'f419759e7cfc', 'ov-harness.css': 'd5d41c54315b', 'ov-trending.css': '44deb24e3b41', 'ov-agent.css': 'c9df6c4b5b45', 'ov-drop.css': '1f206021eb9e', 'ov-tip.css': 'aa55cc4c4a07', 'ov-arrange.css': 'e63a4e59e3af', 'soft.css': '26cacd0ba39e', 'ov-run.css': '1ed11ef61ac8', 'ov-composer.css': '451ce641409d', 'ov-timeline.css': '84985b9ff4f8', 'ov-gate.css': 'bf45ff864e85', 'ov-session.css': 'cbbb060cd143', 'ov-face.css': 'd80731ee4e1a', 'ov-embeds.css': 'bac5d34e276b', 'ov-picker.css': '49a556619e84', 'ov-tv.css': 'eafdf5956e74', 'ov-card-preview.css': '86e6024f0129' };
     // A crawler that renders the page reads it whole without the bar's extras: of Googlebot's 29,772 visits in ten days 25 % read a page and
     // 52 % went to these scripts and their live data (2026-12-06, real Googlebot by its published addresses). The page's own content never
     // comes from here. CUBOT is a phone, not a bot.
@@ -675,7 +675,7 @@
     // Animated names stand still on a good frame (items.css, user-card.css); name-motion.js plays them while they are on the
     // screen and someone is there (12-28). It loads the first time a page draws one: a still name's paused run starts
     // all the same (animationstart), so nothing looks at the page's changes; a name drawn before the navbar is found once.
-    const FX_RUN = /^(nameFx|ovHatWarp$|openvibe-rainbow$)/;
+    const FX_RUN = /^(nameFx|ovHatWarp$|openvibe-rainbow$|openvibe-glitch$)/;
     let fxMotion = false;
     function nameMotion(e) {
         if (fxMotion || (e && !FX_RUN.test(e.animationName || ''))) return;
@@ -717,7 +717,7 @@
         } catch { /* names drawn later stay plain */ }
     };
     if (typeof document !== 'undefined' && document.addEventListener) {
-        const sweep = () => { try { names(document); watchNames(); if (document.querySelector('.ov-fx, .ov-hat-warp, .openvibe-name-fx-rainbow')) nameMotion(); } catch { /* names stay plain */ } };
+        const sweep = () => { try { names(document); watchNames(); if (document.querySelector('.ov-fx, .ov-hat-warp, .openvibe-name-fx-rainbow, .openvibe-name-fx-glitch')) nameMotion(); } catch { /* names stay plain */ } };
         document.addEventListener('animationstart', nameMotion, true);
         if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', sweep, { once: true });
         else sweep();
@@ -1951,13 +1951,23 @@
     // most 24 a page), so the next page is already here when it is pressed. Never sign-in, sign-out, API, a download,
     // a new tab, a link that opts out (data-no-prefetch, rel=nofollow), or the page itself; not on a saving connection.
     const _prefetched = new Set();
+    // Not now: a saving connection, or the person's Data choice (html[data-ov-data], theme-loader.js) asked at each call:
+    // Saver holds every fetch ahead as Save-Data does; Full lifts Save-Data (a 2G link still waits).
+    function savingData(slow) {
+        try {
+            const pick = document.documentElement && document.documentElement.getAttribute('data-ov-data');
+            if (pick === 'saver') return true;
+            const c = root.navigator && root.navigator.connection;
+            return !!c && ((!!c.saveData && pick !== 'full') || slow.test(String(c.effectiveType || '')));
+        } catch { return true; }   // a hint only: in doubt, nothing ahead
+    }
     function prefetchHere(a, u) {
         try {
             if (_prefetched.size >= 24 || a.target === '_blank' || a.hasAttribute('download') || a.hasAttribute('data-no-prefetch') || /\bnofollow\b/.test(a.rel || '')) return;
             if (/^\/(auth|api|internal|logout|login|signout|sign-out)\b/i.test(u.pathname) || /logout|sign-?out/i.test(u.pathname)) return;
             const key = u.pathname + u.search;
             if (key === root.location.pathname + root.location.search || _prefetched.has(key)) return;
-            const c = root.navigator && root.navigator.connection; if (c && (c.saveData || /2g/.test(String(c.effectiveType || '')))) return;
+            if (savingData(/2g/)) return;
             _prefetched.add(key);
             const l = document.createElement('link'); l.rel = 'prefetch'; l.href = u.href; l.as = 'document'; document.head.appendChild(l);
         } catch { /* a hint only */ }
@@ -2987,6 +2997,9 @@
         if (hinted) _hintPainted = true;
         const u = _config.user || hinted;
         rememberAccount(u);
+        // Signed in (search.js's own test: a person and a token, not a hint), this browser's signed-out searches go: they
+        // may be someone else's, and would show again to whoever is next once this session ends without a sign-out.
+        if (_config.user && _config.token && !_config.user.is_anon) forgetSearches();
         const accounts = getAccounts();
         const isAnon = u && u.is_anon;
         const loginHref = resolveLoginHref(currentHost(), pageHref());
@@ -3267,8 +3280,8 @@
         }
     }
     function warmMenuLater() {
-        try { const c = root.navigator && root.navigator.connection; if (c && (c.saveData || /(^|-)2g$/.test(c.effectiveType || ''))) return; } catch { /* */ }
-        const go = () => warmMenu();
+        // Asked at idle, when it would fetch: Saver may be picked while it waits.
+        const go = () => { if (!savingData(/(^|-)2g$/)) warmMenu(); };
         if (typeof root.requestIdleCallback === 'function') root.requestIdleCallback(go, { timeout: 8000 }); else setTimeout(go, 6000);
     }
     /** The OpenVibe menu (search.js, loaded on first use): search, every site and every tool. tab: 'you' | 'sites' | 'tools'. */
@@ -3530,17 +3543,20 @@
     // while it loads… smarter loading") ──
     // The mark is the loading indicator: it works from the tap until the next page is in (OVMark.navStart/navEnd; a
     // single-page app calls OpenVibeNavbar.busy). Same-site pages are fetched ahead on hover or press (speculation rules,
-    // where the browser has them), never sign-in, sign-out, the API or a download.
+    // where the browser has them), never sign-in, sign-out, the API or a download, and never on Data: Saver or Save-Data.
     let _movesHooked = false;
-    function hookMoves() {
-        if (_movesHooked || typeof document === 'undefined' || typeof window === 'undefined' || typeof window.addEventListener !== 'function') return;
-        _movesHooked = true;
+    let _navRules = null;   // the rule set this bar put in the page, while it is there
+    // The speculation rules, asked at start and at each Data pick (html[data-ov-data]): Saver or a saving connection
+    // takes them away at once (the browser cancels what they started), Full or Auto puts them back.
+    function speculate() {
+        if (savingData(/(^|-)2g$/)) { try { if (_navRules) _navRules.remove(); } catch { /* */ } _navRules = null; return; }
         // A boosted site prefetches through boost.js already (and Chrome's prefetch beside it kept parsed pages alive).
         // A crawler gets no rules: Google read their patterns as addresses (/*.pdf, /*logout*) and listed them as missing pages (2026-12-06).
-        if (!CRAWLER && _config.speculate !== false && !root.OVBoost && !document.querySelector('meta[name="ov-boost"]') && typeof HTMLScriptElement !== 'undefined' && HTMLScriptElement.supports && HTMLScriptElement.supports('speculationrules') && !document.querySelector('script[type="speculationrules"]')) {
+        if (!CRAWLER && _config.speculate !== false && !_navRules && !root.OVBoost && !document.querySelector('meta[name="ov-boost"]') && typeof HTMLScriptElement !== 'undefined' && HTMLScriptElement.supports && HTMLScriptElement.supports('speculationrules') && !document.querySelector('script[type="speculationrules"]')) {
             try {
                 const sr = document.createElement('script');
                 sr.type = 'speculationrules';
+                sr.id = 'ov-nav-rules';
                 // A page whose policy names a nonce (Chat, Search…) runs inline speculation rules only with it: Chrome 156
                 // ignores 'inline-speculation-rules' beside a nonce (2026-11-02). The page's own nonce is read from any of
                 // its nonced scripts (the attribute is blanked once parsed; the property keeps it).
@@ -3560,8 +3576,16 @@
                 rules.prefetch.push({ where: { selector_matches: '[data-ov-net-link]' }, eagerness: 'moderate' });
                 sr.textContent = JSON.stringify(rules);
                 document.head.appendChild(sr);
+                _navRules = sr;
             } catch { /* an old browser: links load as they always did */ }
         }
+    }
+    function hookMoves() {
+        if (_movesHooked || typeof document === 'undefined' || typeof window === 'undefined' || typeof window.addEventListener !== 'function') return;
+        _movesHooked = true;
+        speculate();
+        // theme-loader.js or the Look panel may pick Data after this ran.
+        try { if (typeof MutationObserver === 'function' && document.documentElement) new MutationObserver(speculate).observe(document.documentElement, { attributes: true, attributeFilter: ['data-ov-data'] }); } catch { /* */ }
         // 4.229.0 (the owner, 11-12: "when you click links and pages and other domains within the menu or navigation it
         // loads async dynamically and is highly optimized"): a link to another OpenVibe site warms up as a finger lands on
         // it or a pointer rests on it (its connection opens: DNS and TLS while the press is still down). This site's

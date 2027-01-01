@@ -2,7 +2,8 @@
 const serveCss = require('./helpers/serve-css');
 // Recent searches follow the account (4.252.0; plan §AB.34, the owner: "search history … across all sites"), in a real
 // headless Chrome with the menu's search (search.js) opened signed in against a stand-in Network:
-//   - Recent searches shows the account's searches (Network's history, kind `search`) first, then this browser's own;
+//   - Recent searches shows the account's searches (Network's history, kind `search`) only: this browser's own list is
+//     an anonymous person's (a sign-in after an expired token clears nothing), never shown to whoever signs in;
 //   - a search run from the box signed in is recorded on the account (POST /api/history, type search) and never in
 //     this browser's own list (the owner, audit 12-24: the next person on a shared computer would see it);
 //   - Clear empties both (DELETE /api/history/type/search, and the browser's list);
@@ -59,7 +60,9 @@ const server = http.createServer((req, res) => {
         await page.goto(`http://127.0.0.1:${server.address().port}/`, { maxMs: 6000 });
         assert.ok(await wait(`${chips}.includes('lofi streams')`), 'the account\'s recent search shows');
         const shown = await page.evaluate(chips);
-        assert.deepStrictEqual(shown.slice(0, 2), ['lofi streams', 'local one'], 'the account\'s first, then this browser\'s own (the same words only once)');
+        assert.deepStrictEqual(shown, ['lofi streams'], 'only the account\'s: this browser\'s anonymous list is not shown signed in');
+        assert.ok(await page.evaluate(`!/local one/.test(document.querySelector('.ovs').textContent) && !/local one/.test(document.querySelector('.ovs-input').getAttribute('placeholder') || '')`),
+            'nor anywhere else in the menu (Search again, the hint)');
         assert.ok(await page.evaluate(`window.__calls.some((c) => c.u.includes('/api/history?type=search') && c.auth === 'Bearer tok_1')`), 'read with the person\'s own token');
         assert.ok(await page.evaluate(`!!sessionStorage.getItem('ov_hist4:${SUBJECT}')`), 'history state is keyed by the account subject');
         assert.strictEqual(await page.evaluate(`sessionStorage.getItem('ov_hist4:id:7')`), null, 'never by the legacy numeric id when a subject exists');

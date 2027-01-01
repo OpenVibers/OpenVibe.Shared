@@ -40,6 +40,11 @@
             .ovdk-chatapp iframe { flex: 1 1 auto; width: 100%; min-height: 0; border: 0; background: transparent; }
             .ovdk-chatapp > .ovdk-wait { position: absolute; inset: 0; pointer-events: none; transition: opacity var(--ov-dur-2, .2s) ease; }
             .ovdk-chatapp.is-ready > .ovdk-wait { opacity: 0; }
+            .ovdk-chatapp > .ovdk-wait.is-trouble { pointer-events: auto; z-index: 1; padding: 16px; align-items: flex-start; background: var(--bg-primary, #0b0f19); }
+            .ovdk-chat-trouble { display: grid; gap: 12px; justify-items: start; min-width: 0; max-width: 100%; color: var(--text-primary, #ececf1); }
+            .ovdk-chat-trouble p { margin: 0; overflow-wrap: anywhere; }
+            .ovdk-chat-retry { min-width: 44px; min-height: 44px; padding: 8px 16px; border: 0; border-radius: 10px; background: var(--accent-strong, var(--accent, #3b82f6)); color: var(--on-accent-strong, var(--on-accent, #fff)); font: inherit; font-weight: 700; cursor: pointer; }
+            .ovdk-chat-retry:focus-visible { outline: 2px solid var(--accent, #3b82f6); outline-offset: 2px; }
             /* 4.332.0 (the owner's phone, 11-20, "never fixed"): hidden means hidden for everything in the Dock. Global's
                "1 new message · Mark read" pill sets display: flex, which beat the hidden attribute, so reading to the end
                and Mark read emptied the count while the pill stayed on screen. */

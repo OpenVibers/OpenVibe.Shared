@@ -52,7 +52,7 @@
     }
     // END username helpers
 
-    const CSS_REV = { 'user-card.css': '2f763464b48d', 'ov-user.js': '837d37e94c51' };
+    const CSS_REV = { 'user-card.css': 'd17e570eef99', 'ov-user.js': '837d37e94c51', 'name-motion.js': '9eb74f17be10' };
     // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function cssLink(id, file, rev, d) {
@@ -67,6 +67,29 @@
         return l;
     }
 
+
+    // A standalone legacy name card may have neither navbar nor items.js (or an inlined items.js).
+    // Its paused CSS run still signals animationstart; names drawn earlier are found once on ready.
+    // Share the other loaders' page-wide flag and keep the script beside this one (the usual shared path if inlined).
+    const LEGACY_FX = /^(openvibe-rainbow|openvibe-glitch)$/;
+    function nameMotion(e) {
+        if (e && !LEGACY_FX.test(e.animationName || '')) return;
+        document.removeEventListener('animationstart', nameMotion, true);
+        if (root.__ovNameMotionAsked || root.__ovNameMotion) return;
+        root.__ovNameMotionAsked = true;
+        try {
+            const at = /^(https?:\/\/[^?#]*\/)/.exec(CSS_SELF);
+            const sc = document.createElement('script');
+            sc.src = (at ? at[1] : '/shared/') + 'name-motion.js?v=' + CSS_REV['name-motion.js'];
+            sc.async = true;
+            (document.head || document.documentElement).appendChild(sc);
+        } catch { /* names stand still */ }
+    }
+    if (typeof document !== 'undefined' && document.addEventListener) {
+        document.addEventListener('animationstart', nameMotion, true);
+        const drawn = () => { try { if (document.querySelector('.openvibe-name-fx-rainbow, .openvibe-name-fx-glitch')) nameMotion(); } catch { /* names stand still */ } };
+        if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', drawn, { once: true }); else drawn();
+    }
 
     let _config = { apiBase: 'https://openvibe.network', token: null, currentUserId: null, currentRole: 'user' };
     let _cardEl = null;

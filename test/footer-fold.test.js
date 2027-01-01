@@ -40,7 +40,8 @@ const css = fs.readFileSync(path.join(root, 'footer.css'), 'utf8');
 // Measured 12-30 where the footer's columns change (560, 1100, 1200 px), with touch and without: within a sixth of each.
 for (const [rule, px] of [[/\.ovf\[data-ov-fold\]\{--ov-fold-guess:(\d+)px\}/, 1060], [/min-width:561px\)\{\.ovf\[data-ov-fold\]\{--ov-fold-guess:(\d+)px/, 1330],
     [/min-width:561px\) and \(pointer:fine\)\{\.ovf\[data-ov-fold\]\{--ov-fold-guess:(\d+)px/, 1070], [/min-width:1100px\)\{\.ovf\[data-ov-fold\]\{--ov-fold-guess:(\d+)px/, 620],
-    [/min-width:1200px\)\{\.ovf\[data-ov-fold\]\{--ov-fold-guess:(\d+)px/, 520]]) {
+    [/min-width:1200px\)\{\.ovf\[data-ov-fold\]\{--ov-fold-guess:(\d+)px/, 485],
+    [/min-width:1200px\) and \(pointer:coarse\)\{\.ovf\[data-ov-fold\]\{--ov-fold-guess:(\d+)px/, 520]]) {
     assert.equal(Number((rule.exec(css) || [])[1]), px, `footer.css guesses ${px} px at its width`);
 }
 

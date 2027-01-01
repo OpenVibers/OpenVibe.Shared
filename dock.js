@@ -189,7 +189,7 @@
     }
 
     // Each sibling's content hash (scripts/sibling-revs.js writes it), so a release gives each a new URL.
-    const DOCK_REV = { 'ov-chat-cards.js': '3e5da6ed4354', 'ov-tabs.js': 'bbf1fe8ebd07', 'dock-vibe.js': '936e29410270', 'dock-code.js': 'e94e0f7579a7', 'dock-mount.js': 'c5fca805030f', 'dock-runs.js': 'ef15ae7335d0', 'ai-marks-client.js': 'f4a880a9f206', 'action-center.js': 'db16a8e9672a', 'dock-timeline.js': 'e51bb55c87c7', 'dock-actor.js': 'a97482f290e5', 'dock-agent.js': '5a3b26ae33b8', 'dock-timer.js': 'ad50f65c80e6', 'dock-share.js': 'b4a37eaf16c0', 'dock-card.js': '40e27865adb6', 'dock-chat-edits.js': '6cf8c6b6daa5', 'ov-linkcard.js': 'd1b1a744bc75', 'dock.css': '5666b6c1b96e', 'ov-chat-embed.js': '543fc055b615', 'ov-picker.js': '38d9abc082e4', 'ov-composer.js': '8c659b1e358b' };
+    const DOCK_REV = { 'ov-chat-cards.js': '3e5da6ed4354', 'ov-tabs.js': 'bbf1fe8ebd07', 'dock-vibe.js': '936e29410270', 'dock-code.js': 'e94e0f7579a7', 'dock-mount.js': 'c5fca805030f', 'dock-runs.js': 'ef15ae7335d0', 'ai-marks-client.js': 'f4a880a9f206', 'action-center.js': 'db16a8e9672a', 'dock-timeline.js': 'e51bb55c87c7', 'dock-actor.js': 'a97482f290e5', 'dock-agent.js': '5a3b26ae33b8', 'dock-timer.js': 'ad50f65c80e6', 'dock-share.js': 'b4a37eaf16c0', 'dock-card.js': '40e27865adb6', 'dock-chat-edits.js': '6cf8c6b6daa5', 'ov-linkcard.js': 'd1b1a744bc75', 'dock.css': '66cc76fcbed8', 'ov-chat-embed.js': '543fc055b615', 'ov-picker.js': '38d9abc082e4', 'ov-composer.js': '8c659b1e358b' };
     function load(src, test) {
         return new Promise((ok) => {
             if (test()) return ok(true);
@@ -528,14 +528,49 @@
         panel.append(wrap);
         Object.assign(chatApp_, { wrap, frame, origin, sent: false });
         clearTimeout(chatApp_.timer);
-        chatApp_.timer = setTimeout(() => chatAppFallback('no answer'), CHAT_APP_WAIT_MS);
+        // The deadline is this frame's: one the menu threw away (another place, the menu closed, the list drawn over it) can
+        // never answer, and its deadline passing is no reason to keep Chat's app away; Chat opened again is a new frame
+        // with its own clock.
+        chatApp_.timer = setTimeout(() => { if (chatApp_.wrap === wrap && wrap.isConnected) chatAppFallback('no answer'); }, CHAT_APP_WAIT_MS);
         if (!chatApp_.listening) { chatApp_.listening = true; window.addEventListener('message', chatAppMessage); }
+    }
+    function chatAppTrouble(c) {
+        const wrap = c.wrap, frame = c.frame, origin = c.origin;
+        const wait = wrap && wrap.querySelector('.ovdk-wait');
+        if (!wait || wait.classList.contains('is-trouble')) return;
+        clearTimeout(c.timer); // the frame answered; keep its existing retry path visible
+        wrap.classList.remove('is-ready');
+        wait.classList.add('is-trouble');
+        wait.textContent = '';
+        const notice = h('div', 'ovdk-chat-trouble');
+        const text = h('p', '', 'Chat is not answering. It keeps trying by itself.');
+        text.setAttribute('role', 'status');
+        const retry = h('button', 'ovdk-chat-retry', 'Try again');
+        retry.type = 'button';
+        retry.addEventListener('click', () => {
+            if (!retry.isConnected || c.failed || c.wrap !== wrap || c.frame !== frame) return;
+            try { frame.contentWindow.postMessage({ type: 'ov-chat-retry' }, origin); } catch { /* the frame went away */ }
+        });
+        notice.append(text, retry);
+        wait.append(notice);
+    }
+    function chatAppReady(c) {
+        if (!c.wrap) return;
+        const wait = c.wrap.querySelector('.ovdk-wait.is-trouble');
+        if (wait) {
+            wait.classList.remove('is-trouble');
+            wait.textContent = '';
+            wait.append(h('span'));
+        }
+        c.wrap.classList.add('is-ready');
     }
     async function chatAppMessage(e) {
         const c = chatApp_;
         if (c.failed || !c.frame || e.origin !== c.origin || e.source !== c.frame.contentWindow || !e.data || typeof e.data !== 'object') return;
         if (e.data.type === 'ov-chat-hello') {
-            clearTimeout(c.timer);
+            // Chat's own page (not its /embed/ sign-in step) stops the no-answer clock: a sign-in that said hello and never
+            // opens the room still gives way to the list, as ov-chat-embed.js does, instead of the wait for good.
+            const room = !!e.data.path && !/^\/embed\//.test(String(e.data.path));
             // 4.422.0 (the owner, 12-13: "Why do we have vibe chat and then vibe chat tab in the same menu … it should just
             // bring you to the vibe tab"): Chat's own Vibe page opened in the frame is the menu's Vibe instead (the one
             // session surface, with Codes and Actor), and the frame goes back to Chat's start.
@@ -543,18 +578,22 @@
                 let moved = false;
                 try { moved = !!(root.OpenVibeSearch && typeof root.OpenVibeSearch.door === 'function' && root.OpenVibeSearch.door('vibe')); } catch { moved = false; }
                 if (!moved) { try { setTab('vibe', true); moved = true; } catch { moved = false; } }
+                // Back to Chat's start, through its sign-in step again: the clock still runs until that room says hello.
                 if (moved && c.frame) { try { c.frame.src = `${chatBase()}/embed/app?path=${encodeURIComponent('/')}`; } catch { /* it stays */ } return; }
             }
+            if (room) clearTimeout(c.timer);
             if (root.OpenVibeChatEmbed) { try { e.source.postMessage(root.OpenVibeChatEmbed.look({ shell: 'app', blend: true }), c.origin); } catch { /* the frame went away */ } }
             let token = null;
             try { token = (await tokenOf()) || null; } catch { token = null; }
             c.sent = !!token;
             try { e.source.postMessage({ type: 'ov-chat-token', token }, c.origin); } catch { /* the frame went away */ }
             // Chat's own page (not its sign-in step) is up: it shows.
-            if (e.data.path && !/^\/embed\//.test(String(e.data.path)) && c.wrap) c.wrap.classList.add('is-ready');
+            if (room) chatAppReady(c);
         } else if (e.data.type === 'ov-chat-ready') {
             if (c.sent && !e.data.signed_in) return chatAppFallback('not signed in');
-            if (c.wrap) c.wrap.classList.add('is-ready');
+            chatAppReady(c);
+        } else if (e.data.type === 'ov-chat-trouble') {
+            chatAppTrouble(c);
         }
     }
     function chatAppFallback() {

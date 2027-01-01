@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en" data-theme-mode="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Names that are dealt</title>
+<!-- The gallery of names (README: names.js, name-art.js, name-cards.js). Serve the package root and open
+     /docs/names-demo.html (?theme=light, ?motion=off|reduced). The page stands in for the server: it deals with a fixed
+     seed and answers "taken" for a few names. test/name-cards-chrome.test.js runs this page. -->
+<style>
+:root[data-theme-mode=dark] { color-scheme: dark; --bg-primary: #0a0f1c; --bg-secondary: #101828; --bg-tertiary: #172238; --bg-card: #131c2e; --bg-input: #0d1424;
+    --text-primary: #e6edf7; --text-secondary: #96a7c2; --text-muted: #8a9bb8; --accent: #60a5fa; --accent-strong: #2563eb; --on-accent-strong: #fff; --border: #1f2d47; --shadow-lg: 0 8px 32px rgba(0,0,0,.6); }
+:root[data-theme-mode=light] { color-scheme: light; --bg-primary: #f7f7f8; --bg-secondary: #eeeef0; --bg-tertiary: #e6e6ea; --bg-card: #ffffff; --bg-input: #f5f5f7;
+    --text-primary: #1a1a2e; --text-secondary: #4a4a6a; --text-muted: #5c5c70; --accent: #6d28d9; --accent-strong: #6d28d9; --on-accent-strong: #fff; --border: #e0e0e6; --shadow-lg: 0 8px 32px rgba(0,0,0,.12); }
+body { margin: 0; background: var(--bg-primary); color: var(--text-primary); font: 16px/1.5 system-ui, sans-serif; }
+h2.sheet { margin: 40px 16px 12px; font-size: 1.2rem; }
+.figures { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 12px; margin: 0 16px 32px; padding: 0; list-style: none; }
+.figures li { color: var(--text-muted); font-size: .8rem; text-align: center; overflow-wrap: anywhere; }
+.figures svg { display: block; width: 100%; height: auto; border-radius: 14px; }
+</style>
+<script>
+(function () {
+    const q = new URLSearchParams(location.search), html = document.documentElement;
+    if (q.get('theme') === 'light') html.setAttribute('data-theme-mode', 'light');
+    if (/^(off|reduced)$/.test(q.get('motion') || '')) html.setAttribute('data-ov-motion', q.get('motion'));
+})();
+</script>
+</head>
+<body>
+<main>
+<div id="cards"></div>
+<h2 class="sheet">Every figure</h2>
+<ul class="figures" id="figures"></ul>
+</main>
+<script src="../names.js"></script>
+<script src="../name-art.js"></script>
+<script src="../name-cards.js"></script>
+<script>
+(function () {
+    const N = window.OVNames, taken = ['alex', 'sam', 'velvetcomet', 'sleepylantern'];
+    let round = 0;
+    const deal = () => N.deal({ site: 'live', at: Date.UTC(2026, 11, 31, 23, 30), seed: 'names-demo-' + (round++), taken });
+    window.demo = { picked: [], owned: [], cards: null };
+    window.demo.cards = OVNameCards.mount(document.getElementById('cards'), {
+        hello: 'Welcome! Pick your name',
+        cards: deal(),
+        onPick: (name, how) => window.demo.picked.push([name, how]),
+        onOwn: (name) => window.demo.owned.push(name),
+        onAgain: () => new Promise((ok) => setTimeout(() => ok(deal()), 120)),
+        check: (name) => new Promise((ok) => setTimeout(() => {
+            const busy = taken.includes(name.toLowerCase());
+            ok({ free: !busy, near: busy ? N.near(name, taken) : [] });
+        }, 150)),
+        suggested: { name: 'alexf', from: 'Google' },
+    });
+    // The sheet: every figure, each in the first word that is drawn with it most often.
+    const list = document.getElementById('figures'), firsts = N.FIRST.filter((w) => w.family === 'any');
+    for (const [i, fig] of OVNameArt.FIGURES.entries()) {
+        const second = N.SECOND.find((s) => s.figure === fig), name = firsts[i % firsts.length].word + second.word;
+        const li = document.createElement('li');
+        li.innerHTML = OVNameArt.art(name, { size: 96, still: true, id: 'fig' + i });
+        li.append(fig);
+        list.append(li);
+    }
+})();
+</script>
+</body>
+</html>
