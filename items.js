@@ -303,7 +303,7 @@
     // the first time a name effect's run starts or for one drawn before. Once a page, whichever of the two asks first.
     const doc = root.document;
     const self = (doc && doc.currentScript && doc.currentScript.src) || '';
-    const FX_RUN = /^(nameFx|ovHatWarp$|openvibe-rainbow$)/;
+    const FX_RUN = /^(nameFx|ovHatWarp$|openvibe-rainbow$|openvibe-glitch$)/;
     const MOTION_REV = { 'name-motion.js': '6dd9c82ff77f' };
     function nameMotion(e) {
         if (e && !FX_RUN.test(e.animationName || '')) return;
@@ -314,7 +314,7 @@
     }
     if (self && doc && doc.addEventListener) {
         doc.addEventListener('animationstart', nameMotion, true);
-        const drawn = () => { try { if (doc.querySelector('.ov-fx, .ov-hat-warp, .openvibe-name-fx-rainbow')) nameMotion(); } catch { /* they stand still */ } };
+        const drawn = () => { try { if (doc.querySelector('.ov-fx, .ov-hat-warp, .openvibe-name-fx-rainbow, .openvibe-name-fx-glitch')) nameMotion(); } catch { /* they stand still */ } };
         if (doc.readyState === 'loading') doc.addEventListener('DOMContentLoaded', drawn, { once: true }); else drawn();
     }
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -675,7 +675,7 @@
     // Animated names stand still on a good frame (items.css, user-card.css); name-motion.js plays them while they are on the
     // screen and someone is there (12-28). It loads the first time a page draws one: a still name's paused run starts
     // all the same (animationstart), so nothing looks at the page's changes; a name drawn before the navbar is found once.
-    const FX_RUN = /^(nameFx|ovHatWarp$|openvibe-rainbow$)/;
+    const FX_RUN = /^(nameFx|ovHatWarp$|openvibe-rainbow$|openvibe-glitch$)/;
     let fxMotion = false;
     function nameMotion(e) {
         if (fxMotion || (e && !FX_RUN.test(e.animationName || ''))) return;
@@ -717,7 +717,7 @@
         } catch { /* names drawn later stay plain */ }
     };
     if (typeof document !== 'undefined' && document.addEventListener) {
-        const sweep = () => { try { names(document); watchNames(); if (document.querySelector('.ov-fx, .ov-hat-warp, .openvibe-name-fx-rainbow')) nameMotion(); } catch { /* names stay plain */ } };
+        const sweep = () => { try { names(document); watchNames(); if (document.querySelector('.ov-fx, .ov-hat-warp, .openvibe-name-fx-rainbow, .openvibe-name-fx-glitch')) nameMotion(); } catch { /* names stay plain */ } };
         document.addEventListener('animationstart', nameMotion, true);
         if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', sweep, { once: true });
         else sweep();
