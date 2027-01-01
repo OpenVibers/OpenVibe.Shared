@@ -140,6 +140,8 @@ const MOVES = `(async () => {
         assert.ok(v > 8 && v < 20, `the handle moved to about a third (${v})`);
         assert.ok(mid.words.startsWith(`${mid.events[mid.events.length - 1][1].limit} Mbit/s: `) && / wait/.test(mid.words), `the words say at once what would happen: ${mid.words}`);
         assert.ok(mid.would > 0 || /would wait/.test(mid.group), 'the places that would wait are marked');
+        const both = () => p.evaluate(`[document.querySelector('.ovfl-range').value, document.querySelector('.ovfl-num').value].map(Number)`);
+        assert.deepStrictEqual(await both(), [v, v], 'the field says what the handle was dragged to');
         const keys = await p.evaluate(`(() => { events.length = 0; const r = document.querySelector('.ovfl-range'); r.focus(); return r.value; })()`);
         await p.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'ArrowRight', code: 'ArrowRight', windowsVirtualKeyCode: 39 });
         await p.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'ArrowRight', code: 'ArrowRight', windowsVirtualKeyCode: 39 });
@@ -149,6 +151,13 @@ const MOVES = `(async () => {
             return { ev: events.slice(), words: document.querySelector('.ovfl-words').textContent, h: n.getBoundingClientRect().height }; })()`);
         assert.deepStrictEqual(f.ev, [['limit', { limit: 6, done: true }]], 'the number field sends the limit');
         assert.ok(f.words.startsWith('6 Mbit/s: only the OpenVibe feed goes, '), `6 Mbit/s: only the feed goes (${f.words})`);
+        assert.deepStrictEqual(await both(), [6, 6], 'the handle stands where the field says');
+        await p.evaluate(`(() => { events.length = 0; document.querySelector('.ovfl-range').focus(); })()`);
+        await p.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'ArrowRight', code: 'ArrowRight', windowsVirtualKeyCode: 39 });
+        await p.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'ArrowRight', code: 'ArrowRight', windowsVirtualKeyCode: 39 });
+        const after = await p.evaluate('events.slice()');
+        assert.ok(after.length && after.every((e) => e[1].limit === 6.5), `the next step starts from the typed limit (${JSON.stringify(after)})`);
+        assert.deepStrictEqual(await both(), [6.5, 6.5], 'both say the stepped limit');
         // a press on a place, its switch, and the group opens
         const r = await p.evaluate(`(async () => { events.length = 0; const row = document.querySelectorAll('.ovfl-stage .ovfl-row')[1];
             row.querySelector('.ovfl-place').click(); row.querySelector('.ovfl-sw').click();

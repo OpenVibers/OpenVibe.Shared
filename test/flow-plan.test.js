@@ -41,6 +41,9 @@ const m = plan(many, 12.5);
 assert.strictEqual(m.fit.length, 12);
 assert.strictEqual(m.wait.length, 28);
 assert.strictEqual(m.words, '12.5 Mbit/s: Place 1, Place 2, Place 3 and 9 more fit, Place 13, Place 14, Place 15 and 25 more wait');
+// what fits exactly is not over, whatever the decimals add up to
+const exact = plan([p('a', 'A', 0.1), p('b', 'B', 0.2)], 0.3);
+assert.deepStrictEqual([exact.fit, exact.over], [['a', 'b'], false]);
 // pure: the input is not changed
 const before = JSON.stringify(many);
 plan(many, 3);

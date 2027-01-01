@@ -59,7 +59,7 @@
         if (wait.length) parts.push(`${names(wait)} ${wait.length === 1 ? 'waits' : 'wait'}`);
         if (!parts.length) parts.push('nothing to send');
         const head = cap === Infinity ? 'No limit' : `${fmt(cap)} Mbit/s`;
-        return { fit: fit.map((p) => p.id), wait: wait.map((p) => p.id), used: Math.round(used * 10) / 10, over: used > cap, words: `${head}: ${parts.join(', ')}` };
+        return { fit: fit.map((p) => p.id), wait: wait.map((p) => p.id), used: Math.round(used * 10) / 10, over: used > cap + 1e-9, words: `${head}: ${parts.join(', ')}` };
     }
 
     function el(tag, cls, text) { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = String(text); return n; }
@@ -112,10 +112,12 @@
         host.replaceChildren(stage, bar, words, more, sr);
 
         function setLimit(v, done) {
-            draft = Math.max(0, Math.round(Number(v) * 2) / 2 || 0);
+            const limit = draft = Math.max(0, Math.round(Number(v) * 2) / 2 || 0);
+            field.value = fmt(limit);   // the handle and the field always say the same
+            // A finished limit is the picture's own until the sender's update() says otherwise: the next step starts from it.
+            if (done) { data.limit = limit; draft = null; }
             draw();
-            emit('limit', { limit: draft, done });
-            if (done) draft = null;
+            emit('limit', { limit, done });
         }
         range.addEventListener('input', () => setLimit(range.value, false));
         range.addEventListener('change', () => setLimit(range.value, true));
