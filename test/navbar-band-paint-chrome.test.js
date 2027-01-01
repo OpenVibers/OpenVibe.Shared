@@ -55,20 +55,21 @@ const INKS = `(() => {
     const c = document.createElement('canvas'); c.width = c.height = 1; const x = c.getContext('2d', { willReadFrequently: true });
     const rgb = (color) => { x.clearRect(0, 0, 1, 1); x.fillStyle = color; x.fillRect(0, 0, 1, 1); return [...x.getImageData(0, 0, 1, 1).data]; };
     const bar = document.querySelector('.openvibe-navbar'), out = [];
-    const add = (kind, el) => {
-        const r = el.getBoundingClientRect(), s = getComputedStyle(el);
+    // ground: what the ink is drawn on when that is not the bar: the menu button's V stands on its own front tile.
+    const add = (kind, el, mark = el) => {
+        const r = mark.getBoundingClientRect(), s = getComputedStyle(mark);
         if (r.width < 3 || r.height < 3 || r.left < 0 || r.right > innerWidth || s.visibility === 'hidden') return;
         const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
         if (!hit || !bar.contains(hit)) return;
-        out.push({ kind, what: String(el.getAttribute('class') || el.tagName), ink: rgb(s.color), box: [r.left, r.top, r.width, r.height].map(Math.round) });
+        out.push({ kind, what: String(el.getAttribute('class') || el.tagName), ink: rgb(mark === el ? s.color : s.stroke), box: [r.left, r.top, r.width, r.height].map(Math.round) });
     };
     [...bar.querySelectorAll('.name .b-sub, .name .b-core, .name .b-tld')].filter((el) => el.textContent.trim()).forEach((el) => add('name', el));
-    [...bar.querySelectorAll('button svg, a[aria-label] svg')].filter((el) => !el.closest('.openvibe-navbar-brand')).forEach((el) => add('control', el));
+    [...bar.querySelectorAll('button svg, a[aria-label] svg')].filter((el) => !el.closest('.openvibe-navbar-brand')).forEach((el) => el.matches('.ovmb-hand') ? el.querySelectorAll('.ovmb-v').forEach((v) => add('control', el, v)) : add('control', el));
     return out;
 })()`;
 const HIDE = `(() => {
     const s = document.createElement('style'); s.id = 'no-ink';
-    s.textContent = '.openvibe-navbar .name, .openvibe-navbar .name * { color: transparent !important } .openvibe-navbar button svg, .openvibe-navbar a svg { opacity: 0 !important }';
+    s.textContent = '.openvibe-navbar .name, .openvibe-navbar .name * { color: transparent !important } .openvibe-navbar button svg:not(.ovmb-hand), .openvibe-navbar a svg, .openvibe-navbar .ovmb-hand .ovmb-v { opacity: 0 !important }';
     document.head.append(s); return 1;
 })()`;
 // The lowest contrast of each ink over every pixel painted behind it.
