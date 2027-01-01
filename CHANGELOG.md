@@ -1,5 +1,11 @@
 # Changelog
 
+## 4.594.0 — 2026-12-31
+
+- A tool's answer says its whole title on a phone (#1498)
+- Default names of two words: names.js deals, reads and knows how each one is drawn (#1495)
+- Three names are dealt as living cards: name-cards.js (#1501)
+
 ## 4.593.0 — 2026-12-31
 
 - Find card: amounts written by the SDK's factText, from a generated ov-find-core.js (#1466)
