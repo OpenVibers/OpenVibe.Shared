@@ -32,7 +32,7 @@ name, and nothing scrolls sideways.
 | Name | `username` (with `display_name` by the network's name rule), else `display_name`, `anon_id` | `.ovm-room-author`: its person's hue, `profile_color` when it is a `#hex`, `data-ov-subject` so the name wears its effect |
 | Anon | no account, no platform | `.ovm-room-author.is-anon`, in muted words |
 | Rank | `role` / `user_role`: `admin`, `global_mod` | `.ovm-rank` (`staff`, `mod`) before the name |
-| Source | `source_platform`, or a `[Twitch] ` tag on the name | `.ovm-from[data-from]`: the brand's drawing from brands.js, named "From Twitch" |
+| Source | `source_platform`, or a `[Twitch] ` tag on the name | `.ovm-from[data-from]`: the brand's drawing from brands.js, named "From Twitch"; a platform not on the list draws no badge, and a relayed line drops its tag |
 | Reply | `reply_to: { username, message, removed }` | `.ovm-reply` above the line, one line long |
 | Words | `message` / `text`, `mentions` | links as `.ovm-link`, mentions as profile links, `dir="auto"` for right-to-left words |
 | Emotes | whole-word codes in `emotes` | `<img class="ovem">` with the code as its text |
