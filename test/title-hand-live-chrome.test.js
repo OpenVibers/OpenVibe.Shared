@@ -4,7 +4,7 @@
 //   • full motion: the pen strokes start unwritten and the cut-outs unlanded; only transform, opacity and
 //     stroke-dashoffset move; nothing moves under (or carrying) a displacement or chalk filter; all of it ends by 1.6 s;
 //     the red pen starts only after everything else is done;
-//   • 1.9 s later nothing moves, and what is left is exactly the still picture a card or a banner shows (same DOM);
+//   • once it has ended nothing moves, and what is left is exactly the still picture a card or a banner shows (same DOM);
 //   • Calm and a device asking for less motion play it too (it ends; only Off stops motion: motion-setting.test.js);
 //     Off moves nothing and draws the title finished;
 //   • a card never comes alive; nothing scrolls sideways at 390 or 1280 px, dark or light.
@@ -32,11 +32,11 @@ ${posts.map((p, i) => tpl(`live${i}`, D.postHead(p)) + tpl(`still${i}`, H.art({ 
 </body></html>`;
 const PIC = '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="36"><rect width="64" height="36" fill="#203040"/></svg>';
 
-// Mount one post's head (its animations start now), read it at once, then, with `wait`, again when it should be done.
+// Mount one post's head (its animations start now), read it at once, then, with `wait`, again once they have all ended.
 const PROBE = (i, wait) => `(async () => {
     const mount = document.getElementById('mount'), cs = (el, p) => getComputedStyle(el)[p];
     mount.innerHTML = document.getElementById('live${i}').innerHTML;
-    const svg = mount.querySelector('svg.ovth'), head = mount.querySelector('.ovdb-head-art'), t0 = performance.now();
+    const svg = mount.querySelector('svg.ovth'), head = mount.querySelector('.ovdb-head-art');
     const moving = () => document.getAnimations().filter((a) => a.effect && a.effect.target && svg.contains(a.effect.target));
     const props = (a) => a.effect.getKeyframes().flatMap((k) => Object.keys(k)).filter((x) => !['offset', 'computedOffset', 'easing', 'composite'].includes(x));
     const red = (el) => /^#(d3271b|b3170f|e8261a)$/i.test((el.closest('[stroke]') || el).getAttribute('stroke') || '');
@@ -57,7 +57,10 @@ const PROBE = (i, wait) => `(async () => {
         swaps: svg.querySelectorAll('.ovth-sw').length,
     };
     if (!${wait}) return JSON.stringify({ start });
-    await new Promise((ok) => setTimeout(ok, Math.max(0, 1900 - (performance.now() - t0))));
+    // Its end is waited for, not a time on the clock: every animation it started has finished (in its own time, so a slow
+    // machine's late first frame does not count; that it ends by 1.6 s is the 'end' above), then a frame is drawn.
+    await Promise.race([Promise.all(all.map((a) => a.finished.catch(() => {}))), new Promise((ok) => setTimeout(ok, 20000))]);
+    await new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)));
     const plain = svg.cloneNode(true);
     plain.querySelectorAll('.ovth-mv').forEach((e) => e.remove());
     plain.querySelectorAll('.ovth-in').forEach((e) => e.replaceWith(...e.childNodes));
@@ -101,7 +104,7 @@ const server = http.createServer((req, res) => {
         for (const [width, mode] of [[390, 'dark'], [1280, 'light']]) {
             const page = await open(width, mode, 'full');
             for (let i = 0; i < posts.length; i++) {
-                const { start: s, done } = JSON.parse(await page.evaluate(PROBE(i, true), 15000));
+                const { start: s, done } = JSON.parse(await page.evaluate(PROBE(i, true), 30000));
                 const at = `${posts[i].art.scene} at ${width}px (${mode})`;
                 assert.ok(s.live && s.count > 20, `${at}: it comes alive (${s.count} moving)`);
                 assert.deepEqual(s.props.filter((p) => !['opacity', 'transform', 'strokeDashoffset'].includes(p)), [], `${at}: only transform, opacity and stroke-dashoffset move (${s.props})`);
@@ -113,7 +116,7 @@ const server = http.createServer((req, res) => {
                 if (s.redFirst != null) assert.ok(s.redFirst >= s.restLast - 1, `${at}: the red pen comes last (${s.redFirst} ms after ${s.restLast} ms)`);
                 if (['ransom', 'stickers'].includes(posts[i].art.scene)) assert.ok(s.lands > 4 && s.unlanded === s.lands, `${at}: the pieces have not landed yet (${s.unlanded}/${s.lands})`);
                 assert.ok(s.sw <= width, `${at}: the title fits (${s.sw})`);
-                assert.deepEqual(done, { count: 0, stillHidden: 0, copyShown: 0, moved: 0, same: true }, `${at}: at 1.9 s it stands still, as the still picture`);
+                assert.deepEqual(done, { count: 0, stillHidden: 0, copyShown: 0, moved: 0, same: true }, `${at}: once it has ended it stands still, as the still picture`);
                 if (['homework', 'ransom'].includes(posts[i].art.scene)) assert.ok(s.redFirst != null, `${at}: it has a red pen`);
             }
             assert.ok(JSON.parse(await page.evaluate('JSON.stringify(document.documentElement.scrollWidth)')) <= width, `${width}px: nothing scrolls sideways`);

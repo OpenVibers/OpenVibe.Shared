@@ -88,7 +88,7 @@ const d = ${JSON.stringify(dir)};
 assert(fs.existsSync(${JSON.stringify(phaseDone)}), 'ordinary phase finishes before any Chrome file starts');
 const names = process.env.MEET_PEERS.split(',');
 fs.writeFileSync(path.join(d, '${me}.started'), '1');
-const end = Date.now() + 3000;
+const end = Date.now() + Number(process.env.MEET_MS);
 (function wait() {
     if (names.every(n => fs.existsSync(path.join(d, n + '.started')))) return;
     if (Date.now() > end) throw new Error('ran alone');
@@ -97,10 +97,12 @@ const end = Date.now() + 3000;
 `);
     }
     const chrome = /-chrome\.test\.js$/;
-    const cohort = async (slots, selected) => {
+    // Peers that should meet wait for each other as long as a busy machine takes to start them (30 s); one that must run
+    // alone (the rollback) waits 3 s, the time in which it shows that nobody came.
+    const cohort = async (slots, selected, meetMs = 30000) => {
         for (const file of [phaseDone, ...peers.map(me => path.join(dir, `${me}.started`))]) fs.rmSync(file, { force: true });
         return run({ dir, argv: ['m0-meet', ...selected.map(me => `${me}-meet`)], log, serial: chrome,
-            env: { OV_SERIAL_PARALLEL: slots, MEET_PEERS: selected.join(',') } });
+            env: { OV_SERIAL_PARALLEL: slots, MEET_PEERS: selected.join(','), MEET_MS: String(meetMs) } });
     };
     r = await cohort('', ['m1']);
     assert.deepStrictEqual([r.serialParallel, r.summary, r.exitCode], [1, '2/2 test files passed', 0], 'the default remains serial');
@@ -108,7 +110,7 @@ const end = Date.now() + 3000;
     assert.deepStrictEqual([r.serialParallel, r.summary, r.exitCode], [2, '3/3 test files passed', 0], 'two Chrome files overlap after the ordinary phase');
     r = await cohort('3', peers);
     assert.deepStrictEqual([r.serialParallel, r.summary, r.exitCode], [3, '4/4 test files passed', 0], 'three Chrome files overlap after the ordinary phase');
-    r = await cohort('1', ['m1', 'm2']);
+    r = await cohort('1', ['m1', 'm2'], 3000);
     assert.deepStrictEqual([r.serialParallel, r.passed, r.exitCode], [1, 2, 1], 'the rollback makes a two-peer fixture run one at a time');
     for (const file of [phaseDone, ...peers.flatMap(me => [path.join(dir, `${me}.started`), path.join(dir, `${me}-meet-chrome.test.js`)]), path.join(dir, 'm0-meet.test.js')]) fs.rmSync(file, { force: true });
 
@@ -171,22 +173,31 @@ const end = Date.now() + 3000;
     fs.rmSync(flag, { force: true });
     r = await run({ dir, argv: ['f-slow'], log });
     assert.deepStrictEqual([r.failed, r.exitCode], [1, 1], 'without retry, the first failure stands');
-    // OV_TEST_TIMEOUT_SCALE stretches each file's limit on a slower machine (our own CI): a 400 ms file fails a 250 ms
-    // limit, and passes it times 3; nonsense and out-of-range values fall back to 1 and 10.
-    write('t-scaled.test.js', "setTimeout(() => console.log('done'), 400);\n");
+    // OV_TEST_TIMEOUT_SCALE stretches each file's limit on a slower machine (our own CI): a file that never ends is stopped
+    // at the 250 ms limit, at 750 ms times 3; nonsense and out-of-range values fall back to 1 and 10. The limit the runner
+    // kept is read from what it says when it stops the file, not guessed from a file's own time (node starting up on a
+    // busy machine took a 400 ms file past 750 ms).
+    write('t-scaled.test.js', 'setInterval(() => {}, 1000);\n');
     const quiet = () => {};
     const scaled = async (value) => {
         if (value === undefined) delete process.env.OV_TEST_TIMEOUT_SCALE; else process.env.OV_TEST_TIMEOUT_SCALE = value;
-        try { return (await run({ dir, argv: ['t-scaled'], timeoutMs: 250, log: quiet })).failed; } finally { delete process.env.OV_TEST_TIMEOUT_SCALE; }
+        try {
+            const x = await run({ dir, argv: ['t-scaled'], timeoutMs: 250, log: quiet });
+            return [x.failed, (/timed out after (\d+)ms/.exec(x.results[0].output) || [])[1]];
+        } finally { delete process.env.OV_TEST_TIMEOUT_SCALE; }
     };
-    assert.strictEqual(await scaled(undefined), 1, 'the limit as set');
-    assert.strictEqual(await scaled('3'), 0, 'times three');
-    assert.strictEqual(await scaled('nonsense'), 1, 'not a number: as set');
-    assert.strictEqual(await scaled('0.1'), 1, 'never shorter than set');
+    assert.deepStrictEqual(await scaled(undefined), [1, '250'], 'the limit as set');
+    assert.deepStrictEqual(await scaled('3'), [1, '750'], 'times three');
+    assert.deepStrictEqual(await scaled('nonsense'), [1, '250'], 'not a number: as set');
+    assert.deepStrictEqual(await scaled('0.1'), [1, '250'], 'never shorter than set');
+    // And a file that ends inside the longer limit passes: 1.2 s, where 300 ms would have stopped it.
+    fs.writeFileSync(path.join(dir, 't-inside.test.js'), 'setTimeout(() => process.exit(0), 1200);\n');
+    process.env.OV_TEST_TIMEOUT_SCALE = '40';
+    try { assert.strictEqual((await run({ dir, argv: ['t-inside'], timeoutMs: 300, log: quiet })).failed, 0, 'inside the scaled limit it passes'); } finally { delete process.env.OV_TEST_TIMEOUT_SCALE; fs.rmSync(path.join(dir, 't-inside.test.js'), { force: true }); }
     // A test's children end with it. One that holds the output pipe used to keep the runner waiting after the test was
     // killed (or had simply finished), for as long as the child lived.
     const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
-    const gone = async (pid) => { const end = Date.now() + 3000; while (alive(pid) && Date.now() < end) await new Promise((ok) => setTimeout(ok, 25)); return !alive(pid); };
+    const gone = async (pid) => { const end = Date.now() + 30000; while (alive(pid) && Date.now() < end) await new Promise((ok) => setTimeout(ok, 25)); return !alive(pid); };
     // On Windows a child that is not detached sits in its parent's job object and ends with it, so the one left behind
     // there is a detached one (and the runner's own listing has to find it).
     const childOf = (outlives) => `const c = require('child_process').spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000); setTimeout(() => process.exit(), 60000)'], { stdio: 'inherit'${outlives ? ", detached: process.platform === 'win32'" : ''} }); console.log('child', c.pid);`;
@@ -235,7 +246,7 @@ require(${runnerPath}).run({ dir: ${JSON.stringify(inner)}, argv: [], timeoutMs:
         const ready = (s, n) => until(() => s.all().length === n, 60000);
         const allGone = async (s, label) => {
             const pids = s.all();
-            const left = (await until(() => pids.every((p) => !alive(p)), 10000)) ? [] : pids.filter(alive);
+            const left = (await until(() => pids.every((p) => !alive(p)), 30000)) ? [] : pids.filter(alive);
             for (const p of left) { try { process.kill(p, 'SIGKILL'); } catch { /* gone */ } }
             assert.deepStrictEqual(left, [], `${label}: every test and child ended`);
         };
@@ -266,25 +277,29 @@ require(${runnerPath}).run({ dir: ${JSON.stringify(inner)}, argv: [], timeoutMs:
         // short and not made longer, the test is killed when it ends, and the file waiting its turn never starts, not even
         // in the slot a test that did stop has freed.
         const at = path.join(dir, 'sig-twice'), tests = path.join(at, 'tests'), pidsFile = path.join(at, 'pids'), late = path.join(at, 'late-started');
+        // Each child that ignores Ctrl-C says so once its handler is set; the runner writes how long its own stop took.
+        const deaf = path.join(at, 'deaf'), grace = path.join(at, 'grace');
+        const ignores = `process.on('SIGINT', () => {}); require('fs').appendFileSync(process.argv[1], 'x'); setInterval(() => {}, 1000); setTimeout(() => process.exit(), 60000)`;
         fs.mkdirSync(tests, { recursive: true });
-        fs.writeFileSync(path.join(tests, 'a-deaf.test.js'), `process.on('SIGINT', () => {}); const c = require('child_process').spawn(process.execPath, ['-e', "process.on('SIGINT', () => {}); setInterval(() => {}, 1000); setTimeout(() => process.exit(), 60000)"], { stdio: 'inherit' });
+        fs.writeFileSync(path.join(tests, 'a-deaf.test.js'), `process.on('SIGINT', () => {}); const c = require('child_process').spawn(process.execPath, ['-e', "${ignores}", ${JSON.stringify(deaf)}], { stdio: 'inherit' });
 require('fs').writeFileSync(${JSON.stringify(pidsFile)}, process.pid + ' ' + c.pid); setInterval(() => {}, 1000); setTimeout(() => process.exit(), 60000);\n`);
         // b-stops ends at Ctrl-C, and leaves a child that ignores it and holds none of its output: that goes too.
         const leftFile = path.join(at, 'left-pid');
-        fs.writeFileSync(path.join(tests, 'b-stops.test.js'), `const c = require('child_process').spawn(process.execPath, ['-e', "process.on('SIGINT', () => {}); setInterval(() => {}, 1000); setTimeout(() => process.exit(), 60000)"], { stdio: 'ignore' });
+        fs.writeFileSync(path.join(tests, 'b-stops.test.js'), `const c = require('child_process').spawn(process.execPath, ['-e', "${ignores}", ${JSON.stringify(deaf)}], { stdio: 'ignore' });
 require('fs').writeFileSync(${JSON.stringify(leftFile)}, String(c.pid)); setInterval(() => {}, 1000); setTimeout(() => process.exit(), 60000);\n`);
         fs.writeFileSync(path.join(tests, 'c-late.test.js'), `require('fs').writeFileSync(${JSON.stringify(late)}, '1');\n`);
-        const runner = spawn(process.execPath, ['-e', `require(${runnerPath}).main({ dir: ${JSON.stringify(tests)}, argv: [], parallel: 2, timeoutMs: 600000, log: () => {} })`], { detached: true, stdio: 'ignore' });
+        const timed = `let first = 0; process.on('SIGINT', () => { first = first || performance.now(); });
+process.on('exit', () => require('fs').writeFileSync(${JSON.stringify(grace)}, String(Math.round(performance.now() - first))));`;
+        const runner = spawn(process.execPath, ['-e', `${timed}\nrequire(${runnerPath}).main({ dir: ${JSON.stringify(tests)}, argv: [], parallel: 2, timeoutMs: 600000, log: () => {} })`], { detached: true, stdio: 'ignore' });
         const ended = new Promise((ok) => runner.on('exit', (code, signal) => ok(code ?? signal)));
         assert.ok(await until(() => pidsIn(pidsFile).length === 2, 60000), 'twice: the test started');
         assert.ok(await until(() => pidsIn(leftFile).length === 1, 60000), 'twice: b-stops started beside it');
-        await new Promise((ok) => setTimeout(ok, 200));   // its child sets its handler
-        const stoppedAt = Date.now();
+        assert.ok(await until(() => fs.existsSync(deaf) && fs.readFileSync(deaf, 'utf8').length === 2, 60000), 'twice: both children set their handlers');
         process.kill(-runner.pid, 'SIGINT');
         await new Promise((ok) => setTimeout(ok, 500));
         process.kill(-runner.pid, 'SIGINT');
         assert.strictEqual(await ended, 130, 'twice: the runner ends 130');
-        const took = Date.now() - stoppedAt;
+        const took = Number(fs.readFileSync(grace, 'utf8'));   // by the runner's own clock, from the first Ctrl-C it got
         assert.ok(took >= 1900 && took < 5000, `twice: it gave the test its grace, once (${took} ms)`);
         await allGone({ all: () => [...pidsIn(pidsFile), ...pidsIn(leftFile)] }, 'a test that ignores Ctrl-C, and what one left');
         assert.ok(!fs.existsSync(late), 'twice: nothing new started while it stopped');

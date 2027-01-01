@@ -15,7 +15,9 @@ const serveCss = require('./helpers/serve-css');
 //     (defaultPrevented) draws nothing.
 // Skipped without Chrome.
 const assert = require('assert');
-const { eventually } = require('../browser-harness');   // a check retries until the page is there (5 s ceiling)
+const { eventually: retry } = require('../browser-harness');
+// A check retries until the page is there: what it waits for is the page, so the ceiling is wide (a busy machine).
+const eventually = (check) => retry(check, { timeout: 30000 });
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -66,7 +68,7 @@ const server = http.createServer((req, res) => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ov-back-'));
     const browser = await h.launch({ tmpDir });
     const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-    const until = async (p, expr, ms = 5000) => { const end = Date.now() + ms; for (;;) { let v = null; try { v = await p.evaluate(expr); } catch { v = null; } if (v || Date.now() > end) return v; await wait(50); } };
+    const until = async (p, expr, ms = 30000) => { const end = Date.now() + ms; for (;;) { let v = null; try { v = await p.evaluate(expr); } catch { v = null; } if (v || Date.now() > end) return v; await wait(50); } };
     try {
         const context = await browser.newContext();
         const p = await h.openPage(browser, context, { width: 390, height: 844, block: ['*openvibe.tools*', '*openvibe.media*', '*jsdelivr*'] });
@@ -77,18 +79,19 @@ const server = http.createServer((req, res) => {
         await p.evaluate(`document.getElementById('openvibe-burger').click(), true`);
         assert.ok(await until(p, `!!document.querySelector('.ovs.is-open .ovs-links')`), 'the menu opened');
         await p.evaluate(`[...document.querySelectorAll('.ovs-links .ovs-link')].find((a) => a.textContent === 'Other page').click(), true`);
-        assert.ok(await until(p, `location.pathname === '/other' && !!document.getElementById('openvibe-burger')`, 8000), 'the other page loaded');
+        assert.ok(await until(p, `location.pathname === '/other' && !!document.getElementById('openvibe-burger')`), 'the other page loaded');
         await p.evaluate(`history.back(), true`);
-        assert.ok(await until(p, `location.pathname === '/' && !!document.querySelector('.ovs.is-open')`, 8000), 'Back opens the menu again, not the page behind it');
+        assert.ok(await until(p, `location.pathname === '/' && !!document.querySelector('.ovs.is-open')`), 'Back opens the menu again, not the page behind it');
         assert.strictEqual(await p.evaluate(`!!(history.state && history.state.ovsMenu)`), true, 'on its own history entry');
         assert.strictEqual(await p.evaluate(`!!(history.state && history.state.ovsBack)`), false, 'and the mark is used up');
         // Closing it now leaves the page as it was (one Back, taken by the menu).
         await p.evaluate(`(document.querySelector('.ovs.is-open [data-close], .ovs.is-open .ovs-orb, .ovs.is-open .ovs-x') || { click() {} }).click(), true`);
-        assert.ok(await until(p, `!document.querySelector('.ovs.is-open')`, 3000), 'it closes');
+        assert.ok(await until(p, `!document.querySelector('.ovs.is-open')`), 'it closes');
         await eventually(async () => assert.strictEqual(await p.evaluate('location.pathname'), '/', 'still on the page it was left from'));
-        // Forward still leads to the page that was left to.
-        await p.evaluate(`history.forward(), true`);
-        assert.ok(await until(p, `location.pathname === '/other'`, 8000) || await until(p, `location.pathname === '/'`, 1000), 'Forward is not lost');
+        // Forward still leads on: to the page that was left to (a new document), or to the menu's own entry on this page (a
+        // popstate). Either is waited for as it happens; nothing happening is Forward lost.
+        await p.evaluate(`window.__forward = false; addEventListener('popstate', () => { window.__forward = true; }, { once: true }); history.forward(), true`);
+        assert.ok(await until(p, `location.pathname === '/other' || (window.__forward === true && location.pathname === '/')`), 'Forward is not lost');
 
         // A move in place (Boost): Back on the same page opens the menu again too.
         await p.goto(`${base}/`, { maxMs: 5000 });
@@ -96,9 +99,9 @@ const server = http.createServer((req, res) => {
         await p.evaluate(`document.getElementById('openvibe-burger').click(), true`);
         assert.ok(await until(p, `!!document.querySelector('.ovs.is-open .ovs-links')`), 'the menu opened');
         await p.evaluate(`[...document.querySelectorAll('.ovs-links .ovs-link')].find((a) => a.textContent === 'Camera').click(), true`);
-        assert.ok(await until(p, `location.pathname === '/camera' && !document.querySelector('.ovs.is-open')`, 3000), 'moved in place, the menu closed');
+        assert.ok(await until(p, `location.pathname === '/camera' && !document.querySelector('.ovs.is-open')`), 'moved in place, the menu closed');
         await p.evaluate(`history.back(), true`);
-        assert.ok(await until(p, `location.pathname === '/' && !!document.querySelector('.ovs.is-open')`, 5000), 'Back opens the menu again on the same page');
+        assert.ok(await until(p, `location.pathname === '/' && !!document.querySelector('.ovs.is-open')`), 'Back opens the menu again on the same page');
         await p.close();
         console.log('menu-back-chrome: Back to the menu after a page load and after an in-place move, its own entry, close and Forward');
     } finally {

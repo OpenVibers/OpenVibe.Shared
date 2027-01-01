@@ -87,12 +87,15 @@ const server = http.createServer((req, res) => {
     try {
         const p = await h.openPage(browser, await browser.newContext(), { width: 1280, height: 800 });
         await p.goto(`http://127.0.0.1:${server.address().port}/`, { maxMs: 6000 });
-        const until = async (expr) => { const end = Date.now() + 6000; while (Date.now() < end) { const v = await p.evaluate(expr); if (v) return v; await wait(40); } return false; };
+        const until = async (expr) => { const end = Date.now() + 30000; while (Date.now() < end) { const v = await p.evaluate(expr); if (v) return v; await wait(40); } return false; };
+        // A hover paints in the timeline's next animation frame: it is waited for (two frames drawn), not a time.
+        const hover = (at, type) => p.evaluate(`window.__hover(${at}, '${type}'); new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => ok(true))))`);
+        // A picture the browser asked for has arrived once the page has its timing entry (the server counted it before).
+        const landed = (file) => until(`performance.getEntriesByType('resource').some((e) => new URL(e.name).pathname === ${JSON.stringify(file)} && e.responseEnd > 0)`);
         assert.ok(await until(`!!window.tl`), 'the timeline mounts');
 
         // Hover at elapsed 5 min while playing: the s0 tile at 300000 (index 10 of 12 cols).
-        await p.evaluate(`window.__hover(${5 * MIN}, 'mouse')`);
-        await wait(400);
+        await hover(5 * MIN, 'mouse');
         let t = await p.evaluate(`window.__thumb()`);
         assert.ok(t.shown && !t.empty, 'the preview shows a frame, not the glyph');
         assert.ok(t.bg.includes('/frames/s0.webp'), `the sheet tile paints (bg=${t.bg})`);
@@ -101,37 +104,36 @@ const server = http.createServer((req, res) => {
         assert.ok(!hits['/frames/image'], 'no 640 px request while playing');
 
         // More hovers in the same sheet area (and one in the neighbour) load each sheet once.
-        await wait(200);
+        assert.ok(await landed('/frames/s0.webp'), 'the first hover loads its sheet');
         const s0AfterFirst = hits['/frames/s0.webp'] || 0;
         for (const e of [6 * MIN, 7 * MIN, 5 * MIN + 10000, 25 * MIN]) {
-            await p.evaluate(`window.__hover(${e}, 'mouse')`);
-            await wait(250);
+            await hover(e, 'mouse');
         }
+        assert.ok(await landed('/frames/s1.webp'), 'the neighbour sheet arrives');
+        await p.settle({ minMs: 0, quietMs: 300, maxMs: 30000 });   // and nothing more is on its way
         assert.ok((hits['/frames/s0.webp'] || 0) <= s0AfterFirst + 1, `s0 loaded once (${s0AfterFirst} -> ${hits['/frames/s0.webp']})`);
         assert.ok((hits['/frames/s1.webp'] || 0) >= 1 && (hits['/frames/s1.webp'] || 0) <= 2, `s1 preloaded once (${hits['/frames/s1.webp']})`);
 
         // A moment in the gap (19.5 min) shows the time on the quiet glyph, no frame.
-        await p.evaluate(`window.__hover(${19.5 * MIN}, 'mouse')`);
-        await wait(400);
+        await hover(19.5 * MIN, 'mouse');
         t = await p.evaluate(`window.__thumb()`);
         assert.ok(t.empty && t.shown, 'the gap shows the glyph with the time');
 
         // Paused: the 640 px still at the resolved frame (hover 310000 -> tile 300000).
-        await p.evaluate(`window.__paused = true; window.__hover(${310000}, 'mouse')`);
-        await wait(400);
+        await p.evaluate('window.__paused = true');
+        await hover(310000, 'mouse');
         t = await p.evaluate(`window.__thumb()`);
         assert.ok(t.bg.includes('/frames/image?at_ms=300000'), `the paused still is the 640 px frame (${t.bg})`);
         assert.strictEqual(t.size, 'cover', 'the still covers the preview box');
 
         // Near the live edge while playing: the recent frame beats the sheet tile.
-        await p.evaluate(`window.__paused = false; window.__hover(${2512000}, 'mouse')`);
-        await wait(400);
+        await p.evaluate('window.__paused = false');
+        await hover(2512000, 'mouse');
         t = await p.evaluate(`window.__thumb()`);
         assert.ok(t.bg.includes('/frames/recent.webp'), `the recent frame paints near the edge (${t.bg})`);
 
         // Touch scrub: pointer down + move shows the preview above the thumb.
-        await p.evaluate(`window.__scrub(${30 * MIN})`);
-        await wait(400);
+        await p.evaluate(`window.__scrub(${30 * MIN}); new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => ok(true))))`);
         t = await p.evaluate(`window.__thumb()`);
         assert.ok(t.shown && !t.empty && t.bg.includes('/frames/s1.webp'), `touch scrub previews the tile (${t.bg})`);
 
