@@ -282,8 +282,10 @@
         const head = element(doc, 'div', undefined, 'ovu-head');
         const live = person.live && person.live.now === true;
         const face = element(doc, 'span', undefined, `ovu-face${live ? ' is-live' : ''}`);
-        if (avatar) { const img = doc.createElement('img'); img.src = avatar; img.alt = ''; img.decoding = 'async'; img.addEventListener('error', () => { img.remove(); face.textContent = person.username[0].toUpperCase(); }); face.appendChild(img); }
-        else face.textContent = person.username[0].toUpperCase();
+        // Item 124: or their name's drawing, living at this size, where the page has faces 'names' (navbar.js OV.face).
+        const drawn = (broken) => root.OV && typeof root.OV.face === 'function' && root.OV.face(face, person, 76, broken);
+        if (avatar) { const img = doc.createElement('img'); img.src = avatar; img.alt = ''; img.decoding = 'async'; img.addEventListener('error', () => { img.remove(); face.textContent = person.username[0].toUpperCase(); drawn(true); }); face.appendChild(img); }
+        else { face.textContent = person.username[0].toUpperCase(); drawn(false); }
         const names = element(doc, 'div', undefined, 'ovu-names');
         // §Z.3: the name wears its effect, hat and badge. The name text sits in its own span, so the hat stands beside
         // the name (not on a line of its own) and the heading keeps its own block.

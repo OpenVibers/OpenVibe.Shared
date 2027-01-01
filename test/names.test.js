@@ -188,13 +188,13 @@ const args = { site: 'music', at: '2026-04-09T06:30:00Z', seed: 'browser-seed-1'
 assert.deepStrictEqual(JSON.parse(JSON.stringify(win.OVNames.deal(args))), JSON.parse(JSON.stringify(N.deal(args))), 'same seed, same names in a browser');
 assert.deepStrictEqual(JSON.parse(JSON.stringify(win.OVNames.read('VelvetComet'))), JSON.parse(JSON.stringify(N.read('VelvetComet'))));
 
-// Served, exported, and loaded by nobody yet: no site's first page grows.
+// Served and exported; loaded late by faces.js alone, when a face to draw is on the screen: no site's first page grows.
 const files = require('../files');
 const pkg = require('../package.json');
 assert.ok(files.BROWSER.includes('names.js'), 'served at /shared/names.js');
 assert.strictEqual(pkg.exports['./names'], './names.js');
 // name-art.js draws from the words (it is itself loaded by no page yet, test/name-art.test.js).
-for (const f of files.BROWSER.filter((x) => x !== 'names.js' && x !== 'name-art.js')) {
+for (const f of files.BROWSER.filter((x) => !['names.js', 'name-art.js', 'faces.js'].includes(x))) {
     assert.ok(!/['"/]names\.js/.test(fs.readFileSync(path.join(__dirname, '..', f), 'utf8')), `${f} does not load names.js`);
 }
 console.log('  ✓ the same in a browser; served and exported, loaded by no page yet');

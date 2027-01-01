@@ -6,7 +6,8 @@
  * is dealt. A full-bleed tile (cut round or as a rounded square): a deep ground in the name's colour, one soft light from
  * the upper left, the figure large with a shadow or a glow under it, three tones and a light edge, and the material seen
  * at once (glass you see through, paper folded with a cut edge, neon tubes on a dark ground, ember lit from inside …).
- * A name that is not ours (alex) gets a figure, colour and material from its letters, always the same ones.
+ * A name that is not ours (alex) gets a figure, colour and material from its letters, always the same ones; its figure is
+ * one of DEALT, never one that could be read as a remark about the person.
  *
  *   const { art, mount } = require('openvibe-shared/name-art');   // a page: /shared/names.js, then /shared/name-art.js
  *   art('VelvetComet', { size: 160 })       // → '<svg …>': moves with the first word (transforms and opacity only)
@@ -279,6 +280,20 @@
         pinwheel: { o: [50, 44, 30, 90, 1], a: ['spin', 50, 40], p: ['D M48 40h4v50h-4Z', '^B M50 40L50 12Q74.1 23.1 70.2 40Z', '^L M50 40L78 40Q66.9 64.1 50 60.2Z', '^A M50 40L50 68Q25.9 56.9 29.8 40Z', '^D M50 40L22 40Q33.1 15.9 50 19.8Z', '^k M47 40a3 3 0 1 0 6 0a3 3 0 1 0-6 0Z'] },
     };
 
+    // The figures a name that is not ours is dealt from its letters (12-31, twenty real names looked at side by side). A
+    // figure that could be read as a remark about the person (their looks, size, pace or temper, a slur, a rude word, a
+    // cause or a side) is drawn only for a name that chose it (a name of two of our words): bear, whale, horse, sheep,
+    // rooster, frog, bat, snail, turtle, lizard, crab, mouse, octopus, badger, parrot, pelican, toucan, hedgehog, cactus, fish,
+    // fox, wolf, squirrel, toast, lemon, carrot, olive, pumpkin, mushroom, joystick, bullhorn, magnet, trophy, flag, dice,
+    // robot (a person is not a bot), balloon, snowflake, waffle, teapot, flame, rainbow, pencil, crayon, trumpet, fiddle,
+    // harp and wheel are never dealt.
+    const DEALT = Object.freeze(('comet lantern cat duck tree cup house rocket owl seal deer bee rabbit moth penguin bell clock gem planet star '
+        + 'cloud wave peak leaf flower spark lamp boat kite anchor compass feather acorn book bubble island cube sprout shell drum note beacon '
+        + 'gear palette umbrella camera guitar record chip medal cookie apple moon sun drop mic pixel portal tiger panda otter llama dolphin '
+        + 'seahorse beetle firework sparkler confetti firefly sunset candle campfire snowman mitten igloo sled pinecone tulip clover ladybug '
+        + 'starfish flamingo popsicle bolt radio ticket piano domino puzzle envelope phone smiley frame brush screen clapper reel popcorn '
+        + 'scroll inkwell laptop globe map tent crown pinwheel').split(' '));
+
     let count = 0;
     const cleanId = (id) => { const s = String(id == null ? '' : id).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40); return s && (/^[A-Za-z]/.test(s) ? s : 'na' + s); };
 
@@ -290,8 +305,8 @@
             const { colour, material, motion } = read.first;
             return { figure: read.second.figure, colour, material, motion, detail: read.second.detail, beat: hash(read.first.word.toLowerCase()), ours: true };
         }
-        const N = NAMES(), key = s.trim().toLowerCase(), h = hash('art:' + key), figs = Object.keys(FIG);
-        return { figure: figs[h % figs.length], colour: N.COLOURS[(h >>> 7) % N.COLOURS.length], material: N.MATERIALS[(h >>> 11) % N.MATERIALS.length],
+        const N = NAMES(), key = s.trim().toLowerCase(), h = hash('art:' + key);
+        return { figure: DEALT[h % DEALT.length], colour: N.COLOURS[(h >>> 7) % N.COLOURS.length], material: N.MATERIALS[(h >>> 11) % N.MATERIALS.length],
             motion: N.MOTIONS[(h >>> 15) % N.MOTIONS.length], detail: (h >>> 19) % 8, beat: hash(key), ours: false };
     }
 
@@ -499,7 +514,7 @@
         };
     }
 
-    const api = { art, mount, look, FIGURES: Object.freeze(Object.keys(FIG)), MOST };
+    const api = { art, mount, look, FIGURES: Object.freeze(Object.keys(FIG)), DEALT, MOST };
     if (root) root.OVNameArt = api;
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : null);
