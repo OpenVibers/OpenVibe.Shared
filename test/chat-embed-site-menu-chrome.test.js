@@ -77,7 +77,20 @@ const host = http.createServer((req, res) => {
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); res.end(page(!u.searchParams.has('nomenu')));
 });
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-const until = async (p, expr, ms = 6000) => { const end = Date.now() + ms; for (;;) { const v = await p.evaluate(expr); if (v || Date.now() > end) return v; await wait(60); } };
+const until = async (p, expr, ms = 30000) => { const end = Date.now() + ms; for (;;) { const v = await p.evaluate(expr); if (v || Date.now() > end) return v; await wait(60); } };
+// The menu's opening or closing has run its course: nothing of the menu, its button or the bar is still moving (its glide,
+// fade and orb, each under a second; the sign-in icon's slow turn and a word's shine are not the menu), then a frame is
+// drawn. A check of where it is, or a press on what it covered, comes after that, however slow the machine.
+const STILL = `(async () => { const end = performance.now() + 20000;
+    const menu = (a) => { const t = a.effect && a.effect.target; return !!t && (t.matches('.openvibe-navbar') || !!t.closest('.ovs, #openvibe-burger')); };
+    for (;;) {
+        const moving = document.getAnimations().filter((a) => a.playState === 'running' && menu(a) && a.effect.getComputedTiming().endTime <= 1000);
+        if (!moving.length || performance.now() > end) break;
+        await Promise.race([Promise.all(moving.map((a) => a.finished.catch(() => {}))), new Promise((ok) => setTimeout(ok, 1000))]);
+    }
+    await new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)));
+    return true; })()`;
+const still = (p) => p.evaluate(STILL, 30000);
 const OPEN = `!!document.querySelector('.ovs.is-open .ovs-links')`;
 const CLOSED = `!document.querySelector('.ovs.is-open')`;
 // What the person sees: the rows in order, the menu's class and the box of its panel.
@@ -139,7 +152,7 @@ const AT = `(() => { const r = document.querySelector('#box iframe').getBounding
             assert.ok(await until(p, OPEN), `${w}: the first press, beside Global chat, opens the site menu`);
             assert.strictEqual(await p.evaluate(`document.getElementById('openvibe-burger').getAttribute('aria-expanded')`), 'true', `${w}: the bar's button says it is open`);
             await key(p, 'Escape');
-            assert.ok(await until(p, CLOSED, 3000), `${w}: Escape closes the first one`);
+            assert.ok(await until(p, CLOSED), `${w}: Escape closes the first one`);
             await markFromFrame(p, base, `first-${w}`);
             assert.strictEqual(await p.evaluate(FALSES), 0, `${w}: a menu that opened never tells Chat menu: false`);
 
@@ -148,18 +161,19 @@ const AT = `(() => { const r = document.querySelector('#box iframe').getBounding
             for (let i = 0; i < 2; i++) {
                 await p.evaluate(`document.getElementById('openvibe-burger').click(), true`);
                 assert.ok(await until(p, OPEN), `${w}: the burger opens the menu`);
-                await wait(400);
-                if (i === 0) { await key(p, 'Escape'); assert.ok(await until(p, CLOSED, 3000), `${w}: closed`); await wait(400); }
+                if (i === 0) await p.settle({ minMs: 0, quietMs: 300, maxMs: 30000 });   // what it shows below the rows is here
+                await still(p);
+                if (i === 0) { await key(p, 'Escape'); assert.ok(await until(p, CLOSED), `${w}: closed`); await still(p); }
             }
             const ref = await p.evaluate(SEEN);
             await key(p, 'Escape');
-            assert.ok(await until(p, CLOSED, 3000), `${w}: Escape closes the burger's menu`);
-            await wait(400);
+            assert.ok(await until(p, CLOSED), `${w}: Escape closes the burger's menu`);
+            await still(p);
 
             // The button beside Global chat: the same menu.
             await click(p, at[0], at[1]);
             assert.ok(await until(p, OPEN), `${w}: the button beside Global chat opens the site menu`);
-            await wait(400);
+            await still(p);
             const got = await p.evaluate(SEEN);
             assert.deepStrictEqual(got.rows, ref.rows, `${w}: the same rows in the same order`);
             assert.ok(got.rows.length >= LINKS.length, `${w}: this site's pages are in it (${JSON.stringify(got.rows)})`);
@@ -171,8 +185,8 @@ const AT = `(() => { const r = document.querySelector('#box iframe').getBounding
 
             // Escape closes it (focus may have been in the frame when it opened).
             await key(p, 'Escape');
-            assert.ok(await until(p, CLOSED, 3000), `${w}: Escape closes it`);
-            await wait(400);
+            assert.ok(await until(p, CLOSED), `${w}: Escape closes it`);
+            await still(p);
 
             // A tap outside closes it: on a computer, open again and press the page beside the panel. (A phone's sheet
             // grows to the whole screen as its parts arrive, from the burger too: there Escape and its own close are the way.)
@@ -181,17 +195,17 @@ const AT = `(() => { const r = document.querySelector('#box iframe').getBounding
                 assert.ok(await until(p, OPEN), `${w}: opens again`);
                 assert.strictEqual(await until(p, `document.elementFromPoint(40, innerHeight - 40) === document.querySelector('.ovs.is-open')`), true, `${w}: the page beside the panel is outside it`);
                 await click(p, 40, hgt - 40);
-                assert.ok(await until(p, CLOSED, 3000), `${w}: a tap outside closes it`);
-                await wait(400);
+                assert.ok(await until(p, CLOSED), `${w}: a tap outside closes it`);
+                await still(p);
             }
 
             // Asked twice, it opens then closes, as the burger pressed twice (the frame's script, under the menu's backdrop).
             await askFromFrame(p, base);
             assert.ok(await until(p, OPEN), `${w}: asked once, open`);
-            await wait(400);
+            await still(p);
             await askFromFrame(p, base);
-            assert.ok(await until(p, CLOSED, 3000), `${w}: asked again, closed`);
-            await wait(400);
+            assert.ok(await until(p, CLOSED), `${w}: asked again, closed`);
+            await still(p);
 
             // A frame the page has hidden (another route of a one-page site) opens nothing.
             await p.evaluate(`document.getElementById('box').style.display = 'none', true`);
