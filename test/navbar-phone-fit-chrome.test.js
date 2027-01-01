@@ -53,7 +53,7 @@ const MEASURE = `(() => {
     const all = [...bar.querySelectorAll('.ovnav-chip--all .ovnav-chip-mini')];
     const minis = all.filter((m) => getComputedStyle(m).opacity === '1').length + ' of ' + all.length;
     const menu = bar.querySelector('#openvibe-burger');
-    const orbMenu = !!(menu && menu.classList.contains('ovnav-orb') && menu.querySelectorAll('.ovmb .ovmb-p').length === 4 && !!menu.querySelector('.ovmb-x') && !menu.querySelector('span'));
+    const orbMenu = !!(menu && menu.classList.contains('ovnav-orb') && menu.querySelectorAll('.ovmb .ovmb-r').length === 5 && menu.querySelectorAll('.ovmb-v').length === 2 && !menu.querySelector('span'));
     const blocked = [...bar.querySelectorAll('button,a')].filter(vis).filter(b => {
         const r = b.getBoundingClientRect();
         return r.height && !b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
@@ -88,7 +88,7 @@ const MEASURE = `(() => {
                 // One menu button on a phone (4.137.0, the owner: "these buttons do the same shit"): the burger opens the
                 // OpenVibe menu, and the orb that opened the same menu steps aside.
                 assert.ok(v.parts.some(([k]) => k === 'menu'), `${at}: the menu button is there`);
-                // …and it is the orb, the network's own nine dots with its ripple and turn, not three lines (4.148.0, the
+                // …and it is the menu's own drawing (the open O of its five tabs and a V), not three lines (4.148.0, the
                 // owner: "replace the hamburger with that button").
                 assert.ok(v.orbMenu, `${at}: the menu button draws the orb, not a burger`);
                 // Nothing in the bar (a tap area included) pushes the page past the screen (4.148.0: the orb's reached 6 px past it).

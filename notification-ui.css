@@ -48,6 +48,10 @@
             .ovn-glyph svg { width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
             .ovn-glyph.ovn-avatar { border-radius: 50%; background: var(--bg-tertiary, #2a2b33); }
             .ovn-glyph.ovn-avatar img { width: 44px; height: 44px; border-radius: 50%; object-fit: cover; display: block; }
+            /* Item 124: a person's letter until the drawing of their name is here; the drawing keeps its own lines. */
+            .ovn-glyph .ovn-face { width: 100%; height: 100%; border-radius: 50%; overflow: hidden; display: grid; place-items: center;
+                font-size: 18px; font-weight: 700; color: var(--text-secondary, #b0b0b8); }
+            .ovn-glyph .ovn-face svg { all: initial; }
             .ovn-glyph .ovn-badge { position: absolute; right: -3px; bottom: -3px; width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center;
                 background: var(--ovn-tone, var(--accent, #3b82f6)); color: var(--bg-elevated, var(--bg-card, #1f2129)); box-shadow: 0 0 0 2px var(--bg-elevated, var(--bg-card, #1f2129)); }
             .ovn-glyph .ovn-badge svg { width: 11px; height: 11px; stroke-width: 2.4; }
