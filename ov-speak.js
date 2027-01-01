@@ -18,7 +18,9 @@
  *   OpenVibeSpeak.save(partial)         → the prefs, saved (and an 'ov-speak-prefs' event on window)
  *   OpenVibeSpeak.configure({ base, headers, machine })   where the Frame is, how to sign a request, own computer on
  *   OpenVibeSpeak.machine()             → Promise<{ name, voices } | null>: the person's computer, when it can read
- *   OpenVibeSpeak.say(text, { who })    queue words (markdown, code and links made speakable; `who` read first)
+ *   OpenVibeSpeak.say(text, { who, headers })   queue words (markdown, code and links made speakable; `who` read
+ *                                       first; `headers`, the sign-in they arrived under, read only as that person;
+ *                                       the sign-in now when not given)
  *   OpenVibeSpeak.stop()                stop and empty the queue
  *   OpenVibeSpeak.speaking()            is it reading now
  *   OpenVibeSpeak.on(fn)                fn({ speaking, error }) on every change; returns an off()
@@ -67,6 +69,24 @@
     }
     function configure(o) { cfg = { ...cfg, ...(o || {}) }; cfg.machine = cfg.machine === true; }
     const signed = () => (typeof cfg.headers === 'function' ? cfg.headers() : cfg.headers || {}) || {};
+    // Whose words these are: the sign-in a request carries. Words are read for the person signed in
+    // when they were queued, and only while that person is still the one signed in. The person is the token's account:
+    // its subject_id (the usr_… person a Network token names, as ov-composer.js reads it) first, else its sub or id, so
+    // a token renewed mid-answer (the navbar refreshes it at expiry) goes on reading as them, and another account never
+    // does, even where two accounts' tokens share a sub; a token that names no one is compared whole.
+    const auth = (h) => { const k = Object.keys(h || {}).find((x) => x.toLowerCase() === 'authorization'); return k && typeof h[k] === 'string' ? h[k].trim() : ''; };
+    const claim = (v) => (typeof v === 'string' && v.trim() ? v.trim() : typeof v === 'number' && Number.isFinite(v) ? String(v) : '');
+    const signer = (h = signed()) => {
+        const a = auth(h);
+        try {
+            const p = JSON.parse(atob(a.replace(/^Bearer\s+/i, '').split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+            if (p && claim(p.subject_id)) return `s:${claim(p.subject_id)}`;
+            if (p && claim(p.sub || p.id)) return `u:${claim(p.sub || p.id)}`;
+        } catch { /* not a JWT */ }
+        return a;
+    };
+    const signedIn = (h) => auth(h) !== '';
+    const SWITCHED = 'The sign-in changed: reading stopped';
 
     // The person's own computer, as the Frame says it is now: { name, voices: [{ id, name, line }] } or null. Asked once
     // at a time; an answer for another Frame or another sign-in (the account changed while it waited) is null, and so is
@@ -81,7 +101,8 @@
         return { name, voices };
     }
     function machine() {
-        if (!cfg.machine || !cfg.base) return Promise.resolve(null);
+        // Signed out: nothing is asked (the Frame would only say no), and the choice stays hidden.
+        if (!cfg.machine || !cfg.base || !signedIn(signed())) return Promise.resolve(null);
         const key = `${cfg.base}\n${JSON.stringify(signed())}`;
         if (asking && asking.key === key) return asking.job;
         const mine = { key };
@@ -144,14 +165,19 @@
             setTimeout(end, Math.max(4000, piece.length * 120 / p.rate));
         });
     }
-    async function fetchVoice(piece, p) {
+    async function fetchVoice(piece, p, as) {
         const own = p.engine === 'machine';
         if (!cfg.base) throw new Error(own ? 'Your computer\'s voice needs the Frame' : 'OpenVibe voices need the Frame');
         // Checked again before every piece: a page that has not turned it on never sends words to a computer.
         if (own && !cfg.machine) throw new Error('Your computer\'s voice is not on here: choose another voice');
+        // And signed in, as the person the words were queued for: signed out, nothing is sent; another sign-in since
+        // (an account switched mid-answer) never gets the rest of the last person's words, on their computer or their bill.
+        const h = signed();
+        if (!signedIn(h)) throw new Error(own ? 'Sign in to use your computer\'s voice' : 'Sign in to hear OpenVibe voices');
+        if (signer(h) !== as) throw new Error(SWITCHED);
         const r = await fetch(`${cfg.base}${own ? '/speech/machine' : '/speech'}`, {
             method: 'POST', credentials: 'omit',
-            headers: { 'Content-Type': 'application/json', Accept: 'audio/mpeg', ...signed() },
+            headers: { 'Content-Type': 'application/json', Accept: 'audio/mpeg', ...h },
             body: JSON.stringify({ text: piece, voice: own ? text(p.voice, 80) : p.voice && VOICES.some((x) => x.id === p.voice) ? p.voice : VOICES[0].id, speed: p.rate }),
         });
         if (!r.ok) {
@@ -178,38 +204,55 @@
         const ticket = stopped;
         try {
             while (queue.length && ticket === stopped) {
-                const { text } = queue.shift();
+                const { text, as } = queue.shift();
                 const p = prefs();
                 const parts = pieces(text);
                 if (p.engine === 'openvibe' || p.engine === 'machine') {
                     // The next piece is fetched while this one plays: no gap between sentences.
-                    let next = parts.length ? fetchVoice(parts[0], p) : null;
+                    let next = parts.length ? fetchVoice(parts[0], p, as) : null;
                     for (let i = 0; i < parts.length && ticket === stopped; i++) {
                         const url = await next;
+                        // Another sign-in while this piece was on its way: it is not played to them.
+                        if (signer() !== as) { URL.revokeObjectURL(url); throw new Error(SWITCHED); }
                         // Stopped, or another voice chosen, while this piece was on its way: no further piece is sent
                         // (to the paid voice or to the computer left behind).
-                        next = i + 1 < parts.length && ticket === stopped ? fetchVoice(parts[i + 1], p) : null;
+                        next = i + 1 < parts.length && ticket === stopped ? fetchVoice(parts[i + 1], p, as) : null;
                         await play(url, ticket);
                     }
                     if (next) next.then((u) => URL.revokeObjectURL(u), () => {});
                 } else if (deviceOk()) {
-                    for (const piece of parts) { if (ticket !== stopped) break; await sayDevice(piece, p, ticket); }
+                    for (const piece of parts) {
+                        if (ticket !== stopped) break;
+                        if (signer() !== as) throw new Error(SWITCHED);
+                        await sayDevice(piece, p, ticket);
+                    }
                 } else throw new Error('This browser cannot read aloud: choose OpenVibe voices');
             }
         } catch (err) {
             // A late failure of a reading already stopped (Stop, Try it, another voice) is not said, and does not empty
             // the queue the reading after it now owns.
-            if (ticket === stopped) { lastError = (err && err.message) || 'Reading aloud stopped'; queue.length = 0; }
+            // Another sign-in: the last person's words go, and words queued since for the person signed in now stay
+            // theirs and are read next (as them); any other failure empties the queue.
+            if (ticket === stopped) {
+                lastError = (err && err.message) || 'Reading aloud stopped';
+                const now = err && err.message === SWITCHED ? signer() : null;
+                const keep = now === null ? [] : queue.filter((q) => q.as === now);
+                queue.length = 0;
+                queue.push(...keep);
+            }
         } finally {
             // stop() already said it ended; a newer reading may be on now, and stays "speaking" (its Stop still works).
-            if (ticket === stopped) { busy = false; tell(); }
+            if (ticket === stopped) { busy = false; tell(); if (queue.length) pump(); }
         }
     }
 
-    function say(text, { who = '' } = {}) {
+    function say(text, { who = '', headers } = {}) {
         const words = speakable(text);
         if (!words) return;
-        queue.push({ text: who ? `${who}: ${words}` : words });
+        // Whose words: the sign-in they arrived under when the caller says so (an answer that finished before this file
+        // loaded, or before a switch), so a sign-in since never has them sent or read as its own.
+        const h = typeof headers === 'function' ? headers() : headers;
+        queue.push({ text: who ? `${who}: ${words}` : words, as: signer(h && typeof h === 'object' ? h : signed()) });
         pump();
     }
     function stop() {

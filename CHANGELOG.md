@@ -1,5 +1,12 @@
 # Changelog
 
+## 4.598.0 — 2027-01-01
+
+- The menu's Chat opens at the list, not in an old conversation (#1514)
+- RobotStreamer support is removed (#1515)
+- Tests wait for what they look for, not for a second on the clock (#1513)
+- Privacy and money pages: plain and kind words (#1516)
+
 ## 4.597.0 — 2026-12-31
 
 - In openvibe-shared, make ov-chat-embed.js (#1474)
