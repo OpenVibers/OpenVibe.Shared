@@ -4,7 +4,7 @@
 // navbar.css, with a wave under a hand (ovmb-wave). The new drawing (four doors, 2026-12-26) dropped those rules, and
 // that mark turned into black blocks on a dark page (SVG's own black, no stroke) whose wave named nothing. In a real
 // Chrome: the old parts are painted in the text colour as before, the wave is there, Motion off stops it, and the new
-// drawing is as it was.
+// drawing (the open O and the V, 2026-12-31) has its tabs' colours.
 const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
@@ -34,7 +34,7 @@ const server = http.createServer((req, res) => {
     try {
         const p = await h.openPage(browser, await browser.newContext(), { width: 800, height: 600 });
         await p.goto(`http://127.0.0.1:${server.address().port}/`, { maxMs: 3000, minMs: 50, quietMs: 50 }).catch(() => {});
-        await h.eventually(async () => assert.ok(await p.evaluate(`!!document.querySelector('#now .ovmb-p') && [...document.styleSheets].some((s) => (s.href || '').endsWith('/navbar.css'))`)));
+        await h.eventually(async () => assert.ok(await p.evaluate(`!!document.querySelector('#now .ovmb-r') && [...document.styleSheets].some((s) => (s.href || '').endsWith('/navbar.css'))`)));
         const paint = (sel) => p.evaluate(`[...document.querySelectorAll(${JSON.stringify(sel)})].map((x) => { const s = getComputedStyle(x); return { fill: s.fill, stroke: s.stroke, width: s.strokeWidth, opacity: s.opacity, animation: s.animationName }; })`);
 
         const [bar] = await paint('.ovnet-switch .ovmb-bar'), [dot] = await paint('.ovnet-switch .ovmb-dot'), apps = await paint('.ovnet-switch .ovmb-app');
@@ -48,8 +48,14 @@ const server = http.createServer((req, res) => {
         await p.evaluate(`document.documentElement.setAttribute('data-ov-motion', 'off'); 1`);
         assert.deepStrictEqual(await p.evaluate(`document.querySelector('.ovnet-switch .ovmb-bar').getAnimations().length`), 0, 'Motion off: it stands');
 
-        const now = await paint('#now .ovmb-p');
-        assert.ok(now.length === 4 && now.slice(0, 3).every((x) => x.fill === INK), `the new drawing is painted as before (${JSON.stringify(now)})`);
+        // The drawing of now: five pieces, five colours (the menu's tabs), and a V of two strokes in the text colour.
+        const ring = await paint('#now .ovmb-r'), vee = await paint('#now .ovmb-v');
+        assert.ok(ring.length === 5 && new Set(ring.map((x) => x.fill)).size === 5 && ring.every((x) => x.fill === x.stroke), `five tabs in five colours (${JSON.stringify(ring)})`);
+        assert.ok(vee.length === 2 && vee.every((x) => x.stroke === INK && x.fill === 'none'), `the V in the text colour (${JSON.stringify(vee)})`);
+        // A page kept from before it (four doors, 12-26): in the text colour, its close mark out of sight until it is open.
+        await p.evaluate(`document.getElementById('now').innerHTML = '<svg class="ovmb" viewBox="0 0 24 24" width="22"><g class="ovmb-g"><g class="ovmb-p ovmb-p0"><rect width="8" height="8"/></g></g><g class="ovmb-x"><path d="M6 6l9 9"/></g></svg>'; 1`);
+        const [door] = await paint('#now .ovmb-p'), [mark] = await paint('#now .ovmb-x');
+        assert.ok(door.fill === INK && mark.opacity === '0', `the drawing before it keeps its look (${JSON.stringify([door, mark])})`);
         console.log('navbar-orb-printed-chrome: a mark a page printed keeps its look and its wave');
     } finally { await browser.close(); server.close(); }
 })().catch((err) => { console.error(err); process.exit(1); });
