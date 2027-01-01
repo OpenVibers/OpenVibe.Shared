@@ -2,7 +2,7 @@
 // The same drawn face in every place (item 124, after faces.js): where a page has faces 'names', somebody without a
 // picture wears the drawing of their name in the navbar (the account button, the account menu, the switcher), in a
 // comment's header, in the composer's own line and on a notice that names them. Every place asks the one function
-// (navbar.js OV.face; faces.js decides who draws), and with 'letters' (the default) nothing changes.
+// (navbar.js OV.face; faces.js decides who draws), and with 'letters' nothing changes.
 //   - navbar.js: an account the session says has no picture is drawn; one with a picture is drawn only when it breaks;
 //     a first-paint hint (which cannot say) never is; a broken /avatar/<name> anywhere on the page is drawn too; the
 //     sheet the button opens (ov-home.js meRow) asks the same;
@@ -180,7 +180,8 @@ function page(faces) {
     assert.match(read('thread-inline.css'), /\.ovc-comment header \.ovc-face \{[^}]*width: 32px; height: 32px;[^}]*border-radius: 50%/, "the drawing takes the picture's place and size");
     const shell = require('../shell');
     assert.match(shell.page({ name: 'video', service: 'video', navbar: { faces: 'names' } }), /<html lang="en" data-ov-service="video" data-ov-faces="names">/, 'shell.js writes the setting from the first paint');
-    assert.doesNotMatch(shell.page({ name: 'video' }), /data-ov-faces/, 'letters: nothing');
+    assert.doesNotMatch(shell.page({ name: 'video' }), /data-ov-faces/, 'without a word: nothing, the library decides');
+    assert.match(shell.page({ name: 'video', service: 'video', navbar: { faces: 'letters' } }), /<html lang="en" data-ov-service="video" data-ov-faces="letters"/, 'a page may keep its letters');
     console.log('  ✓ thread.js draws the author the data says has no picture; shell.js writes html[data-ov-faces]');
     // The server draws the signed-in bar where there is no document at all (frame.js finishedNav): a process of its own.
     for (const faces of ['letters', 'names']) {

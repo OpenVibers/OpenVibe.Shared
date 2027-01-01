@@ -115,7 +115,8 @@ function scripts(o = {}) {
  *   navbar, features, routes, versions   the runtime boot (see `scripts`)
  *                       navbar.faces 'names' is written to <html data-ov-faces> from the first paint (item 124), so CSS and
  *                       a box the server drew (openvibe-shared/faces svg(), data-ov-face="<name>" data-ov-face-drawn) agree
- *                       with the bar before it wakes; 'letters' (the default) writes nothing
+ *                       with the bar before it wakes; without a word nothing is written ('names' is the
+ *                       library's default since 4.599.0), 'letters' keeps the letters on that page
  *   fold                false: no ov-fold-first.js in the head, so nothing on the page is folded (docs/fold.md)
  */
 // Most sites name their service on the navbar and footer configs rather than on the page itself.
@@ -205,7 +206,7 @@ function page(o = {}) {
     return [
         '<!doctype html>',
         // data-ov-service: which site this is, so theme-loader.js can ask for the person's theme for this site (4.43.0).
-        `<html lang="${esc(o.lang || 'en')}"${siteId(o) ? ` data-ov-service="${siteId(o)}"` : ''}${navbar.faces === 'names' ? ' data-ov-faces="names"' : ''}>`,
+        `<html lang="${esc(o.lang || 'en')}"${siteId(o) ? ` data-ov-service="${siteId(o)}"` : ''}${navbar.faces === 'names' || navbar.faces === 'letters' ? ` data-ov-faces="${navbar.faces}"` : ''}>`,
         '<head>',
         '<meta charset="utf-8">',
         '<meta name="viewport" content="width=device-width, initial-scale=1">',

@@ -105,7 +105,7 @@
         brand: null, brandName: null, brandIcon: null, compact: 'auto',
         links: null, menu: null, recent: true,
         history: null, silentLogin: null, fedcm: 'optional', fedcmLogin: null,   // README.md, "The navbar"
-        faces: 'letters',   // 'names': somebody without a picture wears their name's drawing (faces.js); every site at once
+        faces: 'names',     // 'names': somebody without a picture wears their name's drawing (faces.js); every site at once
     };
     const _runtimeMenu = { before: [], after: [] };
     let _own = [];   // the You tab's small items
@@ -3721,7 +3721,7 @@
             Object.assign(_config, opts);
             // A server-drawn page's own data-ov-faces stands; else the setting, for faces.js and the page's CSS.
             const de = document.documentElement;
-            if (de && de.hasAttribute && !de.hasAttribute('data-ov-faces')) de.setAttribute('data-ov-faces', _config.faces === 'names' ? 'names' : 'letters');
+            if (de && de.hasAttribute && !de.hasAttribute('data-ov-faces')) de.setAttribute('data-ov-faces', _config.faces === 'letters' ? 'letters' : 'names');
             // Balances and Messages on every site unless it says false or brings its own (4.130.0).
             if (opts.wallet === undefined) _config.wallet = true;
             if (opts.messages === undefined) _config.messages = { __default: true };
