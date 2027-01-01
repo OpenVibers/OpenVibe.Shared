@@ -1419,21 +1419,20 @@
         try { const sc = document.createElement('script'); sc.id = 'ov-slots-loader'; sc.src = siblingV('nav-slots.js'); sc.async = true; sc.onload = () => paintSlots(); document.head.appendChild(sc); } catch { /* */ }
     }
 
-    // The OpenVibe menu's button (2026-12-26, the owner: "it is time to completely remake / redesign the icon … that menu is
-    // completely different now … make a better one now with improved animations and effects considering our powerful cross
-    // site multipurpose shared menu"): the menu's four doors, one shape each. A tile (the apps), a face (you), a bubble
-    // (chat) and a spark (Vibe, lit). Under the pointer they trade places round the middle, each staying upright; open, they
-    // run together in the middle and the close mark turns out of them, so the button that opens the menu is, in the same
-    // place, the one that closes it (rule opens-it-closes-it). One drawing for the bar, the menu's sheet and the Dock's
-    // (root.OpenVibeOrb); its styles are in navbar.css (.ovmb).
-    const ORB_PARTS = '<g class="ovmb-g">'
-        + '<g class="ovmb-p ovmb-p0"><rect x="3" y="3" width="8" height="8" rx="2.6"/></g>'
-        + '<g class="ovmb-p ovmb-p1"><circle cx="17" cy="7" r="4"/></g>'
-        + '<g class="ovmb-p ovmb-p2"><path d="M5.6 13h2.8A2.6 2.6 0 0 1 11 15.6v2a2.6 2.6 0 0 1-2.6 2.6H7l-2.3 1.5c-.5.3-1.1 0-1.1-.6v-1.7A2.6 2.6 0 0 1 3 17.6v-2A2.6 2.6 0 0 1 5.6 13Z"/></g>'
-        + '<g class="ovmb-p ovmb-p3"><path d="M17 12.1c.55 3.05 1.85 4.35 4.9 4.9-3.05.55-4.35 1.85-4.9 4.9-.55-3.05-1.85-4.35-4.9-4.9 3.05-.55 4.35-1.85 4.9-4.9Z"/></g>'
-        + '</g><g class="ovmb-x"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></g>';
+    // The OpenVibe menu's button (2026-12-31, the owner: "the icon that opens this menu doesn't truly represent the menu it
+    // opens … more customized and thoughtful and creative based on everything"): an open O and a V. The O is the menu's five
+    // tabs in their own colours and order, left to right over the top: this site (in its tile's hue, --ovmb-h), Feed, Chat,
+    // Vibe and My. It is open at the bottom, where the menu drops out of the bar, and the V comes through there. Under the
+    // pointer the five step out one after the other and the V dips; open, they leave and the V's two strokes cross into the
+    // close mark, so the button that opens the menu is, in the same place, the one that closes it (opens-it-closes-it).
+    // One drawing for the bar, the menu's sheet and the Dock's (root.OpenVibeOrb); its styles are in navbar.css (.ovmb).
+    const ORB_RING = ['M2.87 16.36A10.3 10.3 0 0 1 1.75 10.54L3.82 11.06A8.2 8.2 0 0 0 4.59 15.11Z', 'M2.51 7.59A10.3 10.3 0 0 1 6.29 3.03L7.2 4.95A8.2 8.2 0 0 0 4.57 8.13Z',
+        'M9.04 1.74A10.3 10.3 0 0 1 14.96 1.74L14.06 3.66A8.2 8.2 0 0 0 9.94 3.66Z', 'M17.71 3.03A10.3 10.3 0 0 1 21.49 7.59L19.43 8.13A8.2 8.2 0 0 0 16.8 4.95Z', 'M22.25 10.54A10.3 10.3 0 0 1 21.13 16.36L19.41 15.11A8.2 8.2 0 0 0 20.18 11.06Z'];
+    const ORB_PARTS = ORB_RING.map((d, i) => `<path class="ovmb-r ovmb-r${i}" d="${d}"/>`).join('') + '<path class="ovmb-v ovmb-v0" d="M7.5 9.2L12 21"/><path class="ovmb-v ovmb-v1" d="M16.5 9.2L12 21"/>';
+    /** This site's hue, the same sum as its tile in the menu (ov-home.js hueOf). */
+    const siteHue = () => { let x = 7; for (const c of String(_config.service || 'live')) x = (x * 31 + c.charCodeAt(0)) % 360; return x; };
     function orbSVG(size = 22, open = false) {
-        return `<svg class="ovmb${open ? ' is-x' : ''}" viewBox="0 0 24 24" width="${size}" height="${size}" aria-hidden="true">${ORB_PARTS}</svg>`;
+        return `<svg class="ovmb${open ? ' is-x' : ''}" viewBox="0 0 24 24" width="${size}" height="${size}" aria-hidden="true" style="--ovmb-h:${siteHue()}">${ORB_PARTS}</svg>`;
     }
     root.OpenVibeOrb = { svg: orbSVG };
     function orbHTML() {

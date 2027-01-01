@@ -112,7 +112,10 @@ html[data-ov-motion=off] .ovs-tab .ovs-roll { animation: none; }
 .ovs-tab-on { position: absolute; right: -2px; bottom: -2px; width: 8px; height: 8px; border-radius: 50%; background: var(--success, #22c55e); box-shadow: 0 0 0 2px var(--bg-secondary, #111826); }
 .ovs-tabnew { flex: none; min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box; border-radius: 999px; font: 750 11px/18px Inter, system-ui, sans-serif; letter-spacing: -.01em; text-align: center; font-variant-numeric: tabular-nums; color: #fff; box-shadow: 0 0 0 2px var(--bg-secondary, #141a24), 0 3px 8px -2px rgba(0, 0, 0, .55); animation: ovsBadgeIn .3s cubic-bezier(.34, 1.56, .64, 1); background: var(--accent, #3b82f6); }
 .ovs-tabnew-red { background: var(--danger, #ef4444); }
-.openvibe-navbar .ovnav-orb .ovs-feed-dot { position: absolute; top: 2px; right: 2px; width: 7px; height: 7px; border-radius: 50%; background: var(--accent-light, var(--accent, #60a5fa)); }
+/* Something new in the Feed: a spark off Feed's own piece of the O, in its violet. */
+.openvibe-navbar .ovnav-orb .ovs-feed-dot { position: absolute; top: 3px; left: 3px; width: 6px; height: 6px; border-radius: 50%; background: hsl(286 90% 72%); }
+:root[data-theme-mode="light"] .openvibe-navbar .ovnav-orb .ovs-feed-dot { background: hsl(286 74% 46%); }
+.openvibe-navbar .ovnav-orb[aria-expanded="true"] .ovs-feed-dot { opacity: 0; }
 .openvibe-navbar .ovnav-orb .ovs-feed-dot[hidden] { display: none; }
 .ovs-tabdot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--live-red, #ef4444); box-shadow: 0 0 0 3px color-mix(in srgb, var(--live-red, #ef4444) 22%, transparent); }
 /* 4.237.0: one badge for every count in the menu (the You tab's, Feed's, Notifications'), on the icon's corner; the live
