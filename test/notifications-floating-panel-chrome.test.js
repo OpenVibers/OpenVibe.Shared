@@ -26,6 +26,9 @@ const server=http.createServer((req,res)=>{
     if(u.pathname==='/'){res.writeHead(200,{'content-type':'text/html'});return res.end(page(u.searchParams.get('theme')||'paper'));}
     res.writeHead(404);res.end();
 });
+// A box under a transform (the row menu's translateY(-50%)) comes back through float math: 44 px can read 43.99998.
+// Round to Chrome's layout unit (1/64 px) so only a box a whole unit short fails.
+const px=v=>Math.round(v*64)/64;
 const measure=`(()=>{const ctx=document.createElement('canvas').getContext('2d',{willReadFrequently:true});const rgb=color=>{ctx.clearRect(0,0,1,1);ctx.fillStyle=color;ctx.fillRect(0,0,1,1);return [...ctx.getImageData(0,0,1,1).data]};const style=el=>{const s=getComputedStyle(el);return {bg:rgb(s.backgroundColor),alpha:rgb(s.backgroundColor)[3],filter:s.backdropFilter,sheen:s.backgroundImage}};const panel=document.querySelector('.openvibe-notif-panel'), read=panel.querySelector('.openvibe-notif-item:not(.unread) .ovn-row'), unread=panel.querySelector('.openvibe-notif-item.unread .ovn-row'), menu=panel.querySelector('.ovn-menu:not([hidden])');const r=panel.getBoundingClientRect();return {panel:style(panel),read:style(read),unread:style(unread),menu:menu?style(menu):null,inbox:style(document.querySelector('#inbox .openvibe-notif-item:not(.unread) .ovn-row')),box:[r.left,r.top,r.right,r.bottom],width:innerWidth,height:innerHeight,scroll:document.documentElement.scrollWidth};})()`;
 (async()=>{
     await new Promise(ok=>server.listen(0,'127.0.0.1',ok));
@@ -43,7 +46,7 @@ const measure=`(()=>{const ctx=document.createElement('canvas').getContext('2d',
                     await p.send('Input.dispatchKeyEvent',{type:'keyDown',key:'Tab',code:'Tab',windowsVirtualKeyCode:9});await p.send('Input.dispatchKeyEvent',{type:'keyUp',key:'Tab',code:'Tab',windowsVirtualKeyCode:9});
                 }
                 assert.equal(await ev("document.activeElement.matches('.openvibe-bell')"),true,label+' bell reachable');
-                const rect=await ev("document.querySelector('.openvibe-bell').getBoundingClientRect().toJSON()");assert.ok(rect.width>=44&&rect.height>=44);
+                const rect=await ev("document.querySelector('.openvibe-bell').getBoundingClientRect().toJSON()");assert.ok(px(rect.width)>=44&&px(rect.height)>=44,label+' bell target 44px: '+JSON.stringify(rect));
                 await p.send('Input.dispatchKeyEvent',{type:'keyDown',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});await p.send('Input.dispatchKeyEvent',{type:'keyUp',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});
                 await wait(async()=>assert.equal(await ev("document.querySelectorAll('.openvibe-notif-panel.open .ovn-row').length"),2,label+' actual panel rows'));
                 let m=await ev(measure);assert.ok(m.panel.alpha>=210&&m.panel.alpha<=220&&m.panel.filter!=='none',label+' bell uses floating tint/backdrop: '+JSON.stringify(m.panel));
@@ -58,7 +61,8 @@ const measure=`(()=>{const ctx=document.createElement('canvas').getContext('2d',
                 m=await ev(measure);assert.ok(m.menu.alpha>=210&&m.menu.alpha<=220&&m.menu.filter!=='none',label+' row menu uses floating tint/backdrop: '+JSON.stringify(m.menu));
                 assert.notEqual(m.menu.sheen,'none');
                 assert.ok(await ev("document.activeElement.matches('.ovn-menu button')"),label+' menu gets keyboard focus');
-                assert.ok(await ev("[...document.querySelectorAll('.openvibe-notif-panel .ovn-menu:not([hidden]) button')].every(b=>{const r=b.getBoundingClientRect();return r.width>=44&&r.height>=44})"),label+' menu targets 44px');
+                const targets=await ev("[...document.querySelectorAll('.openvibe-notif-panel .ovn-menu:not([hidden]) button')].map(b=>{const r=b.getBoundingClientRect();return [r.width,r.height]})");
+                assert.ok(targets.length>0&&targets.every(([w,hh])=>px(w)>=44&&px(hh)>=44),label+' menu targets 44px: '+JSON.stringify(targets));
                 // Static swipe-presentation state: underlay must NOT shine through the moving row's text.
                 await ev("document.querySelector('.openvibe-notif-panel .openvibe-notif-item.unread').setAttribute('data-swipe','read')");
                 await wait(async()=>assert.equal((await ev(measure)).unread.alpha,255,label+' opaque moving row masks its underlay'));
