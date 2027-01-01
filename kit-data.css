@@ -163,9 +163,13 @@
 .ovk-receipt { margin: 0 0 14px; border: 1px solid var(--ovk-line); border-radius: var(--ovk-radius); background: var(--ovk-panel); overflow: hidden; color: var(--ovk-text); }
 .ovk-receipt--ok { border-color: color-mix(in srgb, var(--ovk-ok) 45%, var(--ovk-line)); }
 .ovk-receipt--bad { border-color: color-mix(in srgb, var(--ovk-bad) 45%, var(--ovk-line)); }
-.ovk-receipt-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 8px 0 14px; min-height: 44px; }
-.ovk-receipt-head.ovk-receipt-head h2 { margin: 0; font-size: 1rem; font-weight: 800; }
-.ovk-receipt-acts { display: inline-flex; gap: 2px; }
+.ovk-receipt-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 8px 0 14px; min-height: 44px; }
+.ovk-receipt-head.ovk-receipt-head h2 { min-width: 0; overflow-wrap: anywhere; margin: 0; font-size: 1rem; font-weight: 800; }
+.ovk-receipt-acts, .ovk-answer-acts { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; gap: 2px; max-width: 100%; min-width: 0; margin-inline-start: auto; }
+/* Keep the whole status and every action inside the card, even in a narrow desktop column. */
+.ovk-receipt-head .ovk-badge, .ovk-answer-head .ovk-badge { box-sizing: border-box; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+.ovk-receipt-acts > *, .ovk-answer-acts > * { max-width: 100%; min-width: 0; }
+.ovk-receipt-acts .ovk-btn, .ovk-answer-acts .ovk-btn { max-width: 100%; overflow-wrap: anywhere; }
 .ovk-receipt-body { padding: 10px 14px 14px; line-height: 1.5; overflow-wrap: anywhere; }
 .ovk-receipt-body > :first-child { margin-top: 0; } .ovk-receipt-body > :last-child { margin-bottom: 0; }
 .ovk-receipt-facts { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 0; padding: 10px 14px; border-top: 1px solid var(--ovk-line); background: color-mix(in srgb, var(--ovk-panel-2) 45%, transparent); font-size: .8rem; }
@@ -216,9 +220,8 @@ a.ovk-tool-crumb:hover { color: var(--ovk-text); }
 
 .ovk-tool-out:empty { display: none; }
 .ovk-answer { border: 1px solid var(--ovk-line); border-radius: 16px; background: var(--ovk-panel); overflow: hidden; }
-.ovk-answer-head { display: flex; align-items: center; gap: 10px; min-height: 52px; box-sizing: border-box; padding: 6px 6px 6px 14px; border-bottom: 1px solid var(--ovk-line); }
-.ovk-answer-head.ovk-answer-head h2 { flex: 1; min-width: 0; margin: 0; font-family: inherit; font-size: 1rem; font-weight: 750; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ovk-text); }
-.ovk-answer-acts { display: inline-flex; gap: 2px; }
+.ovk-answer-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; min-height: 52px; box-sizing: border-box; padding: 6px 6px 6px 14px; border-bottom: 1px solid var(--ovk-line); }
+.ovk-answer-head.ovk-answer-head h2 { flex: 1 1 auto; min-width: 0; margin: 0; font-family: inherit; font-size: 1rem; font-weight: 750; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ovk-text); }
 .ovk-answer--bad { border-color: color-mix(in srgb, var(--ovk-bad) 45%, var(--ovk-line)); }
 .ovk-answer-rows { display: grid; grid-template-columns: minmax(84px, max-content) minmax(0, 1fr); margin: 0; }
 .ovk-answer-rows > div { display: contents; }
