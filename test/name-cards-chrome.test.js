@@ -113,8 +113,20 @@ const awake = (p) => eventually(async () => { const s = await p.evaluate(hand); 
         await eventually(async () => { const t = await p.evaluate(hand); assert.ok(t.cards.length === 3 && t.cards.every((x) => ![a.name, b.name, c.name].includes(x.name)), `three others are dealt: ${JSON.stringify(t.cards.map((x) => x.name))}`); });
         await awake(p);
         s = await p.evaluate(hand);
-        const first = s.cards[0].name;
+        let first = s.cards[0].name;
         assert.deepStrictEqual([s.go, s.keep], [`I'm ${first}`, `Closing this keeps ${first}.`], 'the new first card is in front, and closing keeps it');
+
+        // Deal again and Type my own in one go: the field stays and works; the three dealt meanwhile wait behind it.
+        await p.evaluate("document.querySelector('.ovnc-again').click(); document.querySelector('.ovnc-own').click()");
+        await p.send('Input.insertText', { text: 'zorbex' });
+        await new Promise((r) => setTimeout(r, 900));
+        await eventually(async () => { const t = await p.evaluate(hand); assert.ok(t.go === "I'm zorbex" && !t.goOff, `the field stays usable while a deal comes in: ${JSON.stringify([t.go, t.goOff])}`); });
+        assert.strictEqual(await p.evaluate("document.querySelectorAll('.ovnc-field').length"), 1, 'one field');
+        await p.evaluate("document.querySelector('.ovnc-own').click()");
+        await awake(p);
+        s = await p.evaluate(hand);
+        assert.ok(s.cards.length === 3 && s.cards[0].name !== first && s.go === `I'm ${s.cards[0].name}` && s.keep === `Closing this keeps ${s.cards[0].name}.`, `back to the cards shows the newer three: ${JSON.stringify(s.cards.map((x) => x.name))}`);
+        first = s.cards[0].name;
 
         // Type my own: the middle card becomes a field; its picture follows every letter.
         await tap(p, '.ovnc-own');

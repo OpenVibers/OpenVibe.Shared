@@ -72,7 +72,7 @@
         const look = cssLink();
         const o = opts, art = root.OVNameArt, timers = new Set();
         const later = (fn, ms) => { const t = setTimeout(() => { timers.delete(t); fn(); }, ms); timers.add(t); };
-        let cards = [], chosen = 0, own = null, busy = false, asked = 0, first = '';
+        let cards = [], chosen = 0, own = null, busy = false, asked = 0, dealt = 0, first = '';
         const box = make('section', 'ovnc'), hid = 'ovnc-hello-' + (++mounted);
         box.setAttribute('aria-labelledby', hid);
         const hello = make('h2', 'ovnc-hello', o.hello || 'Pick your name'); hello.id = hid;
@@ -143,10 +143,13 @@
             e._art = pic;
             return e;
         }
-        function deal(list) {
+        function hold(list) {
             cards = (Array.isArray(list) ? list : []).filter((c) => c && typeof c.name === 'string' && OWN_OK.test(c.name)).slice(0, 3);
-            chosen = 0;
             first = cards[0] ? cards[0].name : '';
+        }
+        function deal(list) {
+            hold(list);
+            chosen = 0;
             const m = motion();
             hand.replaceChildren(...cards.map((c, i) => card(c, i, m)));
             paint();
@@ -158,6 +161,7 @@
         }
         function ownMode(on) {
             if (on) {
+                dealt++; busy = false; hand.classList.remove('is-gathering');   // a deal on its way comes too late for the table
                 // No card was dealt: the field comes on a blank card of its own, so Type my own is never a dead button.
                 if (!hand.children.length) { const b = card({ name: 'Your name' }, 0, 'off'); b.setAttribute('aria-label', 'Your own name'); hand.append(b); }
                 chosen = Math.min(1, hand.children.length - 1);
@@ -204,14 +208,20 @@
         }
         async function dealAgain() {
             if (busy || typeof o.onAgain !== 'function') return;
-            busy = true; paint();
             if (own) ownMode(false);
+            const me = ++dealt;
+            busy = true; paint();
             const m = motion();
             if (m === 'full') hand.classList.add('is-gathering');
             try {
                 const [next] = await Promise.all([Promise.resolve(o.onAgain()), new Promise((ok) => m === 'full' ? later(ok, 320) : ok())]);
-                if (Array.isArray(next) && next.length) deal(next);
-            } catch (e) { status.textContent = 'Could not deal just now. Try again.'; }
+                if (Array.isArray(next) && next.length) {
+                    // Somebody types by now: the three wait behind the field, they are the ones held for this visit.
+                    if (me !== dealt) { hold(next); paint(); return; }
+                    deal(next);
+                }
+            } catch (e) { if (me === dealt) status.textContent = 'Could not deal just now. Try again.'; }
+            if (me !== dealt) return;
             hand.classList.remove('is-gathering');
             busy = false; paint();
         }
