@@ -524,6 +524,26 @@
         const m = h('span', 'ov-mark ovfd-ovmark'); m.setAttribute('data-size', String(size)); m.setAttribute('aria-hidden', 'true');
         return m;
     }
+    /**
+     * The menu's button wears three tiles of this arrangement (navbar.js orbSVG): the first three places whose colours differ,
+     * each as [site, solid, shapes], its glyph from ov-icons.js as the tile's own. null while there are not three.
+     */
+    function handOf(sites, icons) {
+        const names = [...new Set((sites || []).filter((s) => typeof s === 'string' && s))], pick = [];
+        const apart = (a, b) => { const d = Math.abs(hueOf(a) - hueOf(b)); return Math.min(d, 360 - d) >= 30; };
+        if (!icons || typeof icons.bareGlyph !== 'function' || names.length < 3) return null;
+        for (const s of names) if (pick.length < 3 && pick.every((p) => apart(p, s))) pick.push(s);
+        for (const s of names) if (pick.length < 3 && !pick.includes(s)) pick.push(s);
+        return pick.map((s) => { const m = icons.bareGlyph(s); return [s, /ovi-glyph--solid/.test(m) ? 1 : 0, ((/<g[^>]*>([\s\S]*)<\/g><\/svg>$/.exec(m) || [])[1] || '').replace(/ (?:style|stroke-width|stroke-linecap|stroke-linejoin|fill)="[^"]*"/g, '')]; });
+    }
+    /** Hands them to the button now, or as soon as the glyphs are loaded. */
+    let handing = 0;
+    function handOver(sites) {
+        const orb = root.OpenVibeOrb, turn = ++handing;
+        if (!orb || typeof orb.hand !== 'function') return;
+        const go = (left) => { if (turn !== handing) return; if (root.OpenVibeIcons) { const c = handOf(sites, root.OpenVibeIcons); if (c) orb.hand(c); } else if (left > 0) setTimeout(go, 400, left - 1); };
+        go(12);
+    }
     function siteIcon(site, size) {
         const s = h('span', 'ov-icon'); s.setAttribute('data-icon', site || 'ov'); s.setAttribute('data-size', String(size)); s.setAttribute('data-fx', 'none');
         return s;
@@ -1101,6 +1121,7 @@
             if (known(o)) { const own = ownApps(); if (own) el.append(calm(own)); }
             const grid = h('div', 'ovh-grid ovh-home'); grid.setAttribute('aria-label', 'Your home');
             L.home.forEach((id, i) => grid.append(homeTile(id, i)));
+            handOver(L.home.map((id) => L.byId.get(id)).filter(Boolean).map((a) => a.site || a.id));
             el.append(grid);
             if (signedIn(o) && o.plans !== false && !state.edit) el.append(plansSlot(o));
             if (state.edit) state.open = null;
@@ -4762,5 +4783,5 @@
         if (typeof o.look === 'function') { try { o.look(box); } catch { /* the Display button stays a link */ } }
     }
     // glimpse: true says feed() takes { glimpse } (4.329.0); a page checks it before asking for one.
-    root.OpenVibeHome = { home, wallTop, timeline, feed, loadPulse, card: achievementCard, enhanceAchievements, youCard, actorCard: (box, o) => actor(box, o), _defaultHome: defaultHome, _groups: { mineOf, groupInto, takeOut, storeOf, layoutFrom }, _plans: { rows: plansRows, in: plansIn }, glimpse: true };
+    root.OpenVibeHome = { home, wallTop, timeline, feed, loadPulse, card: achievementCard, enhanceAchievements, youCard, actorCard: (box, o) => actor(box, o), _defaultHome: defaultHome, _handOf: handOf, _groups: { mineOf, groupInto, takeOut, storeOf, layoutFrom }, _plans: { rows: plansRows, in: plansIn }, glimpse: true };
 })(typeof window !== 'undefined' ? window : globalThis);
