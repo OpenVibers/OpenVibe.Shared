@@ -21,6 +21,8 @@
         // Its display settings (ov_display, or carried): what the system decided is asked again, never kept as a choice.
         // A broken one reads as the defaults (theme-loader.js's readDisplay()), and the paint goes on.
         try { D = D || JSON.parse(localStorage.getItem('ov_display')) || {}; } catch (e) { D = {}; }
+        // Live mode (live-mode.js): private things covered from the first frame, while live here last time or Always.
+        if (D.cover == 'always' || (D.cover != 'never' && localStorage.getItem('ov_live_cover'))) { d.setAttribute('data-ov-live-mode', 'on'); css = 1; }
         if (P && P.k && !(P.f === 0 && document.querySelector('link[href*="theme-season.css"]'))) {
             var A = P.a || {}, k = P.k, o = P.o || {}, u = P.u;
             // Calm not chosen was the system's (an older record keeps it): the motion line below decides.

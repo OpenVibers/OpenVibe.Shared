@@ -1932,6 +1932,18 @@
         if (document.getElementById('ov-presence-loader')) return;
         const sc = document.createElement('script'); sc.id = 'ov-presence-loader'; sc.src = siblingV('presence.js'); sc.async = true; sc.onload = go; document.head.appendChild(sc);
     }
+    // Live mode (live-mode.js): private things covered while you are live. liveMode: true asks Network whether you are;
+    // a cover kept from the last visit or your own Always or Never loads it on any site, so it can be shown or lifted.
+    function mountLiveMode(u) {
+        const L = root.OpenVibeThemeLoader, c = L && L.display ? L.display.get().cover : 'auto';
+        const ask = _config.liveMode === true, subject = u && !u.is_anon && _config.token ? subjectOf(u) : null;
+        if (!root.OVLiveMode && !((ask || (c && c !== 'auto')) && subject) && !document.documentElement.hasAttribute('data-ov-live-mode')) return;
+        const go = () => root.OVLiveMode && root.OVLiveMode.start(subject ? { subject, ask, token: () => _config.token, apiBase: _config.apiBase || 'https://openvibe.network' } : null);
+        if (root.OVLiveMode) return go();
+        if (document.getElementById('ov-live-mode-loader')) return;
+        const sc = document.createElement('script'); sc.id = 'ov-live-mode-loader'; sc.src = siblingV('live-mode.js'); sc.async = true; sc.onload = go; document.head.appendChild(sc);
+    }
+    if (typeof window !== 'undefined' && window.addEventListener) window.addEventListener('ov:display', () => { if (_navEl) mountLiveMode(_config.user); });
     // Load portable cards on arrival or on request. A script that fails (or loads without OVOverlay) settles every waiter
     // with `failed` and leaves no tag behind, so the next press loads it again instead of waiting on a dead tag.
     function loadOverlay(then, failed) {
@@ -2369,6 +2381,7 @@
         try {
             localStorage.removeItem('openvibe_accounts');
             localStorage.removeItem('openvibe_anon_tokens');
+            localStorage.removeItem('ov_live_now'); localStorage.removeItem('ov_live_cover');
         } catch { /* storage unavailable */ }
         // The existing fanout makes a best-effort pass through the configured sites in this browser.
         window.location.replace(`/sso/fanout?action=logout&next=${encodeURIComponent(next)}`);
@@ -3076,7 +3089,7 @@
         queueFx();
         countView();
         // Pages that wire the bell themselves run right after init(); give them the first go.
-        setTimeout(() => { mountNotifications(nav, u); mountDock(u); mountPresence(u); }, 0);
+        setTimeout(() => { mountNotifications(nav, u); mountDock(u); mountPresence(u); mountLiveMode(u); }, 0);
 
         // Dropdown
         if (u) {

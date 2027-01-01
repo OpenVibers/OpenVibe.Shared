@@ -566,9 +566,10 @@
                 // balance to be spent on our goods and services"): Vibes are the credit balance, OpenCoins free points.
                 title.querySelector('h3').append(el('span', 'ov-wallet-kind', id === 'vibes' ? 'Your credit balance' : 'Free points'));
                 const value = el('p', 'ov-wallet-value', amount(b));
+                value.setAttribute('data-ov-private', 'money');   // Live mode covers it while you stream (live-mode.js)
                 card.append(title, value);
                 const perUsd = Number(data.bits_per_usd);
-                if (id === 'vibes' && perUsd > 0 && Number.isFinite(Number(b.amount))) card.append(el('p', 'ov-wallet-par', `${amount({ amount: String(Math.round(Number(b.amount) * 100 / perUsd)), scale: 2, currency: 'USD' })} of credit`));
+                if (id === 'vibes' && perUsd > 0 && Number.isFinite(Number(b.amount))) { const par = el('p', 'ov-wallet-par', `${amount({ amount: String(Math.round(Number(b.amount) * 100 / perUsd)), scale: 2, currency: 'USD' })} of credit`); par.setAttribute('data-ov-private', 'money'); card.append(par); }
                 card.append(el('p', 'ov-wallet-purpose', SAY[id] || b.purpose));
                 if (id === 'coins') { const link = keyed(el('a', 'ov-wallet-button', 'How to earn'), 'earn:coins'); link.setAttribute('aria-label', b.action || 'How to earn OpenCoins'); link.href = 'https://openvibe.network/my#coins'; card.append(link); }
                 else { const action = keyed(button(b.action, () => checkout(id === 'vibes' ? 'vibes' : 'topup')), `add:${id}`); action.disabled = data.money_writes_frozen; card.append(action); }

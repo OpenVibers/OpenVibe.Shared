@@ -12,7 +12,7 @@ const widgets = [
     'ov-composer', 'ov-gate', 'ov-guest-ask', 'ov-harness', 'ov-home', 'ov-labels', 'ov-locker', 'ov-related',
     'ov-run', 'ov-save', 'ov-searchbox', 'ov-session', 'ov-terms', 'ov-thread', 'ov-trending', 'ov-user', 'ov-wallet',
     'player-prefs', 'profile-panel', 'purse', 'search', 'shipped', 'sso-client', 'theme-loader', 'user-card',
-    'ov-analytics', 'ov-glyphs', 'notification-live', 'presence',
+    'ov-analytics', 'ov-glyphs', 'notification-live', 'presence', 'live-mode',
 ];
 const marker = /^[ \t]*\/\/ BEGIN network origin policy \(scripts\/build-network-origin\.js\)\n[\s\S]*?^[ \t]*\/\/ END network origin policy\n/m;
 const strict = /^([ \t]*)['"]use strict['"];/gm;
