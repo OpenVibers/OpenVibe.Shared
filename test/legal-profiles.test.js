@@ -64,9 +64,9 @@ const text = (kind, site) => legal.build(kind, site).sections.map(([h, html]) =>
 // Each page carries the day its words were written: terms, privacy and DMCA were rewritten for every profile on 12-23,
 // then on 12-24 privacy's Server logs row got its number and the terms their "What's generally fine".
 assert.strictEqual(legal.build('terms', { host: 'openvibe.report', name: 'R', profile: 'public' }).updated, '2026-12-24');
-assert.match(legal.article('privacy', { host: 'openvibe.watch', name: 'W', profile: 'service' }), /<time datetime="2026-12-24">December 24, 2026<\/time>/);
+assert.match(legal.article('privacy', { host: 'openvibe.watch', name: 'W', profile: 'service' }), /<time datetime="2026-12-31">December 31, 2026<\/time>/);
 assert.match(legal.article('terms', { host: 'openvibe.live', name: 'L', profile: 'streaming' }), /<time datetime="2026-12-24">December 24, 2026<\/time>/);
-assert.strictEqual(legal.build('refunds', { host: 'openvibe.live', name: 'L', profile: 'streaming' }).updated, '2026-12-05', 'refunds keep their own day');
+assert.strictEqual(legal.build('refunds', { host: 'openvibe.live', name: 'L', profile: 'streaming' }).updated, '2026-12-31', 'refunds keep their own day (12-31: payments closed, said warmly)');
 assert.deepStrictEqual(legal.PROFILES, ['streaming', 'tools', 'ugc', 'games', 'hosting', 'account', 'info', 'public', 'service']);
 for (const profile of legal.PROFILES) for (const kind of Object.keys(legal.TITLES)) assert.ok(legal.page(kind, { host: 'a.openvibe.network', name: 'A', profile, id: 'network' }).includes('</html>'));
 // The page loads the shared scripts from the site's own /shared/, never another origin.
@@ -84,7 +84,7 @@ assert.doesNotMatch(legal.page('terms', { host: 'x.example', name: 'X', profile:
     assert.match(p, /The public chat archive\n/, 'chat privacy carries the archive section');
     assert.match(p, /Anyone can read and search it/, 'the archive is open since 2026-12-23');
     assert.doesNotMatch(p, /At launch|is preparing/, 'no launch wording is left');
-    assert.match(p, /on a streamer’s other platforms, like Kick, Twitch or YouTube, once the streamer connects them: every message, also from people who are hidden or banned on OpenVibe/, 'the relayed log is stated, and that a ban does not take anybody out of it');
+    assert.match(p, /what people say in public chats on a streamer’s other platforms, like Kick, Twitch or YouTube, once the streamer connects them: every message, also from people who are hidden or banned on OpenVibe/, 'the relayed log is stated, and that a ban does not take anybody out of it');
     assert.match(p, /makes eligible archive pages available to search engines/, 'first-party discoverability, not promised indexing');
     assert.match(p, /Global chat uses the name stored with the message when available; room messages use the account’s current display name when available/, 'name source depends on the archive surface');
     assert.doesNotMatch(p, /search engines will index|renaming your account renames your archived messages/, 'no indexing or historic rename guarantee');
@@ -101,7 +101,7 @@ assert.doesNotMatch(legal.page('terms', { host: 'x.example', name: 'X', profile:
     assert.match(p, /Deleted, filtered and self-expiring messages never appear/, 'removed stays removed');
     assert.match(p, /Show my public chat messages in the public archive/, 'the switch is named');
     assert.match(p, /Relayed viewers and anons/, 'the removal path for people without an account is stated');
-    assert.strictEqual(legal.build('privacy', chat).updated, '2026-12-24', 'the date moves with the new words');
+    assert.strictEqual(legal.build('privacy', chat).updated, '2026-12-31', 'the date moves with the new words');
     const net = { id: 'network', host: 'openvibe.network', name: 'OpenVibe.Network', profile: 'account' };
     // 12-23: Network's brief link gave way to the chat log every site carries, in the same state as Chat's own page.
     const pn = text('privacy', net);
@@ -109,9 +109,9 @@ assert.doesNotMatch(legal.page('terms', { host: 'x.example', name: 'X', profile:
     assert.match(pn, /The chat log\n/, 'network privacy carries the chat log');
     assert.match(pn, /Every line has its own link, you can search it/, 'Network says the log is open too');
     assert.doesNotMatch(pn, /indexed by search engines|at once/, 'neither external indexing nor timing is guaranteed');
-    assert.strictEqual(legal.build('privacy', net).updated, '2026-12-24', 'network date moves too');
+    assert.strictEqual(legal.build('privacy', net).updated, '2026-12-31', 'network date moves too');
     const live = { id: 'live', host: 'openvibe.live', name: 'OpenVibe.Live', profile: 'streaming' };
     assert.doesNotMatch(text('privacy', live), /The public chat archive|Show my public chat messages/, 'other sites claim no chat archive');
-    assert.strictEqual(legal.build('privacy', live).updated, '2026-12-24', 'one date for the one text');
+    assert.strictEqual(legal.build('privacy', live).updated, '2026-12-31', 'one date for the one text');
 }
 console.log('legal profiles: all checks passed');

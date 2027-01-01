@@ -59,7 +59,7 @@ if (!h.findChrome()) { console.log('wallet-packs-chrome: skipped (Chrome unavail
             const c = await open(open3, at);
             await eventually(async () => assert.ok(await c.evaluate(`!!document.querySelector('.ov-wallet-checkout .ov-paynote') && [...document.styleSheets].some((s) => (s.href || '').includes('ov-payments-note.css'))`), 'the note with its look'));
             const said = await c.evaluate(`[...document.querySelectorAll('.ov-paynote-title, .ov-paynote > p, .ov-paynote-off s, .ov-paynote-go a')].map((n) => n.textContent)`);
-            assert.deepStrictEqual(said, unsure ? ['We can\u2019t check payments right now', 'Nothing is for sale until we can. Try again in a few minutes.']
+            assert.deepStrictEqual(said, unsure ? ['We can\u2019t check payments right now', 'Nothing can be bought until we can, so nobody is charged. Try again in a few minutes.']
                 : [words.title, words.message, 'Cards', 'PayPal', 'Crypto', 'Read the code', 'Report a bug'], `the words, at ${at}`);
             assert.strictEqual(await c.evaluate(`document.querySelectorAll('.ov-wallet-checkout :is(input, select, [type=submit])').length`), 0, 'nothing to fill in or send');
             assert.ok(await c.evaluate(`document.documentElement.scrollWidth - innerWidth`) <= 0, 'nothing sideways');

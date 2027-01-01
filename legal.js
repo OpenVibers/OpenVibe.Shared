@@ -49,12 +49,13 @@ const LOCATION = 'Arlington, Washington, United States';
 // 12-23 (the owner approved the words): terms, privacy and DMCA are one text for every site again, so one date for all three.
 const WORDS_1223 = ['2026-12-23', 'December 23, 2026'];
 // 12-24: the privacy table's Server logs row got its number after the 12-23 words were released (v4.504.0), so privacy
-// carries its own date: a reader, or two sites on two releases, can tell the texts apart.
-const PRIVACY_1224 = ['2026-12-24', 'December 24, 2026'];
+// carries its own date: a reader, or two sites on two releases, can tell the texts apart (now WORDS_1231, below).
 const TERMS_1224 = ['2026-12-24', 'December 24, 2026'];   // what's generally fine, the AI training switch; no selling, on the record
 // 12-24: the DMCA says where recordings and clips are kept, carried over from OpenVibe.Live's own page.
 const DMCA_1224 = ['2026-12-24', 'December 24, 2026'];
-const KIND_UPDATED = { terms: TERMS_1224, privacy: PRIVACY_1224, dmca: DMCA_1224, refunds: ['2026-12-05', 'December 5, 2026'], contact: ['2026-12-05', 'December 5, 2026'], 'how-it-works': ['2026-12-26', 'December 26, 2026'], stats: ['2026-12-13', 'December 13, 2026'] };
+// 12-31 (the owner): privacy says how chat from other sites gets here and how to leave the log; refunds and How it works say payments are closed, warmly.
+const WORDS_1231 = ['2026-12-31', 'December 31, 2026'];
+const KIND_UPDATED = { terms: TERMS_1224, privacy: WORDS_1231, dmca: DMCA_1224, refunds: WORDS_1231, contact: ['2026-12-05', 'December 5, 2026'], 'how-it-works': WORDS_1231, stats: ['2026-12-13', 'December 13, 2026'] };
 
 // Network's account hub (public/my.html): #accounts has Download your data and Delete your account, #data the AI & Data
 // switches (Keep what I ask AI; Your data choices, where AI training and the open dataset are off until turned on).
@@ -238,7 +239,11 @@ function privacy(site) {
     // the archive section above (site.archive), and the self-serve page at /logs/mine is named only when the site says
     // it is there (site.logsMine, on by default): no page promises a page that is not there.
     const logsMine = archiveLive && site.logsMine !== false;
-    S.push(['The chat log', P(`Public chat is public here, and we keep it. That includes chat from other sites when a streamer connects them, like Kick or Twitch. ${archiveLive
+    // 2027-01-01 (the owner): a site OpenVibe stopped supporting is not named; what was saved from it is private (Chat's
+    // frozen tables). /logs/mine takes out a name or a channel.
+    const oldSites = `What we saved from a site OpenVibe doesn’t support anymore isn’t public.${logsMine
+        ? ' To leave the public log, go to <a href="https://openvibe.chat/logs/mine">https://openvibe.chat/logs/mine</a> with your name or your channel.' : ''}`;
+    S.push(['The chat log', P(`Public chat is public here, and we keep it. Chat from other sites, like Kick or Twitch, is kept when a streamer connects them. ${oldSites} ${archiveLive
             ? 'Every line has its own link, you can search it, and search engines and AI may read it.'
             : 'When the public log at <a href="https://openvibe.chat/logs">openvibe.chat/logs</a> opens, every line will have its own link, you will be able to search it, and search engines and AI may read it.'}`,
         'We keep the name you typed under, the message, the time and the room. We don’t show IP addresses, and private messages are never in it.',
@@ -341,12 +346,15 @@ function dmca(site) {
     return S;
 }
 
+// 12-31 (the owner): payments stay closed (OpenVibe.Billing's payments_open, off), and the pages say so warmly: free while it is
+// built, nobody charged, and no date or price promised. Change it with Billing's own words when payments open.
+const FREE_WHILE_BUILT = 'Everything on OpenVibe is free to use while it is being built, and nobody is charged. When paying comes, it will be small and open.';
+
 /** Refund Policy: one policy for every site, because every purchase goes through OpenVibe.Billing (12-05). */
-function refunds(site) {
-    const n = esc(site.name);
+function refunds() {
     const mail = `<a href="mailto:${CONTACT_EMAIL}">${CONTACT_EMAIL}</a>`;
     return [
-        ['The short version', P(`Most of ${n} is free. When you do pay for something on an OpenVibe site, it is digital and delivered at once, and every payment goes through one ledger (OpenVibe.Billing) under your OpenVibe account. If something went wrong, write to ${mail} and we will make it right: charges made in error, twice, or without your permission are always refunded in full.`)],
+        ['The short version', P(`${FREE_WHILE_BUILT} When you pay for something on an OpenVibe site, it is digital and delivered at once, and every payment goes through one ledger (OpenVibe.Billing) under your OpenVibe account. If something went wrong, write to ${mail} and we will make it right: charges made in error, twice, or without your permission are always refunded in full.`)],
         ['What you can buy', UL([
             '<b>Vibes</b>: credit in your <a href="https://openvibe.network/wallet">OpenVibe wallet</a> (100 Vibes = $1 of credit; Vibes never expire), used for tips, paid messages, AI and store items.',
             '<b>Memberships</b> on <a href="https://openvibe.vip">OpenVibe.VIP</a>: a monthly subscription to a creator or an app.',
@@ -703,7 +711,7 @@ function howItWorks(site = {}) {
     S.push([FOUND_TITLE, foundSomething(), 'found']);
     S.push([THANKS_TITLE, thanks(), 'thanks']);
     S.push(['Money', P(
-        'Watching, chatting and most tools are free. Some things cost real money to run, like AI models and rented graphics cards. Some paid features use credits (Vibes).')]);
+        `${FREE_WHILE_BUILT} Some things cost real money to run, like AI models and rented graphics cards: OpenVibe pays for them for now, and AI comes with a free allowance every day.`)]);
     // 12-23: a ticket needs no account (OpenVibe.Help#536, "Send it without an account" on /tickets/new, a private link
     // to read the answer), so neither this list nor the terms' "Tell us first" says it needs a sign-in.
     // 12-18 (the owner: "reorder … ticket first … the email … DM Alex directly … a link that opens DMs with me … any

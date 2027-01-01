@@ -140,8 +140,8 @@
     const keep = (d) => { try { const { checkout: _, ...shown } = d; root.sessionStorage.setItem(KEEP, JSON.stringify(shown)); } catch { /* a closed store: it opens with placeholders */ } };
     // The words of a closed checkout before ov-payments-note.js has drawn its note, and where it never does (slow or missing).
     const PAY_WORDS = {
-        checking: { title: 'Checking payments', message: 'Nothing is for sale until we know payments are open.' },
-        unknown: { title: 'We can’t check payments right now', message: 'Nothing is for sale until we can. Try again in a few minutes.' },
+        checking: { title: 'Checking payments', message: 'One moment. Nothing can be bought until we know, and nobody is charged.' },
+        unknown: { title: 'We can’t check payments right now', message: 'Nothing can be bought until we can, so nobody is charged. Try again in a few minutes.' },
         frozen: { title: 'Adding Vibes is paused', message: 'Your balances and items are still here.' },
     };
     if (typeof document !== 'undefined' && document.addEventListener) document.addEventListener('openvibe-auth-changed', () => { try { root.sessionStorage.removeItem(KEEP); } catch { /* */ } });

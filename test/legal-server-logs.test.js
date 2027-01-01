@@ -19,8 +19,8 @@ for (const profile of legal.PROFILES) {
     assert.ok(!/rolling window/i.test(body), `${profile}: no vague "rolling window" left`);
     assert.ok(!/Web server logs: 14 days/.test(body), `${profile}: the page does not promise 14 days for logs kept about 15`);
     // A reader (or two sites on two releases side by side) can tell this text from the released 12-23 one.
-    assert.ok(body.includes('Last updated <time datetime="2026-12-24">December 24, 2026</time>'), `${profile}: /privacy is dated the day its row changed`);
-    assert.strictEqual(legal.build('privacy', site).updated, '2026-12-24', `${profile}: build() carries the same date`);
+    assert.ok(body.includes('Last updated <time datetime="2026-12-31">December 31, 2026</time>'), `${profile}: /privacy is dated the day its words last changed (12-31, the chat log)`);
+    assert.strictEqual(legal.build('privacy', site).updated, '2026-12-31', `${profile}: build() carries the same date`);
     assert.strictEqual(legal.build('terms', site).updated, '2026-12-24', `${profile}: the terms carry the day their own words changed`);
 }
 console.log('legal-server-logs: ok');
