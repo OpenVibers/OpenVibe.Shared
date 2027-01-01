@@ -208,10 +208,15 @@
             .ovnav-drawer-net .ovnav-net-all:focus-visible, .ovnav-display .ovnav-seg button:focus-visible, .ovnav-chips-pop button:focus-visible,
             .openvibe-navbar-dropdown .ud-hbtn.ud-out:focus-visible { outline: 2px solid var(--accent-light, var(--accent, #3b82f6)); outline-offset: 2px; }
             .ovnav-chip[data-tone="gold"] { --chip-c: #fbbf24; } .ovnav-chip[data-tone="green"] { --chip-c: #4ade80; } .ovnav-chip[hidden] { display: none !important; }
-            /* A single balance chip (computers): the same calm surface, the icon in its colour, the number in the text's. */
-            .openvibe-navbar .ovnav-chip[data-tone] { color: var(--text-primary, #e6edf7); background: color-mix(in srgb, var(--text-primary, #e6edf7) 6%, transparent); border-color: color-mix(in srgb, var(--text-primary, #e6edf7) 13%, transparent); }
-            .openvibe-navbar .ovnav-chip[data-tone] .ovnav-ic { color: var(--chip-c); width: 15px; height: 15px; }
-            .openvibe-navbar .ovnav-chip[data-tone]:hover { background: color-mix(in srgb, var(--chip-c) 12%, transparent); border-color: color-mix(in srgb, var(--chip-c) 35%, transparent); }
+            /* A balance has no box of its own (the owner, 2027-01-01: "blend in a little better … remove the background", beside
+               the new menu icon): its gem or coin and its number, and under a pointer, the focus or an open list the soft glow the
+               menu icon has, in the balance's colour. */
+            .openvibe-navbar .ovnav-chip[data-tone], .openvibe-navbar .ovnav-chip.ovnav-chip--all { color: var(--text-primary, #e6edf7); border-color: transparent; background: none; }
+            .openvibe-navbar .ovnav-chip[data-tone], .ovnav-chip--all .ovnav-chip-mini { background: radial-gradient(closest-side, color-mix(in srgb, var(--pc, var(--chip-c)) 34%, transparent), transparent) center / 0 0 no-repeat; transition: background-size .35s cubic-bezier(.2, 1.4, .4, 1); }
+            .openvibe-navbar .ovnav-chip[data-tone] .ovnav-ic { color: var(--chip-c); width: 20px; height: 20px; }
+            .openvibe-navbar .ovnav-chip[data-tone]:is(:focus-visible, :active, [aria-expanded="true"]), .ovnav-chip--all:is(:focus-visible, :active, [aria-expanded="true"]) .ovnav-chip-mini { background-size: 100% 100%; }
+            @media (hover: hover) { .openvibe-navbar .ovnav-chip[data-tone]:hover, .ovnav-chip--all:hover .ovnav-chip-mini { background-size: 100% 100%; } }
+            html[data-ov-motion=off] .openvibe-navbar :is(.ovnav-chip, .ovnav-chip-mini) { transition: none; }
             .openvibe-navbar-dropdown .ud-chips { display: flex; gap: 6px; flex-wrap: nowrap; margin-top: 6px; }
             .openvibe-navbar-dropdown-header .info { min-width: 0; flex: 1; }
             .openvibe-navbar-dropdown-header a.ud-me { color: inherit; text-decoration: none; display: block; line-height: 0; }
@@ -286,17 +291,15 @@
             .ovnav-drawer .ov-icon:empty { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--accent, #3b82f6) 26%, transparent); background: color-mix(in srgb, var(--accent, #3b82f6) 10%, transparent); }
             /* Several balance chips fold into one on a phone (owner, 2026-10-27: the two currencies pushed out the site
                switcher next to the logo); a tap lists each in full. */
-            /* The balances (owner, 2026-10-28: "the coins and vibes badges look a little weird… polish… use the space"): one
-               calm pill on the bar's own surface, each balance a coloured icon and a plain number, a hairline between. */
-            /* The balances: one pill, one showing (purse.js turns between them). */
-            .openvibe-navbar .ovnav-chip.ovnav-chip--all { position: relative; display: inline-grid; gap: 0; padding: 0 1px; font-size: 13px; --chip-c: var(--text-primary, #e6edf7); background: color-mix(in srgb, var(--text-primary, #e6edf7) 6%, transparent); border-color: color-mix(in srgb, var(--text-primary, #e6edf7) 13%, transparent); }
-            .openvibe-navbar .ovnav-chip--all:hover, .openvibe-navbar .ovnav-chip--all[aria-expanded="true"] { background: color-mix(in srgb, var(--text-primary, #e6edf7) 11%, transparent); }
+            /* The balances together: one place in the bar, one showing (purse.js turns between them); the look is the single
+               balance's above. */
+            .openvibe-navbar .ovnav-chip.ovnav-chip--all { position: relative; display: inline-grid; gap: 0; padding: 0 1px; font-size: 13px; --chip-c: var(--text-primary, #e6edf7); }
             .ovnav-chip-mini { grid-area: 1 / 1; display: inline-flex; align-items: center; justify-content: center; gap: 5px; padding: 0 7px; color: var(--text-primary, #e6edf7); opacity: 0; }
             .ovnav-chip-mini.is-on { opacity: 1; }
             .ovnav-chip-loading { display: inline-grid; place-items: center; width: 15px; height: 15px; }
             .ovnav-chip-loading svg { display: block; width: 15px; height: 15px; }
             .ovnav-chip-v, .ovnav-chip-mv { text-box-trim: trim-both; text-box-edge: cap alphabetic; }
-            .ovnav-chip-mini .ovnav-ic { color: var(--chip-c, inherit); width: 15px; height: 15px; }
+            .ovnav-chip-mini .ovnav-ic { color: var(--chip-c, inherit); width: 20px; height: 20px; }
             .ovnav-chip-mini[data-tone="gold"] { --chip-c: #fbbf24; } .ovnav-chip-mini[data-tone="green"] { --chip-c: #4ade80; }
             .openvibe-navbar-right.has-chips-all .ovnav-chip[data-chip-id] { display: none; }
             .ovnav-chips-pop { position: absolute; top: calc(100% + 6px); right: 8px; z-index: 1002; min-width: 220px; padding: 6px; border-radius: 14px; display: none; flex-direction: column; gap: 2px;

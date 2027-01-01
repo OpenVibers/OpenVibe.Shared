@@ -51,7 +51,7 @@
         return url === null ? Promise.reject(new TypeError('Network unavailable on this quiet page')) : fetcher(url, ...args);
     }
     // END network origin policy
-    const CSS_REV = { 'purse.css': 'f419759e7cfc' };
+    const CSS_REV = { 'purse.css': '3035c33c3e1a' };
     // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function cssLink(id, file, rev, d) {
