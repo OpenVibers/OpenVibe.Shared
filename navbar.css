@@ -466,7 +466,7 @@
             @keyframes ovmb-deal { from { transform: rotate(0deg) translateY(13px); opacity: 0; } }
             @keyframes ovmb-hop { 0%, 60%, 100% { translate: 0 0; } 30% { translate: 0 calc(-2.8px * var(--ov-move, 1)); } }
             html[data-ov-motion=reduced] .ovnav-orb.is-working .ovmb-c1 { animation-duration: 6s; }
-            html[data-ov-motion=off] :is(.ovmb-c, .ovmb-f, .ovmb-v) { animation: none !important; transition: none !important; }
+            html[data-ov-motion=off] .ovmb-c, html[data-ov-motion=off] .ovmb-f, html[data-ov-motion=off] .ovmb-v { animation: none !important; transition: none !important; }
             @media (forced-colors: active) { .ovmb-hand rect { fill: Canvas; stroke: CanvasText; } .ovmb-hand .ovmb-i { fill: CanvasText; } .ovmb-hand .ovmb-v { stroke: CanvasText; } }
             /* The open O before it (12-31), on a page kept from then: its five tabs in one colour and its V in the text's. */
             .ovmb-r { fill: var(--ovo-a, #60a5fa); } .ovmb:not(.ovmb-hand) .ovmb-v { stroke: currentColor; stroke-width: 3; }

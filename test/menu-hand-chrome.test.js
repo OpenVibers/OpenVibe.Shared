@@ -5,6 +5,7 @@
 //   - the menu hands its tiles over (ov-home.js handOf, OpenVibeOrb.hand): kept on the device, drawn at once in every button, back after a reload;
 //   - what is kept is drawn only when it is shapes: anything else on the device is never put into the page;
 //   - something new lifts the middle card; open, the cards are gone and the front tile is the close mark in the middle;
+//   - the same bar has the same markup, whatever was drawn before it (the bar is redrawn only when it differs);
 //   - Motion off: nothing moves.
 const assert = require('assert');
 const fs = require('fs');
@@ -51,6 +52,11 @@ const server = http.createServer((req, res) => {
         assert.strictEqual(await p.evaluate(`OpenVibeHome._handOf(['games', 'games'], OpenVibeIcons)`), null, 'fewer than three places: it stays as it is');
         await open();
         assert.deepStrictEqual(await shapes(), mine, 'and it is the same after a reload');
+
+        const twice = await p.evaluate(`(() => { OpenVibeNavbar.init({ service: 'video', brandName: 'OpenVibe.Video', notifications: false }); const a = document.querySelector('.openvibe-navbar .ovnav-orb svg'); OpenVibeOrb.svg(20);
+            OpenVibeNavbar.setLinks(null); const b = document.querySelector('.openvibe-navbar .ovnav-orb svg'); return [!!a, a === b, a.querySelector('[id$="-e"]').id]; })()`);
+        assert.ok(twice[0] && twice[1] && !/\d/.test(twice[2]), `the bar keeps its button over a redraw that changes nothing (${JSON.stringify(twice)})`);
+        await open();
 
         // What is kept is data: only shapes are drawn.
         for (const bad of [`[["live",1,"<path d=\\"M0 0\\"/><image href=\\"x\\" onerror=\\"window.bad=1\\"/>"],["chat",1,"<path d=\\"M0 0\\"/>"],["pics",1,"<path d=\\"M0 0\\"/>"]]`,
