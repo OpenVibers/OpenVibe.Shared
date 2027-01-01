@@ -860,6 +860,13 @@ html[data-ov-motion=off] .ovfd-reel-i{animation:none}
    a glyph and its number in the quiet colour, no plate and no line; what is pressed, and what you did, is lit. */
 .ovfd-post>.ovfd-acts .ovfd-act-b{min-height:34px;min-width:34px;padding:0 6px;justify-content:center;gap:5px;font-size:12.5px;font-weight:600;font-variant-numeric:tabular-nums;color:var(--text-secondary,#a8b3c4);background:none;margin:0;border-radius:10px;transition:color .15s,background-color .15s,transform .18s cubic-bezier(.3,1.4,.4,1)}
 .ovfd-post>.ovfd-acts .ovfd-act-b .ovfd-gl{width:17px;height:17px}
+/* A menu is touch-ready even at desktop width (the page’s compact mouse row stays as it was). */
+.ovs-list .ovfd-post>.ovfd-acts .ovfd-act-b{min-height:44px;min-width:44px}
+.ovfd-view-place{display:inline-flex;align-items:center;gap:5px}
+.ovfd-post>.ovfd-acts .ovfd-act-b .ovfd-view-place .ov-view-eye{width:17px;height:17px}
+@media (pointer:coarse){.ovfd-post>.ovfd-acts .ovfd-act-b .ovfd-view-place .ov-view-eye{width:19px;height:19px}}
+.ovfd-up-n .ovfd-view-place .ov-view-eye{width:15px;height:15px}
+.ovfd-row-views .ovfd-view-place .ov-view-eye{width:13px;height:13px}
 @media (hover:hover) and (pointer:fine){.ovfd-post>.ovfd-acts .ovfd-act-b:not(.is-static):hover{color:var(--text-primary,#e8ecf3);background:color-mix(in srgb,var(--text-primary,#e8ecf3) 6%,transparent)}}
 .ovfd-post>.ovfd-acts .ovfd-act-b:focus-visible{outline:2px solid var(--accent-light,var(--accent,#60a5fa));outline-offset:-2px}
 .ovfd-post>.ovfd-acts .ovfd-like.is-on{color:var(--danger-text,#f87171)}
