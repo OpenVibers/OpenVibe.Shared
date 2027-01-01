@@ -3,8 +3,7 @@ const serveCss = require('./helpers/serve-css');
 // Icons are centred in their boxes, everywhere the OpenVibe Frame draws one (4.284.0; the owner, 11-16: "still offset icons
 // in some places. You really need to fix this forever and across all sites"). scripts/icon-center.js finds a framed box
 // whose only content is one icon and measures the icon's centre (and where its glyph is drawn) against the box's. Here:
-//   it catches a planted offset (padding on one side) and passes a centred one; a part at opacity 0 draws nothing, so it
-//   neither offsets a centred glyph nor hides one drawn to a side;
+//   it catches a planted offset (padding on one side) and passes a centred one;
 //   the navbar, the open menu and the kit's icon buttons have none, at a phone's width.
 // Real headless Chrome; skipped without it.
 const assert = require('assert');
@@ -24,8 +23,8 @@ const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>
 <body><div id="navbar-mount"></div><main class="ov-base">
 <button class="box" id="good" aria-label="Good"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" fill="currentColor"/></svg></button>
 <button class="box" id="bad" aria-label="Bad"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" fill="currentColor"/></svg></button>
-<button class="box" id="ghost" aria-label="Ghost"><svg viewBox="0 0 24 24"><g style="opacity:0"><rect x="0" y="-30" width="24" height="4"/></g><circle cx="12" cy="12" r="8" fill="currentColor"/></svg></button>
-<button class="box" id="hid" aria-label="Hid"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="3" fill="currentColor"/><circle cx="19" cy="12" r="3" style="opacity:0"/></svg></button>
+<button class="box" id="ghost" aria-label="Ghost"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="6" fill="currentColor"/><rect x="0" y="-30" width="24" height="10" opacity="0"/></svg></button>
+<button class="box" id="aside" aria-label="Aside"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="4" fill="currentColor"/><rect x="14" y="4" width="10" height="16" opacity="0"/></svg></button>
 <p>${kit.iconButton ? kit.iconButton({ icon: 'copy', label: 'Copy' }) : ''} ${kit.button({ href: '#', label: 'Get a key', icon: 'key' })}</p>
 <p id="tiles">${[32, 40, 48].map((t) => kit.tile('server', { size: t })).join(' ')} <span class="ovk-heading-icon">${kit.icon('server')}</span></p>
 </main>
@@ -57,12 +56,12 @@ const server = http.createServer((req, res) => {
         assert.strictEqual(planted.length, 1, `the planted offset is caught (${JSON.stringify(found)})`);
         assert.ok(planted[0].dx > 1.5, `by its offset, past the limit (${planted[0].dx})`);
         assert.ok(!found.some((f) => /#good/.test(f.box)), 'a centred icon passes');
-        // What is painted counts, not what is faded out (the open menu's close keeps its hand's cards at opacity 0 above the X):
-        // a part at opacity 0 neither offsets a centred glyph nor balances one drawn to a side.
-        assert.ok(!found.some((f) => /#ghost/.test(f.box)), `a centred glyph beside a part at opacity 0 passes (${JSON.stringify(found)})`);
-        const hid = found.filter((f) => /#hid/.test(f.box));
-        assert.ok(hid.length === 1 && hid[0].drawn && hid[0].drawn[0] < -2.4, `a glyph drawn to a side is caught, though a part at opacity 0 balances it (${JSON.stringify(found)})`);
-        const others = found.filter((f) => !/#bad|#hid/.test(f.box));
+        // 01-01 (the menu's close mark keeps its faded cards in its drawing): a shape nobody sees does not move the glyph,
+        // and one drawn off-centre beside a hidden shape is still caught.
+        assert.ok(!found.some((f) => /#ghost/.test(f.box)), `a centred icon with a hidden shape beside it passes (${JSON.stringify(found)})`);
+        const aside = found.filter((f) => /#aside/.test(f.box));
+        assert.ok(aside.length === 1 && aside[0].drawn[0] < -1.5 * 1.6, `an icon drawn off-centre beside a hidden shape is caught (${JSON.stringify(found)})`);
+        const others = found.filter((f) => !/#bad|#aside/.test(f.box));
         assert.deepStrictEqual(others, [], `the navbar and the kit's buttons are centred (${JSON.stringify(others)})`);
         // Tiles fit their icon (4.285.0; the owner, 11-16: "the background border … customized so it fits the icon
         // better"): the drawn glyph fills 40 % of its tile or more, centred, and the tile has no outer border.
@@ -72,7 +71,7 @@ const server = http.createServer((req, res) => {
         // The menu, open.
         await p.evaluate('document.dispatchEvent(new KeyboardEvent("keydown", { key: "/", bubbles: true })), 1');
         await h.eventually(async () => assert.ok(await p.evaluate("!!document.querySelector('.ovs-tab')")));
-        found = (await check()).filter((f) => !/#bad|#hid/.test(f.box));
+        found = (await check()).filter((f) => !/#bad|#aside/.test(f.box));
         assert.deepStrictEqual(found, [], `the open menu's icons are centred (${JSON.stringify(found)})`);
         console.log('icon-center-chrome: a planted offset is caught, a centred icon passes; the navbar, the open menu and the kit\'s buttons are centred');
     } finally {
