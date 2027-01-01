@@ -7,6 +7,12 @@ const os = require('os');
 const path = require('path');
 const h = require('../browser-harness');
 
+// Windows and macOS CI jobs have no Chrome: say so and stay SKIPPED (never passed), like every other Chrome test.
+if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) {
+    console.log('profile-panel-badge-view-places-chrome: skipped (no Chrome; set CHROME_BIN)');
+    process.exit(0);
+}
+
 const source = name => fs.readFileSync(path.join(__dirname, '..', name), 'utf8');
 const profile = {
     username: 'ana', display_name: 'Ana', profile_url: 'https://openvibe.network/@ana',
