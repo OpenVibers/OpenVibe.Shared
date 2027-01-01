@@ -15,6 +15,7 @@
  *   OVConnectors.render(host, items, { add, empty, onToggle, asOf })   replaces host's cards; returns the count
  *     asOf     Date.now() when the poll behind `items` was sent: a poll older than a write that succeeded, or than one
  *              already drawn, does not undo it
+ *   OVConnectors.tint(id)                   its colour for a line or a mark ('' for a near-black brand: take the accent)
  *   OVConnectors.KINDS, OVConnectors.TONES
  *
  *   item: { id, connector, title?, account?, state?: { tone, text } | tone, on?, chips?: [{ text, glyph?, title? }],
@@ -633,5 +634,6 @@
         return all.length;
     }
 
-    root.OVConnectors = { register, get, list, card, addTile, render, KINDS, TONES };
+    // 2027-01-01: tint(id) gives ov-flow.js a connector's colour by the same near-black rule as its card ('' = the accent)
+    root.OVConnectors = { register, get, list, card, addTile, render, tint: (id) => tintOf(get(id).color), KINDS, TONES };
 })(typeof window !== 'undefined' ? window : (typeof globalThis !== 'undefined' ? globalThis : this));

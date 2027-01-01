@@ -104,6 +104,7 @@ const BROWSER = Object.freeze([
     'ov-preview.js',        // content previews in cards and the shared tooltip
     'ov-card-preview.js',   // OVCardPreview: one moving preview for every video card, by its data-ov-preview attributes (navbar.js loads it)
     'ov-connectors.js',     // 12-20: OVConnectors, the cards for linked accounts and outside places (restreams, apps, keys), on every site
+    'ov-flow.js',           // 2027-01-01: OVFlow, the picture of where a stream goes, the upload limit to drag and what would happen
     'link-names.js',        // a link that shows an address shows the site's name: GitHub, PayPal, OpenVibe.Video (navbar.js loads it)
     'ov-terms.js',          // the network's term linker (plan-link-graph-1218): our terms link to our pages, server or browser
     'ov-termcard.js',       // the hover/focus card on the linker's term links (plan-link-graph-1218): name, line, site, actions
@@ -180,6 +181,7 @@ const STYLES = Object.freeze([
     'ov-payments-note.css', // ov-payments-note.js's look
     'ov-ai-choice.css',     // the model chip and its choice sheet (ov-ai-choice.js)
     'ov-connectors.css',    // ov-connectors.js's look: the cards, the switch, the ⋯ menu, the add tile
+    'ov-flow.css',          // ov-flow.js's look: the lines, the places, the limit bar
     'ov-linkcard.css',      // 4.321.0: OVLinkCard's look, for a page that draws link cards on the server (OVLinkCard.html)
     'ov-preview.css',       // OvPreview cards and rich tooltip
     'ov-card-preview.css',  // the card preview's video, still, strip, progress line and hold (ov-card-preview.js links it)
