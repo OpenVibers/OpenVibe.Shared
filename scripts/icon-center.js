@@ -62,6 +62,23 @@ function offsetIcons(opts) {
                 if (bb.width > 0 && bb.height > 0) {
                     drawn = [((bb.x + bb.width / 2) - (vb.x + vb.width / 2)) * k, ((bb.y + bb.height / 2) - (vb.y + vb.height / 2)) * k];
                 }
+                // getBBox counts shapes nobody sees (01-01: the menu's close mark keeps its faded cards, flown up out of the
+                // button). Where some are hidden, the glyph is where the shown ones are, measured on the screen as the box is.
+                const shapes = [...ic.querySelectorAll('path, rect, circle, ellipse, line, polyline, polygon, use, text, image')].filter((s) => !s.closest('defs, clipPath, mask, pattern, marker, symbol'));
+                const shown = (s) => {
+                    if (getComputedStyle(s).visibility === 'hidden') return false;
+                    for (let n = s; n && n !== ic; n = n.parentElement) { const st = getComputedStyle(n); if (st.display === 'none' || Number(st.opacity) <= 0.05) return false; }
+                    return true;
+                };
+                const seenShapes = shapes.filter(shown);
+                if (seenShapes.length && seenShapes.length < shapes.length) {
+                    const rs = seenShapes.map((s) => s.getBoundingClientRect()).filter((q) => q.width > 0 || q.height > 0);
+                    if (rs.length) {
+                        const x0 = Math.min(...rs.map((q) => q.left)), x1 = Math.max(...rs.map((q) => q.right));
+                        const y0 = Math.min(...rs.map((q) => q.top)), y1 = Math.max(...rs.map((q) => q.bottom));
+                        drawn = [(x0 + x1) / 2 - (r.left + r.width / 2), (y0 + y1) / 2 - (r.top + r.height / 2)];
+                    }
+                }
             } catch { /* not rendered */ }
         }
         const tx = dx + (drawn ? drawn[0] : 0), ty = dy + (drawn ? drawn[1] : 0);
