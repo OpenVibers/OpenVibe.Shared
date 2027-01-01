@@ -190,6 +190,10 @@ const end = Date.now() + Number(process.env.MEET_MS);
     assert.deepStrictEqual(await scaled('3'), [1, '750'], 'times three');
     assert.deepStrictEqual(await scaled('nonsense'), [1, '250'], 'not a number: as set');
     assert.deepStrictEqual(await scaled('0.1'), [1, '250'], 'never shorter than set');
+    // And a file that ends inside the longer limit passes: 1.2 s, where 300 ms would have stopped it.
+    fs.writeFileSync(path.join(dir, 't-inside.test.js'), 'setTimeout(() => process.exit(0), 1200);\n');
+    process.env.OV_TEST_TIMEOUT_SCALE = '40';
+    try { assert.strictEqual((await run({ dir, argv: ['t-inside'], timeoutMs: 300, log: quiet })).failed, 0, 'inside the scaled limit it passes'); } finally { delete process.env.OV_TEST_TIMEOUT_SCALE; fs.rmSync(path.join(dir, 't-inside.test.js'), { force: true }); }
     // A test's children end with it. One that holds the output pipe used to keep the runner waiting after the test was
     // killed (or had simply finished), for as long as the child lived.
     const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
@@ -275,13 +279,13 @@ require(${runnerPath}).run({ dir: ${JSON.stringify(inner)}, argv: [], timeoutMs:
         const at = path.join(dir, 'sig-twice'), tests = path.join(at, 'tests'), pidsFile = path.join(at, 'pids'), late = path.join(at, 'late-started');
         // Each child that ignores Ctrl-C says so once its handler is set; the runner writes how long its own stop took.
         const deaf = path.join(at, 'deaf'), grace = path.join(at, 'grace');
-        const ignores = `process.on('SIGINT', () => {}); require('fs').appendFileSync('${deaf}', 'x'); setInterval(() => {}, 1000); setTimeout(() => process.exit(), 60000)`;
+        const ignores = `process.on('SIGINT', () => {}); require('fs').appendFileSync(process.argv[1], 'x'); setInterval(() => {}, 1000); setTimeout(() => process.exit(), 60000)`;
         fs.mkdirSync(tests, { recursive: true });
-        fs.writeFileSync(path.join(tests, 'a-deaf.test.js'), `process.on('SIGINT', () => {}); const c = require('child_process').spawn(process.execPath, ['-e', "${ignores}"], { stdio: 'inherit' });
+        fs.writeFileSync(path.join(tests, 'a-deaf.test.js'), `process.on('SIGINT', () => {}); const c = require('child_process').spawn(process.execPath, ['-e', "${ignores}", ${JSON.stringify(deaf)}], { stdio: 'inherit' });
 require('fs').writeFileSync(${JSON.stringify(pidsFile)}, process.pid + ' ' + c.pid); setInterval(() => {}, 1000); setTimeout(() => process.exit(), 60000);\n`);
         // b-stops ends at Ctrl-C, and leaves a child that ignores it and holds none of its output: that goes too.
         const leftFile = path.join(at, 'left-pid');
-        fs.writeFileSync(path.join(tests, 'b-stops.test.js'), `const c = require('child_process').spawn(process.execPath, ['-e', "${ignores}"], { stdio: 'ignore' });
+        fs.writeFileSync(path.join(tests, 'b-stops.test.js'), `const c = require('child_process').spawn(process.execPath, ['-e', "${ignores}", ${JSON.stringify(deaf)}], { stdio: 'ignore' });
 require('fs').writeFileSync(${JSON.stringify(leftFile)}, String(c.pid)); setInterval(() => {}, 1000); setTimeout(() => process.exit(), 60000);\n`);
         fs.writeFileSync(path.join(tests, 'c-late.test.js'), `require('fs').writeFileSync(${JSON.stringify(late)}, '1');\n`);
         const timed = `let first = 0; process.on('SIGINT', () => { first = first || performance.now(); });
