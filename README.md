@@ -1210,6 +1210,28 @@ over a stream) the audience is there, so its newest names on the screen move wit
 one IntersectionObserver and one listener for the page; a new name is found when its paused run starts, not by
 watching the page's changes.
 
+### Names that are dealt and drawn (`names.js`, `OVNames`)
+
+A default name is two words: how it is and what it is (VelvetComet, SleepyLantern). The second word is a figure and
+the first gives its colour, material and motion, so the name alone is enough to draw its picture. `names.js` holds
+the words (each with its family and its drawing) and works in Node (`require('openvibe-shared/names')`) and in a page
+(`/shared/names.js`, `window.OVNames`). The server deals; a page only reads:
+
+- `deal({ site, at, seed, taken, count = 3, offset })` gives three names: one with the site's words (Live: Signal,
+  Beacon; Food: Pepper, Plum), one with the moment's (night, the season, rain, New Year's Eve, seen `offset` minutes
+  east of UTC) and one from anywhere. The server hands in the seed; the same seed deals the same names. `taken` (a
+  list, a Set or a function) holds the taken and held names, so none is dealt. Sites about private things (sign-in,
+  mail, money, files, logs: `PRIVATE`) bring no words.
+- `near(wanted, taken)` gives up to three names that join a wanted name with a word that fits (AcousticAlex,
+  AlexAurora, AntAlex), never a digit, each at most 24 letters (so a wanted name of up to 21 letters can still
+  have a 3-letter word). It tries words with the same first letter in every shape before it widens
+  to every word, so a taken or too long pair never blocks the rest; only when every pair is taken does it give none.
+- `read(name)` gives the two words and their drawing, in any case, or null for a name that is not two of ours.
+
+Every pair is at most 16 letters, has no digit, is a valid username, and passes the word filter
+(`openvibe-sdk/front-page`), also across the seam between the two words (`test/names.test.js`). No page loads
+`names.js` yet.
+
 ### A person's stuff on any site (`profile-panel.js`, `profile-panel.css`)
 
 Steam-style: what someone wears, how many items, badges and achievements they have, their games with the latest
