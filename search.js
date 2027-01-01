@@ -1074,6 +1074,14 @@
                     const t = document.createElement('span'); t.className = 'ovs-title'; t.textContent = it.title; main.appendChild(t);
                     if (it.tag) { const tg = document.createElement('i'); tg.className = 'ovs-tag'; tg.textContent = it.tag; t.appendChild(tg); }
                     if (it.meta) { const m = document.createElement('span'); m.className = 'ovs-meta'; m.textContent = it.meta; if (it.at) { m.dataset.at = it.at; m.dataset.pre = it.metaPre || ''; } main.appendChild(m); }
+                    if (it.kind === 'result' && it.viewRef) {
+                        a.setAttribute('data-ov-view', it.viewRef);
+                        const m = main.querySelector('.ovs-meta') || main.appendChild(document.createElement('span'));
+                        m.className = 'ovs-meta';
+                        const count = document.createElement('span'); count.setAttribute('data-ov-view-count', '');
+                        if (it.views != null) count.setAttribute('data-ov-views', String(it.views));
+                        m.append(' ', count);
+                    }
                     if (it.snippet) { const sn = document.createElement('span'); sn.className = 'ovs-snip'; sn.textContent = it.snippet; main.appendChild(sn); }
                     if (it.image) {
                         const im = document.createElement('img');
@@ -3166,6 +3174,13 @@
         el.classList.remove('ovs-results-on');
         rtabsEl.hidden = true;
     }
+    // Blog's Search index contains only public, listable posts. Use the indexed identity, never the URL slug;
+    // a private/unknown result from another scope, another kind or an unrelated site is not a Blog post card.
+    const blogViewRef = (r, u) => r.scope === 'network' && r.kind === 'document' && r.owner === 'blog'
+        && r.type === 'post' && u.protocol === 'https:' && u.hostname === 'openvibe.blog'
+        && (r.visibility == null || r.visibility === 'public') && typeof r.id === 'string'
+        && /^[A-Za-z0-9_-]{1,120}$/.test(r.id) ? 'blog:post:' + r.id : '';
+
     /** A fabric result as a row: OpenVibe's with the site's own icon, the web's with its host's letters and who found it. */
     function resultRow(r) {
         const page = r.kind === 'page';
@@ -3174,7 +3189,11 @@
             ? [host, PROVIDER[r.provider] ? `via ${PROVIDER[r.provider]}` : '', ago(r.published_at)].filter(Boolean)
             : [host, TYPE[r.type] || r.type || '', ago(r.published_at)].filter(Boolean);
         const url = safeUrl(r.url);
-        return url ? { title: r.title || host, meta: meta.join(' · '), snippet: r.snippet || '', url, site: page ? null : siteIcon(url), icon: page ? host.replace(/^www\./, '').slice(0, 2) : (host || '?').slice(0, 2), kind: 'result' } : null;
+        if (!url) return null;
+        const viewRef = blogViewRef(r, new URL(url));
+        const views = r.views != null && Number.isSafeInteger(Number(r.views)) && Number(r.views) >= 0 ? Number(r.views) : null;
+        return { title: r.title || host, meta: meta.join(' · '), snippet: r.snippet || '', url, site: page ? null : siteIcon(url), icon: page ? host.replace(/^www\./, '').slice(0, 2) : (host || '?').slice(0, 2), kind: 'result',
+            ...(viewRef ? { viewRef, views } : {}) };
     }
     function paintResults(st) {
         const owner = ctx.scope && ctx.scope.owner;

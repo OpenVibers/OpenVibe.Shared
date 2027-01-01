@@ -69,6 +69,7 @@ const BROWSER = Object.freeze([
     'ov-locker.js',         // Locker in the browser (plan Q2): a locked item's card, making and unlocking your locker; crypto in ov-locker-core.js
     'ov-wallet.js',
     'ov-payments-note.js',  // what a page shows in place of a price while Billing takes no payments; the wallet sheet loads it
+    'ov-find-core.js',      // openvibe-sdk/find for the browser, generated (scripts/build-find-core.js): the card's amounts by the SDK's factText
     'ov-find.js',           // OpenVibe Find (plan-find-1221 step 7): the one find box and result card; a site mounts it with its own endpoint
     'ov-tv.js',             // TV mode (plan 178): a remote's arrows move focus, distance text; navbar.js loads it where a site said tv: true and the browser opted in with ?tv=1
     'ov-scroll.js',         // OpenVibe's scrollbars (4.454.0): ‹ › on sideways strips, an overlay thumb on lists; navbar.js loads it where a page has [data-ov-scroll]

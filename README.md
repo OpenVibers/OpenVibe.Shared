@@ -5,7 +5,7 @@
 **Docs:** https://openvibe.services · **For AI:** https://openvibe.network/llms.txt
 **Install and test:** `npm ci && npm test`
 
-**Status:** alpha, v4.590.0 (every release is a tag; see [CHANGELOG.md](CHANGELOG.md)). Every deployed
+**Status:** alpha, v4.592.0 (every release is a tag; see [CHANGELOG.md](CHANGELOG.md)). Every deployed
 consumer installs a tagged release and none keeps a vendored copy
 ([docs/migration-plan.md](docs/migration-plan.md) is done); each repository's `package.json` names
 the tag it pins.
@@ -718,6 +718,10 @@ no photo goes anywhere else. Another site's address mounts nothing.
 - **Card:** what the thing is, each fact with its pages and "Confirmed", "Reported" or "Pages differ", every other value
   pages give, and our own pages for it ("On OpenVibe"). Labels and types come from `answer.fields` or the site's
   `fields`, else from the field's name and value, so a new profile needs no code here.
+- **Amounts:** written by the SDK's own `factText` (`ov-find-core.js`, generated from `openvibe-sdk/find` and loaded
+  from beside `ov-find.js`), so a price reads the same on the page as on a server: every decimal, never rounded, never
+  in e-notation. A box draws its card once the core is there (4 s at most); without it, an amount is shown exactly as
+  JavaScript writes it. `OVFind.ready()` is that core, for a page that calls `OVFind.card()` itself.
 - **Nothing mixes:** nothing is kept in the browser. Stop, a newer find, leaving the page and another account (or none)
   drop an answer still on its way, and an account change empties every box. A failed or unreadable answer says so; it
   is never shown as "Nothing recognised".
@@ -771,6 +775,9 @@ site:
 - what needs saying is a status on the bar's menu button: a breathing dot while agents work, an amber one when one
   needs you (the button then opens on Agents), a timer's minutes in a small label under it;
 - a 404 from a Network without the route keeps the status away for a day.
+- the browser keeps a copy of the state (`ov-dock` in localStorage) that names its account, and paints it before the
+  read returns only for that account; another person signing in on the same browser sees none of it, and a switch
+  drops the one before's unsent change, late answers and timer, even when it switches back to that account.
 - `dockReportBadge: true` (off by default) adds your newest unread session report to that status: its number in the
   accent, and the button then opens on Agents, where the report's row is. OpenVibe.Report keeps the one unread mark
   (read through Network's `/api/frame/session-reports/unread`); a 404 there keeps the badge away for an hour.
@@ -1482,7 +1489,7 @@ vendored or rsynced from Network.
 ## Depends on
 
 - runtime dependencies in `package.json`: `acorn`, `clean-css`, `htmlparser2`, `jsonwebtoken`, `linkedom`, `saxes`, `structured-headers`, and `terser`
-- OpenVibe.Contracts (the release manifest contract; `openvibe-contracts` v0.521.0 is a devDependency
+- OpenVibe.Contracts (the release manifest contract; `openvibe-contracts` v0.522.0 is a devDependency
   the tests validate against)
 - in the browser, at run time: OpenVibe.Network (sessions, notifications and realtime tickets, the
   changelog feed) and OpenVibe.Events (the realtime stream for the notification bell)
@@ -1531,10 +1538,10 @@ A bad release is undone by pinning the previous tag; a released tag is never mov
 
 Part of the [OpenVibe network](https://openvibe.network). Built in the open by [OpenVibers](https://github.com/OpenVibers).
 
-The Locker browser core and the arrange core are generated from the pinned SDK release (`node scripts/build-locker-core.js`, `node scripts/build-arrange-core.js`); after an SDK pin bump, run both and commit the result.
+The Locker browser core, the arrange core and the Find core are generated from the pinned SDK release (`node scripts/build-locker-core.js`, `node scripts/build-arrange-core.js`, `node scripts/build-find-core.js`); a pin bump runs them (package.json `pinBump`), and by hand you run all three and commit the result.
 
 <!-- versions:start -->
-- openvibe-contracts: v0.521.0
+- openvibe-contracts: v0.522.0
 - openvibe-sdk: v0.266.0
 <!-- versions:end -->
 

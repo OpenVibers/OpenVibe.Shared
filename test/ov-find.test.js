@@ -5,6 +5,7 @@ const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 const { parseHTML } = require('linkedom');
+require('../ov-find-core.js');   // the SDK's factText, as a page has it beside ov-find.js (ov-find-core.test.js: without it)
 const find = require('../ov-find.js');
 const files = require('../files');
 const pkg = require('../package.json');
@@ -27,7 +28,7 @@ assert.strictEqual(find.valueText(1000000, 'number'), '1,000,000');
 // A price per token is written 1.5e-7 by JavaScript: it is still $0.00000015, never "USD 0".
 assert.strictEqual(find.valueText({ amount: 1.5e-7, currency: 'USD' }, 'money'), 'USD 0.00000015');
 assert.strictEqual(find.valueText(-2.5e-7, 'number'), '-0.00000025');
-assert.strictEqual(find.valueText({ amount: 1e-21, currency: 'USD' }, 'money'), 'USD 1e-21', 'past 20 decimals it is written as it came, not as 0');
+assert.strictEqual(find.valueText({ amount: 1e-21, currency: 'USD' }, 'money'), 'USD 0.000000000000000000001', 'past 20 decimals too, never as 0 or in e-notation');
 assert.strictEqual(find.valueText('2026-12-23', 'date'), 'Dec 23, 2026');
 assert.strictEqual(find.valueText('2026-12-21T10:00:00+09:00', 'date'), 'Dec 21, 2026, 10:00 UTC+9');
 assert.strictEqual(find.valueText('2026-12-21T10:00:00+05:30', 'date'), 'Dec 21, 2026, 10:00 UTC+5:30');
