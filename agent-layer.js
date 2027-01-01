@@ -1076,7 +1076,7 @@ function agentDocsPage(manifest, descriptor) {
 }
 
 /**
- * Mount before public HTML routes. render(path, { query }) returns { html, title?, updated? } or null; it must use the same public
+ * Mount before public HTML routes. render(path, { query }) returns { html, title?, updated? }, { status: 401 | 403 } or null; it must use the same public
  * snapshot renderer as HTML and must never return personalised content. A path render does not know gets its twin from the page
  * itself (publicPage above); `auto: false` turns that off. Without `render`, what the site answers itself comes first (answersItself).
  * `search` configures the per-site /.well-known/search facade (defaults to SEARCH_INTERNAL_URL/OV_SEARCH_INTERNAL_URL, scoped to
@@ -1207,6 +1207,13 @@ function mount(app, { descriptor = {}, render, auto = true, search = null, class
             res.setHeader('Content-Type', 'text/markdown; charset=utf-8');
             return res.end(req.method === 'HEAD' ? undefined : status === 410 ? '# Gone\n' : '# Not found\n');
         };
+        const refused = (status) => {
+            if (!named) return next();   // by Accept alone the site's own refusal is the answer
+            res.statusCode = status;
+            res.setHeader('Content-Type', 'text/markdown; charset=utf-8');
+            res.setHeader('Cache-Control', 'no-store');
+            return res.end(req.method === 'HEAD' ? undefined : status === 401 ? '# Sign-in needed\n\nThis page is not public.\n' : '# Not allowed\n\nThis page is not public.\n');
+        };
         // No twin: a plain 404 for a .md address, the page itself for a reader who only prefers Markdown. Without `render` the site answers:
         // on a code host README.md is a page of its own.
         const none = (status) => (read && named && render ? notFound(status) : next());
@@ -1234,6 +1241,8 @@ function mount(app, { descriptor = {}, render, auto = true, search = null, class
             // `host` is the name the reader asked for: a service that answers for more than one site (openvibe.chat and
             // openvibe.party) renders the twin of the site that was asked for.
             let page = docs || (render ? await render(path, { query: url.searchParams, host: String(req.headers.host || req.hostname || '').toLowerCase() }) : null);
+            // The renderer can report a refusal directly, even with auto off. Never convert its error page.
+            if (page && (page.status === 401 || page.status === 403)) return refused(page.status);
             // A page that names its authors (render() → { authors: ['usr_…'] }) says no when any of them turned AI training off.
             // Named is named also when it comes from the page's class (a getter) or prototype, not only from its own fields.
             if (page && typeof page === 'object' && 'authors' in page) {
@@ -1272,13 +1281,7 @@ function mount(app, { descriptor = {}, render, auto = true, search = null, class
                 }
                 // A named twin that is not there is a plain 404; a page asked for by Accept alone stays the page.
                 if (!own) return none();
-                if (own.refused) {
-                    if (!named) return next();   // by Accept alone the site's own refusal is the answer
-                    res.statusCode = own.status;
-                    res.setHeader('Content-Type', 'text/markdown; charset=utf-8');
-                    res.setHeader('Cache-Control', 'no-store');
-                    return res.end(req.method === 'HEAD' ? undefined : own.status === 401 ? '# Sign-in needed\n\nThis page is not public.\n' : '# Not allowed\n\nThis page is not public.\n');
-                }
+                if (own.refused) return refused(own.status);
                 if (own.location) {
                     const to = new URL(own.location, canonical);
                     const here = to.origin === new URL(canonical).origin;
