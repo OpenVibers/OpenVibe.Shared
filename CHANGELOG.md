@@ -1,5 +1,14 @@
 # Changelog
 
+## 4.593.0 — 2026-12-31
+
+- Find card: amounts written by the SDK's factText, from a generated ov-find-core.js (#1466)
+- App row Chrome test: the drag's mouse move holds the button, so the drag is not lost under load (#1470)
+- Have the menu Feed cards in OpenVibe.Shared show the data-ov-view-count place (#1469)
+- Dock: another person on the same browser no longer sees your timer on the dot (#1472)
+- Dock chat: when the room cannot open, it says so and offers one Try again (#1475)
+- Data: Saver holds pages and scripts fetched ahead, Full lifts Save-Data (#1460)
+
 ## 4.592.0 — 2026-12-31
 
 - Composer Tools: Run again after a lost answer is the same run (#1458)
