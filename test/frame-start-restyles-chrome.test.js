@@ -128,6 +128,9 @@ const who = (e) => ((e.args.beginData && e.args.beginData.stackTrace) || []).sli
                 assert.ok(v.n >= 1500, `${label}: the page has about 1,500 elements (${v.n})`);
                 assert.ok(v.nav && v.foot && v.bar, `${label}: the navbar, the footer and the app bar are drawn`);
                 assert.ok(big.length <= EACH, `${label}: at most ${EACH} restyles of more than half the page while it starts (${big.length}):\n  ${big.map((e) => `${e.args.elementCount} ${who(e)}`).join('\n  ')}`);
+                // 01-01: a member without a picture wears their name's drawing, and the navbar passed it img.width, which read the
+                // layout mid-write: one more restyle of the whole page on a member's start. The size it was written at reads nothing.
+                assert.deepEqual(big.filter((e) => /^face@navbar\.js/.test(who(e))).map(who), [], `${label}: drawing the face restyles no page`);
                 assert.ok(!v.wide, `${label}: no sideways scroll`);
                 for (const el of ['documentElement', 'body']) {
                     const n = await restyledBy(p, `document.${el}.classList.toggle('ov-probe-class')`);

@@ -2873,7 +2873,8 @@
     // A picture that does not load: the current one once (data-retry-src), then the initial (or its drawing, item 124).
     function attachAvatarFallbacks(rootEl) {
         rootEl?.querySelectorAll('img[data-fallback-src]').forEach((img) => {
-            const who = faceWho.get(img.dataset.ovWho), face = (broken) => who && root.OV.face(img, who, img.width, broken);
+            // The size it was written at, never img.width: that reads the layout, and at the Frame's start it restyled the whole page.
+            const who = faceWho.get(img.dataset.ovWho), face = (broken) => who && root.OV.face(img, who, Number(img.getAttribute('width')) || 0, broken);
             const onError = () => {
                 const retry = img.dataset.retrySrc;
                 if (retry) { delete img.dataset.retrySrc; img.src = retry; return; }
