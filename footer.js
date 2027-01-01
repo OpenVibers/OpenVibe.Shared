@@ -235,7 +235,7 @@
     // How OpenVibe works, plainly (4.414.0): one page for the whole network, on openvibe.network.
     const HOW = '<a href="https://openvibe.network/how-it-works">How OpenVibe works</a>';
     const LEGAL = [
-        { key: 'terms', name: 'Terms of Service', path: '/tos', fallback: 'https://openvibe.live/tos' },
+        { key: 'terms', name: 'Terms of Service', path: '/terms', fallback: 'https://openvibe.live/terms' },
         { key: 'privacy', name: 'Privacy Policy', path: '/privacy', fallback: 'https://openvibe.live/privacy' },
         { key: 'dmca', name: 'DMCA', path: '/dmca', fallback: 'https://openvibe.live/dmca' },
     ];
@@ -296,7 +296,7 @@
         fullOn: ['/'],               // with variant 'auto': the paths that get the full footer
         mount: '#ov-footer',
         links: [],                   // [{ heading, items: [{ name, url, onclick? }] }]
-        legalBase: null,             // origin that hosts /tos, /privacy, /dmca for this site
+        legalBase: null,             // origin that hosts /terms, /privacy, /dmca for this site
         apiBase: NETWORK_URL,
         user: null,
         showNetwork: true,
