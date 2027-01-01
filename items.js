@@ -304,7 +304,7 @@
     const doc = root.document;
     const self = (doc && doc.currentScript && doc.currentScript.src) || '';
     const FX_RUN = /^(nameFx|ovHatWarp$|openvibe-rainbow$|openvibe-glitch$)/;
-    const MOTION_REV = { 'name-motion.js': '6dd9c82ff77f' };
+    const MOTION_REV = { 'name-motion.js': '9eb74f17be10' };
     function nameMotion(e) {
         if (e && !FX_RUN.test(e.animationName || '')) return;
         doc.removeEventListener('animationstart', nameMotion, true);
