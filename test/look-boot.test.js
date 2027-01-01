@@ -41,8 +41,9 @@ assert.ok(KEYS.length > 20 && KEYS[0] === '--bg-primary', 'the token order comes
 assert.ok(loader.includes(`const THEME_KEYS = ${JSON.stringify(KEYS).replace(/"/g, "'").replace(/,/g, ', ')}`) || KEYS.every((k) => loader.includes(`'${k}'`)), 'every key is the loader\'s');
 // 12-29: 2,850, it is theme-first.js's own code (the canvas as the loader writes it, the display styles, the season's sheet,
 // theme-loader.js's view-transition guard); 3,030 with the system's reduced motion in the first frame; 3,470 when what the
-// system decided is asked again (motion on Auto, Light or Dark on Auto; test/theme-first-motion.test.js).
-assert.ok(BOOT.length < 3550, `small enough to inline (${BOOT.length} chars)`);
+// system decided is asked again (motion on Auto, Light or Dark on Auto; test/theme-first-motion.test.js). 01-01: 3,777 with
+// Live mode's cover in the first frame (#1518: your own choice read apart from a carried look's, a first visit held).
+assert.ok(BOOT.length < 3850, `small enough to inline (${BOOT.length} chars)`);
 
 // ── Paints what this browser last painted here ──
 let r = boot({ store: { ov_paint: paint(nord, { 'data-theme': 'nord', 'data-theme-mode': 'dark', 'data-ov-motion': 'reduced' }), ov_display: JSON.stringify({ motion: 'reduced' }) } });

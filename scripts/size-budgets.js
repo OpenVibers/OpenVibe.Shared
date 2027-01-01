@@ -29,8 +29,11 @@ const BUDGETS = Object.freeze({
     // Waited on by every page before its first paint (docs/first-paint.md). This counts the source with its notes; what a
     // visitor is sent (minified) is about 1.05 KB, held under 1.5 KB by test/theme-season.test.js. 12-29: 1.6 to 1.7 KB for
     // the system's reduced motion in the first frame (about 70 B sent); 1.9 KB when what the system decided is asked again
-    // (a kept Calm only when chosen, Light or Dark on Auto by the system's answer now; about 200 B sent).
-    'theme-first.js': 2.0 * KB,
+    // (a kept Calm only when chosen, Light or Dark on Auto by the system's answer now; about 200 B sent). 2.1 KB (01-01, 2.07
+    // with notes, about 60 B more sent): Live mode's cover is on from the first frame (ov_live_cover, or Always). 2.2 KB (2.17
+    // with notes, about 50 B more sent; #1518's review): a look a link carried never lifts the cover (your own choice is
+    // read apart from the link's), and a first visit is covered after a covered page or while signed in and unasked.
+    'theme-first.js': 2.2 * KB,
     // 12-29 (docs/fold.md): on a page that folds what is far below its first screen, waited on before its first paint
     // like theme-first.js. 2.38 KB counts the notes; a visitor is sent about 1.3 KB minified, for the decision, the rules,
     // the first screen opened as the page is read, and OVFold itself (a page calls it folded or not). What it saves is

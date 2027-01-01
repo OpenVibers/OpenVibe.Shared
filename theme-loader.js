@@ -466,7 +466,7 @@
 
     // ── Display settings, one record for every OpenVibe site: display.get() → DISPLAY_OPTS' values; display.set(patch)
     // applies here and in other tabs and saves to the account. <html data-ov-*> and --ov-text-scale before first paint.
-    const DISPLAY_KEY = 'ov_display', DISPLAY_OPTS = { motion: ['auto', 'full', 'reduced', 'off'], text: ['100', '112', '125'], seasonal: ['on', 'off'], scheme: ['manual', 'auto'], contrast: ['normal', 'more'], font: ['default', 'readable'], colors: ['default', 'cb-safe'], oled: ['off', 'on'], icons: ['auto', 'line', 'solid'], window: ['glass', 'solid', 'outline'], clock: ['auto', '12', '24'], tz: ['auto'], data: ['auto', 'full', 'saver'] };
+    const DISPLAY_KEY = 'ov_display', DISPLAY_OPTS = { motion: ['auto', 'full', 'reduced', 'off'], text: ['100', '112', '125'], seasonal: ['on', 'off'], scheme: ['manual', 'auto'], contrast: ['normal', 'more'], font: ['default', 'readable'], colors: ['default', 'cb-safe'], oled: ['off', 'on'], icons: ['auto', 'line', 'solid'], window: ['glass', 'solid', 'outline'], clock: ['auto', '12', '24'], tz: ['auto'], data: ['auto', 'full', 'saver'], cover: ['auto', 'always', 'never'] };
     // Time (4.248.0; the owner, 11-14: "show the time based on the user's computer by default or configurable setting if
     // logged in and changed"): clock auto|12|24 and tz auto or an IANA zone (any zone this browser knows, not only 'auto').
     function zoneOk(z) { if (!/^[A-Za-z][A-Za-z0-9_+\-]*(\/[A-Za-z0-9_+\-]+){0,2}$/.test(String(z || '')) || String(z).length > 40) return false; try { new Intl.DateTimeFormat('en-US', { timeZone: String(z) }); return true; } catch (e) { return false; } }
@@ -549,7 +549,7 @@
             if (started.add(t).size === 1) { if (F && F.measure) F.measure('ov-loops', look); else requestAnimationFrame(look); }
         }, true);
     })();
-    const DISPLAY_DEFAULT = { motion: 'auto', text: '100', seasonal: 'on', scheme: 'manual', contrast: 'normal', font: 'default', colors: 'default', oled: 'off', icons: 'auto', window: 'glass', clock: 'auto', tz: 'auto', data: 'auto' };
+    const DISPLAY_DEFAULT = { motion: 'auto', text: '100', seasonal: 'on', scheme: 'manual', contrast: 'normal', font: 'default', colors: 'default', oled: 'off', icons: 'auto', window: 'glass', clock: 'auto', tz: 'auto', data: 'auto', cover: 'auto' };
     function readDisplay() {
         const out = Object.assign({}, DISPLAY_DEFAULT);
         try { const d = JSON.parse(localStorage.getItem(DISPLAY_KEY) || 'null') || {}; for (const k in DISPLAY_OPTS) if (okDisplay(k, d[k])) out[k] = String(d[k]); } catch (e) { /* */ }
@@ -572,13 +572,21 @@
     function displayAt() {
         try { const d = JSON.parse(localStorage.getItem(DISPLAY_KEY) || 'null'); return d && Number(d.at) > 0 ? Number(d.at) : 0; } catch (e) { return 0; }
     }
+    // Live mode's cover (live-mode.js) guards what is private, so it is never lowered by a look a link carried: a link may
+    // turn it on, never off (COVER_UP), and it keeps a date of its own (cat), when a person chose it here or the account
+    // said it. A link re-dates the record (at), not the choice, so the account is never sent an older cover over its own.
+    const COVER_UP = { never: 0, auto: 1, always: 2 };
+    function coverAt() {
+        try { const d = JSON.parse(localStorage.getItem(DISPLAY_KEY) || 'null'); return d && Number(d.cat) > 0 ? Number(d.cat) : 0; } catch (e) { return 0; }
+    }
     function setDisplay(patch, opts) {
         const d = readDisplay();
         const was = d.seasonal + '|' + d.scheme;
         for (const k in DISPLAY_OPTS) if (patch && okDisplay(k, patch[k])) d[k] = String(patch[k]);
         // A change made here is dated now; one adopted from the account or another site keeps its own date.
         const at = opts && Number(opts.at) > 0 ? Number(opts.at) : (opts && opts.local ? displayAt() : Date.now());
-        try { localStorage.setItem(DISPLAY_KEY, JSON.stringify(Object.assign({}, d, { at: at }))); } catch (e) { /* */ }
+        const cat = opts && opts.cat != null ? Number(opts.cat) || 0 : (patch && okDisplay('cover', patch.cover) ? at : coverAt());
+        try { localStorage.setItem(DISPLAY_KEY, JSON.stringify(Object.assign({}, d, { at: at }, cat ? { cat: cat } : {}))); } catch (e) { /* */ }
         applyDisplay(d);
         if (d.seasonal + '|' + d.scheme !== was && !(opts && opts.noRepaint)) show(_shown.id, _shown.vars || THEMES[_shown.id] || THEMES[DEFAULT_ID], _shown.custom);
         if (!(opts && opts.local) && typeof fetch !== 'undefined') {
@@ -593,7 +601,7 @@
     const TRY_KEY = 'ov_try';
     const TRY_ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
     // The try bar's file beside this loader, by content hash (scripts/sibling-revs.js): loaded only while trying.
-    const TRY_REV = { 'theme-try.js': '1e932acce295', 'theme-loader.css': 'dc404f29ae59', 'ov-small-actions.css': '593631c726d8' };
+    const TRY_REV = { 'theme-try.js': '1e932acce295', 'theme-loader.css': '836e1c109ed1', 'ov-small-actions.css': '593631c726d8' };
     const tryName = function (id) { return String(id).split('-').map(function (w) { return w ? w[0].toUpperCase() + w.slice(1) : w; }).join(' '); };
     function paintTry() {
         applyVars(_trying.vars);
@@ -716,6 +724,8 @@
     }
     function lookToken() {
         const rec = { v: 1, d: readDisplay(), da: displayAt(), t: _shown.id, c: _shown.custom ? 1 : 0, ta: themeAt(), p: paintRecord(1) };
+        // lc: this page covers what is private (live-mode.js), so the next site does too from its first frame.
+        if (typeof document !== 'undefined' && document.documentElement.getAttribute('data-ov-live-mode') != null) rec.lc = 1;
         return btoa(JSON.stringify(rec)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
     }
     function readLook() {
@@ -735,10 +745,14 @@
         const now = Date.now(), clamp = function (n) { n = Number(n) || 0; return n > now + 60000 ? now : n; };
         const da = clamp(L.da), ta = clamp(L.ta);
         if (L.d && typeof L.d === 'object' && da > displayAt()) {
-            const d = readDisplay();
+            const d = readDisplay(), cover = d.cover, cat = coverAt();
             for (const k in DISPLAY_OPTS) if (okDisplay(k, L.d[k])) d[k] = String(L.d[k]);
-            try { localStorage.setItem(DISPLAY_KEY, JSON.stringify(Object.assign({}, d, { at: da }))); } catch (e) { /* */ }
+            const up = COVER_UP[d.cover] > COVER_UP[cover];
+            if (!up) d.cover = cover;   // a link's Never (or Auto over Always) is not this person's choice
+            try { localStorage.setItem(DISPLAY_KEY, JSON.stringify(Object.assign({}, d, { at: da }, up ? { cat: da } : cat ? { cat: cat } : {}))); } catch (e) { /* */ }
         }
+        // From a page covered while live: this site's cover holds too until its own answer (live-mode.js, theme-first.js).
+        if (L.lc === 1 && readDisplay().cover !== 'never') { try { localStorage.setItem('ov_live_cover', '1'); } catch (e) { /* */ } }
         const id = String(L.t || '');
         if (TRY_ID.test(id) && ta > themeAt()) {
             if (!L.c && THEMES[id]) cacheLocally(id, THEMES[id], false, ta);
@@ -823,7 +837,13 @@
                     const serverAt = Number(data.display_at) || 0, localAt = displayAt();
                     const takeServer = serverAt ? serverAt > localAt : !(localAt && Date.now() - localAt < 60000);
                     if (takeServer && JSON.stringify(next) !== JSON.stringify(cur)) { fadeNext(); setDisplay(data.display, { local: true, at: serverAt || localAt }); }
-                    else if (serverAt && localAt > serverAt && JSON.stringify(next) !== JSON.stringify(cur)) setDisplay(cur, { at: localAt });   // newer here: the account catches up
+                    else if (serverAt && localAt > serverAt && JSON.stringify(next) !== JSON.stringify(cur)) {
+                        // Newer here: the account catches up, with the cover as chosen. A look a link carried dates the record,
+                        // not the choice: the account's cover stands unless one was chosen here after it.
+                        const up = Object.assign({}, cur), sc = data.display.cover, theirs = coverAt() <= serverAt && okDisplay('cover', sc);
+                        if (theirs) up.cover = String(sc);
+                        setDisplay(up, { at: localAt, cat: theirs ? serverAt : coverAt() });
+                    }
                 }
                 if (!data || !data.theme_id || themeAt() !== askedTheme) return;
                 const serverThemeAt = Number(data.theme_at) || 0, localThemeAt = themeAt();

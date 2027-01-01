@@ -1,0 +1,71 @@
+/* ov-flow.css (openvibe-shared, 2027-01-01): the look of ov-flow.js, where a stream goes and how much of the line it
+   uses. Theme tokens only; a place's colour comes in as --ovfl-c (ov-connectors.js's, the accent for the rest). Phone
+   first (390 px). */
+.ovfl { position: relative; display: grid; gap: 12px; min-width: 0; color: var(--text-primary); font-size: 14px; }
+.ovfl-stage { display: grid; grid-template-columns: 44px minmax(12px, 1fr) 58px minmax(24px, 4fr) minmax(0, 10.5rem); align-items: center; min-width: 0; }
+.ovfl-node { display: grid; align-self: center; justify-items: center; gap: 4px; min-width: 0; text-align: center; }
+.ovfl-nm { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 700; color: var(--text-secondary); }
+.ovfl-node .ovfl-rate { font-size: 12px; color: var(--text-secondary); white-space: nowrap; }
+.ovfl-mark { flex: none; display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; color: var(--ovfl-c, var(--accent)); background: color-mix(in srgb, var(--ovfl-c, var(--accent)) 18%, var(--bg-card)); }
+.ovfl-node .ovfl-mark { width: 40px; height: 40px; box-sizing: border-box; border: 2px solid var(--border); color: var(--text-primary); background: var(--bg-card); }
+.ovfl-mac .ovfl-mark { border-color: var(--accent); }
+.ovfl-mark svg { width: 18px; height: 18px; }
+.ovfl-mark > i { display: inline-grid; place-items: center; font-style: normal; }
+[data-ovfl-fb]:empty::before { content: attr(data-ovfl-fb); font-weight: 800; line-height: 1; }
+.ovfl-count { font-size: 12px; font-weight: 800; }
+
+/* their own layers: a step of the beads repaints the lines, not the rows and their words */
+.ovfl-in, .ovfl-out { display: block; width: 100%; overflow: visible; will-change: transform; }
+.ovfl-line path { fill: none; stroke: var(--ovfl-c, var(--accent)); stroke-linecap: round; opacity: .85; }
+.ovfl-line.is-retry path { stroke: var(--warning); }
+.ovfl-line.is-off path, .ovfl-line.is-waits path { stroke: var(--text-muted); opacity: .5; stroke-dasharray: 2 7; stroke-dashoffset: 0; }
+/* the beads along a sending line; ov-flow.js moves them two steps a second (never a CSS animation: a phone restyles
+   one of those sixty times a second) */
+.ovfl-line .ovfl-run { stroke: var(--bg-primary); opacity: .5; stroke-dasharray: 0 14; }
+
+.ovfl-rows { display: flex; flex-direction: column; justify-content: center; min-width: 0; margin: 0; padding: 0; list-style: none; }
+.ovfl-row { display: flex; align-items: center; gap: 2px; height: 52px; min-width: 0; }
+.ovfl-place { flex: 1; display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 44px; padding: 4px 6px; border: 0; border-radius: 12px; color: inherit; background: none; font: inherit; text-align: left; cursor: pointer; }
+.ovfl-place:hover { background: var(--bg-hover, var(--bg-tertiary)); }
+.ovfl-place:focus-visible, .ovfl-sw:focus-visible, .ovfl-num:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.ovfl-txt { display: grid; min-width: 0; }
+.ovfl-name, .ovfl-row .ovfl-rate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ovfl-name { font-weight: 700; }
+.ovfl-row .ovfl-rate { font-size: 12px; color: var(--text-secondary); }
+.ovfl-row.is-retry .ovfl-rate { color: var(--warning-text, var(--warning)); }
+.ovfl-row.is-off .ovfl-name, .ovfl-row.is-waits .ovfl-name, .ovfl-row.is-would .ovfl-name { color: var(--text-secondary); }
+.ovfl-row.is-off .ovfl-mark, .ovfl-row.is-waits .ovfl-mark, .ovfl-row.is-would .ovfl-mark { filter: saturate(.3); opacity: .7; }
+.ovfl-sw { flex: none; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 12px; background: none; cursor: pointer; }
+.ovfl-sw span { position: relative; width: 34px; height: 20px; border-radius: 10px; background: var(--border); transition: background var(--ov-dur-2, .26s); }
+.ovfl-sw span::after { content: ''; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: var(--text-primary); transition: transform var(--ov-dur-2, .26s); }
+.ovfl-sw[aria-checked="true"] span { background: var(--ovfl-c, var(--accent)); }
+.ovfl-sw[aria-checked="true"] span::after { transform: translateX(14px); background: var(--bg-card); }
+html[data-ov-motion="off"] .ovfl-sw span, html[data-ov-motion="off"] .ovfl-sw span::after { transition: none; }
+.ovfl-more { padding-top: 4px; border-top: 1px solid var(--border); }
+.ovfl-more[hidden] { display: none; }
+
+.ovfl-bar { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "label label" "track unit"; align-items: center; gap: 2px 12px; padding: 10px 14px; border: 1px solid var(--border); border-radius: 16px; background: var(--bg-secondary); }
+.ovfl-label { grid-area: label; font-size: 12px; font-weight: 700; color: var(--text-secondary); }
+.ovfl-track { grid-area: track; position: relative; height: 44px; min-width: 0; }
+/* the rail is the line's measured upload, what is in use lies on it; both span the handle's way (the track less its
+   half-width at each end), so the handle stands where its number is */
+.ovfl-rail { position: absolute; top: 16px; left: 14px; width: calc((100% - 28px) * var(--ovfl-measured, 1)); height: 12px; border-radius: 6px; background: var(--bg-tertiary); }
+.ovfl-used { position: absolute; top: 16px; left: 14px; width: calc((100% - 28px) * var(--ovfl-used, 0)); height: 12px; border-radius: 6px; background: var(--accent); }
+.ovfl-spark { position: absolute; top: 0; left: 14px; width: calc(100% - 28px); height: 14px; }
+.ovfl-spark polyline { fill: none; stroke: var(--accent); stroke-width: 1.5; opacity: .6; }
+.ovfl-range { position: absolute; inset: 0; width: 100%; height: 44px; margin: 0; background: none; cursor: pointer; -webkit-appearance: none; appearance: none; }
+.ovfl-range::-webkit-slider-runnable-track { height: 44px; background: none; }
+.ovfl-range::-moz-range-track { background: none; }
+.ovfl-range::-webkit-slider-thumb { -webkit-appearance: none; width: 28px; height: 28px; margin-top: 8px; box-sizing: border-box; border: 3px solid var(--accent); border-radius: 50%; background: var(--bg-card); box-shadow: var(--shadow); }
+.ovfl-range::-moz-range-thumb { width: 28px; height: 28px; box-sizing: border-box; border: 3px solid var(--accent); border-radius: 50%; background: var(--bg-card); }
+.ovfl-range:focus-visible { outline: none; }
+.ovfl-range:focus-visible::-webkit-slider-thumb { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ovfl-unit { grid-area: unit; display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-secondary); }
+.ovfl-num { width: 4.5em; min-height: 44px; box-sizing: border-box; padding: 0 8px; border: 1px solid var(--border); border-radius: 10px; color: var(--text-primary); background: var(--bg-input, var(--bg-card)); font: inherit; font-size: 16px; }
+.ovfl-words { margin: 0; font-weight: 600; }
+.ovfl-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+@media (min-width: 640px) {
+    .ovfl-stage { grid-template-columns: 76px minmax(24px, 2fr) 92px minmax(40px, 3fr) minmax(0, 17rem); }
+    .ovfl-more { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); column-gap: 12px; }
+}

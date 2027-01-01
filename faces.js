@@ -22,8 +22,8 @@
     const ART_REV = { 'names.js': 'aa041d4995d5', 'name-art.js': '574631ff2e15' };
     const SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     const nodeArt = typeof module !== 'undefined' && module.exports && typeof module.require === 'function' ? module.require('./name-art') : null;
-    // The library's setting: 'letters' until every site turns it on together (navbar.js holds the same default).
-    const DEFAULT = 'letters', MODES = ['letters', 'names'], LIVE = 64;
+    // The library's setting: 'names' since 4.599.0 (2027-01-01), on every site together (navbar.js holds the same default).
+    const DEFAULT = 'names', MODES = ['letters', 'names'], LIVE = 64;
     const USERNAME = /^[A-Za-z0-9_]{3,24}$/, ANON = /^anon(_?\d*)$/i;
     const MARKS = /^(bot|agent|service|app|system)$/i, MARKED_ID = /^(agt_|bot_|svc[_:]|app[_:]|agent:|mod[_:])/;
     const art = () => (root && root.OVNameArt) || nodeArt;
