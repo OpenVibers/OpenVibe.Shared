@@ -49,7 +49,7 @@
    failed to load on the first press) answers menu: false, once per press, and Chat keeps its own. */
 (function (root) {
     'use strict';
-    const CSS_REV = { 'ov-chat-embed.css': '683a611972a7' };
+    const CSS_REV = { 'ov-chat-embed.css': 'bdcef91ba6eb' };
     // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function cssLink(id, file, rev, d) {
