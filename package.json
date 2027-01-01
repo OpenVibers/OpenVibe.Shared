@@ -87,6 +87,8 @@
     "./connectors.css": "./ov-connectors.css",
     "./ov-connectors": "./ov-connectors.js",
     "./ov-connectors.css": "./ov-connectors.css",
+    "./ov-flow": "./ov-flow.js",
+    "./ov-flow.css": "./ov-flow.css",
     "./agent": "./ov-agent.js",
     "./tabs": "./ov-tabs.js",
     "./save": "./ov-save.js",

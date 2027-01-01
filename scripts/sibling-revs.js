@@ -121,6 +121,8 @@ const OWN = { 'player.js': { name: 'CREDENTIALS_REV', files: ['credentials.js'] 
     'ov-labels.js': { name: 'CSS_REV', files: ['ov-labels.css'] },
     'ov-linkcard.js': { name: 'CSS_REV', files: ['ov-linkcard.css'] },
     'ov-connectors.js': { name: 'CSS_REV', files: ['ov-connectors.css'] },
+    // 2027-01-01: the picture of a stream's places takes its marks and colours from ov-connectors.js, loaded beside it.
+    'ov-flow.js': { name: 'CSS_REV', files: ['ov-flow.css', 'ov-connectors.js'] },
     'ov-look.js': { name: 'CSS_REV', files: ['ov-look.css'] },
     'ov-mark.js': { name: 'CSS_REV', files: ['ov-mark.css'] },
     'ov-metrics.js': { name: 'CSS_REV', files: ['ov-metrics.css'] },
