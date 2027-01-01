@@ -1,5 +1,11 @@
 # Changelog
 
+## 4.601.0 — 2027-01-01
+
+- Main is red: the bar's face no longer measures itself while the page starts (#1537)
+- Use the canonical terms path in the shared footer (#1542)
+- In OpenVibe.Shared shipped.js, make renderLatest hide the card when every fetched entry (#1541)
+
 ## 4.600.0 — 2027-01-01
 
 - First paint: the person's theme also where the browser refuses cookies (#1535)
