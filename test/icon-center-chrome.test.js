@@ -68,9 +68,29 @@ const server = http.createServer((req, res) => {
         const tiles = await p.evaluate(`[...document.querySelectorAll('#tiles .ovk-tile, #tiles .ovk-heading-icon')].map((t) => { const s = t.querySelector('svg'); const r = s.getBoundingClientRect(), b = t.getBoundingClientRect(); const g = s.getBBox(); const k = r.width / s.viewBox.baseVal.width;
             return { fill: Math.round(Math.max(g.width, g.height) * k / b.width * 100), dx: Math.round(((r.left + r.width / 2) - (b.left + b.width / 2)) * 10) / 10, border: getComputedStyle(t).borderTopWidth }; })`);
         assert.ok(tiles.length === 4 && tiles.every((t) => t.fill >= 40 && Math.abs(t.dx) <= 1.5 && t.border === '0px'), `every tile fits its icon (${JSON.stringify(tiles)})`);
+        // last-stroke: when the shape beside a straight stroke fades out, the stroke alone is the glyph. Its box is a line
+        // (one dimension zero), and it still says where the glyph is drawn: a stroke at x=5 (or y=5) of 24 is −5.8 px off
+        // centre at 20 px whether its circle shows or not; one at x=12 is centred throughout.
+        await p.evaluate(`(() => { const m = document.createElement('p'); m.id = 'strokes';
+            const one = (id, d, cx, cy) => '<button class="box" id="' + id + '" aria-label="' + id + '"><svg viewBox="0 0 24 24"><path d="' + d + '" stroke="currentColor" stroke-width="2" fill="none"/><circle cx="' + cx + '" cy="' + cy + '" r="3" fill="currentColor"/></svg></button>';
+            m.innerHTML = one('vstroke', 'M5 4L5 20', 5, 12) + one('hstroke', 'M4 5L20 5', 12, 5) + one('cstroke', 'M12 4L12 20', 12, 12);
+            document.querySelector('main').appendChild(m); return 1; })()`);
+        for (const opacity of ['1', '0', '1']) {
+            await p.evaluate(`document.querySelectorAll('#strokes circle').forEach((c) => c.setAttribute('opacity', '${opacity}')), 1`);
+            const strokes = (await check()).filter((f) => /stroke/.test(f.box));
+            const v = strokes.filter((f) => /#vstroke/.test(f.box)), hz = strokes.filter((f) => /#hstroke/.test(f.box));
+            assert.ok(v.length === 1 && v[0].drawn && Math.abs(v[0].drawn[0] + 5.8) <= 0.1, `a vertical stroke at x=5 is drawn −5.8 px off, circle at opacity ${opacity} (${JSON.stringify(strokes)})`);
+            assert.ok(hz.length === 1 && hz[0].drawn && Math.abs(hz[0].drawn[1] + 5.8) <= 0.1, `a horizontal stroke at y=5 is drawn −5.8 px off, circle at opacity ${opacity} (${JSON.stringify(strokes)})`);
+            assert.ok(!strokes.some((f) => /#cstroke/.test(f.box)), `a stroke at x=12 is centred, circle at opacity ${opacity} (${JSON.stringify(strokes)})`);
+        }
+        await p.evaluate("document.getElementById('strokes').remove(), 1");
         // The menu, open.
         await p.evaluate('document.dispatchEvent(new KeyboardEvent("keydown", { key: "/", bubbles: true })), 1');
         await h.eventually(async () => assert.ok(await p.evaluate("!!document.querySelector('.ovs-tab')")));
+        // The close mark is made by motion (navbar.css: its front tile moves up 6.3 px over .42 s, the cards fade): measured
+        // while it moves, the X still reads 6.3 px low. Its centre is where it comes to rest, so the check waits for the
+        // motion that ends (not a looping one) to end.
+        await p.evaluate(`Promise.all(document.getAnimations().filter((a) => a.effect && a.effect.getComputedTiming().endTime !== Infinity && a.effect.target && a.effect.target.closest && a.effect.target.closest('.ovs-orb')).map((a) => a.finished.catch(() => null))).then(() => 1)`);
         found = (await check()).filter((f) => !/#bad|#aside/.test(f.box));
         assert.deepStrictEqual(found, [], `the open menu's icons are centred (${JSON.stringify(found)})`);
         console.log('icon-center-chrome: a planted offset is caught, a centred icon passes; the navbar, the open menu and the kit\'s buttons are centred');
