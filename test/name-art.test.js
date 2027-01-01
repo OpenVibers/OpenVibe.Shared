@@ -232,12 +232,12 @@ console.log('  ✓ a name that is not ours draws from its letters, always the sa
 }
 console.log('  ✓ mount moves the newest twelve on the screen, stands the rest, and forgets what it destroys');
 
-// Served, exported, and loaded by no page yet.
+// Served, exported, and loaded only by faces.js, the first time a face without a picture is seen (test/faces.test.js).
 const files = require('../files');
 const pkg = require('../package.json');
 assert.ok(files.BROWSER.includes('name-art.js'), 'served at /shared/name-art.js');
 assert.strictEqual(pkg.exports['./name-art'], './name-art.js');
-for (const f of files.BROWSER.filter((x) => x !== 'name-art.js')) {
+for (const f of files.BROWSER.filter((x) => x !== 'name-art.js' && x !== 'faces.js')) {
     assert.ok(!/['"/]name-art\.js/.test(fs.readFileSync(path.join(ROOT, f), 'utf8')), `${f} does not load name-art.js: it is loaded when first needed`);
 }
 console.log('name-art: all checks passed');

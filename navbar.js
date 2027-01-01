@@ -105,9 +105,11 @@
         brand: null, brandName: null, brandIcon: null, compact: 'auto',
         links: null, menu: null, recent: true,
         history: null, silentLogin: null, fedcm: 'optional', fedcmLogin: null,   // README.md, "The navbar"
+        faces: 'letters',   // 'names': somebody without a picture wears their name's drawing (faces.js); every site at once
     };
     const _runtimeMenu = { before: [], after: [] };
     let _own = [];   // the You tab's small items
+    let faceWait = null;   // OV.face's boxes while faces.js loads
     let _runtimeLinks = null;
     let _navEl = null;
     // A site's own buttons (lead before the brand, actions before the bell): nav-slots.js.
@@ -3702,6 +3704,9 @@
             if (opts.user) { _userEpoch++; opts = { ...opts, user: sessionPerson(opts.user) }; }
             ovConfigureNetwork(opts.apiBase);
             Object.assign(_config, opts);
+            // A server-drawn page's own data-ov-faces stands; else the setting, for faces.js and the page's CSS.
+            const de = document.documentElement;
+            if (de && de.hasAttribute && !de.hasAttribute('data-ov-faces')) de.setAttribute('data-ov-faces', _config.faces === 'names' ? 'names' : 'letters');
             // Balances and Messages on every site unless it says false or brings its own (4.130.0).
             if (opts.wallet === undefined) _config.wallet = true;
             if (opts.messages === undefined) _config.messages = { __default: true };
@@ -3965,6 +3970,21 @@
         // The one short name apps and mods read (§Z.2): OV.viewer() → { signedIn, rank, staff, owner, visit, device }.
         root.OV = root.OV || {};
         if (typeof root.OV.viewer !== 'function') root.OV.viewer = () => viewer();
+        // Item 124: OV.face(box, person, size, broken) — a person without a picture (or whose picture broke) wears their
+        // name's drawing where faces is 'names'. The box keeps its letter until faces.js is here; loaded once, when needed.
+        if (typeof root.OV.face !== 'function') root.OV.face = (el, person, size, broken) => {
+            if (!el || (document.documentElement?.getAttribute?.('data-ov-faces') || _config.faces) !== 'names') return false;
+            const o = { size, broken: !!broken };
+            if (root.OVFaces) return root.OVFaces.paint(el, person, o);
+            if (!faceWait) {
+                faceWait = [];
+                const sc = document.createElement('script'); sc.id = 'ov-faces-loader'; sc.src = siblingV('faces.js'); sc.async = true;
+                sc.onload = () => { for (const a of faceWait.splice(0)) if (root.OVFaces) root.OVFaces.paint(...a); };
+                document.head.appendChild(sc);
+            }
+            faceWait.push([el, person, o]);
+            return true;
+        };
     }
     // §Z.3: OV.names(scope) — every person's name under the scope wears its effect, hat and badge. It is here in the
     // browser and in Node (a site that renders names server-side asks for it the same way), so a renderer's call never

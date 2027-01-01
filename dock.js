@@ -681,8 +681,10 @@
         const url = p && /^https:\/\//.test(String(p.avatar_url || '')) ? p.avatar_url : '';
         const first = () => String((p && (ovAccountLabel(p))) || '?').trim().charAt(0).toUpperCase() || '?';
         // A picture that does not load (a moved or deleted file) shows the initial, never an empty circle.
-        if (url && !group) { const img = h('img'); img.src = url; img.alt = ''; img.loading = 'lazy'; img.referrerPolicy = 'no-referrer'; img.onerror = () => { img.remove(); a.textContent = first(); a.classList.add('is-initial'); }; a.append(img); }
-        else a.textContent = group ? '#' : first();
+        // Item 124: or the drawing their name makes, where the page has faces 'names' (navbar.js OV.face; faces.js).
+        const face = (broken) => root.OV && typeof root.OV.face === 'function' && root.OV.face(a, p, 0, broken);
+        if (url && !group) { const img = h('img'); img.src = url; img.alt = ''; img.loading = 'lazy'; img.referrerPolicy = 'no-referrer'; img.onerror = () => { img.remove(); a.textContent = first(); a.classList.add('is-initial'); face(true); }; a.append(img); }
+        else { a.textContent = group ? '#' : first(); if (!group) face(false); }
         if (!url || group) { let hue = 0; for (const c of String((p && (p.username || '')) || '')) hue = (hue * 31 + c.charCodeAt(0)) % 360; a.classList.add('is-initial'); a.style.setProperty('--ovdk-hue', String(hue)); }
         return a;
     }

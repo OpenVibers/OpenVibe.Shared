@@ -206,6 +206,7 @@
     "./usernames": "./usernames.js",
     "./names": "./names.js",
     "./name-art": "./name-art.js",
+    "./faces": "./faces.js",
     "./name-cards": "./name-cards.js",
     "./ov-user": "./ov-user.js",
     "./user-card": "./user-card.js",
