@@ -233,7 +233,17 @@
         if ((p.badges || []).length) {
             const s = section('Badges', 'ovpp-badges');
             const ul = el('ul', 'ovpp-chips');
-            p.badges.slice(0, 8).forEach((b) => ul.appendChild(el('li', 'ovpp-chip ovpp-badge', `\u{1F3C5} ${b.name}`)));
+            p.badges.slice(0, 8).forEach((b) => {
+                const li = el('li', 'ovpp-chip ovpp-badge');
+                li.appendChild(el('span', 'ovpp-badge-name', `\u{1F3C5} ${b.name}`));
+                // This is the badge's public number, not the person's profile or a new impression.
+                if (typeof b.id === 'string' && b.id.trim() && b.id.length <= 200) {
+                    const count = el('span', 'ovpp-badge-views is-static');
+                    count.setAttribute('data-ov-view-count', `quest:badge:${b.id}`);
+                    li.appendChild(count);
+                }
+                ul.appendChild(li);
+            });
             s.appendChild(ul);
             card.appendChild(s);
         }
