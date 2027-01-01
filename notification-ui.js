@@ -709,7 +709,7 @@
             <div class="openvibe-toast-body">
                 <div class="openvibe-toast-title"><span class="t">${esc(p.title)}</span><span class="n" data-role="n"${q.count > 1 ? '' : ' hidden'}>×${q.count}</span></div>
                 <div class="openvibe-toast-sub">${esc(p.label || '')}${p.label ? '<span aria-hidden="true">·</span>' : ''}<span>now</span></div>
-                ${p.message ? `<div class="openvibe-toast-msg" data-role="msg">${esc(p.message)}</div>` : ''}
+                ${p.message ? `<div class="openvibe-toast-msg" data-role="msg" data-ov-private="message">${esc(p.message)}</div>` : ''}
                 <div data-role="chips">${chipsHtml({ ...p, chips: q.chips })}</div>
                 ${actions.length ? `<div class="openvibe-toast-actions">${actions.map(a => a.url
                     ? `<a href="${esc(a.url)}" data-action="${esc(a.id || 'open')}" class="${a.style === 'primary' ? 'primary' : ''}">${esc(a.label)}</a>`
@@ -1259,7 +1259,7 @@
                     ${glyphHtml(n, p)}
                     <div class="content">
                         <div class="title"><span class="t">${esc(p.title)}</span></div>
-                        ${p.message ? `<div class="msg">${esc(p.message)}</div>` : ''}
+                        ${p.message ? `<div class="msg" data-ov-private="message">${esc(p.message)}</div>` : ''}
                         ${chipsHtml({ ...p, chips })}
                         ${cmd ? `<button type="button" class="copy" data-row="copy" data-cmd="${esc(cmd)}">Copy fix command</button>` : ''}
                         ${actsHtml(n)}

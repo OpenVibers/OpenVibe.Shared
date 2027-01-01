@@ -24,6 +24,7 @@ const BROWSER = Object.freeze([
     'footer.js',            // shared footer (also required on the server by frame.js)
     'shipped.js',           // "Recently shipped" from the network changelog (openvibe.blog)
     'notification-ui.js',   // bell + notification panel
+    'live-mode.js',         // Live mode: private things covered while you are live; navbar.js loads it (liveMode: true)
     'notification-live.js', // the bell's realtime feed over OpenVibe.Events; notification-ui loads it on demand (realtime on)
     'action-center.js',     // the ✦ Action Center; notification-ui loads it on the first click
     'dock.js',              // the Dock and its pill; navbar.js loads it for a signed-in person
@@ -272,6 +273,7 @@ const STYLES = Object.freeze([
     'ov-window.css',
     'overlay.css',
     'presence.css',
+    'live-mode.css',
     'purse.css',
     'route-transition.css',
     'search.css',

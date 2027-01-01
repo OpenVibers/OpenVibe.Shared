@@ -119,6 +119,8 @@
                 panel.append(row('data', 'Data', [['auto', 'Auto'], ['full', 'Full'], ['saver', 'Saver']]));
                 if (d.data === 'saver') panel.append(el('div', { class: 'ovlk-why ovlk-note', role: 'note' }, ['Still pictures, no previews. A video plays when you tap it.']));
             }
+            // Live mode (live-mode.js): what pages mark private is covered while you are live anywhere, always, or never.
+            if (L.display.options.cover) panel.append(row('cover', 'Cover private things', [['auto', 'While I am live'], ['always', 'Always'], ['never', 'Never']]));
             // Windows (4.202.0, asks 304 and 318): every window at once (ov-window.js), glass, solid or outlined.
             panel.append(row('window', 'Windows', [['glass', 'Glass'], ['solid', 'Solid'], ['outline', 'Outline']]));
             // Time (4.248.0; the owner, 11-14): every time on every site in this zone and clock. Auto is this device's.

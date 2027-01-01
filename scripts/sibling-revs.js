@@ -47,6 +47,8 @@ const FILES = ['ov-upload.js', 'link-names.js', 'ov-related.js', 'ov-termcard.js
     'name-motion.js',
     // 12-31 (item 124): somebody without a picture wears their name's drawing, loaded the first time a page draws one.
     'faces.js',
+    // 01-01: Live mode (private things covered while you are live), loaded for a signed-in person on a liveMode site.
+    'live-mode.js',
     // 4.418.0: one-time confirmations, loaded when a page marks something behind a gate (or an 18+ label).
     'ov-gate.js',
     // 4.316.0 (the owner's phone, 11-18: "Opening Vibe…", "loads insanely slow"): the menu's Vibe (350 KB) went out
@@ -166,6 +168,8 @@ const OWN = { 'player.js': { name: 'CREDENTIALS_REV', files: ['credentials.js'] 
     'ov-card-preview.js': { name: 'CSS_REV', files: ['ov-card-preview.css'] },
     'name-cards.js': { name: 'CSS_REV', files: ['name-cards.css'] },
     'faces.js': { name: 'ART_REV', files: ['names.js', 'name-art.js'] },
+    // 01-01: Live mode's mark, and the cover for a page whose loader has not linked it yet.
+    'live-mode.js': { name: 'CSS_REV', files: ['live-mode.css', 'theme-loader.css'] },
     // 4.566.0: a page without a navbar gets the player of animated names from items.js.
     'items.js': { name: 'MOTION_REV', files: ['name-motion.js'] } };
 const table = (name, files) => `    const ${name} = { ${files.map((f) => `'${f}': '${hashAsset(fs.readFileSync(path.join(ROOT, f)))}'`).join(', ')} };`;
