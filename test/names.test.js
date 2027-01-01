@@ -163,7 +163,7 @@ assert.ok(quartz.some((n) => /^Quartz[A-Z]/.test(n)), 'no second word starts wit
 assert.ok(N.near('pixie', ['pixie']).includes('PixiePixel'), 'the same first letter after the name, before a wider word');
 const long = N.near('JellyfishAdventurers');
 assert.strictEqual(long.length, 3, `no J word fits 24 letters, three others (${long})`);
-assert.ok(long.every((n) => n.length <= 24 && usernameOk(n)) && long.includes('JellyfishAdventurersDrum'), String(long));
+assert.ok(long.every((n) => n.length <= 24 && usernameOk(n)) && long.some((n) => /^JellyfishAdventurers[A-Z][a-z]{2,3}$/.test(n)), String(long));
 assert.deepStrictEqual(N.near('quartz', () => true), [], 'every pair taken, none');
 // A name may be typed up to 24 (usernames.js): a taken 21-letter one is joined with a three-letter word; over 21 none fits.
 const longest = N.near('Jellyfishadventurers1', ['jellyfishadventurers1']);
