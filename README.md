@@ -1223,7 +1223,8 @@ the words (each with its family and its drawing) and works in Node (`require('op
   list, a Set or a function) holds the taken and held names, so none is dealt. Sites about private things (sign-in,
   mail, money, files, logs: `PRIVATE`) bring no words.
 - `near(wanted, taken)` gives up to three names that join a wanted name with a word that fits (AcousticAlex,
-  AlexAurora, AntAlex), never a digit. It tries words with the same first letter in every shape before it widens
+  AlexAurora, AntAlex), never a digit, each at most 24 letters (so a wanted name of up to 21 letters can still
+  have a 3-letter word). It tries words with the same first letter in every shape before it widens
   to every word, so a taken or too long pair never blocks the rest; only when every pair is taken does it give none.
 - `read(name)` gives the two words and their drawing, in any case, or null for a name that is not two of ours.
 
