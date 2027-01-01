@@ -1074,7 +1074,7 @@
                     const t = document.createElement('span'); t.className = 'ovs-title'; t.textContent = it.title; main.appendChild(t);
                     if (it.tag) { const tg = document.createElement('i'); tg.className = 'ovs-tag'; tg.textContent = it.tag; t.appendChild(tg); }
                     if (it.meta) { const m = document.createElement('span'); m.className = 'ovs-meta'; m.textContent = it.meta; if (it.at) { m.dataset.at = it.at; m.dataset.pre = it.metaPre || ''; } main.appendChild(m); }
-                    if (it.kind === 'result' && it.viewRef) {
+                    if ((it.kind === 'result' || it.kind === 'card') && it.viewRef) {
                         a.setAttribute('data-ov-view', it.viewRef);
                         const m = main.querySelector('.ovs-meta') || main.appendChild(document.createElement('span'));
                         m.className = 'ovs-meta';
@@ -2763,9 +2763,14 @@
         if (!chosen) netCards = netCards.slice().sort((a, b) => (ages.get(a) === Infinity ? 1e15 : ages.get(a)) - (ages.get(b) === Infinity ? 1e15 : ages.get(b)));
         netCards.forEach((c) => {
             const as = c.kind === 'rail' ? 'livebar' : c.kind === 'chips' ? 'chips' : 'rows';
-            const rows = c.items.slice(0, 6).map((x) => ({ title: String(x.title || '').slice(0, 80), meta: String(x.meta || '').slice(0, 120), url: safeUrl(x.url),
-                image: x.image && /^https:\/\//.test(String(x.image.src || '')) ? String(x.image.src) : null,
-                site: c.site && /^[a-z0-9-]{1,30}$/.test(c.site) ? c.site : null, icon: 'go', kind: 'card' })).filter((x) => x.url && x.title);
+            const rows = c.items.slice(0, 6).map((x) => {
+                // Games publishes a world's immutable id in its canonical URL; Network's menu-card schema keeps that URL.
+                // Only the Games New worlds card can name this kind, and only an actual world URL has a count place.
+                const world = as === 'rows' && c.site === 'games' && c.id === 'new-worlds' && /^https:\/\/openvibe\.games\/worlds\/([A-Za-z0-9_-]{1,200})$/.exec(String(x.url || ''));
+                return { title: String(x.title || '').slice(0, 80), meta: String(x.meta || '').slice(0, 120), url: safeUrl(x.url),
+                    image: x.image && /^https:\/\//.test(String(x.image.src || '')) ? String(x.image.src) : null,
+                    site: c.site && /^[a-z0-9-]{1,30}$/.test(c.site) ? c.site : null, icon: 'go', kind: 'card', ...(world ? { viewRef: `games:world:${world[1]}` } : {}) };
+            }).filter((x) => x.url && x.title);
             const stale = isFinite(ages.get(c)) && ages.get(c) > 3 * 86400e3;   // an unknown age is never called old
             const title = stale ? String(c.title).replace(/^New\s+(in|on|from)\s+/i, (m0, w) => `${w[0].toUpperCase()}${w.slice(1)} `).replace(/^New\s+/i, '') : String(c.title);
             if (rows.length) (isFinite(ages.get(c)) && ages.get(c) > 14 * 86400e3 && !chosen ? later : groups).push({ title: title.slice(0, 60), as, items: rows, section: `net:${String(c.id || c.site || '').slice(0, 30)}`, more: c.more && safeUrl(c.more.url) ? { label: String(c.more.label || 'More').slice(0, 24), href: c.more.url } : null });
