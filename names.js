@@ -89,7 +89,7 @@ any: Fox fox, Wolf wolf, Cat cat, Tiger tiger, Bear bear, Panda panda, Seal seal
  Deer deer, Horse horse, Turtle turtle, Lizard lizard, Octopus octopus, Mouse mouse, Whale whale, Dolphin dolphin, Fish fish,
  Seahorse seahorse, Pelican pelican, Beetle beetle, Moth moth, Tree tree, Cactus cactus, Feather feather, Wheel wheel,
  Planet planet, Spark spark, Sparkle spark
-newyear: Firework firework, Sparkler sparkler, Confetti confetti, Streamer streamer, Clock clock, Bell bell, Star, Lantern
+newyear: Firework firework, Sparkler sparkler, Confetti confetti, Candle, Clock clock, Bell bell, Star, Lantern
 night: Moon moon, Comet comet, Meteor comet, Star star, Lantern lantern, Owl owl, Firefly firefly, Bat bat, Badger badger
 morning: Sun sun, Rooster rooster, Daisy flower, Flower flower, Toast toast, Cup cup, Bee, Sprout, Duckling
 evening: Sunset sunset, Candle candle, Campfire campfire, House house, Home house, Lamp lamp, Flame flame, Lantern, Book
@@ -113,7 +113,7 @@ codes: Robot robot, Droid robot, Gear gear, Cog gear, Chip chip, Laptop laptop, 
 tours: Compass compass, Boat boat, Sailboat boat, Anchor anchor, Balloon balloon, Peak peak, Summit peak, Globe globe,
  Map map, Tent tent, Island
 quest: Trophy trophy, Medal medal, Crown crown, Flag flag, Gem gem, Jewel gem, Map, Compass, Scroll
-fun: Bubble bubble, Rocket rocket, Pinwheel pinwheel, Yoyo yoyo, Kite, Balloon, Confetti, Smiley`;
+fun: Bubble bubble, Rocket rocket, Pinwheel pinwheel, Kite, Balloon, Confetti, Smiley, Popsicle`;
 
     // Sites about private things (sign-in, mail, money, files, logs and reports) bring no words of their own.
     const PRIVATE = ['network', 'mail', 'billing', 'locker', 'zone', 'report', 'events', 'exchange', 'trade', 'tips', 'vip',

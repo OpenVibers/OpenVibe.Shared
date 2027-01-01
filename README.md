@@ -1236,7 +1236,7 @@ another one (Star is the night's and New Year's Eve's), `FAMILIES` lists what ea
 ### A name draws its own picture (`name-art.js`, `OVNameArt`)
 
 The picture of everybody who has none, and of the cards a new person is dealt, comes from the name alone: the second
-word is the figure (156 of them: fox, wolf, tiger, panda, comet, lantern, teapot, waffle, firework …), the first gives its colour, its material (glass you see
+word is the figure (154 of them: fox, wolf, tiger, panda, comet, lantern, teapot, waffle, firework …), the first gives its colour, its material (glass you see
 through, folded paper with a cut edge, neon tubes, ember lit from inside, metal, velvet, ice, moss, cloud, stone, wood,
 water, star dust, silk, glow, chalk, clay) and how it moves. A name that is not ours (alex) gets all of them from its
 letters, always the same ones. It works in Node (`require('openvibe-shared/name-art')`) and in a page that has loaded

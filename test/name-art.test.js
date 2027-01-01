@@ -65,8 +65,8 @@ console.log('  ✓ the same figure in another colour or material is another pict
     const mic = A.art('FluffyMic', { id: 'c', still: true });
     assert.ok(!/stroke-dasharray="0 /.test(mic), 'cloud no longer puffs the outline into dots');
     assert.ok(/stop-opacity="0\.\d"/.test(mic.slice(mic.indexOf('id="c-fb"'))), 'a cloud body fades at its lower edge');
-    const puffs = mic.match(/<path d="((?:M[^"M]+)+)" fill="[^"]+" fill-opacity="\.55"\/>/);
-    assert.ok(puffs && puffs[1].split('M').length - 1 === 3, 'three puffs at its foot');
+    const puffs = mic.match(/<path d="((?:M[^"M]+)+)" fill="[^"]+" fill-opacity="\.34" fill-rule="nonzero"\/>/);
+    assert.ok(puffs && puffs[1].split('M').length - 1 === 7, 'a bank of mist at its foot, one shape');
     const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
     const lum = (h) => rgb(h).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)).reduce((a, c, i) => a + c * [0.2126, 0.7152, 0.0722][i], 0);
     const hue = (h) => { const [r, g, b] = rgb(h), mx = Math.max(r, g, b), d = mx - Math.min(r, g, b); return d === 0 ? 0 : (mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4) * 60; };
