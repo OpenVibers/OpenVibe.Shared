@@ -158,7 +158,8 @@ const files = require('../files');
 const pkg = require('../package.json');
 assert.ok(files.BROWSER.includes('names.js'), 'served at /shared/names.js');
 assert.strictEqual(pkg.exports['./names'], './names.js');
-for (const f of files.BROWSER.filter((x) => x !== 'names.js')) {
+// name-art.js draws from the words (it is itself loaded by no page yet, test/name-art.test.js).
+for (const f of files.BROWSER.filter((x) => x !== 'names.js' && x !== 'name-art.js')) {
     assert.ok(!/['"/]names\.js/.test(fs.readFileSync(path.join(__dirname, '..', f), 'utf8')), `${f} does not load names.js`);
 }
 console.log('  ✓ the same in a browser; served and exported, loaded by no page yet');

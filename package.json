@@ -205,6 +205,7 @@
     "./url-resolver": "./url-resolver.js",
     "./usernames": "./usernames.js",
     "./names": "./names.js",
+    "./name-art": "./name-art.js",
     "./ov-user": "./ov-user.js",
     "./user-card": "./user-card.js",
     "./web-runtime": "./web-runtime.js",

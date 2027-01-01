@@ -45,6 +45,7 @@ const BROWSER = Object.freeze([
     'user-card.js',
     'usernames.js',         // opt-in ASCII spelling and structured mention helpers
     'names.js',             // two-word names: read and drawn by every site, dealt by the server (OVNames, item 124)
+    'name-art.js',          // a name draws its own picture: art(name) → SVG, mount() for the living one (OVNameArt, item 124)
     'ov-user.js',           // public user-card read and opt-in mention/avatar hook; plain kit markup
     'ov-mark.js',           // the OV brand mark drop-in
     'ov-icon-picker.js',    // pick an icon from the glyphs: input[data-ov-icon-picker] (4.366.0; served from 4.366.1)

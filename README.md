@@ -1231,6 +1231,26 @@ Every pair is at most 16 letters, has no digit, is a valid username, and passes 
 (`openvibe-sdk/front-page`), also across the seam between the two words (`test/names.test.js`). No page loads
 `names.js` yet.
 
+### A name draws its own picture (`name-art.js`, `OVNameArt`)
+
+The picture of everybody who has none, and of the cards a new person is dealt, comes from the name alone: the second
+word is the figure (82 of them: fox, comet, lantern, kettle …), the first gives its colour, its material (glass you see
+through, folded paper with a cut edge, neon tubes, ember lit from inside, metal, velvet, ice, moss, cloud, stone, wood,
+water, star dust, silk, glow, chalk, clay) and how it moves. A name that is not ours (alex) gets all of them from its
+letters, always the same ones. It works in Node (`require('openvibe-shared/name-art')`) and in a page that has loaded
+`/shared/names.js` and then `/shared/name-art.js` (`window.OVNameArt`); no page loads it yet.
+
+- `art(name, { size = 160, still, id })` gives an SVG string: a full-bleed tile (cut it round or as a rounded square)
+  under 6 KB at 160 px. Below 40 px it is the chat size: figure and ground only, under 1.2 KB, never moving, and two
+  people with the same second word are still told apart by colour and material. Ids inside start with `id` (unique
+  per picture when none is given; pass one when a server and a page both draw on one page). The name is never written
+  into the picture and nothing in it comes from outside.
+- It moves with the first word (drift, spin, pulse, sway …, a 3 to 7 s loop) plus one thing only that figure does (the
+  comet's tail streams, the lantern's flame leans, the fox's ear flicks), with transforms and opacity only.
+  `html[data-ov-motion=off]` stands still; Calm (`reduced`, or the device asking) moves a third of the distance.
+- `mount(el, name, opts)` draws the living one into `el` and gives `{ svg, set(name), destroy() }`: it moves while it
+  is on the screen, at most `MOST` (12) at once, the newest first.
+
 ### A person's stuff on any site (`profile-panel.js`, `profile-panel.css`)
 
 Steam-style: what someone wears, how many items, badges and achievements they have, their games with the latest
