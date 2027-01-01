@@ -282,6 +282,25 @@ const ROUTES = [{ path: '^/player', features: ['player'] }, { path: '^/ops', fea
         rt3.prefetch('ops');
         deq(c.tags('link[rel="prefetch"]'), []);
         assert.strictEqual(rt3.diagnostics().prefetch.constrained, 1);
+
+        // The person's Data choice (html[data-ov-data]), asked at each prefetch: Saver holds it as Save-Data does, Full
+        // lifts Save-Data (a 2G link still waits), and a pick on an open page counts at the next prefetch.
+        const data = (pick, connection) => {
+            const d = page({ connection });
+            if (pick) d.document.documentElement.setAttribute('data-ov-data', pick);
+            const r = d.RT.create({ features: FEATURES });
+            r.prefetch('ops');
+            return { count: d.tags('link[rel="prefetch"]').length, constrained: r.diagnostics().prefetch.constrained, d, r };
+        };
+        deq([data('saver', { effectiveType: '4g' }).count, data('saver', null).constrained], [0, 1], 'Saver: nothing ahead, on any link');
+        assert.ok(data('full', { saveData: true, effectiveType: '4g' }).count > 0, 'Full lifts Save-Data');
+        assert.strictEqual(data('full', { effectiveType: '2g' }).count, 0, 'Full: a 2G link still waits');
+        const late = data('', { effectiveType: '4g' });
+        assert.ok(late.count > 0, 'Auto on a fast link: prefetched');
+        late.d.document.documentElement.setAttribute('data-ov-data', 'saver');
+        const before = late.d.tags('link[rel="prefetch"]').length;
+        late.r.prefetch('player');
+        deq([late.d.tags('link[rel="prefetch"]').length, late.r.diagnostics().prefetch.constrained], [before, 1], 'Saver picked on an open page: the next prefetch waits');
     }
 
     // ── Stubs, route errors, duplicates ──────────────────────────────────────────────────────
@@ -341,7 +360,7 @@ const ROUTES = [{ path: '^/player', features: ['player'] }, { path: '^/ops', fea
     // ── Size: it replaces a site's own loader ────────────────────────────────────────────────
     const { brotli } = require('../scripts/size-report');
     const kb = brotli(Buffer.from(SRC)) / 1024;
-    // 7.0 KB (12-16): its loading look is web-runtime.css beside it (linked by CSS_REV), so no <style> element is made;
+    // 7.1 KB (12-31): a prefetch follows the person's Data choice (Saver, Full); measured 7.06 KB. Before: 7.0 KB (12-16): its loading look is web-runtime.css beside it (linked by CSS_REV), so no <style> element is made;
     // measured 6.89 KB. Before: 6.8 since the page's own scripts count as run only once DOMContentLoaded began (12-11,
     // measured 6.79 KB, 4.406.0); 6.7 since the feature `ready` check (12-11, measured 6.62 KB in CI); 6.5 before.
     const budget = require('../scripts/size-budgets').BUDGETS['web-runtime.js'] / 1024;

@@ -23,7 +23,7 @@ const BUDGETS = Object.freeze({
     'action-center.js': 8.2 * KB,      // the ✦'s first click only
     'release-watch.js': 5.5 * KB,      // history in test/release-update.test.js
     'release-update.js': 3.5 * KB,
-    'web-runtime.js': 7.0 * KB,        // replaces a site's own loader; history in test/web-runtime.test.js
+    'web-runtime.js': 7.1 * KB,        // replaces a site's own loader; history in test/web-runtime.test.js
     'ov-app-row.js': 6000,             // the home pages' drifting app row; asserted in test/ov-app-row-chrome.test.js
     'ov-app-row.css': 3000,
     // Waited on by every page before its first paint (docs/first-paint.md). This counts the source with its notes; what a

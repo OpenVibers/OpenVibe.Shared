@@ -1951,13 +1951,23 @@
     // most 24 a page), so the next page is already here when it is pressed. Never sign-in, sign-out, API, a download,
     // a new tab, a link that opts out (data-no-prefetch, rel=nofollow), or the page itself; not on a saving connection.
     const _prefetched = new Set();
+    // Not now: a saving connection, or the person's Data choice (html[data-ov-data], theme-loader.js) asked at each call:
+    // Saver holds every fetch ahead as Save-Data does; Full lifts Save-Data (a 2G link still waits).
+    function savingData(slow) {
+        try {
+            const pick = document.documentElement && document.documentElement.getAttribute('data-ov-data');
+            if (pick === 'saver') return true;
+            const c = root.navigator && root.navigator.connection;
+            return !!c && ((!!c.saveData && pick !== 'full') || slow.test(String(c.effectiveType || '')));
+        } catch { return true; }   // a hint only: in doubt, nothing ahead
+    }
     function prefetchHere(a, u) {
         try {
             if (_prefetched.size >= 24 || a.target === '_blank' || a.hasAttribute('download') || a.hasAttribute('data-no-prefetch') || /\bnofollow\b/.test(a.rel || '')) return;
             if (/^\/(auth|api|internal|logout|login|signout|sign-out)\b/i.test(u.pathname) || /logout|sign-?out/i.test(u.pathname)) return;
             const key = u.pathname + u.search;
             if (key === root.location.pathname + root.location.search || _prefetched.has(key)) return;
-            const c = root.navigator && root.navigator.connection; if (c && (c.saveData || /2g/.test(String(c.effectiveType || '')))) return;
+            if (savingData(/2g/)) return;
             _prefetched.add(key);
             const l = document.createElement('link'); l.rel = 'prefetch'; l.href = u.href; l.as = 'document'; document.head.appendChild(l);
         } catch { /* a hint only */ }
@@ -3267,8 +3277,8 @@
         }
     }
     function warmMenuLater() {
-        try { const c = root.navigator && root.navigator.connection; if (c && (c.saveData || /(^|-)2g$/.test(c.effectiveType || ''))) return; } catch { /* */ }
-        const go = () => warmMenu();
+        // Asked at idle, when it would fetch: Saver may be picked while it waits.
+        const go = () => { if (!savingData(/(^|-)2g$/)) warmMenu(); };
         if (typeof root.requestIdleCallback === 'function') root.requestIdleCallback(go, { timeout: 8000 }); else setTimeout(go, 6000);
     }
     /** The OpenVibe menu (search.js, loaded on first use): search, every site and every tool. tab: 'you' | 'sites' | 'tools'. */
@@ -3530,17 +3540,20 @@
     // while it loads… smarter loading") ──
     // The mark is the loading indicator: it works from the tap until the next page is in (OVMark.navStart/navEnd; a
     // single-page app calls OpenVibeNavbar.busy). Same-site pages are fetched ahead on hover or press (speculation rules,
-    // where the browser has them), never sign-in, sign-out, the API or a download.
+    // where the browser has them), never sign-in, sign-out, the API or a download, and never on Data: Saver or Save-Data.
     let _movesHooked = false;
-    function hookMoves() {
-        if (_movesHooked || typeof document === 'undefined' || typeof window === 'undefined' || typeof window.addEventListener !== 'function') return;
-        _movesHooked = true;
+    let _navRules = null;   // the rule set this bar put in the page, while it is there
+    // The speculation rules, asked at start and at each Data pick (html[data-ov-data]): Saver or a saving connection
+    // takes them away at once (the browser cancels what they started), Full or Auto puts them back.
+    function speculate() {
+        if (savingData(/(^|-)2g$/)) { try { if (_navRules) _navRules.remove(); } catch { /* */ } _navRules = null; return; }
         // A boosted site prefetches through boost.js already (and Chrome's prefetch beside it kept parsed pages alive).
         // A crawler gets no rules: Google read their patterns as addresses (/*.pdf, /*logout*) and listed them as missing pages (2026-12-06).
-        if (!CRAWLER && _config.speculate !== false && !root.OVBoost && !document.querySelector('meta[name="ov-boost"]') && typeof HTMLScriptElement !== 'undefined' && HTMLScriptElement.supports && HTMLScriptElement.supports('speculationrules') && !document.querySelector('script[type="speculationrules"]')) {
+        if (!CRAWLER && _config.speculate !== false && !_navRules && !root.OVBoost && !document.querySelector('meta[name="ov-boost"]') && typeof HTMLScriptElement !== 'undefined' && HTMLScriptElement.supports && HTMLScriptElement.supports('speculationrules') && !document.querySelector('script[type="speculationrules"]')) {
             try {
                 const sr = document.createElement('script');
                 sr.type = 'speculationrules';
+                sr.id = 'ov-nav-rules';
                 // A page whose policy names a nonce (Chat, Search…) runs inline speculation rules only with it: Chrome 156
                 // ignores 'inline-speculation-rules' beside a nonce (2026-11-02). The page's own nonce is read from any of
                 // its nonced scripts (the attribute is blanked once parsed; the property keeps it).
@@ -3560,8 +3573,16 @@
                 rules.prefetch.push({ where: { selector_matches: '[data-ov-net-link]' }, eagerness: 'moderate' });
                 sr.textContent = JSON.stringify(rules);
                 document.head.appendChild(sr);
+                _navRules = sr;
             } catch { /* an old browser: links load as they always did */ }
         }
+    }
+    function hookMoves() {
+        if (_movesHooked || typeof document === 'undefined' || typeof window === 'undefined' || typeof window.addEventListener !== 'function') return;
+        _movesHooked = true;
+        speculate();
+        // theme-loader.js or the Look panel may pick Data after this ran.
+        try { if (typeof MutationObserver === 'function' && document.documentElement) new MutationObserver(speculate).observe(document.documentElement, { attributes: true, attributeFilter: ['data-ov-data'] }); } catch { /* */ }
         // 4.229.0 (the owner, 11-12: "when you click links and pages and other domains within the menu or navigation it
         // loads async dynamically and is highly optimized"): a link to another OpenVibe site warms up as a finger lands on
         // it or a pointer rests on it (its connection opens: DNS and TLS while the press is still down). This site's

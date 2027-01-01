@@ -75,8 +75,12 @@
 
         function prefetch(u) {
             if (o.prefetch === false) return;
+            // The person's Data choice (html[data-ov-data], theme-loader.js), read at each intent: Saver holds the prefetch
+            // as Save-Data does; Full lifts Save-Data (a 2G link still waits).
+            const pick = document.documentElement && document.documentElement.getAttribute('data-ov-data');
+            if (pick === 'saver') return;
             const c = root.navigator && root.navigator.connection;
-            if (c && (c.saveData || /2g/.test(c.effectiveType || ''))) return;
+            if (c && ((c.saveData && pick !== 'full') || /2g/.test(c.effectiveType || ''))) return;
             if (cache.has(u.href)) return;
             s.prefetches++;
             fetchPage(u.href).catch(() => {});
