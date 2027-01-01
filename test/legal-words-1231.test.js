@@ -1,8 +1,8 @@
 'use strict';
-// The owner's 12-31 words. (1) Privacy: OpenVibe keeps the public chat of every RobotStreamer room it sees, connected or
-// not, and says in the same sentence how to leave the log (openvibe.chat/logs/mine: your name, or your channel). (2) Money:
-// payments stay closed, and the pages a person meets say so warmly: free while it is built, nobody charged, paying small
-// and open when it comes; no date, no price, no pressure, no exclamation marks in a row.
+// The owner's words of 2026-12-31 and 2027-01-01. (1) Privacy: how chat from other sites gets into the log, how to leave it
+// (openvibe.chat/logs/mine: your name, or your channel), and that what was saved from a site OpenVibe stopped supporting is
+// not public. No page names such a site. (2) Money: payments stay closed, and the pages a person meets say so warmly: free
+// while it is built, nobody charged, paying small and open when it comes; no date, no price, no pressure.
 //   node test/legal-words-1231.test.js
 const assert = require('assert');
 const legal = require('../legal');
@@ -19,27 +19,20 @@ const section = (kind, site, title) => {
     return s[1];
 };
 
-// (1) The chat log, on every profile: every RobotStreamer room, connected or not, and the way out in the same sentence.
-const EVERY_ROOM = 'We keep the public chat of every RobotStreamer room we see, connected to OpenVibe or not; to leave the public log, go to';
+// (1) The chat log, on every profile.
+const OLD_SITES = 'What we saved from a site OpenVibe doesn’t support anymore isn’t public.';
 for (const site of [NETWORK, CHAT, LIVE, INFO]) {
     const html = section('privacy', site, 'The chat log'), t = text(html);
-    assert.ok(t.includes(EVERY_ROOM), `${site.host}: every RobotStreamer room is said to be logged`);
-    assert.ok(/go to <a href="https:\/\/openvibe\.chat\/logs\/mine">[^<]+<\/a> with your name or your channel\./.test(html), `${site.host}: the way out, linked, for a name or a channel`);
-    assert.ok(!/chat from other sites when a streamer connects them, like RobotStreamer/i.test(t), `${site.host}: the old claim is gone`);
+    assert.ok(t.includes(OLD_SITES), `${site.host}: what is saved from a site no longer supported is private`);
+    assert.ok(/To leave the public log, go to <a href="https:\/\/openvibe\.chat\/logs\/mine">[^<]+<\/a> with your name or your channel\./.test(html), `${site.host}: the way out, linked, for a name or a channel`);
     assert.ok(t.includes('Chat from other sites, like Kick or Twitch, is kept when a streamer connects them.'), `${site.host}: the relayed platforms keep their rule`);
     assert.strictEqual(legal.build('privacy', site).updated, '2026-12-31', `${site.host}: the privacy page carries the day of the new words`);
+    for (const kind of ['terms', 'privacy', 'dmca', 'refunds', 'contact', 'how-it-works']) assert.ok(!/robot ?streamer/i.test(JSON.stringify(legal.build(kind, site))), `${site.host}/${kind}: no site OpenVibe stopped supporting is named`);
 }
-// No page names /logs/mine where it is not there; the RobotStreamer fact stays.
+// No page names /logs/mine where it is not there.
 for (const site of [{ ...NETWORK, logsMine: false }, { ...LIVE, archive: 'soon' }]) {
     const t = text(section('privacy', site, 'The chat log'));
-    assert.ok(t.includes('We keep the public chat of every RobotStreamer room we see, connected to OpenVibe or not.'), `${site.host}: the fact without the page`);
-    assert.ok(!t.includes('/logs/mine'), `${site.host}: no page promised that is not there`);
-}
-// Chat's own archive section says the same, and no longer that RobotStreamer comes in only once a streamer connects it.
-{
-    const t = text(section('privacy', CHAT, 'The public chat archive'));
-    assert.ok(t.includes('It also holds every public message in the RobotStreamer rooms OpenVibe sees, connected to OpenVibe or not,'), 'the archive section says every room');
-    assert.ok(!/like RobotStreamer, Kick, Twitch or YouTube, once the streamer connects them/.test(t), 'the old archive claim is gone');
+    assert.ok(t.includes(OLD_SITES) && !t.includes('/logs/mine'), `${site.host}: no page promised that is not there`);
 }
 
 // (2) Money: one warm, honest text on Refunds and How it works, on every profile.
