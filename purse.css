@@ -29,7 +29,7 @@
 @keyframes ovpGlint { 0%, 70%, 100% { opacity: .75; } 82% { opacity: .1; } }
 /* A balance went up or down: its glow comes up for a moment, its number takes its colour and its icon jumps or dips. */
 .is-purse:is(.is-gain, .is-loss) .ovnav-chip-mini.is-on { background-size: 100% 100%; }
-.is-purse:is(.is-gain, .is-loss) .is-on :is(.ovnav-chip-mv, .ovnav-chip-v) { color: var(--pc); }
+.is-purse:is(.is-gain, .is-loss) .is-on .ovnav-chip-mv, .is-purse:is(.is-gain, .is-loss) .is-on .ovnav-chip-v { color: var(--pc); }
 .is-purse.is-gain .is-on .ovp-ic { animation: ovpHop .55s cubic-bezier(.3, 1.6, .4, 1); }
 .is-purse.is-loss .is-on .ovp-ic { animation: ovpDip .5s ease-out; }
 @keyframes ovpHop { 35% { transform: translateY(calc(-4px * var(--ov-move, 1))) scale(1.22); } }

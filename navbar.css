@@ -216,7 +216,7 @@
             .openvibe-navbar .ovnav-chip[data-tone] .ovnav-ic { color: var(--chip-c); width: 20px; height: 20px; }
             .openvibe-navbar .ovnav-chip[data-tone]:is(:focus-visible, :active, [aria-expanded="true"]), .ovnav-chip--all:is(:focus-visible, :active, [aria-expanded="true"]) .ovnav-chip-mini { background-size: 100% 100%; }
             @media (hover: hover) { .openvibe-navbar .ovnav-chip[data-tone]:hover, .ovnav-chip--all:hover .ovnav-chip-mini { background-size: 100% 100%; } }
-            html[data-ov-motion=off] .openvibe-navbar :is(.ovnav-chip, .ovnav-chip-mini) { transition: none; }
+            html[data-ov-motion=off] .openvibe-navbar .ovnav-chip, html[data-ov-motion=off] .openvibe-navbar .ovnav-chip-mini { transition: none; }
             .openvibe-navbar-dropdown .ud-chips { display: flex; gap: 6px; flex-wrap: nowrap; margin-top: 6px; }
             .openvibe-navbar-dropdown-header .info { min-width: 0; flex: 1; }
             .openvibe-navbar-dropdown-header a.ud-me { color: inherit; text-decoration: none; display: block; line-height: 0; }
