@@ -29,6 +29,9 @@
 .ovc-thread [data-ovc-composer-slot] + :is(.ovc-list), .ovc-thread [data-ovc-composer-slot] + :is(.ovc-none) { margin-top: 14px; }
 .ovc-comment { padding: 12px 0; border-bottom: 1px solid var(--border, #5555); }
 .ovc-comment header img { border-radius: 50%; object-fit: cover; }
+/* Item 124: the drawing of a name, in the picture's place and size (thread.js renderThread faces 'names'). */
+.ovc-comment header .ovc-face { flex: none; display: block; width: 32px; height: 32px; border-radius: 50%; overflow: hidden; }
+.ovc-comment header .ovc-face svg { display: block; width: 100%; height: 100%; }
 .ovc-comment time { font-size: .875em; opacity: .8; }
 .ovc-replies { margin-left: 24px; }
 .ovc-quote { margin: 8px 0 4px; padding: 8px 12px; border-left: 3px solid var(--accent, #3b82f6); border-radius: 0 10px 10px 0; background: color-mix(in srgb, var(--accent, #3b82f6) 8%, transparent); color: var(--text-secondary, #96a7c2); }
@@ -42,7 +45,7 @@
 .ovc-thread--forum .ovc-list { display: grid; gap: 12px; }
 .ovc-thread--forum .ovc-comment { padding: 0; border: 1px solid var(--border, rgba(148, 163, 184, .2)); border-radius: 14px; background: color-mix(in srgb, var(--text-primary, #e6edf7) 3%, transparent); overflow: hidden; }
 .ovc-thread--forum .ovc-comment > header { gap: 10px; padding: 10px 14px; background: color-mix(in srgb, var(--accent, #3b82f6) 9%, transparent); border-bottom: 1px solid var(--border, rgba(148, 163, 184, .16)); }
-.ovc-thread--forum .ovc-comment > header img { width: 40px; height: 40px; }
+.ovc-thread--forum .ovc-comment > header img, .ovc-thread--forum .ovc-comment > header .ovc-face { width: 40px; height: 40px; }
 .ovc-thread--forum .ovc-comment > header > a:not(.ovc-n) { font-weight: 800; }
 .ovc-via { box-sizing: border-box; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--accent, #3b82f6); color: var(--accent, #3b82f6); font-size: 12px; font-weight: 700; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .ovc-thread--forum .ovc-n { margin-left: auto; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 800; color: var(--text-secondary, #96a7c2); text-decoration: none; font-variant-numeric: tabular-nums; }
@@ -56,7 +59,7 @@
 @media (min-width: 760px) {
   .ovc-thread--forum .ovc-list > .ovc-comment { display: grid; grid-template-columns: 150px minmax(0, 1fr); }
   .ovc-thread--forum .ovc-list > .ovc-comment > header { grid-row: 1 / span 20; flex-direction: column; align-items: flex-start; border-bottom: 0; border-right: 1px solid var(--border, rgba(148, 163, 184, .16)); }
-  .ovc-thread--forum .ovc-list > .ovc-comment > header img { width: 64px; height: 64px; }
+  .ovc-thread--forum .ovc-list > .ovc-comment > header img, .ovc-thread--forum .ovc-list > .ovc-comment > header .ovc-face { width: 64px; height: 64px; }
   .ovc-thread--forum .ovc-list > .ovc-comment > header .ovc-n { margin-left: 0; }
   /* A long agent name in the 150 px rail: the via pill shrinks (full name in its title; border-box on
      .ovc-via keeps its padding and border inside the 100%, measured 4 px of overshoot in Chromium

@@ -110,6 +110,9 @@
     const _runtimeMenu = { before: [], after: [] };
     let _own = [];   // the You tab's small items
     let faceWait = null;   // OV.face's boxes while faces.js loads
+    const faceWho = new Map();   // the accounts the bar drew, by username (avatarImg's data-ov-who)
+    // Also asked where there is no document: the server draws the signed-in bar (serverHTML).
+    const namesOn = () => ((typeof document !== 'undefined' && document.documentElement?.getAttribute?.('data-ov-faces')) || _config.faces) === 'names';
     let _runtimeLinks = null;
     let _navEl = null;
     // A site's own buttons (lead before the brand, actions before the bell): nav-slots.js.
@@ -481,17 +484,20 @@
             const img = e.target;
             if (!img || img.tagName !== 'IMG') return;
             const src = img.currentSrc || img.src || '';
-            const m = /\/avatar\/([A-Za-z0-9_.-]{1,64})/.exec(src);
+            const m = /\/avatar\/([A-Za-z0-9_.-]{1,64})/.exec(src), name = m && m[1] !== 'u' ? m[1] : '';
             if (!m && !(img.closest && img.closest('[class*="avatar"], [class*="-av"]'))) return;
             const tries = Number(img.dataset.ovAvTry || 0);
             if (tries === 0 && /^https:/.test(src) && !/^data:/.test(src)) { img.dataset.ovAvTry = '1'; img.src = src + (src.includes('?') ? '&' : '?') + 'r=' + Date.now().toString(36); return; }
             if (tries >= 2) return;
             img.dataset.ovAvTry = '2';
-            const who = (m && m[1]) || img.getAttribute('alt') || img.closest('a')?.textContent || '?';
+            const who = name || img.getAttribute('alt') || img.closest('a')?.textContent || '?';
             const ch = String(who).replace(/^@/, '').trim().charAt(0).toUpperCase() || '?';
             let h = 0; for (const c of String(who)) h = (h * 31 + c.charCodeAt(0)) >>> 0;
             const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><rect width="40" height="40" fill="hsl(${h % 360} 42% 42%)"/><text x="20" y="26" font-family="system-ui,sans-serif" font-size="18" font-weight="700" fill="#fff" text-anchor="middle">${ch.replace(/[<&>"]/g, '')}</text></svg>`;
             img.src = 'data:image/svg+xml,' + encodeURIComponent(svg);
+            // Item 124: where the page has faces 'names', the drawing of the person's name (the place's img.__ovWho or the
+            // name in the address; /avatar/u/<subject> names nobody), as everywhere else.
+            if (img.__ovWho || name) root.OV?.face?.(img, img.__ovWho || { username: name }, img.width, true);
         }, true);
     }
     // kit-web.js (4.382.0, UI notes #266 #267): a page that draws the kit's strips, menus or sheets but never loaded their
@@ -2806,21 +2812,28 @@
         const retry = current && current !== src ? ` data-retry-src="${escapeAttr(current)}"` : '';
         const idAttr = id ? ` id="${escapeAttr(id)}"` : '';
         const alt = escapeAttr(ovAccountLabel(user) || 'Avatar');
-        return `<img class="${escapeAttr(className)}" src="${escapeAttr(src)}"${retry} data-fallback-src="${escapeAttr(fallback)}" alt="${alt}"${idAttr} width="${escapeAttr(size)}" height="${escapeAttr(size)}" decoding="async">`;
+        // Item 124: an account the session says has no picture (or whose picture breaks) wears its name's drawing where
+        // faces is 'names'. Never a first-paint hint's account: it does not say whether there is a picture.
+        const who = namesOn() && user?.username && !user.__ssoHint && 'avatar_url' in user ? ` data-ov-who="${escapeAttr(user.username)}"` : '';
+        if (who) faceWho.set(user.username, user);
+        return `<img class="${escapeAttr(className)}" src="${escapeAttr(src)}"${retry}${who} data-fallback-src="${escapeAttr(fallback)}" alt="${alt}"${idAttr} width="${escapeAttr(size)}" height="${escapeAttr(size)}" decoding="async">`;
     }
 
-    // A picture that does not load: the current one once (data-retry-src), then the initial.
+    // A picture that does not load: the current one once (data-retry-src), then the initial (or its drawing, item 124).
     function attachAvatarFallbacks(rootEl) {
         rootEl?.querySelectorAll('img[data-fallback-src]').forEach((img) => {
+            const who = faceWho.get(img.dataset.ovWho), face = (broken) => who && root.OV.face(img, who, img.width, broken);
             const onError = () => {
                 const retry = img.dataset.retrySrc;
                 if (retry) { delete img.dataset.retrySrc; img.src = retry; return; }
                 img.removeEventListener('error', onError);
                 const fallback = img.dataset.fallbackSrc;
                 if (fallback && img.src !== fallback) img.src = fallback;
+                face(true);
             };
             img.addEventListener('error', onError);
             if (img.complete && img.naturalWidth === 0 && img.getAttribute('src')) onError();
+            if (who && !who.avatar_url) face(false);
         });
     }
 
@@ -3976,7 +3989,7 @@
         // Item 124: OV.face(box, person, size, broken) — a person without a picture (or whose picture broke) wears their
         // name's drawing where faces is 'names'. The box keeps its letter until faces.js is here; loaded once, when needed.
         if (typeof root.OV.face !== 'function') root.OV.face = (el, person, size, broken) => {
-            if (!el || (document.documentElement?.getAttribute?.('data-ov-faces') || _config.faces) !== 'names') return false;
+            if (!el || !namesOn()) return false;
             const o = { size, broken: !!broken };
             if (root.OVFaces) return root.OVFaces.paint(el, person, o);
             if (!faceWait) {
