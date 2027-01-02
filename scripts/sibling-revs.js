@@ -14,7 +14,7 @@ const ROOT = path.join(__dirname, '..');
 // 4.137.0: every file the navbar loads from beside itself, not ten of them. search.js, dock.js, presence.js and the rest
 // went out without ?v=, so a release reached phones up to a day late (max-age=300, stale-while-revalidate=86400): the
 // owner still saw the old menu hours after the new one shipped (11-07).
-const FILES = ['ov-upload.js', 'link-names.js', 'ov-related.js', 'ov-termcard.js', 'ov-mark.js', 'ov-glyphs.js', 'ov-brand.woff2', 'ov-look.js', 'ov-fx.js', 'ov-labels.js', 'ov-emotes.js', 'ov-views.js', 'kit-web.js', 'ov-forms.js', 'ov-color-picker.js', 'ov-color-picker.css', 'ov-forms.css', 'ov-share.js', 'ov-share.css',
+const FILES = ['ov-code.js', 'ov-upload.js', 'link-names.js', 'ov-related.js', 'ov-termcard.js', 'ov-mark.js', 'ov-glyphs.js', 'ov-brand.woff2', 'ov-look.js', 'ov-fx.js', 'ov-labels.js', 'ov-emotes.js', 'ov-views.js', 'kit-web.js', 'ov-forms.js', 'ov-color-picker.js', 'ov-color-picker.css', 'ov-forms.css', 'ov-share.js', 'ov-share.css',
     'search.js', 'dock.js', 'presence.js', 'panels.js', 'surfaces.js', 'notification-ui.js', 'history.js', 'bottom.js', 'appbar.js', 'release-watch.js', 'ov-icons.js', 'sso-client.js', 'overlay.js', 'ov-home.js', 'nav-slots.js',
     // The scrollbars the navbar itself loads (review #918 (1)): without its own revision the loader
     // served a stale ov-scroll.js from edge caches.
@@ -163,6 +163,7 @@ const OWN = { 'player.js': { name: 'CREDENTIALS_REV', files: ['credentials.js'] 
     'ov-captions.js': { name: 'CSS_REV', files: ['ov-captions.css'] },
     'ov-audio.js': { name: 'CSS_REV', files: ['ov-audio.css'] },
     // ask 166: the files view's look, and the one sound player and video player it hands a file's sound and picture to.
+    'ov-code.js': { name: 'SIBLING_REV', files: ['ov-code.css'] },
     'ov-files.js': { name: 'SIBLING_REV', files: ['ov-files.css', 'ov-audio.js', 'player.js', 'player.css'] },
     'ov-timeline.js': { name: 'CSS_REV', files: ['ov-timeline.css'] },
     // plan-one-player: the parts OVPlayer.create loads beside itself, only those its preset needs.
