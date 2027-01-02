@@ -1389,6 +1389,9 @@ OVCode.lint('{"a": 1,}', 'json');                          // [{ line, col, end,
 
 A page needs nothing: the navbar loads it where a `pre > code[class*="language-"]` stands. See [docs/code.md](docs/code.md).
 
+An editor on a plain `<textarea data-ov="code" data-lang="js">` (`ov-code-edit.js`, `.css`): colours while typing, line numbers,
+brackets, indent keys, comments, moving lines, mistakes marked and listed; the textarea stays in the form. `OVCodeEdit.of(textarea)`.
+
 ### Files (`ov-files.js`)
 
 Every file anywhere on OpenVibe is drawn the same way: a `file-view@1` model (the reader's output, ask 166) becomes a

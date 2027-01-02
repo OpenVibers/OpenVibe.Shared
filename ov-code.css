@@ -20,6 +20,7 @@ html[data-theme-mode="light"] :is(.ovc), html[data-theme-mode="light"] :is(.ovc-
 .ovc-tools { display: flex; flex: none; gap: 2px; }
 .ovc-tools[hidden] { display: none; }
 .ovc .ovc-btn { appearance: none; box-sizing: border-box; margin: 0; width: auto; min-height: 0; box-shadow: none; text-transform: none; letter-spacing: 0; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 36px; height: 36px; padding: 0 10px; border: 0; border-radius: 9px; background: none; color: var(--ovc-muted); font-family: inherit; font-size: 12.5px; font-weight: 600; line-height: 1; cursor: pointer; transition: background-color .15s ease, color .15s ease; }
+.ovc .ovc-btn[hidden] { display: none; }
 .ovc .ovc-btn:hover, .ovc .ovc-btn[aria-pressed="true"] { background: color-mix(in srgb, var(--ovc-text) 9%, transparent); color: var(--ovc-text); }
 .ovc .ovc-btn.is-done { color: var(--ovc-good); }
 .ovc .ovc-btn:focus-visible, .ovc .ovc-more:focus-visible, .ovc .ovc-pre:focus-visible { outline: 2px solid var(--accent, #3b82f6); outline-offset: -2px; }

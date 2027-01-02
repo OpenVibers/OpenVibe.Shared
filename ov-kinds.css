@@ -1,6 +1,6 @@
 /* openvibe-shared/ov-kinds.css — the look of ov-kinds.js's kinds (docs/forms.md). ov-forms.js links it before the script,
  * so nothing is drawn before its look. A money or a length field is the page's own field: only its figures are set, one
  * width each, so a sum does not jiggle while it is typed (a page's `font: inherit` would undo a rule of no weight). */
-html:not([data-ov-forms="off"]) :is(input[data-ov="money"], input[data-ov="duration"]):not([data-ov-native], [data-ov-native] *) {
+html:not([data-ov-forms="off"]) input[data-ov="money"]:not([data-ov-native], [data-ov-native] *), html:not([data-ov-forms="off"]) input[data-ov="duration"]:not([data-ov-native], [data-ov-native] *) {
     font-variant-numeric: tabular-nums; font-feature-settings: "tnum" 1;
 }
