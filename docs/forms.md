@@ -20,8 +20,11 @@ file input. It loads them then, or the first time one appears.
   - With no script, the page has its plain select.
 - **Checkboxes, radios, sliders and progress bars** take the site's accent.
 - **`<input type="checkbox" role="switch">`** is a switch.
-- **A switch has one thumb, in the middle of its track**, whatever size, border or second thumb a page gives it; a box and a
-  ring stay square with one mark, level with their words (`test/ov-forms-aligned-chrome.test.js` measures it).
+- **A box, a ring and a switch look the same everywhere.** Rules for "every input" (a border, a padding, a width) dress text
+  fields, never these three: their border, ground, shape and mark are the kit's. One thumb in the middle of every track, one
+  mark in the middle of every box, level with its words (`test/ov-forms-aligned-chrome.test.js` measures it). A page sizes a
+  box with `--ov-box`, a switch with `--ov-switch-w` and `--ov-switch-h`, colours both with `--accent`, and keeps its own
+  drawing with `data-ov-native`.
 - **`<input type="number">`** has our own − and + in the field itself: a press, a hold that runs faster, a tap on a phone
   (44 px, no keyboard), the arrow keys and Page Up / Page Down by ten. They are drawn in the field's ground, so nothing is
   added to the page and no layout moves; a narrow field gets a small pair on top of each other, a very narrow one none. The
