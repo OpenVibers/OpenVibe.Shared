@@ -172,7 +172,7 @@ html.ov-sel-locked, html.ov-sel-locked body { overflow: hidden; overscroll-behav
 html:not([data-ov-forms="off"]) input[type="checkbox"]:not([role="switch"]):not([data-ov-native], [data-ov-native] *),
 html:not([data-ov-forms="off"]) input[type="radio"]:not([data-ov-native], [data-ov-native] *) {
     -webkit-appearance: none !important; appearance: none !important; box-sizing: border-box !important; flex: none; vertical-align: middle;
-    display: inline-grid; place-content: center !important; width: var(--ov-box, 18px); height: var(--ov-box, 18px); min-width: 0 !important; min-height: 0 !important; padding: 0 !important; cursor: pointer;
+    display: inline-grid; place-content: center !important; min-width: 0 !important; min-height: 0 !important; padding: 0 !important; cursor: pointer;
     border: 1.5px solid color-mix(in srgb, var(--text-primary, CanvasText) 32%, transparent) !important;
     /* 4.259.0 (the owner, 11-15: "update the checkbox and make all that look better"): set into the page like the
        switch's track, lit from above when on. */
@@ -182,8 +182,8 @@ html:not([data-ov-forms="off"]) input[type="radio"]:not([data-ov-native], [data-
 }
 html:not([data-ov-forms="off"]) input[type="checkbox"]:not([role="switch"]):not([data-ov-native], [data-ov-native] *) { border-radius: 6px !important; }
 html:not([data-ov-forms="off"]) input[type="radio"]:not([data-ov-native], [data-ov-native] *) { border-radius: 50% !important; }
-/* A browser's own margins are uneven (a ring has none below), which set every ring 1.5 px under its words; a page's own count. */
-:where(html:not([data-ov-forms="off"])) :where(input[type="checkbox"], input[type="radio"]):where(:not([data-ov-native], [data-ov-native] *)) { margin: 3px; }
+/* A browser's own margins are uneven (a ring has none below), which set every ring 1.5 px under its words; a page's own margins and sizes count. */
+:where(html:not([data-ov-forms="off"])) :where(input[type="checkbox"], input[type="radio"]):where(:not([data-ov-native], [data-ov-native] *)) { margin: 3px; width: var(--ov-box, 18px); height: var(--ov-box, 18px); }
 /* ov-forms.js found a page's rule stretching it out of its square. */
 html:not([data-ov-forms="off"]) input[data-ov-square]:not([data-ov-native], [data-ov-native] *) { width: var(--ov-box, 18px) !important; height: var(--ov-box, 18px) !important; }
 /* One mark, in the middle. */
