@@ -1,5 +1,9 @@
 # Changelog
 
+## 4.613.0 — 2027-01-02
+
+- Every piece has class names of its own, and the code editor's second half (#1616)
+
 ## 4.612.0 — 2027-01-02
 
 - A card's date is the reader's own day (#1612)
