@@ -10,7 +10,7 @@
  *
  * options: size ('chip' in a sentence, 'line' in a list, 'card' (default), 'open' the whole view), title, caption,
  *   href (the file), view (the large viewer), at (lit on arrival), columns ('name,status'), where ('status=affected'),
- *   sort ('-amount'), rows (at most this many), anchor (ids: <anchor>:R12), headingLevel (the name's h level, 3),
+ *   sort ('-amount'), rows (how many first, after where and sort; a press shows the rest), anchor (ids: <anchor>:R12), headingLevel (the name's h level, 3),
  *   markdown (source → HTML: openvibe-sdk/markdown's renderMarkdown or another safe renderer; without one the source
  *   is shown as text, never as HTML), actions ([{ label, href, icon, hint }], files/open-with's list), for (the id of a
  *   <video>/<audio> on the page that subtitle lines play).
@@ -114,13 +114,17 @@
         const names = cols.map((c) => c.name);
         const wanted = str(o.columns).split(',').map((s) => s.trim()).filter(Boolean);
         const show = wanted.length ? wanted.map((w) => cols[names.indexOf(w)]).filter(Boolean) : cols;
-        const where = parseWhere(o.where, names);
-        let list = rows;
+        // A filter on a column that is shown can be taken off in the page; one on a column left out leaves its rows out too.
+        const all = parseWhere(o.where, names), inShow = new Set(show.map((c) => c.i));
+        const where = all.filter((f) => inShow.has(f.col)), fixed = all.filter((f) => !inShow.has(f.col));
+        let list = fixed.length ? rows.filter((x) => fixed.every((f) => passes(f, cols[f.col].type, x.r[f.col]))) : rows;
         const sm = /^(-?)(.+)$/.exec(str(o.sort).trim());
         const sortCol = sm ? names.indexOf(sm[2]) : -1;
         if (sortCol >= 0) { const t = cols[sortCol].type; list = list.slice().sort((a, b) => compare(t, a.r[sortCol], b.r[sortCol]) * (sm[1] ? -1 : 1)); }
-        const limit = int(o.rows);
-        if (limit) list = list.slice(0, limit);
+        // First the filter, then the order, then how many: "12 of 23 rows where status=affected"; the rest waits for a press.
+        const fits = list.filter((x) => where.every((f) => passes(f, cols[f.col].type, x.r[f.col])));
+        const limit = int(o.rows) && fits.length > int(o.rows) ? int(o.rows) : 0;
+        const first = new Set(limit ? fits.slice(0, limit) : fits);
         // The number columns' spread, for the bars in their cells: the model's, else the rows'.
         for (const c of show) {
             if (c.type !== 'number') continue;
@@ -140,7 +144,7 @@
             return `<th scope="col"${data}><button type="button" class="ovfv-colhead" aria-haspopup="dialog"><span class="ovfv-colname">${esc(c.name)}</span><span class="ovfv-coltype">${TYPES[c.type]}</span>${shape}</button></th>`;
         }).join('');
         const body = list.map((x) => {
-            const hidden = where.length && !where.every((f) => passes(f, cols[f.col].type, x.r[f.col]));
+            const hidden = !first.has(x) && !(lit && x.n >= lit[0] && x.n <= lit[1]);
             const on = lit && x.n >= lit[0] && x.n <= lit[1];
             const far = lit && (x.n < lit[0] - 1 || x.n > lit[1] + 1);
             const cells = show.map((c) => {
@@ -153,13 +157,15 @@
         }).join('');
         const total = int(sheet.total);
         const label = many ? str(sheet.name) || `Sheet ${si + 1}` : '';
-        const shown = where.length ? list.filter((x) => where.every((f) => passes(f, cols[f.col].type, x.r[f.col]))).length : list.length;
-        return `<section class="ovfv-sheet" data-sheet="${si}"${o.where ? ` data-where="${esc(o.where)}"` : ''}${sortCol >= 0 ? ` data-sort="${esc(o.sort)}"` : ''}>`
+        const counted = all.length ? fits.length : total != null ? total : rows.length;
+        const words = `${limit ? `${num(limit)} of ` : ''}${plural(counted, 'row', 'rows')}${all.length ? ` where ${esc(o.where)}` : ''}`;
+        return `<section class="ovfv-sheet" data-sheet="${si}"${where.length ? ` data-where="${esc(where.map((f) => names[f.col] + f.op + f.v).join(','))}"` : ''}${limit ? ` data-limit="${limit}"` : ''}${sortCol >= 0 ? ` data-sort="${esc(o.sort)}"` : ''}>`
             + (label ? `<h4 class="ovfv-sheetname">${esc(label)}</h4>` : '')
             + `<div class="ovfv-tools" data-ovfv-js hidden><label class="ovfv-find">${icon('search')}<span class="ovfv-sr">Search the rows</span><input type="search" class="ovfv-search" placeholder="Search rows" autocomplete="off" spellcheck="false"></label>`
             + `<button type="button" class="ovfv-btn" data-copy="md">${icon('copy')}<span>Markdown</span></button><button type="button" class="ovfv-btn" data-copy="csv">${icon('copy')}<span>CSV</span></button></div>`
             + `<div class="ovfv-filters" data-ovfv-js hidden></div><div class="ovfv-colmenu" hidden></div>`
-            + `<p class="ovfv-count">${where.length ? `${plural(shown, 'row', 'rows')} where ${esc(o.where)}` : plural(total != null ? total : rows.length, 'row', 'rows')}</p>`
+            + `<p class="ovfv-count">${words}</p>`
+            + (limit ? `<button type="button" class="ovfv-btn ovfv-all" data-all data-ovfv-js hidden>Show all ${num(fits.length)}</button>` : '')
             + `<div class="ovfv-scroll" tabindex="0" role="region" aria-label="${esc(label || ctx.name)}"><table class="ovfv-table"><thead><tr><th scope="col" class="ovfv-rn"><span class="ovfv-sr">Row</span></th>${head}</tr></thead><tbody>${body}</tbody></table></div></section>`;
     }
 
@@ -403,7 +409,7 @@
         const names = heads.map((th) => th.querySelector('.ovfv-colname').textContent);
         const types = heads.map((th) => th.dataset.type);
         const rows = [...sec.querySelectorAll('tbody tr')];
-        const st = { heads, names, types, rows, order: rows.slice(), q: '', filters: [], sort: null };
+        const st = { heads, names, types, rows, order: rows.slice(), q: '', filters: [], sort: null, limit: +sec.dataset.limit || 0 };
         parseWhere(sec.dataset.where, names).forEach((f) => st.filters.push({ ...f, label: `${names[f.col]} ${f.op === '!=' ? '≠' : f.op} ${f.v}` }));
         const sm = /^(-?)(.+)$/.exec(sec.dataset.sort || ''); if (sm && names.indexOf(sm[2]) >= 0) st.sort = { col: names.indexOf(sm[2]), dir: sm[1] ? -1 : 1 };
         return (sec.__ovfv = st);
@@ -413,17 +419,20 @@
         const st = sheetState(sec); const q = st.q.trim().toLowerCase();
         let list = st.order.slice();
         if (st.sort) list.sort((a, b) => compare(st.types[st.sort.col], cellsOf(a)[st.sort.col], cellsOf(b)[st.sort.col]) * st.sort.dir);
-        const body = sec.querySelector('tbody'); let shown = 0;
+        const body = sec.querySelector('tbody'); let shown = 0, match = 0;
         list.forEach((tr) => {
             const cells = cellsOf(tr);
             const ok = st.filters.every((f) => passes(f, st.types[f.col], cells[f.col])) && (!q || cells.some((c) => c.toLowerCase().includes(q)));
-            tr.hidden = !ok; if (ok) shown++; body.appendChild(tr);
+            if (ok) match++;
+            tr.hidden = !ok || (st.limit > 0 && match > st.limit); if (!tr.hidden) shown++; body.appendChild(tr);
         });
         st.heads.forEach((th, i) => th.setAttribute('aria-sort', st.sort && st.sort.col === i ? (st.sort.dir > 0 ? 'ascending' : 'descending') : 'none'));
         const fl = sec.querySelector('.ovfv-filters');
         fl.hidden = !st.filters.length;
         fl.innerHTML = st.filters.map((f, i) => `<button type="button" class="ovfv-btn ovfv-pill" data-unfilter="${i}" aria-label="Remove filter ${esc(f.label)}">${esc(f.label)}${icon('close')}</button>`).join('');
-        sec.querySelector('.ovfv-count').textContent = shown === st.rows.length ? plural(shown, 'row', 'rows') : `${num(shown)} of ${plural(st.rows.length, 'row', 'rows')}`;
+        const of = shown < match ? match : st.rows.length;
+        sec.querySelector('.ovfv-count').textContent = shown === of ? plural(shown, 'row', 'rows') : `${num(shown)} of ${plural(of, 'row', 'rows')}`;
+        const all = sec.querySelector('[data-all]'); if (all) { all.hidden = shown === match; all.textContent = `Show all ${num(match)}`; }
     }
     function columnMenu(card, sec, th) {
         const st = sheetState(sec); const col = +th.dataset.col; const i = st.heads.indexOf(th);
@@ -549,6 +558,7 @@
             const th = st.heads[i]; if (th) th.querySelector('button').focus({ preventScroll: true });
             return;
         }
+        const every = t.closest('[data-all]'); if (every && sec) { sheetState(sec).limit = 0; applySheet(card, sec); const s = sec.querySelector('.ovfv-scroll'); if (s) s.focus({ preventScroll: true }); return; }
         const un = t.closest('[data-unfilter]'); if (un && sec) { sheetState(sec).filters.splice(+un.dataset.unfilter, 1); applySheet(card, sec); return; }
         const cp = t.closest('[data-copy]');
         if (cp) {
@@ -595,7 +605,7 @@
             if (!card.closest('.ovfv-dialog')) PRISTINE.set(card, card.cloneNode(true));
             card.querySelectorAll('[data-ovfv-js]').forEach((el) => { if (!el.classList.contains('ovfv-filters')) el.hidden = false; });
             card.addEventListener('click', onClick); card.addEventListener('input', onInput); card.addEventListener('keydown', onKey);
-            card.querySelectorAll('.ovfv-sheet').forEach((sec) => { if (sec.dataset.where || sec.dataset.sort) applySheet(card, sec); });
+            card.querySelectorAll('.ovfv-sheet').forEach((sec) => { if (sec.dataset.where || sec.dataset.sort || sec.dataset.limit) applySheet(card, sec); });
             const hash = hashNow();
             if (hash.startsWith(anchorOf(card) + ':')) goTo(card, hash.slice(anchorOf(card).length + 1));
             follow(card);

@@ -89,7 +89,7 @@ assert.strictEqual(dom(OVFiles.draw({ kind: 'nope', name: 'x' })).querySelector(
     assert.ok(shown.length > 3 && shown.every((r) => r.children[2].textContent === 'affected'), 'only the affected rows show');
     const amounts = shown.map((r) => Number(r.children[3].textContent.replace(/,/g, '')));
     assert.deepStrictEqual(amounts, amounts.slice().sort((a, b) => b - a), 'largest first');
-    assert.strictEqual(sec.querySelectorAll('tbody tr').length, 40, 'at most 40 rows');
+    assert.ok(shown.length <= 40, 'at most 40 rows at first');
     assert.strictEqual(sec.getAttribute('data-where'), 'status=affected', 'the page can take the filter back');
     assert.ok(shown[0].children[3].hasAttribute('data-bar'), 'a number cell has its bar');
     const amountHead = sec.querySelectorAll('thead th[data-col]')[2];
@@ -140,6 +140,21 @@ assert.strictEqual(OVFiles.parseAt('nope'), null);
     assert.strictEqual(pdf.querySelectorAll('iframe').length, 0);
     const heading = dom(OVFiles.draw(X.code, { headingLevel: 2 }));
     assert.ok(heading.querySelector('h2.ovfv-name'));
+}
+
+// "12 rows, only the affected": first the filter, then the order, then how many, and the count says the truth.
+{
+    const rows = Array.from({ length: 40 }, (x, i) => [`v${i}`, i % 2 ? 'affected' : 'fine', String(i)]);
+    const model = { v: 1, kind: 'table', name: 'a.csv', table: { sheets: [{ name: 'a', total: 40, columns: [{ name: 'name', type: 'text' }, { name: 'status', type: 'text' }, { name: 'lines', type: 'number' }], rows }] } };
+    const shown = (d) => [...d.querySelectorAll('tbody tr:not([hidden])')].map((tr) => tr.querySelector('td').textContent);
+    const a = dom(OVFiles.draw(model, { where: 'status=affected', sort: '-lines', rows: 3 }));
+    assert.deepStrictEqual(shown(a), ['v39', 'v37', 'v35']);
+    assert.strictEqual(a.querySelector('p.ovfv-count').textContent, '3 of 20 rows where status=affected');
+    assert.strictEqual(a.querySelector('[data-all]').textContent, 'Show all 20');
+    const b = dom(OVFiles.draw(model, { where: 'status=affected', columns: 'name', rows: 50 }));
+    assert.deepStrictEqual([b.querySelectorAll('tbody tr').length, b.querySelector('.ovfv-sheet').hasAttribute('data-where'), b.querySelector('p.ovfv-count').textContent, b.querySelector('[data-all]')],
+        [20, false, '20 rows where status=affected', null], 'rows left out by a column that is not shown are not in the page at all');
+    assert.strictEqual(dom(OVFiles.draw(model, { rows: 5 })).querySelector('p.ovfv-count').textContent, '5 of 40 rows');
 }
 
 // A folder in an archive may be called anything: it is drawn by its name and reaches nothing outside the tree.
