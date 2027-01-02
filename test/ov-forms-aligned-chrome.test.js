@@ -24,6 +24,8 @@ body { font: 16px/24px sans-serif; margin: 10px; } label { display: flex; align-
 .own-before input { appearance: none; position: relative; width: 44px; height: 26px; } .own-before input::before { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; background: #fff; }
 .own-before input:checked::before { transform: translateX(18px); }
 .bordered input { border: 3px solid #333; width: 56px; height: 32px; max-height: none; } .tall input { min-height: 44px; max-height: none; width: 70px; } .small input { width: 34px; min-width: 0; height: 20px; min-height: 0; }
+/* Chat's settings: a switch by its look, never said to be one. */
+.unnamed input { appearance: none; position: relative; width: 48px; height: 28px; border: 0; border-radius: 999px; background: #444; } .unnamed input::after { content: ''; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; background: #fff; } .unnamed input:checked::after { transform: translateX(18px); }
 .pad input { padding: 6px 10px; } .least input { min-height: 44px; } .own-tick input:checked::after { content: "x"; }
 /* What 346 rules on 52 sites do: every input is a text field. */
 .field input { width: 100%; min-height: 44px; height: 44px; margin: 3px; padding: 10px 12px; border: 1px solid #333; border-radius: 10px; background: #111; color: #fff; }
@@ -31,6 +33,7 @@ body { font: 16px/24px sans-serif; margin: 10px; } label { display: flex; align-
 .content-box { width: 150px; padding: 0 14px; border: 1px solid #333; height: 38px; }
 </style></head><body>
 ${TRACKS.map((c) => `<div class="${c}">${[1, 0].map((on) => `<label><input type="checkbox" role="switch" data-sw="${c}" ${on ? 'checked' : ''}>x</label>`).join('')}</div>`).join('')}
+<div class="unnamed">${[1, 0].map((on) => `<label><input type="checkbox" data-sw="unnamed" ${on ? 'checked' : ''}>x</label>`).join('')}</div>
 ${BOXES.map((c) => `<div class="${c}"><label><input type="checkbox" data-box="${c}" checked><span>Words</span></label><label><input type="radio" data-box="${c}" checked><span>Words</span></label></div>`).join('')}
 <label>A<input type="number" class="site" id="a" value="12" min="1" max="50"></label><label>B<input type="number" class="site" id="end" value="50" min="1" max="50"></label>
 <label>C<input type="number" class="content-box" id="cb" value="4.5" step="0.5" min="0"></label><label>D<input type="number" class="site" id="narrow" style="width:92px" value="8" step="any"></label>
@@ -57,7 +60,7 @@ const near = (a, b, by, say) => assert.ok(Math.abs(a - b) <= by, `${say}: ${a} a
         // Switches: the room around the thumb, from the track's own inside edges.
         const sw = JSON.parse(await p.evaluate(`JSON.stringify([...document.querySelectorAll('[data-sw]')].map((e) => { const b = getComputedStyle(e, '::before'), m = new DOMMatrix(b.transform), w = parseFloat(b.width), t = parseFloat(b.height);
             const left = parseFloat(b.left) + m.e, top = parseFloat(b.top) + m.f; return { at: e.dataset.sw + (e.checked ? ' on' : ' off'), on: e.checked, after: getComputedStyle(e, '::after').content, size: e.offsetWidth + 'x' + e.offsetHeight, look: getComputedStyle(e).borderTopLeftRadius + ' ' + getComputedStyle(e).borderTopWidth, ground: getComputedStyle(e).backgroundImage, w, t, left, right: e.clientWidth - left - w, top, bottom: e.clientHeight - top - t }; }))`));
-        assert.equal(sw.length, TRACKS.length * 2);
+        assert.equal(sw.length, TRACKS.length * 2 + 2);
         assert.notEqual(sw[0].ground, sw[1].ground, 'on is told from off by its colour');
         for (const s of sw) {
             assert.equal(s.after, 'none', `${s.at}: one thumb`);
