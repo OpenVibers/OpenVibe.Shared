@@ -66,6 +66,9 @@ const BROWSER = Object.freeze([
     'ov-views.js',          // the two view counts (12-16): impressions, opens, previews, player heartbeats, counts and the real-numbers sheet; navbar.js loads it where a page has [data-ov-view]
     'player-prefs.js',      // the one set of player choices (M25): captions, volume, speed, quality… local + account-synced (OVPlayerPrefs); players load it before their first frame
     'ov-audio.js',          // the one sound player (OVAudio): a 48 px play button, the drawn wave, the words, a line plays from there; the same player as a Publishing audio block
+    'ov-code-edit.js',      // a code editor on a plain textarea[data-ov="code"] (ask 170, CODE_EDIT): colours while typing, numbers, brackets, keys, mistakes; ov-forms.js loads it
+    'ov-code.js',           // code in colour, with notes, marks and mistakes (ask 170): OVCode.block(text, info) in Node and here; colours a plain pre > code.language-…
+    'ov-files.js',          // every file drawn the same way (ask 166): OVFiles.draw(file-view@1 model, options) → HTML in Node and here; enhance() adds sort, search, filters, copy, full size
     'ov-captions.js',       // captions drawn the same way in every player (M25): two-line rolling cards, speaker colours, sound descriptions, the CC language menu (OVCaptions)
     'ov-labels.js',         // content labels (L1): each viewer's show / blur / hide; navbar.js loads it when a page has [data-ov-labels]
     'ov-related.js',        // an item's relatives on the other OpenVibe sites (4.419.0, plan 10r c); navbar.js loads it when a page has [data-ov-related]
@@ -95,6 +98,9 @@ const BROWSER = Object.freeze([
     'ov-thread.js',         // one conversation UI (L55 C4): the drawer, search, composer, copy, streaming turns; markup from openvibe-shared/thread, drawn with thread.css
     'ov-composer.js',       // shared composer
     'ov-color-picker.js',   // one colour picker for every site (S6; docs/forms.md)
+    'ov-date.js',           // dates and times of our own: a month, a list of times, typed words (INPUTS_DATE; docs/forms.md); ov-forms.js loads it
+    'ov-fields.js',         // passwords (show, caps lock, strength), one-time code cells, growing long texts; ov-forms.js loads it (docs/forms.md)
+    'ov-kinds.js',          // money and lengths from a plain input (data-ov="money" | "duration"); ov-forms.js loads it (docs/forms.md)
     'ov-timeline.js',     // the one seek control (4.463.0)
     'ov-stream-player.js', // reusable playback selection and lifecycle (4.468.0); loaded by the calling player
     'ov-player-core.js',   // OVPlayer.create(box, { preset, controls, data }): one player from the parts below, loaded by a page that asks
@@ -183,12 +189,18 @@ const STYLES = Object.freeze([
     'kit.css',              // the OpenVibe Kit's look (kit.js / openvibe-shared/kit build the markup; docs/kit.md)
     'ov-forms.css',         // the look of ov-forms.js's select, the site-coloured checkboxes, switches and sliders, .ov-field (docs/forms.md)
     'ov-color-picker.css',  // the colour picker's look (ov-color-picker.js)
+    'ov-date.css',          // ov-date.js's look: the glyph in the field's ground, the month and the times
+    'ov-fields.css',        // ov-fields.js's look
+    'ov-kinds.css',         // ov-kinds.js's look
     'ov-locker.css',        // ov-locker.js's look: the locked card, the locker sheets, the recovery kit (docs/locker.md)
     'ov-wallet.css',
     'ov-payments-note.css', // ov-payments-note.js's look
     'ov-ai-choice.css',     // the model chip and its choice sheet (ov-ai-choice.js)
     'ov-connectors.css',    // ov-connectors.js's look: the cards, the switch, the ⋯ menu, the add tile
     'ov-flow.css',          // ov-flow.js's look: the lines, the places, the limit bar
+    'ov-code-edit.css',     // ov-code-edit.js's look: the text area on its coloured lines, pixel for pixel, the numbers, the mistakes
+    'ov-code.css',          // ov-code.js's look: the frame, the lines, the notes, the colours on a light and a dark ground
+    'ov-files.css',         // ov-files.js's look: chip, line, card and open, the tables, trees, lines and the full size view
     'ov-linkcard.css',      // 4.321.0: OVLinkCard's look, for a page that draws link cards on the server (OVLinkCard.html)
     'ov-preview.css',       // OvPreview cards and rich tooltip
     'ov-card-preview.css',  // the card preview's video, still, strip, progress line and hold (ov-card-preview.js links it)

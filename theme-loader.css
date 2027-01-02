@@ -114,6 +114,8 @@ html[data-ov-contrast=more] {
     color: var(--ov-ph, revert);
     opacity: var(--ov-ph-o, revert);
 }
+/* A code editor before or without its script (ov-code-edit.js, docs/code.md): a text area in a fixed-width face. */
+:where(textarea[data-ov="code"]) { font-family: ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, Consolas, monospace; tab-size: 4; white-space: pre; overflow-wrap: normal; }
 
 /* Existing Network home markup predates the kit; its own dimensions and focus stay. */
 details.home-fold, form.intent-bar {

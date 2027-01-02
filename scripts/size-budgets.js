@@ -16,7 +16,7 @@ const path = require('path');
 const KB = 1024;
 
 const BUDGETS = Object.freeze({
-    'navbar.js': 74.7 * KB,            // eager on every page; history in test/nav-icons.test.js
+    'navbar.js': 74.8 * KB,            // eager on every page; history in test/nav-icons.test.js
     'dock.js': 40000,                  // every page for signed-in people; history in test/dock-size.test.js
     'notification-ui.js': 38.5 * KB,   // after sign-in, when the bell mounts; history in test/notification-live.test.js
     'notification-live.js': 3 * KB,    // loaded on demand by notification-ui.js

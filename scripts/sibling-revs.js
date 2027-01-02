@@ -14,7 +14,7 @@ const ROOT = path.join(__dirname, '..');
 // 4.137.0: every file the navbar loads from beside itself, not ten of them. search.js, dock.js, presence.js and the rest
 // went out without ?v=, so a release reached phones up to a day late (max-age=300, stale-while-revalidate=86400): the
 // owner still saw the old menu hours after the new one shipped (11-07).
-const FILES = ['ov-upload.js', 'link-names.js', 'ov-related.js', 'ov-termcard.js', 'ov-mark.js', 'ov-glyphs.js', 'ov-brand.woff2', 'ov-look.js', 'ov-fx.js', 'ov-labels.js', 'ov-emotes.js', 'ov-views.js', 'kit-web.js', 'ov-forms.js', 'ov-color-picker.js', 'ov-color-picker.css', 'ov-forms.css', 'ov-share.js', 'ov-share.css',
+const FILES = ['ov-code.js', 'ov-upload.js', 'link-names.js', 'ov-related.js', 'ov-termcard.js', 'ov-mark.js', 'ov-glyphs.js', 'ov-brand.woff2', 'ov-look.js', 'ov-fx.js', 'ov-labels.js', 'ov-emotes.js', 'ov-views.js', 'kit-web.js', 'ov-forms.js', 'ov-color-picker.js', 'ov-color-picker.css', 'ov-forms.css', 'ov-share.js', 'ov-share.css',
     'search.js', 'dock.js', 'presence.js', 'panels.js', 'surfaces.js', 'notification-ui.js', 'history.js', 'bottom.js', 'appbar.js', 'release-watch.js', 'ov-icons.js', 'sso-client.js', 'overlay.js', 'ov-home.js', 'nav-slots.js',
     // The scrollbars the navbar itself loads (review #918 (1)): without its own revision the loader
     // served a stale ov-scroll.js from edge caches.
@@ -76,6 +76,7 @@ const OWN = { 'player.js': { name: 'CREDENTIALS_REV', files: ['credentials.js'] 
     'theme-loader.js': { name: 'TRY_REV', files: ['theme-try.js', 'theme-loader.css', 'ov-small-actions.css'] }, 'theme-first.js': { name: 'CSS_REV', files: ['theme-loader.css'] }, 'dock.js': { name: 'DOCK_REV', files: ['ov-chat-cards.js', 'ov-tabs.js', 'dock-vibe.js', 'dock-code.js', 'dock-mount.js', 'dock-runs.js', 'ai-marks-client.js', 'action-center.js', 'dock-timeline.js', 'dock-actor.js', 'dock-agent.js', 'dock-timer.js', 'dock-share.js', 'dock-card.js', 'dock-chat-edits.js', 'ov-linkcard.js', 'dock.css', 'ov-chat-embed.js', 'ov-picker.js', 'ov-composer.js'] },
     'notification-ui.js': { name: 'NOTIFY_REV', files: ['notification-live.js', 'notification-ui.css'] },
     'ov-feed.js': { name: 'FEED_REV', files: ['ov-feed.css'] },
+    // 2027-01-02: passwords, codes, long texts, dates, money and lengths, loaded by the form kit the first time a page has one.
     'ov-arrange.js': { name: 'ARRANGE_CORE_REV', files: ['ov-arrange-core.js', 'ov-arrange.css'] },
     'ov-payments-note.js': { name: 'NOTE_REV', files: ['ov-payments-note.css'] },
     'footer.js': { name: 'FOOTER_REV', files: ['shipped.js', 'footer.css'] }, 'ov-thread.js': { name: 'THREAD_REV', files: ['ov-composer.js', 'ov-combo.js', 'player.js', 'player.css'] }, 'ov-searchbox.js': { name: 'SEARCHBOX_REV', files: ['ov-combo.js', 'ov-searchbox.css'] }, 'ov-composer.js': { name: 'COMPOSER_REV', files: ['ov-window.js', 'ov-capture.js', 'ov-picker.js', 'ov-emotes.js', 'ov-composer.css'] }, 'ov-user.js': { name: 'USER_REV', files: ['ov-window.js', 'ov-user.css'] }, 'ov-wallet.js': { name: 'WALLET_REV', files: ['ov-window.js', 'ov-payments-note.js'] }, 'ov-window.js': { name: 'WINDOW_REV', files: ['ov-float.js', 'ov-window.css'] }, 'dock-vibe.js': { name: 'VIBE_REV', files: ['ov-composer.js', 'dock-vibe.css'] }, 'boost.js': { name: 'BOOST_REV', files: ['route-transition.js'] }, 'dock-actor.js': { name: 'ACTOR_REV', files: ['ov-window.js', 'agent-sheet.js', 'dock-actor.css'] },
@@ -161,6 +162,11 @@ const OWN = { 'player.js': { name: 'CREDENTIALS_REV', files: ['credentials.js'] 
     'web-runtime.js': { name: 'CSS_REV', files: ['web-runtime.css'] },
     'ov-captions.js': { name: 'CSS_REV', files: ['ov-captions.css'] },
     'ov-audio.js': { name: 'CSS_REV', files: ['ov-audio.css'] },
+    // ask 166: the files view's look, and the one sound player and video player it hands a file's sound and picture to.
+    'ov-code.js': { name: 'SIBLING_REV', files: ['ov-code.css'] },
+    // ask 170 (CODE_EDIT): the form kit loads the code editor, which brings the colours and both looks.
+    'ov-code-edit.js': { name: 'SIBLING_REV', files: ['ov-code.js', 'ov-code.css', 'ov-code-edit.css'] },
+    'ov-files.js': { name: 'SIBLING_REV', files: ['ov-files.css', 'ov-audio.js', 'player.js', 'player.css'] },
     'ov-timeline.js': { name: 'CSS_REV', files: ['ov-timeline.css'] },
     // plan-one-player: the parts OVPlayer.create loads beside itself, only those its preset needs.
     'ov-player-core.js': { name: 'PARTS_REV', files: ['player.js', 'player.css', 'player-prefs.js', 'ov-captions.js', 'ov-timeline.js', 'ov-seek-preview.js', 'ov-float.js', 'ov-player-canvas.js', 'ov-player-row.css', 'ov-player-row.js'] },
@@ -173,7 +179,9 @@ const OWN = { 'player.js': { name: 'CREDENTIALS_REV', files: ['credentials.js'] 
     // 01-01: Live mode's mark, and the cover for a page whose loader has not linked it yet.
     'live-mode.js': { name: 'CSS_REV', files: ['live-mode.css', 'theme-loader.css'] },
     // 4.566.0: a page without a navbar gets the player of animated names from items.js.
-    'items.js': { name: 'MOTION_REV', files: ['name-motion.js'] } };
+    'items.js': { name: 'MOTION_REV', files: ['name-motion.js'] },
+    // 01-02 (INPUTS_DATE): the form kit's dates and times, loaded the first time one is drawn.
+    'ov-forms.js': { name: 'KIT_REV', files: ['ov-date.js', 'ov-date.css', 'ov-fields.js', 'ov-fields.css', 'ov-kinds.js', 'ov-kinds.css', 'ov-code-edit.js'] } };
 const table = (name, files) => `    const ${name} = { ${files.map((f) => `'${f}': '${hashAsset(fs.readFileSync(path.join(ROOT, f)))}'`).join(', ')} };`;
 function writeOwn() {
     for (const [file, { name, files }] of Object.entries(OWN)) {

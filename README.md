@@ -5,7 +5,7 @@
 **Docs:** https://openvibe.services · **For AI:** https://openvibe.network/llms.txt
 **Install and test:** `npm ci && npm test`
 
-**Status:** alpha, v4.606.0 (every release is a tag; see [CHANGELOG.md](CHANGELOG.md)). Every deployed
+**Status:** alpha, v4.610.0 (every release is a tag; see [CHANGELOG.md](CHANGELOG.md)). Every deployed
 consumer installs a tagged release and none keeps a vendored copy
 ([docs/migration-plan.md](docs/migration-plan.md) is done); each repository's `package.json` names
 the tag it pins.
@@ -1295,14 +1295,20 @@ to OpenVibe's own https hosts, pictures only from openvibe.media and openvibe.ne
 and picture; no answer leaves the fallback link. `window.OpenVibeProfilePanelConfig = { api }` points it at another
 Network (development).
 
-### Forms (`ov-forms.js`, `ov-forms.css`)
+### Forms (`ov-forms.js`, `ov-forms.css`, `ov-fields.js`, `ov-fields.css`, `ov-kinds.js`, `ov-kinds.css`)
 
 OpenVibe's own select and form controls on every site: the navbar loads them on a page with a form control. Every
 `<select>` becomes a button that opens a menu on a computer and a sheet on a phone. The hidden select keeps the value,
 so forms, `select.value` and `change` listeners work as before. An option can say more: `data-desc`, `data-badge`,
 `data-state` and a `data-href` setup link. Checkboxes, radios and sliders take the site's accent; `role="switch"` is a
-switch; `.ov-field`, `.ov-input` and `.ov-choice` are the full field look. Turn it off with `data-ov-native` or
-`<html data-ov-forms="off">`. See [docs/forms.md](docs/forms.md).
+switch; `.ov-field`, `.ov-input` and `.ov-choice` are the full field look. A date, time, datetime-local or month input
+keeps its element and value and gets our glyph and panel (`ov-date.js`, `ov-date.css`, loaded by `ov-forms.js` the first
+time one is drawn): a month, a list of times, and words typed or pasted ("fri 8pm", "in 2 weeks", "31.12."), read by
+`OVDateWords.parse`.
+`ov-fields.js` and `ov-fields.css`, loaded the
+first time one is on a page, give a password an eye and caps lock, a one-time code its cells, and a text area growth. `ov-kinds.js` and
+`ov-kinds.css` show `data-ov="money"` with its sign and grouping and `data-ov="duration"` as "1h 30m", while the value stays a
+plain number. Turn it off with `data-ov-native` or `<html data-ov-forms="off">`. See [docs/forms.md](docs/forms.md).
 
 ### Locker (`ov-locker.js`, `ov-locker.css`, `ov-locker-core.js`)
 
@@ -1368,6 +1374,47 @@ OVAudio.create({ src: URL.createObjectURL(file), measure: file });   // a file j
 - `OVAudio.html(options)` gives the markup as a string; load `ov-audio.css` beside it (`create` links it itself).
 - Only an http(s), `blob:` or same-site path plays. Any other source keeps the words and says the recording is not
   available.
+
+### Code (`ov-code.js`, `ov-code.css`)
+
+Code in colour on every site, the same function in Node and in a page: 29 languages, a title, lit, added and removed lines,
+notes under a line, wavy lines under a mistake, a terminal, colour swatches, copy without the notes. No library.
+
+```js
+const OVCode = require('openvibe-shared/ov-code');
+OVCode.block(text, 'js title="server.js" {3,5-7} lint');   // a figure; link ov-code.css beside it
+OVCode.inline('const x = 1', 'js');                        // in a sentence
+OVCode.lint('{"a": 1,}', 'json');                          // [{ line, col, end, level, message }]
+```
+
+A page needs nothing: the navbar loads it where a `pre > code[class*="language-"]` stands. See [docs/code.md](docs/code.md).
+
+An editor on a plain `<textarea data-ov="code" data-lang="js">` (`ov-code-edit.js`, `.css`): colours while typing, line numbers,
+brackets, indent keys, comments, moving lines, mistakes marked and listed; the textarea stays in the form. `OVCodeEdit.of(textarea)`.
+
+### Files (`ov-files.js`)
+
+Every file anywhere on OpenVibe is drawn the same way: a `file-view@1` model (the reader's output, ask 166) becomes a
+chip, a line, a card or the whole view. The same `draw()` runs on a server and in a page, so the markup is complete
+without script; `ov-files.js` in the page adds sort, search, column menus (press a bar or a top value to filter), copy
+as Markdown or CSV, folds and search in trees, log levels, wrapping, subtitle lines that play from there, and a full size
+view (Esc, a press outside or Back closes it). Link `ov-files.css` beside it.
+
+```js
+const OVFiles = require('openvibe-shared/ov-files');          // in a page: /shared/ov-files.js → window.OVFiles
+const html = OVFiles.draw(model, { size: 'card', href: '/f/med_1', view: '/view/med_1', at: 'R12',
+    where: 'status=affected', sort: '-amount', columns: 'name,status', rows: 10,
+    markdown: require('openvibe-sdk/markdown').renderMarkdown, actions: openWith });
+OVFiles.enhance(root);                                          // markup added after the page loaded
+```
+
+- Sizes: `chip` (in a sentence), `line` (a shelf), `card` (default; the useful part, about 320 px), `open`.
+- Each row and line has an address, `#<anchor>:R12` / `#<anchor>:L40-52`; opening it lights the place. `at` lights
+  it in the markup itself.
+- Markdown goes only through the renderer given as `markdown`; without one the source is shown as text.
+- Cells that start with `=`, `+`, `-` or `@` are shown as they are and copied with a leading quote (a plain number
+  stays a number). Links and pictures must be https or a path on the site. A PDF's frame is made only on a press.
+- The demo of every kind: `docs/files-demo.html` (made by `node scripts/build-files-demo.js`).
 
 ## Development
 

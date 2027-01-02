@@ -21,6 +21,10 @@
  *     data-ov-select="bare"   no box of its own and no chevron: a select inside a chip or a toolbar keeps that look,
  *                             and only its list is OpenVibe's (4.109.1)
  *
+ * A number field (2027-01-02) has our − and + in the field's own ground: press, hold, tap, Page Up and Down; docs/forms.md.
+ * Passwords, one-time codes and long texts are ov-fields.js's, loaded the first time a page has one.
+ * An input with a kind of its own (data-ov="money", "duration") is ov-kinds.js's, loaded the first time a page has one.
+ *
  *   OVForms.enhance(root)     every select under root (the navbar calls it once the page settles, and for new markup)
  *   OVForms.refresh(select)   read the select again (its options changed in a way the page did not announce)
  *   OVForms.open(select)      open its list
@@ -51,12 +55,15 @@
     const LOUPE = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg>';
 
     // ── The look: ov-forms.css beside this file, once (the navbar adds it with its own ?v=; a page may have it already).
+    const me = doc.currentScript || doc.querySelector('script[src*="ov-forms.js"]');
+    const mySrc = me && me.src ? me.src : '/shared/ov-forms.js';
+    // The kinds loaded from beside this file, by their content (scripts/sibling-revs.js writes the table at a release).
+    const KIT_REV = { 'ov-date.js': '8cfd97263535', 'ov-date.css': 'cc2c211008db', 'ov-fields.js': 'e315d01cf423', 'ov-fields.css': '85b794a477af', 'ov-kinds.js': 'a30a3ac0eecd', 'ov-kinds.css': 'a9fa9372105c', 'ov-code-edit.js': '786e842bbf72' };
+    const beside = (name) => mySrc.replace(/ov-forms(?:\.[0-9a-f]{6,})?\.js(\?[^#]*)?(#.*)?$/, name + (KIT_REV[name] ? `?v=${KIT_REV[name]}` : ''));
     function stylesheet() {
         const have = doc.querySelector('link[rel="stylesheet"][href*="ov-forms.css"]');
         if (have) return have;
-        const me = doc.currentScript || doc.querySelector('script[src*="ov-forms.js"]');
-        const src = me && me.src ? me.src : '/shared/ov-forms.js';
-        const link = el('link', null, { rel: 'stylesheet', href: src.replace(/ov-forms\.js(\?[^#]*)?.*$/, 'ov-forms.css$1') });
+        const link = el('link', null, { rel: 'stylesheet', href: mySrc.replace(/ov-forms\.js(\?[^#]*)?.*$/, 'ov-forms.css$1') });
         doc.head.appendChild(link);
         return link;
     }
@@ -383,16 +390,16 @@
     }
 
     /** The menu sits under the button, or over it when there is more room above; never wider than the screen. */
-    function place(st) {
-        const { btn, wrap } = st;
-        if (!wrap || st.sheet) return;
+    function place(st) { if (st.wrap && !st.sheet) under(st.btn, st.wrap); }
+    // ov-date.js places its panel so too, at its own width (own).
+    function under(btn, wrap, own) {
         const r = btn.getBoundingClientRect();
         const vw = root.innerWidth; const vh = root.innerHeight;
         const gap = 6; const edge = 8;
         const below = vh - r.bottom - gap - edge; const above = r.top - gap - edge;
-        const up = below < 220 && above > below;
-        const room = Math.max(140, Math.min(420, up ? above : below));
-        wrap.style.minWidth = `${Math.min(r.width, vw - 2 * edge)}px`;
+        const up = below < (own ? 440 : 220) && above > below;   // a month is taller than a list, and is never cut for one
+        const room = Math.max(140, Math.min(own ? 560 : 420, up ? above : below));
+        if (!own) wrap.style.minWidth = `${Math.min(r.width, vw - 2 * edge)}px`;
         wrap.style.maxHeight = `${room}px`;
         const w = Math.min(Math.max(wrap.offsetWidth, r.width), vw - 2 * edge);
         const left = Math.max(edge, Math.min(r.left, vw - edge - w));
@@ -402,11 +409,11 @@
     }
 
     /** The phone sheet follows a finger down from its head, and closes past a third of its height. */
-    function dragToClose(handle, sheet) {
+    function dragToClose(handle, sheet, done = () => close(true)) {
         let y0 = null; let dy = 0;
         handle.addEventListener('pointerdown', (e) => { if (e.target.closest('button')) return; y0 = e.clientY; dy = 0; handle.setPointerCapture && handle.setPointerCapture(e.pointerId); sheet.style.transition = 'none'; });
         handle.addEventListener('pointermove', (e) => { if (y0 == null) return; dy = Math.max(0, e.clientY - y0); sheet.style.transform = `translateY(${dy}px)`; });
-        const end = () => { if (y0 == null) return; y0 = null; sheet.style.transition = ''; sheet.style.transform = ''; if (dy > Math.min(160, sheet.offsetHeight / 3)) close(true); };
+        const end = () => { if (y0 == null) return; y0 = null; sheet.style.transition = ''; sheet.style.transform = ''; if (dy > Math.min(160, sheet.offsetHeight / 3)) done(); };
         handle.addEventListener('pointerup', end);
         handle.addEventListener('pointercancel', end);
     }
@@ -439,7 +446,28 @@
     doc.addEventListener('scroll', (e) => { if (open && !open.sheet && !(open.wrap && open.wrap.contains(e.target))) place(open); }, true);
 
     const COLOUR_INPUT = 'input[type="color"]:not([data-ovcp-attached], [data-ov-native], [data-ov-native] *)';
-    const FORM_DESCENDANTS = `select, input[type="range"], ${COLOUR_INPUT}`;
+    // Dates and times (INPUTS_DATE, 2027-01-02): ov-date.js and .css beside this file, the first time one is drawn.
+    const DATES = 'input:is([type="date"], [type="time"], [type="datetime-local"], [type="month"]):not([data-ov-native], [data-ov-native] *)';
+    const FIELD = 'input[type="password"], input[autocomplete="one-time-code"], textarea';
+    const CODE = 'textarea[data-ov="code"]:not([data-ov-native], [data-ov-native] *)';
+    const FORM_DESCENDANTS = `select, input[type="range"], input[type="number"], input[data-ov], ${COLOUR_INPUT}, ${DATES}, ${FIELD}, ${CODE}`;
+    let dateFile = null, dateSeen = null;
+    function dates(base) {
+        const all = base.matches && base.matches(DATES) ? [base] : Array.prototype.slice.call(base.querySelectorAll(DATES));
+        if (!all.length) return;
+        if (root.OVDate) { root.OVDate.init(base); return; }
+        if (dateFile) return;
+        const load = () => {
+            if (dateFile) return;
+            dateFile = el('script', null, { src: beside('ov-date.js'), async: '' });
+            if (!doc.querySelector('link[rel="stylesheet"][href*="ov-date.css"]')) doc.head.appendChild(el('link', null, { rel: 'stylesheet', href: beside('ov-date.css') }));
+            doc.head.appendChild(dateFile);
+        };
+        // Drawn: a closed dialog's or a folded box's field waits until it is seen.
+        if (typeof root.IntersectionObserver !== 'function' || all.some((n) => n.offsetWidth)) { load(); return; }
+        dateSeen = dateSeen || new root.IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting || e.boundingClientRect.width)) { dateSeen.disconnect(); load(); } });
+        all.slice(0, 60).forEach((n) => dateSeen.observe(n));
+    }
     function enhance(scope) {
         const base = scope && scope.querySelectorAll ? scope : doc;
         if (base.tagName === 'SELECT') { enhanceOne(base); return; }
@@ -448,12 +476,69 @@
         const measured = todo.map(measure);
         todo.forEach((s, i) => enhanceOne(s, measured[i]));
         Array.prototype.forEach.call(base.querySelectorAll('input[type="range"]'), fill);
+        if (doc.documentElement.getAttribute('data-ov-forms') !== 'off') { numbersIn(base); squares(base); fields(base); dates(base); kinds(base); codeIn(base); }
         // The navbar owns the separate picker script and stylesheet. Opt-outs alone must not load either one.
         if (doc.documentElement.getAttribute('data-ov-forms') !== 'off'
             && ((base.matches && base.matches(COLOUR_INPUT)) || base.querySelector(COLOUR_INPUT))) {
             if (root.OpenVibeColorPicker) root.OpenVibeColorPicker.init(base);
             else if (root.OpenVibeNavbar && typeof root.OpenVibeNavbar.loadColourPicker === 'function') root.OpenVibeNavbar.loadColourPicker();
         }
+    }
+    // Passwords, codes and long texts: ov-fields.js and .css beside this file, the first time a page has one (its look
+    // first, so nothing is drawn before it). It is handed each new piece of markup after that.
+    // By content hash (scripts/sibling-revs.js writes this line at each release), from where this file came.
+    let fieldsAsked = false;
+    function fields(base) {
+        if (root.OVFields) { root.OVFields.enhance(base); return; }
+        const ours = (n) => !n.closest('textarea[data-ov], [data-ov-native], .ov-native, .ov-composer, .ovt-composer, [data-ovt-composer], [contenteditable]');
+        if (fieldsAsked || !((base.matches && base.matches(FIELD) && ours(base)) || Array.prototype.some.call(base.querySelectorAll(FIELD), ours))) return;
+        fieldsAsked = true;
+        const at = beside;
+        const js = () => { if (!doc.getElementById('ov-fields-loader')) doc.head.appendChild(el('script', null, { id: 'ov-fields-loader', src: at('ov-fields.js'), async: '' })); };
+        if (doc.querySelector('link[rel="stylesheet"][href*="ov-fields.css"]')) { js(); return; }
+        const link = el('link', null, { rel: 'stylesheet', href: at('ov-fields.css') });
+        link.addEventListener('load', js, { once: true }); link.addEventListener('error', js, { once: true });
+        doc.head.appendChild(link);
+    }
+    // A kind of its own (data-ov="money" …): ov-kinds.js and .css beside this file, the first time a page has one (its look
+    // first, so nothing is drawn before it). It is handed each new piece of markup after that.
+    const KIND = 'input[data-ov="money"], input[data-ov="duration"]';
+    let kindsAsked = false;
+    function kinds(base) {
+        if (root.OVKinds) { root.OVKinds.enhance(base); return; }
+        const ours = (n) => !n.closest('[data-ov-native], .ov-native');
+        if (kindsAsked || !((base.matches && base.matches(KIND) && ours(base)) || Array.prototype.some.call(base.querySelectorAll(KIND), ours))) return;
+        kindsAsked = true;
+        const at = beside;
+        const js = () => { if (!doc.getElementById('ov-kinds-loader')) doc.head.appendChild(el('script', null, { id: 'ov-kinds-loader', src: at('ov-kinds.js'), async: '' })); };
+        if (doc.querySelector('link[rel="stylesheet"][href*="ov-kinds.css"]')) { js(); return; }
+        const link = el('link', null, { rel: 'stylesheet', href: at('ov-kinds.css') });
+        link.addEventListener('load', js, { once: true }); link.addEventListener('error', js, { once: true });
+        doc.head.appendChild(link);
+    }
+    /** A code editor (ask 170, CODE_EDIT): ov-code-edit.js beside this file, by its content, the first time a
+     *  textarea[data-ov="code"] is on the page; it brings ov-code.js and the looks itself, and draws later ones when told. */
+    function codeIn(base) {
+        if (!((base.matches && base.matches(CODE)) || base.querySelector(CODE))) return;
+        if (root.OVCodeEdit) { root.OVCodeEdit.enhance(base); return; }
+        if (doc.getElementById('ov-code-edit-loader')) return;
+        doc.head.appendChild(el('script', null, { id: 'ov-code-edit-loader', src: beside('ov-code-edit.js') }));
+    }
+    /** A page's rule for every input (width: 100%, a height) stretches a box or a ring out of its square: it is told to keep
+     *  it. One with a track's shape (44 by 26, a switch a page drew itself and did not name) is named a switch, and gets its
+     *  thumb. One a page hides on purpose (a clear one over a card, one off the page) is left as it is. */
+    const seenBoxes = new WeakSet();
+    function squares(base) {
+        const bad = [];
+        for (const n of base.querySelectorAll('input[type="checkbox"]:not([role="switch"]), input[type="radio"]')) {
+            if (seenBoxes.has(n)) continue;
+            const w = n.offsetWidth, h = n.offsetHeight;
+            if (!w && !h) continue;   // not drawn yet: looked at again with the next markup
+            seenBoxes.add(n);
+            if (Math.abs(w - h) > 1 || w > 34) bad.push([n, n.type === 'checkbox' && h >= 16 && h <= 40 && w / h >= 1.4 && w / h <= 2.3]);
+        }
+        const plain = bad.filter(([n]) => { const c = root.getComputedStyle(n); return c.position !== 'absolute' && c.position !== 'fixed' && c.opacity !== '0' && !n.closest('[data-ov-native]'); });
+        plain.forEach(([n, track]) => (track ? n.setAttribute('role', 'switch') : n.setAttribute('data-ov-square', '')));
     }
     /** A slider's track is filled up to its thumb (4.259.0): --ov-fill, 0 to 1, which ov-forms.css reads. */
     function fill(r) {
@@ -466,13 +551,114 @@
     doc.addEventListener('change', (e) => { if (e.target && e.target.type === 'range') fill(e.target); }, true);
     doc.addEventListener('reset', (e) => { const f = e.target; if (f && f.querySelectorAll) setTimeout(() => Array.prototype.forEach.call(f.querySelectorAll('input[type="range"]'), fill), 0); }, true);
 
+    // ── A number: − and + of our own in the field itself (ov-forms.css draws them in its ground, nothing is added) ──
+    const NUMBER = 'input[type="number"]';
+    const numbers = new WeakSet();
+    const shapeOf = (w) => (w >= 148 ? 'pair' : w >= 62 ? 'stack' : '');
+    const set = (n, k, v) => { if (v) { if (n.getAttribute(k) !== v) n.setAttribute(k, v); } else if (n.hasAttribute(k)) n.removeAttribute(k); };
+    const sizes = typeof root.ResizeObserver === 'function' ? new root.ResizeObserver((es) => {
+        for (const e of es) {
+            const box = e.borderBoxSize && (e.borderBoxSize[0] || e.borderBoxSize);
+            const w = box ? box.inlineSize : e.contentRect.width;
+            if (!w) continue;   // not drawn now: it keeps its shape for when it is
+            const shape = e.target.disabled || e.target.readOnly ? '' : shapeOf(w);
+            if (shape && !e.target.hasAttribute('data-ov-num')) keepWidth(e.target, w);
+            set(e.target, 'data-ov-num', shape);
+            ends(e.target);
+        }
+    }) : null;
+    // The room for − and + comes out of the field, never on top of it: one measured without its padding is told its whole width.
+    function keepWidth(n, w) {
+        const c = root.getComputedStyle(n);
+        if (c.boxSizing === 'border-box') return;
+        n.style.boxSizing = 'border-box'; n.style.width = Math.round(w) + 'px'; n.style.maxWidth = '100%';
+        if (c.height !== 'auto') n.style.height = n.offsetHeight + 'px';
+    }
+    function numbersIn(scope) {
+        if (!sizes) return;
+        const all = scope.matches && scope.matches(NUMBER) ? [scope] : scope.querySelectorAll ? scope.querySelectorAll(NUMBER) : [];
+        for (const n of all) {
+            if (numbers.has(n) || n.closest('[data-ov-native], .ov-native') || n.type !== 'number' || n.matches(KIND)) continue;   // money and lengths are ov-kinds.js's
+            numbers.add(n); sizes.observe(n);
+            n.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse' && !held) set(n, 'data-ov-num-hot', zoneAt(n, e)); });
+            n.addEventListener('pointerleave', () => set(n, 'data-ov-num-hot', ''));
+            n.addEventListener('pointerenter', () => ends(n));
+            n.addEventListener('input', () => ends(n));
+            n.addEventListener('focus', () => ends(n));
+        }
+    }
+    // The one at its end is dim: at max there is nothing above.
+    function ends(n) {
+        const v = n.valueAsNumber;
+        const at = [n.max !== '' && v >= +n.max ? 'up' : '', n.min !== '' && v <= +n.min ? 'down' : ''].filter(Boolean).join(' ');
+        set(n, 'data-ov-num-end', at);
+    }
+    function zoneAt(n, e) {
+        const shape = n.getAttribute('data-ov-num');
+        if (!shape || n.disabled || n.readOnly) return '';
+        const r = n.getBoundingClientRect(), c = root.getComputedStyle(n), w = parseFloat(c.getPropertyValue('--ov-num-w')) || 38;
+        const x = r.right - (parseFloat(c.borderRightWidth) || 0) - e.clientX;
+        if (x < -2 || e.clientY < r.top || e.clientY > r.bottom) return '';
+        if (shape === 'stack') return x > w ? '' : e.clientY < r.top + r.height / 2 ? 'up' : 'down';
+        return x <= w ? 'up' : x <= w * 2 ? 'down' : '';
+    }
+    function stepBy(n, dir, times) {
+        const was = n.value;
+        try { if (dir === 'up') n.stepUp(times); else n.stepDown(times); } catch (e) {   // step="any" has no step of its own
+            const to = (n.valueAsNumber || 0) + (dir === 'up' ? times : -times);
+            n.value = String(Math.min(n.max === '' ? Infinity : +n.max, Math.max(n.min === '' ? -Infinity : +n.min, +to.toFixed(10))));
+        }
+        if (n.value === was) { ends(n); return false; }
+        n.dispatchEvent(new root.Event('input', { bubbles: true }));
+        return true;
+    }
+    let held = null;      // { n, dir, moved, timer, id, touch, at }
+    function letGo(say) {
+        if (!held) return;
+        const h = held; held = null;
+        clearTimeout(h.timer);
+        set(h.n, 'data-ov-num-on', '');
+        if (say && h.touch && !h.count && stepBy(h.n, h.dir, 1)) h.moved = true;   // a tap on a phone counts when it ends, so a scroll never does
+        if (h.moved) h.n.dispatchEvent(new root.Event('change', { bubbles: true }));
+    }
+    // Held, it runs: slowly at first, then faster, then in tens.
+    function run() {
+        const h = held; if (!h || !h.n.isConnected) { letGo(false); return; }
+        h.count += 1;
+        if (stepBy(h.n, h.dir, h.count > 60 ? 10 : 1)) h.moved = true; else { letGo(false); return; }
+        h.timer = setTimeout(run, Math.max(28, 120 - h.count * 4));
+    }
+    doc.addEventListener('pointerdown', (e) => {
+        const n = e.target;
+        if (!n || n.tagName !== 'INPUT' || !n.hasAttribute('data-ov-num') || (e.pointerType === 'mouse' && e.button)) return;
+        const dir = zoneAt(n, e); if (!dir) return;
+        const touch = e.pointerType !== 'mouse';
+        held = { n, dir, moved: false, count: 0, touch, id: e.pointerId };
+        set(n, 'data-ov-num-on', dir);
+        if (!touch) { e.preventDefault(); held.count = 1; held.moved = stepBy(n, dir, 1); }
+        held.timer = setTimeout(run, touch ? 420 : 380);
+    }, true);
+    // A press on − or + is not a press on the words: no cursor in the field, no keyboard over the page.
+    doc.addEventListener('mousedown', (e) => { if (held && e.target === held.n) e.preventDefault(); }, true);
+    doc.addEventListener('touchend', (e) => { if (held && e.target === held.n) { if (e.cancelable) e.preventDefault(); letGo(true); } }, { capture: true, passive: false });
+    doc.addEventListener('pointerup', (e) => { if (held && e.pointerId === held.id && !held.touch) letGo(true); }, true);
+    doc.addEventListener('pointercancel', (e) => { if (held && e.pointerId === held.id) letGo(false); }, true);
+    doc.addEventListener('contextmenu', (e) => { if (held && e.target === held.n) e.preventDefault(); }, true);
+    root.addEventListener('blur', () => letGo(false));
+    doc.addEventListener('keydown', (e) => {
+        const n = e.target;
+        if (!n || n.tagName !== 'INPUT' || !n.hasAttribute('data-ov-num') || !/^Page(Up|Down)$/.test(e.key) || e.altKey || e.ctrlKey || e.metaKey) return;
+        e.preventDefault();
+        if (stepBy(n, e.key === 'PageUp' ? 'up' : 'down', 10)) n.dispatchEvent(new root.Event('change', { bubbles: true }));
+    });
+
     // New markup (a boosted page move, a dialog, a list a script drew): looked at once the page is quiet again.
     let soon = 0;
     function watch() {
         if (typeof root.MutationObserver !== 'function' || !doc.body) return;
         new root.MutationObserver((records) => {
             for (const r of records) for (const n of r.addedNodes) {
-                if (n.nodeType === 1 && (n.tagName === 'SELECT' || n.tagName === 'INPUT' || (n.querySelector && n.querySelector(FORM_DESCENDANTS)))) {
+                if (n.nodeType === 1 && (n.tagName === 'SELECT' || n.tagName === 'INPUT' || n.tagName === 'TEXTAREA' || (n.querySelector && n.querySelector(FORM_DESCENDANTS)))) {
                     if (!soon) soon = setTimeout(() => { soon = 0; enhance(doc); }, 60);
                     return;
                 }
@@ -485,6 +671,8 @@
         refresh: (s) => { if (s && s.type === 'range') { fill(s); return; } const st = done.get(s); if (st) { sync(st); if (open === st) draw(st); } },
         open: (s) => { const st = done.get(s); if (st) show(st); },
         close: () => close(true),
+        // What the select's menu and sheet are made of, for the kinds that load beside it (ov-date.js).
+        parts: { raise, under, drag: dragToClose, phone, reduce },
     };
     const start = () => sheetReady.then((ok) => { if (ok === false) return; enhance(doc); watch(); });
     if (doc.readyState === 'loading') doc.addEventListener('DOMContentLoaded', start, { once: true });

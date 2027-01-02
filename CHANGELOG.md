@@ -1,5 +1,29 @@
 # Changelog
 
+## 4.610.0 — 2027-01-02
+
+- A terminal's answers are plain words, only its commands are coloured (#1603)
+- Forms: money and lengths as plain inputs, in the person's language, sent as plain numbers (#1604)
+
+## 4.609.0 — 2027-01-02
+
+- Code in colour on every site, with notes, marks and mistakes (#1601)
+- Use the accent ink on the printed brand dot (#1572)
+- Forms: dates and times typed or chosen, passwords with an eye, codes in cells, long texts that grow (#1598)
+
+## 4.608.0 — 2027-01-02
+
+- One reader for every kind of file: openvibe-shared/files (#1590)
+- Draw every file the same way on every site (ov-files.js) (#1591)
+- Devblog: the part of a cover that matters stays in view wherever it is cropped (#1592)
+- Forms: every switch, box and ring in the middle, and a number field with our own minus and plus (#1593)
+
+## 4.607.0 — 2027-01-02
+
+- Restore unread rows if Clear all is refused (#1584)
+- Keep Vibe attachment tools inside their row with a mouse (#1570)
+- Swap thread examples without blanking the placeholder (#1588)
+
 ## 4.606.0 — 2027-01-02
 
 - Wake idle marks for their brief seasonal flourish (#1576)
