@@ -322,6 +322,65 @@
         return [s, h + 18];
     } };
 
+    /** A fridge door covered in moulded plastic letter magnets, and a little note held under a round magnet. */
+    S.fridge = { about: 'a fridge door: colourful letter magnets land one at a time, beside a note held by a magnet', slots: {
+        text: { max: 48, needed: true, about: 'the big magnet letters' }, note: { max: 30, about: 'a little handwritten note under a magnet' } },
+    draw(w, r, f) {
+        const title = upper(w.text), room = 270;
+        const advance = (c, size) => size * (c === ' ' ? .42 : cutCW(c) + .14);
+        const width = (line, size) => [...line].reduce((sum, c) => sum + advance(c, size), 0);
+        // Keep words together where there is room, and break a long word into magnets instead of losing its end.
+        function arrange(size, breaks) {
+            const rows = []; let row = '';
+            const next = () => { if (row) rows.push(row); row = ''; };
+            for (const segment of (breaks ? title.split('|') : [title.replace(/\|/g, ' ')])) {
+                for (const word of segment.trim().split(/\s+/).filter(Boolean)) {
+                    if (row && width(row + ' ' + word, size) > room) next();
+                    if (row) row += ' ';
+                    for (const c of word) { if (row && width(row + c, size) > room) next(); row += c; }
+                }
+                next();
+            }
+            return rows;
+        }
+        let size = 46, rows;
+        for (; size > 18; size -= 2) { rows = arrange(size, true); if (rows.length <= 5) break; }
+        rows = arrange(size, true);
+        if (rows.length > 5) rows = arrange(size, false); // an excessive number of manual breaks still keeps every letter
+        const step = size + 12, noteY = 76 + rows.length * step, h = Math.max(240, noteY + 111);
+        const enamels = ['#d8e6df', '#ead9c8', '#cbdee8'], enamel = enamels[Math.floor(r() * enamels.length)];
+        let s = `<g data-ov-fridge-door=""><rect x="19" y="13" width="362" height="${h - 20}" rx="23" fill="#263b40" opacity=".47"/><rect x="24" y="8" width="350" height="${h - 16}" rx="20" fill="${enamel}" stroke="#86999a" stroke-width="1.6"/><path d="M44 18 H354 Q365 18 365 31 V${h - 32}" fill="none" stroke="#fff" stroke-opacity=".63" stroke-width="3" stroke-linecap="round"/><path d="M24 53 H374" stroke="#647b7d" stroke-width="2.5"/><path d="M24 56 H374" stroke="#fff" stroke-opacity=".7"/><rect x="302" y="28" width="48" height="8" rx="4" fill="#9bb0b0"/><rect x="341" y="76" width="14" height="84" rx="7" fill="#91a5a4"/><rect x="341" y="73" width="9" height="82" rx="4.5" fill="#f6f4ec"/></g>`;
+        const colours = ['#bc332c', '#2459a3', '#0e786d', '#b75b16', '#74509c', '#51792c'];
+        let colour = Math.floor(r() * colours.length);
+        for (const [i, row] of rows.entries()) {
+            let x = 188 - width(row, size) / 2;
+            for (const c of row) {
+                const a = advance(c, size);
+                if (c !== ' ') {
+                    const cx = x + a / 2, y = 66 + size + i * step + wob(r, 3), turn = wob(r, 9), ink = colours[colour++ % colours.length], tw = a * .76;
+                    // Two moulded faces, the deeper one offset like a solid plastic magnet, without a moving filter.
+                    const glyph = `text-anchor="middle" textLength="${n(tw)}" lengthAdjust="spacingAndGlyphs" font-family="'OV Brand','Nunito',system-ui,sans-serif" font-weight="900" font-size="${n(size)}" stroke-linejoin="round"`;
+                    s += lands(`<g data-ov-fridge-letter="${esc(c)}" transform="rotate(${n(turn)} ${n(cx)} ${n(y - size / 2)})"><text x="${n(cx + 1.4)}" y="${n(y + 2.3)}" ${glyph} fill="#253b42" stroke="#253b42" stroke-width="1.4" opacity=".42">${esc(c)}</text><text x="${n(cx)}" y="${n(y)}" ${glyph} fill="${ink}" stroke="${ink}" stroke-width=".8">${esc(c)}</text></g>`, .32, .065, turn > 0 ? 7 : -7);
+                }
+                x += a;
+            }
+        }
+        const turn = -4 + wob(r, 5), noteX = 112 + wob(r, 12), noteW = 164, noteH = 79;
+        let paper = `<g data-ov-fridge-note="" transform="rotate(${n(turn)} ${n(noteX + noteW / 2)} ${n(noteY)})"><path d="M${n(noteX + 2)} ${noteY + 4} H${n(noteX + noteW + 3)} V${noteY + noteH + 4} H${n(noteX + 2)}Z" fill="#253b42" opacity=".18"/><path d="M${n(noteX)} ${noteY} H${n(noteX + noteW)} V${noteY + noteH - 11} L${n(noteX + noteW - 12)} ${noteY + noteH} H${n(noteX)}Z" fill="#fff1b6" stroke="#c7ab68"/><path d="M${n(noteX + noteW - 12)} ${noteY + noteH} V${noteY + noteH - 11} H${n(noteX + noteW)}" fill="#e5c980"/>`;
+        for (let i = 0; i < 3; i++) paper += `<path d="M${n(noteX + 12)} ${noteY + 28 + i * 16} H${n(noteX + noteW - 12)}" stroke="#b9a571" stroke-opacity=".36"/>`;
+        s += lands(`${paper}</g>`, .26, .26, 5);
+        if (w.note && writable(w.note)) {
+            // The paper lands first, then the pen writes on the still paper, then the magnet holds the note.
+            const lines = wrap(w.note.replace(/\|/g, ' '), noteW - 26, 12);
+            s += `<g transform="rotate(${n(turn)} ${n(noteX + noteW / 2)} ${n(noteY)})">`;
+            for (const [i, line] of lines.entries()) s += ink(line, noteX + 12, noteY + 26 + i * 16, fit(line, noteW - 24, 12), { c: '#28445b', r, wild: 3, w: 1.5 });
+            s += '</g>';
+        }
+        const pinX = noteX + noteW / 2;
+        s += lands(`<g data-ov-fridge-pin=""><circle cx="${n(pinX + 1.4)}" cy="${noteY + 5}" r="10.5" fill="#253b42" opacity=".25"/><circle cx="${n(pinX)}" cy="${noteY + 2}" r="10" fill="#c4281c"/><circle cx="${n(pinX - 2)}" cy="${noteY - 1}" r="3.1" fill="#fff" opacity=".48"/></g>`, .28, .12, -4);
+        return [s, h];
+    } };
+
     /** A mixtape. */
     S.cassette = { about: 'a cassette with a handwritten label: sound, speech, music, recordings', slots: { text: { max: 56, needed: true, about: 'on the label' }, side: { max: 8, about: 'side A' }, aside: { max: 30, about: 'a note under it with an arrow' }, label: { max: 30, about: 'the label strip' } },
     draw(w, r, f) {
