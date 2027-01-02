@@ -1295,7 +1295,7 @@ to OpenVibe's own https hosts, pictures only from openvibe.media and openvibe.ne
 and picture; no answer leaves the fallback link. `window.OpenVibeProfilePanelConfig = { api }` points it at another
 Network (development).
 
-### Forms (`ov-forms.js`, `ov-forms.css`)
+### Forms (`ov-forms.js`, `ov-forms.css`, `ov-fields.js`, `ov-fields.css`)
 
 OpenVibe's own select and form controls on every site: the navbar loads them on a page with a form control. Every
 `<select>` becomes a button that opens a menu on a computer and a sheet on a phone. The hidden select keeps the value,
@@ -1304,7 +1304,9 @@ so forms, `select.value` and `change` listeners work as before. An option can sa
 switch; `.ov-field`, `.ov-input` and `.ov-choice` are the full field look. A date, time, datetime-local or month input
 keeps its element and value and gets our glyph and panel (`ov-date.js`, `ov-date.css`, loaded by `ov-forms.js` the first
 time one is drawn): a month, a list of times, and words typed or pasted ("fri 8pm", "in 2 weeks", "31.12."), read by
-`OVDateWords.parse`. Turn it off with `data-ov-native` or `<html data-ov-forms="off">`. See [docs/forms.md](docs/forms.md).
+`OVDateWords.parse`.
+`ov-fields.js` and `ov-fields.css`, loaded the
+first time one is on a page, give a password an eye and caps lock, a one-time code its cells, and a text area growth. Turn it off with `data-ov-native` or `<html data-ov-forms="off">`. See [docs/forms.md](docs/forms.md).
 
 ### Locker (`ov-locker.js`, `ov-locker.css`, `ov-locker-core.js`)
 

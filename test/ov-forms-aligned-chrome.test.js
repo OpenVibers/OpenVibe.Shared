@@ -6,7 +6,10 @@
 // and as far from either end; a box and a ring keep their shape, with one mark in the middle and level with their words; a
 // number field has our − and +, answers a press, a hold, a tap and the keys with input and change, never grows, dims the one
 // at its end, and shows a narrow shape when it is narrow. Dates and times (INPUTS_DATE) keep their size and their
-// neighbours' height, with our glyph in the middle of their height and readable in a light and a dark theme. Skipped without Chrome.
+// neighbours' height, with our glyph in the middle of their height and readable in a light and a dark theme.
+// A password has an eye in the middle of its end that shows it without changing the element a password manager filled, hides it again when the form is sent or the field is left, and says caps lock;
+// a one-time code stands in cells that take a paste; a long text grows once written in, and a
+// height of the page's, an app's or a hand's wins. Skipped without Chrome.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -15,8 +18,8 @@ const http = require('node:http');
 const h = require('../browser-harness');
 if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('ov-forms-aligned-chrome: skipped (no Chrome; set CHROME_BIN)'); process.exit(0); }
 const root = path.join(__dirname, '..');
-const TRACKS = ['plain', 'own-after', 'own-before', 'bordered', 'tall', 'small'];
-const BOXES = ['plain', 'pad', 'least', 'own-tick'];
+const TRACKS = ['plain', 'own-after', 'own-before', 'bordered', 'tall', 'small', 'field'];
+const BOXES = ['plain', 'pad', 'least', 'own-tick', 'field'];
 const page = () => `<!doctype html><html lang="en" data-ov-motion="off"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/ov-forms.css"><style>
 body { font: 16px/24px sans-serif; margin: 10px; } label { display: flex; align-items: center; gap: 8px; }
 .own-after input { appearance: none; position: relative; width: 42px; height: 24px; margin: 0; border: 1px solid #333; border-radius: 99px; }
@@ -25,11 +28,16 @@ body { font: 16px/24px sans-serif; margin: 10px; } label { display: flex; align-
 .own-before input { appearance: none; position: relative; width: 44px; height: 26px; } .own-before input::before { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; background: #fff; }
 .own-before input:checked::before { transform: translateX(18px); }
 .bordered input { border: 3px solid #333; width: 56px; height: 32px; max-height: none; } .tall input { min-height: 44px; max-height: none; width: 70px; } .small input { width: 34px; min-width: 0; height: 20px; min-height: 0; }
+/* Chat's settings: a switch by its look, never said to be one. */
+.unnamed input { appearance: none; position: relative; width: 48px; height: 28px; border: 0; border-radius: 999px; background: #444; } .unnamed input::after { content: ''; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; background: #fff; } .unnamed input:checked::after { transform: translateX(18px); }
 .pad input { padding: 6px 10px; } .least input { min-height: 44px; } .own-tick input:checked::after { content: "x"; }
+/* What 346 rules on 52 sites do: every input is a text field. */
+.field input { width: 100%; min-height: 44px; height: 44px; margin: 3px; padding: 10px 12px; border: 1px solid #333; border-radius: 10px; background: #111; color: #fff; }
 .site { box-sizing: border-box; width: 180px; min-height: 44px; padding: 10px 12px; border: 1px solid #333; border-radius: 10px; background: #111; color: #fff; }
 .content-box { width: 150px; padding: 0 14px; border: 1px solid #333; height: 38px; }
 </style></head><body>
 ${TRACKS.map((c) => `<div class="${c}">${[1, 0].map((on) => `<label><input type="checkbox" role="switch" data-sw="${c}" ${on ? 'checked' : ''}>x</label>`).join('')}</div>`).join('')}
+<div class="unnamed">${[1, 0].map((on) => `<label><input type="checkbox" data-sw="unnamed" ${on ? 'checked' : ''}>x</label>`).join('')}</div>
 ${BOXES.map((c) => `<div class="${c}"><label><input type="checkbox" data-box="${c}" checked><span>Words</span></label><label><input type="radio" data-box="${c}" checked><span>Words</span></label></div>`).join('')}
 <label>A<input type="number" class="site" id="a" value="12" min="1" max="50"></label><label>B<input type="number" class="site" id="end" value="50" min="1" max="50"></label>
 <label>C<input type="number" class="content-box" id="cb" value="4.5" step="0.5" min="0"></label><label>D<input type="number" class="site" id="narrow" style="width:92px" value="8" step="any"></label>
@@ -41,9 +49,39 @@ ${BOXES.map((c) => `<div class="${c}"><label><input type="checkbox" data-box="${
 <script>window.said = []; for (const t of ['input', 'change', 'focusin']) document.addEventListener(t, (e) => said.push(t + ':' + e.target.id + ':' + e.target.value));</script>
 <script>window.before = Object.fromEntries([...document.querySelectorAll('input[type=number], input[type*=date], input[type=time], input[type=month]')].map((n) => [n.id, n.getBoundingClientRect().width]));</script>
 <script src="/ov-forms.js"></script></body></html>`;
+// Passwords, codes and long texts (ov-fields.js, loaded by ov-forms.js): the same page rules, and a page that counts every
+// request and shortens only the 30 s wait before a shown password hides itself again.
+const SECRET = 's3cret-Words-42';
+const textPage = () => `<!doctype html><html lang="en" data-ov-motion="off"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/ov-forms.css"><style>
+body { font: 16px/24px sans-serif; margin: 10px; } label { display: grid; gap: 4px; margin: 0 0 10px; }
+.site { box-sizing: border-box; width: 100%; min-height: 44px; padding: 10px 12px; border: 1px solid #333; border-radius: 10px; background: #111; color: #fff; }
+.thin { width: 240px; padding: 4px 8px; border: 2px solid #333; height: 34px; } textarea { display: block; width: 100%; box-sizing: border-box; margin: 0 0 10px; }
+</style></head><body><form id="f" action="/sent" method="post">
+<label>Email<input id="user" class="site" type="email" name="email" autocomplete="username" value="ada@example.com"></label>
+<label>Password<input id="pw" class="site" type="password" name="password" autocomplete="current-password"></label>
+<label>New<input id="np" class="site" type="password" name="new" autocomplete="new-password"></label>
+<label>Key<input id="key" class="site" type="password" name="api_key" autocomplete="new-password"></label>
+<label>Thin<input id="thin" class="thin" type="password"></label>
+<label>Code<input id="otp" class="site" name="otp" autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]*" maxlength="6"></label>
+<textarea id="ta" rows="2"></textarea><textarea id="long" rows="2">${'A line of its own\n'.repeat(6)}</textarea>
+<textarea id="app" style="height: 60px"></textarea><div class="ov-composer"><textarea id="comp" rows="1"></textarea></div><div class="ovt-composer" data-ovt-composer><textarea id="ovt" rows="1" maxlength="40"></textarea></div>
+<span data-ov-native><input id="natpw" class="site" type="password"></span><span class="own"><input id="ownpw" class="site" type="password"><button type="button" aria-label="Show password">o</button></span><button id="send">Send</button></form>
+<form class="c4-signin-code" data-c4-signin-code><label>The code the page shows<input id="claude" name="code" autocomplete="one-time-code" spellcheck="false" required></label><button class="c4-button" type="submit">Send</button></form>
+<script>const wait = setTimeout; window.setTimeout = (f, ms, ...a) => wait(f, ms === 30000 ? 60 : ms, ...a);
+window.sent = []; document.getElementById('f').addEventListener('submit', (e) => { e.preventDefault(); sent.push(document.getElementById('pw').type); });
+window.said = []; for (const t of ['input', 'change']) document.addEventListener(t, (e) => said.push(t + ':' + e.target.id + ':' + (e.target.type === 'password' || e.target.id === 'pw' ? '' : e.target.value)));
+window.pwEl = document.getElementById('pw');
+window.before = Object.fromEntries([...document.querySelectorAll('input, textarea')].map((n) => [n.id, [n.offsetWidth, n.offsetHeight]]));</script>
+<script src="/ov-forms.js"></script></body></html>`;
+const heard = [];
 const server = http.createServer((req, res) => {
-    const f = { '/ov-forms.css': 'text/css', '/ov-forms.js': 'text/javascript', '/ov-date.css': 'text/css', '/ov-date.js': 'text/javascript' }[req.url.split('?')[0]];
-    res.writeHead(200, { 'content-type': f || 'text/html' }); res.end(f ? fs.readFileSync(path.join(root, req.url.split('?')[0].slice(1))) : page());
+    const u = req.url.split('?')[0];
+    let body = ''; req.on('data', (c) => { body += c; });
+    req.on('end', () => {
+        heard.push(req.url + ' ' + body);
+        const f = { '/ov-forms.css': 'text/css', '/ov-forms.js': 'text/javascript', '/ov-fields.css': 'text/css', '/ov-fields.js': 'text/javascript', '/ov-date.css': 'text/css', '/ov-date.js': 'text/javascript' }[u];
+        res.writeHead(200, { 'content-type': f || 'text/html' }); res.end(f ? fs.readFileSync(path.join(root, u.slice(1))) : u === '/text' ? textPage() : page());
+    });
 });
 const near = (a, b, by, say) => assert.ok(Math.abs(a - b) <= by, `${say}: ${a} and ${b}`);
 (async () => {
@@ -54,13 +92,16 @@ const near = (a, b, by, say) => assert.ok(Math.abs(a - b) <= by, `${say}: ${a} a
         const p = await h.openPage(browser, await browser.newContext(), { width: 390, height: 1400 });
         await p.goto(`http://127.0.0.1:${server.address().port}/`, { maxMs: 8000 });
         await h.eventually(async () => assert.equal(await p.evaluate("document.getElementById('a').getAttribute('data-ov-num')"), 'pair'));
+        await p.evaluate("new Promise((r) => setTimeout(r, 60))");
 
         // Switches: the room around the thumb, from the track's own inside edges.
         const sw = JSON.parse(await p.evaluate(`JSON.stringify([...document.querySelectorAll('[data-sw]')].map((e) => { const b = getComputedStyle(e, '::before'), m = new DOMMatrix(b.transform), w = parseFloat(b.width), t = parseFloat(b.height);
-            const left = parseFloat(b.left) + m.e, top = parseFloat(b.top) + m.f; return { at: e.dataset.sw + (e.checked ? ' on' : ' off'), on: e.checked, after: getComputedStyle(e, '::after').content, w, t, left, right: e.clientWidth - left - w, top, bottom: e.clientHeight - top - t }; }))`));
-        assert.equal(sw.length, TRACKS.length * 2);
+            const left = parseFloat(b.left) + m.e, top = parseFloat(b.top) + m.f; return { at: e.dataset.sw + (e.checked ? ' on' : ' off'), on: e.checked, after: getComputedStyle(e, '::after').content, size: e.offsetWidth + 'x' + e.offsetHeight, look: getComputedStyle(e).borderTopLeftRadius + ' ' + getComputedStyle(e).borderTopWidth, ground: getComputedStyle(e).backgroundImage, w, t, left, right: e.clientWidth - left - w, top, bottom: e.clientHeight - top - t }; }))`));
+        assert.equal(sw.length, TRACKS.length * 2 + 2);
+        assert.notEqual(sw[0].ground, sw[1].ground, 'on is told from off by its colour');
         for (const s of sw) {
             assert.equal(s.after, 'none', `${s.at}: one thumb`);
+            assert.deepEqual([s.size, s.look, s.ground], ['46x26', '999px 0px', sw[s.on ? 0 : 1].ground], `${s.at}: the same switch whatever the page says to its inputs`);
             near(s.w, s.t, 0.6, `${s.at}: the thumb is round`);
             near(s.top, s.bottom, 0.6, `${s.at}: as much room above as below`);
             near(s.on ? s.right : s.left, s.top, 0.6, `${s.at}: as much room at its end as above`);
@@ -160,6 +201,78 @@ const near = (a, b, by, say) => assert.ok(Math.abs(a - b) <= by, `${say}: ${a} a
         assert.deepEqual((await state('later')).said, ['input:later:2', 'change:later:2']);
         assert.equal(await p.evaluate('document.documentElement.scrollWidth <= innerWidth'), true, 'nothing sticks out on a phone');
         await p.close();
-        console.log(`ov-forms-aligned-chrome: ${sw.length} switches with one thumb in the middle, ${boxes.length} boxes and rings level with their words, numbers with our − and + by press, hold, tap and keys, dates and times with their glyph in the middle`);
+        for (const width of [390, 1280]) await texts(browser, width);
+        console.log(`ov-forms-aligned-chrome: ${sw.length} switches with one thumb in the middle, ${boxes.length} boxes and rings level with their words, numbers with our − and + by press, hold, tap and keys, dates and times with their glyph in the middle`
+            + ', passwords with an eye that hides itself, codes in cells that take a paste, long texts that grow, at 390 and 1280');
     } finally { await browser.close(); server.close(); fs.rmSync(tmpDir, { recursive: true, force: true }); }
 })().catch((e) => { console.error(e); process.exit(1); });
+
+async function texts(browser, width) {
+    const p = await h.openPage(browser, await browser.newContext(), { width, height: 1600 });
+    await p.goto(`http://127.0.0.1:${server.address().port}/text`, { maxMs: 8000 });
+    // Drawn, and measured once (the room for the eye, a long text's height kept): what a person sees when the page settles.
+    await h.eventually(async () => assert.equal(await p.evaluate("!!document.querySelector('#otp + .ovf-cells') && document.getElementById('long').hasAttribute('data-ovf-grow') && ['pw', 'np', 'key', 'thin'].every((id) => document.getElementById(id).style.paddingInlineEnd)"), true));
+    const js = async (x) => JSON.parse(await p.evaluate(`JSON.stringify((() => { ${x} })())`));
+    const at = `${width} px`;
+
+    // Nothing the page drew moved or grew; each frame lies on its field; the eye is in the middle of the field's height.
+    const look = await js(`const r = (e) => e.getBoundingClientRect(); return { grew: Object.entries(before).filter(([id, [w, h]]) => { const n = document.getElementById(id); return Math.abs(n.offsetWidth - w) > 0.5 || Math.abs(n.offsetHeight - h) > 0.5; }).map(([id]) => id),
+        frames: ['pw', 'np', 'key', 'thin', 'otp'].map((id) => { const n = document.getElementById(id), f = n.nextElementSibling, a = r(n), b = r(f), eye = f.querySelector('.ovf-eye'), e = eye && r(eye), c = getComputedStyle(n), end = f.querySelector('.ovf-end');
+            return { id, off: Math.max(Math.abs(a.left - b.left), Math.abs(a.top - b.top), Math.abs(a.width - b.width), Math.abs(a.height - b.height)), eye: e && { mid: e.top + e.height / 2 - (a.top + a.height / 2), w: e.width, inside: e.right <= a.right - parseFloat(c.borderRightWidth) + 0.01 && e.left >= a.left, clear: r(end).left >= a.right - parseFloat(c.paddingRight) - 0.5 } }; }),
+        none: ['user', 'natpw', 'ownpw', 'claude', 'comp', 'ovt'].filter((id) => { const n = document.getElementById(id); return (n.nextElementSibling && n.nextElementSibling.classList.contains('ovf-over')) || n.hasAttribute('data-ovf-code') || n.hasAttribute('data-ovf-grow'); }),
+        coarse: matchMedia('(pointer: coarse)').matches, wide: document.documentElement.scrollWidth <= innerWidth };`);
+    assert.deepEqual(look.grew, [], `${at}: no field grew or moved when its kind arrived`);
+    assert.deepEqual(look.none, [], `${at}: an email, data-ov-native, the Claude and OpenAI code box and the composer stay as they are`);
+    assert.equal(look.wide, true, `${at}: nothing sticks out`);
+    for (const f of look.frames) {
+        near(f.off, 0, 0.5, `${at} ${f.id}: what is drawn lies exactly on the field`);
+        if (!f.eye) continue;
+        near(f.eye.mid, 0, 0.6, `${at} ${f.id}: the eye is in the middle of the field's height`);
+        assert.equal(f.eye.w, look.coarse ? 44 : 36, `${at} ${f.id}: the eye is a finger wide on touch`);
+        assert.ok(f.eye.inside && f.eye.clear, `${at} ${f.id}: the eye is inside the field's border and the words stop before it`);
+    }
+
+    // Show and hide: the same element, its name and autocomplete kept, the caret kept, no spell checker while shown.
+    await p.evaluate("document.getElementById('pw').focus(); 1");
+    await p.send('Input.insertText', { text: SECRET });
+    const eye = await js("const r = document.querySelector('#pw + .ovf-pw .ovf-eye').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 };");
+    const click = async (pt) => { for (const type of ['mousePressed', 'mouseReleased']) await p.send('Input.dispatchMouseEvent', { type, x: pt.x, y: pt.y, button: 'left', clickCount: 1 }); };
+    await click(eye);
+    const pw = `const n = document.getElementById('pw'), b = n.nextElementSibling.querySelector('.ovf-eye'); return { type: n.type, same: n === pwEl, name: n.name, auto: n.getAttribute('autocomplete'), spell: n.getAttribute('spellcheck'), pressed: b.getAttribute('aria-pressed'), label: b.getAttribute('aria-label'), focus: document.activeElement.id, caret: n.selectionStart };`;
+    assert.deepEqual(await js(pw), { type: 'text', same: true, name: 'password', auto: 'current-password', spell: 'false', pressed: 'true', label: 'Hide password', focus: 'pw', caret: SECRET.length }, `${at}: the eye shows it, and the field stays the one a password manager filled`);
+    await p.evaluate("document.getElementById('f').requestSubmit(); 1");
+    assert.deepEqual([await p.evaluate('sent[0]'), (await js(pw)).type, (await js(pw)).spell], ['password', 'password', null], `${at}: sent hidden, and the spell check is the page's again`);
+    await click(eye);
+    await p.evaluate("document.getElementById('user').focus(); 1");
+    await h.eventually(async () => assert.equal((await js(pw)).type, 'password', `${at}: left for a while, it hides itself`));
+
+    // Caps lock is said, and the words make room for it.
+    const caps = async (on) => js(`const n = document.getElementById('pw'); n.focus(); n.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', modifierCapsLock: ${on}, bubbles: true })); const f = n.nextElementSibling;
+        return { seen: !f.querySelector('.ovf-caps').hidden, say: f.querySelector('.ovf-say').textContent, clear: f.querySelector('.ovf-end').getBoundingClientRect().left >= n.getBoundingClientRect().right - parseFloat(getComputedStyle(n).paddingRight) - 0.5 };`);
+    assert.deepEqual(await caps(true), { seen: true, say: 'Caps lock is on', clear: true }, `${at}: caps lock`);
+    assert.deepEqual(await caps(false), { seen: false, say: '', clear: true });
+
+    const kept = await js(`return { page: document.documentElement.outerHTML.includes('${SECRET}'), stored: localStorage.length + sessionStorage.length };`);
+    assert.deepEqual([kept, heard.filter((l) => l.includes(SECRET))], [{ page: false, stored: 0 }, []], `${at}: no copy of a password is kept, written or sent`);
+
+    // A code: six cells, as tall as the field, in its box; a paste keeps only the code.
+    await js("const n = document.getElementById('otp'); n.focus(); said.length = 0; const d = new DataTransfer(); d.setData('text/plain', 'G-123 456'); n.dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true })); return 1;");
+    const cells = await js(`const n = document.getElementById('otp'), a = n.getBoundingClientRect(); const cs = [...n.nextElementSibling.querySelectorAll('.ovf-cell')].map((c) => c.getBoundingClientRect());
+        return { value: n.value, said: said.splice(0), text: [...n.nextElementSibling.children].map((c) => c.textContent).join(''), n: cs.length, tall: cs.every((c) => Math.abs(c.height - a.height) < 0.6 && Math.abs(c.top - a.top) < 0.6), inside: cs.every((c) => c.left >= a.left - 0.01 && c.right <= a.right + 0.01), even: Math.max(...cs.map((c) => c.width)) - Math.min(...cs.map((c) => c.width)), ink: getComputedStyle(n).color };`);
+    assert.deepEqual({ ...cells, even: cells.even < 0.6 }, { value: '123456', said: ['input:otp:123456'], text: '123456', n: 6, tall: true, inside: true, even: true, ink: 'rgba(0, 0, 0, 0)' }, `${at}: a pasted code fills the cells`);
+    assert.equal(await js("const n = document.getElementById('otp'); n.value = '42'; return [...n.nextElementSibling.children].map((c) => c.textContent).join('');"), '42', `${at}: a script that sets the value is drawn`);
+
+    // A long text grows once someone writes, up to its limit; one that was long already did not jump when this arrived.
+    const sizeOf = async (id) => p.evaluate(`document.getElementById('${id}').offsetHeight`);
+    const type = async (id, text) => { await p.evaluate(`document.getElementById('${id}').focus(); 1`); await p.send('Input.insertText', { text }); };
+    const ta0 = await sizeOf('ta'), long0 = await sizeOf('long'), app0 = await sizeOf('app');
+    await type('ta', 'one\ntwo\nthree\nfour\nfive');
+    assert.ok(await sizeOf('ta') > ta0, `${at}: it grows with its words`);
+    await type('long', '!');
+    assert.ok(await sizeOf('long') > long0, `${at}: a long one grows once written in`);
+    await type('app', 'a\nb\nc\nd\ne\nf');
+    assert.equal(await sizeOf('app'), app0, `${at}: an app's own height wins`);
+    await p.evaluate("document.getElementById('ta').style.height = '70px'; 1");
+    await h.eventually(async () => assert.deepEqual([await sizeOf('ta'), await p.evaluate("document.getElementById('ta').hasAttribute('data-ovf-grow')")], [70, false], `${at}: a height set by hand wins from then on`));
+    await p.close();
+}

@@ -20,8 +20,11 @@ file input. It loads them then, or the first time one appears.
   - With no script, the page has its plain select.
 - **Checkboxes, radios, sliders and progress bars** take the site's accent.
 - **`<input type="checkbox" role="switch">`** is a switch.
-- **A switch has one thumb, in the middle of its track**, whatever size, border or second thumb a page gives it; a box and a
-  ring stay square with one mark, level with their words (`test/ov-forms-aligned-chrome.test.js` measures it).
+- **A box, a ring and a switch look the same everywhere.** Rules for "every input" (a border, a padding, a width) dress text
+  fields, never these three: their border, ground, shape and mark are the kit's. One thumb in the middle of every track, one
+  mark in the middle of every box, level with its words (`test/ov-forms-aligned-chrome.test.js` measures it). A page sizes a
+  box with `--ov-box`, a switch with `--ov-switch-w` and `--ov-switch-h`, colours both with `--accent`, and keeps its own
+  drawing with `data-ov-native`.
 - **`<input type="number">`** has our own − and + in the field itself: a press, a hold that runs faster, a tap on a phone
   (44 px, no keyboard), the arrow keys and Page Up / Page Down by ten. They are drawn in the field's ground, so nothing is
   added to the page and no layout moves; a narrow field gets a small pair on top of each other, a very narrow one none. The
@@ -29,6 +32,7 @@ file input. It loads them then, or the first time one appears.
 - **A date, time, datetime-local or month input** keeps its element, its size and its value and gets our glyph and panel
   (see [Dates and times](#dates-and-times)).
 - **A text field a page gave no look** has ours instead of the browser's grey bevel. Any rule of a page still wins.
+- **Passwords, one-time codes and long texts** are `ov-fields.js`'s (below), loaded the first time a page has one.
 - **A file input's button** is a button.
 
 None of these change a size: every rule is `:where()`, so a site's own rule always wins.
@@ -178,3 +182,31 @@ writes a plain input and gets it.
   `OVDate.close()`.
 - Tests: `test/ov-date-words.test.js` (the words), `test/ov-date-chrome.test.js` (mouse, keys, typed and pasted words, a
   tap and a swipe, min, max and step, on a computer and a phone) and `test/ov-forms-aligned-chrome.test.js` (sizes).
+
+## Passwords, codes and long texts
+
+`ov-fields.js` and `ov-fields.css` (2027-01-02): `ov-forms.js` loads them, the stylesheet first, the first time a page has a
+password, a one-time code or a text area. The input is never replaced or wrapped: its name, id, `autocomplete`, form, labels
+and validation mean what they meant, and Bitwarden or the browser keep filling it. What is drawn lies over the field in a frame
+pinned to it (CSS anchor positioning; measured offsets where a browser has none), out of the page's flow, and its room comes
+out of the field's own padding, so no layout moves.
+
+- **`<input type="password">`** has an eye at its end (36 px, 44 px on touch, in the middle of the field's height) that shows
+  and hides it. Pressed, the caret stays where it was. It hides itself when its form is sent or reset (before the browser
+  reads the form, so a password manager sees a password), when the page is hidden, and 30 seconds after the field is left.
+  While shown, `spellcheck`, `autocorrect` and `autocapitalize` are off, so no spell checker reads the words.
+  Caps lock is said (a small key mark, and "Caps lock is on" to a screen reader). No copy of the words is kept, logged or sent.
+- **`autocomplete="one-time-code"`** with a `maxlength` of 4 to 10 stands in cells, one per sign, wearing the field's own
+  border, ground and corners; the next one is ringed. The field itself still takes the keys, a paste and a fill from a
+  message: a paste keeps only the code ("G-123 456" is `123456` when the `pattern` is digits, `inputmode="numeric"` or
+  `type="tel"`). A code box without a short `maxlength` (the Claude and OpenAI sign-in code on Codes) stays as it is.
+- **`<textarea>`** grows with its words (`field-sizing: content`) once someone types, up to half the screen (a page's own
+  `max-height` wins). Until then it keeps the height the page drew, so a long text already there does not jump when the file
+  arrives. A page's own height, a resize by hand, an app that sets `style.height` or changes `rows`: theirs from then on.
+- Kept as they are: `data-ov-native` (on it or an ancestor), `<html data-ov-forms="off">`, the composer (`.ov-composer`,
+  `.ovt-composer`: it sizes its own box) and anything inside `contenteditable`.
+- `OVFields.enhance(root)` is what `ov-forms.js` calls for new markup.
+
+`test/ov-forms-aligned-chrome.test.js` measures it at 390 and 1280 px: every frame lies on its field within 0.5 px, the eye in
+the middle within 0.6 px, no field grows or moves, the same element after show and hide, nothing of the password in the page,
+its storage or any request, a pasted code in its cells, and the heights a page, an app or a hand set.

@@ -22,6 +22,7 @@
  *                             and only its list is OpenVibe's (4.109.1)
  *
  * A number field (2027-01-02) has our − and + in the field's own ground: press, hold, tap, Page Up and Down; docs/forms.md.
+ * Passwords, one-time codes and long texts are ov-fields.js's, loaded the first time a page has one.
  *
  *   OVForms.enhance(root)     every select under root (the navbar calls it once the page settles, and for new markup)
  *   OVForms.refresh(select)   read the select again (its options changed in a way the page did not announce)
@@ -446,7 +447,8 @@
     const COLOUR_INPUT = 'input[type="color"]:not([data-ovcp-attached], [data-ov-native], [data-ov-native] *)';
     // Dates and times (INPUTS_DATE, 2027-01-02): ov-date.js and .css beside this file, the first time one is drawn.
     const DATES = 'input:is([type="date"], [type="time"], [type="datetime-local"], [type="month"]):not([data-ov-native], [data-ov-native] *)';
-    const FORM_DESCENDANTS = `select, input[type="range"], input[type="number"], ${COLOUR_INPUT}, ${DATES}`;
+    const FIELD = 'input[type="password"], input[autocomplete="one-time-code"], textarea';
+    const FORM_DESCENDANTS = `select, input[type="range"], input[type="number"], ${COLOUR_INPUT}, ${DATES}, ${FIELD}`;
     let dateFile = null, dateSeen = null;
     function dates(base) {
         const all = base.matches && base.matches(DATES) ? [base] : Array.prototype.slice.call(base.querySelectorAll(DATES));
@@ -472,13 +474,47 @@
         const measured = todo.map(measure);
         todo.forEach((s, i) => enhanceOne(s, measured[i]));
         Array.prototype.forEach.call(base.querySelectorAll('input[type="range"]'), fill);
-        if (doc.documentElement.getAttribute('data-ov-forms') !== 'off') { numbersIn(base); dates(base); }
+        if (doc.documentElement.getAttribute('data-ov-forms') !== 'off') { numbersIn(base); squares(base); fields(base); dates(base); }
         // The navbar owns the separate picker script and stylesheet. Opt-outs alone must not load either one.
         if (doc.documentElement.getAttribute('data-ov-forms') !== 'off'
             && ((base.matches && base.matches(COLOUR_INPUT)) || base.querySelector(COLOUR_INPUT))) {
             if (root.OpenVibeColorPicker) root.OpenVibeColorPicker.init(base);
             else if (root.OpenVibeNavbar && typeof root.OpenVibeNavbar.loadColourPicker === 'function') root.OpenVibeNavbar.loadColourPicker();
         }
+    }
+    // Passwords, codes and long texts: ov-fields.js and .css beside this file, the first time a page has one (its look
+    // first, so nothing is drawn before it). It is handed each new piece of markup after that.
+    // By content hash (scripts/sibling-revs.js writes this line at each release), from where this file came.
+    const FIELDS_REV = { 'ov-fields.js': '741ab6d1cfb1', 'ov-fields.css': '85b794a477af' };
+    const HOME = ((doc.currentScript || doc.querySelector('script[src*="ov-forms.js"]') || {}).src || '/shared/ov-forms.js').replace(/ov-forms(?:\.[0-9a-f]{6,})?\.js([?#].*)?$/, '');
+    let fieldsAsked = false;
+    function fields(base) {
+        if (root.OVFields) { root.OVFields.enhance(base); return; }
+        const ours = (n) => !n.closest('[data-ov-native], .ov-native, .ov-composer, .ovt-composer, [data-ovt-composer], [contenteditable]');
+        if (fieldsAsked || !((base.matches && base.matches(FIELD) && ours(base)) || Array.prototype.some.call(base.querySelectorAll(FIELD), ours))) return;
+        fieldsAsked = true;
+        const at = (name) => `${HOME}${name}${FIELDS_REV[name] ? `?v=${FIELDS_REV[name]}` : ''}`;
+        const js = () => { if (!doc.getElementById('ov-fields-loader')) doc.head.appendChild(el('script', null, { id: 'ov-fields-loader', src: at('ov-fields.js'), async: '' })); };
+        if (doc.querySelector('link[rel="stylesheet"][href*="ov-fields.css"]')) { js(); return; }
+        const link = el('link', null, { rel: 'stylesheet', href: at('ov-fields.css') });
+        link.addEventListener('load', js, { once: true }); link.addEventListener('error', js, { once: true });
+        doc.head.appendChild(link);
+    }
+    /** A page's rule for every input (width: 100%, a height) stretches a box or a ring out of its square: it is told to keep
+     *  it. One with a track's shape (44 by 26, a switch a page drew itself and did not name) is named a switch, and gets its
+     *  thumb. One a page hides on purpose (a clear one over a card, one off the page) is left as it is. */
+    const seenBoxes = new WeakSet();
+    function squares(base) {
+        const bad = [];
+        for (const n of base.querySelectorAll('input[type="checkbox"]:not([role="switch"]), input[type="radio"]')) {
+            if (seenBoxes.has(n)) continue;
+            const w = n.offsetWidth, h = n.offsetHeight;
+            if (!w && !h) continue;   // not drawn yet: looked at again with the next markup
+            seenBoxes.add(n);
+            if (Math.abs(w - h) > 1 || w > 34) bad.push([n, n.type === 'checkbox' && h >= 16 && h <= 40 && w / h >= 1.4 && w / h <= 2.3]);
+        }
+        const plain = bad.filter(([n]) => { const c = root.getComputedStyle(n); return c.position !== 'absolute' && c.position !== 'fixed' && c.opacity !== '0' && !n.closest('[data-ov-native]'); });
+        plain.forEach(([n, track]) => (track ? n.setAttribute('role', 'switch') : n.setAttribute('data-ov-square', '')));
     }
     /** A slider's track is filled up to its thumb (4.259.0): --ov-fill, 0 to 1, which ov-forms.css reads. */
     function fill(r) {
@@ -598,7 +634,7 @@
         if (typeof root.MutationObserver !== 'function' || !doc.body) return;
         new root.MutationObserver((records) => {
             for (const r of records) for (const n of r.addedNodes) {
-                if (n.nodeType === 1 && (n.tagName === 'SELECT' || n.tagName === 'INPUT' || (n.querySelector && n.querySelector(FORM_DESCENDANTS)))) {
+                if (n.nodeType === 1 && (n.tagName === 'SELECT' || n.tagName === 'INPUT' || n.tagName === 'TEXTAREA' || (n.querySelector && n.querySelector(FORM_DESCENDANTS)))) {
                     if (!soon) soon = setTimeout(() => { soon = 0; enhance(doc); }, 60);
                     return;
                 }
