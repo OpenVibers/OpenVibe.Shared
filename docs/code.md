@@ -12,6 +12,7 @@ OVCode.inline(text, 'js');    // in a sentence
 OVCode.tokens(text, 'js');    // lines of [kind, text]
 OVCode.lint(text, 'json');    // [{ line, col, end, level, message }]
 OVCode.langOf('a/b.yml');     // 'yaml'; '' when it knows none
+OVCode.words('sql');          // the words the language knows (keywords, literals, types, built-ins), for completing
 ```
 
 ## What stands after a fence
@@ -79,7 +80,19 @@ lines more than a screen away are not laid out at all. A key at 2,000 lines is d
 | `(` `[` `{` `"` `'` `` ` `` | come with their partner, around a selection too; a closer typed before the same one steps over it |
 | Ctrl/Cmd+/ | a comment, or none (`OVCode.comment(lang)`) |
 | Alt+↑ / ↓ · Shift+Alt+↑ / ↓ | move the lines, copy them |
-| Shift+Alt+F | format (JSON now; only when nothing in it is broken; numbers and texts stay as written) |
+| Shift+Alt+F | format JSON, CSS, SQL and HTML by our own small printers, only when lint finds nothing; texts, numbers, case and comments stay as written (CSS: a declaration a line; SQL: a clause a line, `and`/`or` a step in, a blank line between statements; HTML: block tags on their own lines, inline ones inline, `pre`, `textarea`, `script` and `style` untouched) |
+| Ctrl/Cmd+F | find and replace: `.*` a regular expression (`$1`, `$<name>`, `\n` in what replaces), `W` whole words; a capital in what is sought matches case. Enter the next, Shift+Enter the one before, Escape back to the code; Replace takes the one selected, All is one step for undo |
+| Ctrl/Cmd+D | the word at the caret, then the next like it. A text area has one caret, so it moves there and says so, with the way to change them all (Find, then All) |
+| a word's first letters | words from the text itself and the language (`OVCode.words(lang)`), most used first: ↑ ↓, Enter or Tab takes one, Escape closes |
+| Ctrl/Cmd+Z · Shift+Ctrl/Cmd+Z | the browser's own undo first; where it has nothing (the page was loaded again) the text at each pause, kept in `sessionStorage` for 30 minutes, per signed-in person (another person or a sign-out drops them all). Never for a field in `data-private`, named as a password, token, secret or key, `.env`, or a text holding a private key or a token: then nothing is kept and what was kept goes |
+
+The head holds Find, Wrap (long lines wrap in both layers at the same places; each number stands beside its line's first row,
+measured per line), Text size (12 to 18 px on a computer; a phone keeps 16 px, as a smaller field makes it zoom) and Full size (the
+window, Escape back; the page under it keeps its place). Wrap and size are kept for the next page (`localStorage` `ov-code-edit`;
+`data-wrap` on the textarea wraps by default). From 1100 px a map of the code stands at its right, every line in its colours; a press
+or a drag there goes to that part. On a phone a row of keys lies over the keyboard while the code has the focus: Tab, Undo, the four
+arrows, the brackets, the three quotes and `< > / = ; :`, placed at the bottom of `visualViewport` (also zoomed in); a press keeps the caret and the
+keyboard, brackets and quotes pair as typed ones do.
 
 A press on a line's number selects the line. The current line, its number and the bracket matching the one at the caret are lit;
 indent guides mark each step. Mistakes (`OVCode.lint`) get a wavy line; their words show on hover and while the caret stands on them,
