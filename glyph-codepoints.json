@@ -288,6 +288,7 @@
     "microscope": "E11D",
     "telescope": "E11E",
     "wand": "E11F",
-    "bell-ring": "E120"
+    "bell-ring": "E120",
+    "smartphone": "E121"
   }
 }

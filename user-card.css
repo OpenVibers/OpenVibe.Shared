@@ -42,6 +42,22 @@
                 display: flex; align-items: center; gap: 4px;
             }
             .openvibe-usercard-services .svc .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--success, #2ecc71); }
+            /* 01-01: the profiles the person proved with a code, the "Checked" badges /@name shows (proof-badges.js) */
+            .openvibe-usercard .ovu-proofs { margin: 0 0 10px; }
+/* BEGIN proof badges (scripts/build-proof-badges.js) */
+.ovu-proofs ul { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.ovu-proofs li { min-width: 0; max-width: 100%; }
+.ovu-proofs a { box-sizing: border-box; display: flex; align-items: center; gap: 7px; min-height: 36px; max-width: 100%; padding: 4px 11px 4px 5px; border-radius: 999px; border: 1px solid var(--border, rgba(255,255,255,.12)); color: var(--text-primary, inherit); text-decoration: none; font-size: 13px; font-weight: 650; }
+.ovu-proofs a:hover { border-color: var(--accent, #3b82f6); }
+.ovu-proofs a:focus-visible { outline: 2px solid var(--accent, #3b82f6); outline-offset: 2px; }
+.ovu-proof-i { display: grid; place-items: center; flex: none; width: 26px; height: 26px; border-radius: 50%; background: color-mix(in srgb, var(--accent, #3b82f6) 13%, transparent); }
+.ovu-proof-i i { display: inline-grid; place-items: center; width: 16px; height: 16px; font-style: normal; }
+.ovu-proof-i i:empty::before { content: attr(data-fb); font-size: 12px; font-weight: 800; }
+.ovu-proof-t { min-width: 0; overflow-wrap: anywhere; }
+.ovu-proof-t small { font-size: 12.5px; font-weight: 500; color: var(--text-secondary, #a8b3c4); }
+.ovu-proof-ok { flex: none; margin-left: auto; font-size: 12px; font-weight: 600; color: var(--success-text, var(--success, #22c55e)); }
+@media (pointer: coarse) { .ovu-proofs a { min-height: 44px; min-width: 44px; } }
+/* END proof badges */
             .openvibe-usercard-divider { height: 1px; background: var(--border, #333340); margin: 8px -16px; }
             .openvibe-usercard-actions { display: flex; flex-direction: column; gap: 2px; }
             .openvibe-usercard-actions button {

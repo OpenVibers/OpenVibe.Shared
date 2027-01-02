@@ -271,52 +271,53 @@
         return a;
     }
     // 01-01 (the owner, 12-31: "account links for everything like github and tiktok"): the profiles a person proved with a
-    // code (Network's server/identity/code-links.js) are a badge and a link on their card, with the place's mark. Network
-    // decides who sees them: the card draws what its read carried, either the card list's `linked_services` entries marked
-    // `proof: 'code'` ({ service: 'code:gitlab', service_username, url }) or the page's `code_links` ({ place, label, handle,
-    // url, mark }). It never reads them from anywhere else. A badge is never a way to sign in. The card sits on other
-    // people's pages, so a badge is not rel="me" there (only /@name, the person's own page, says that).
-    const PROOF_PLACES = { gitlab: ['GitLab', 'brand', 'gitlab'], forgejo: ['', 'icon', 'branch'], mastodon: ['Mastodon', 'brand', 'mastodon'],
-        bluesky: ['Bluesky', 'brand', 'bluesky'], lichess: ['Lichess', 'icon', 'game'], website: ['', 'icon', 'globe'], lemmy: ['Lemmy', 'icon', 'group'],
-        peertube: ['PeerTube', 'brand', 'peertube'], huggingface: ['Hugging Face', 'icon', 'robot'], nostr: ['Nostr', 'icon', 'key'] };
-    const MARK_SLUG = /^[a-z][a-z0-9-]{1,40}$/;
-    const clip = (v, n) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, n) : '');
-    function proofsOf(person) {
-        const out = [], seen = new Set();
-        const listed = [...(Array.isArray(person.code_links) ? person.code_links : []), ...(Array.isArray(person.linked_services) ? person.linked_services : [])];
-        for (const l of listed) {
+    // code are the "Checked" badges /@name shows, one source for this card and the classic one (proof-badges.js).
+    // BEGIN proof badges (scripts/build-proof-badges.js)
+    function ovProofsOf(person) {
+        // A place Shared knows wears Shared's mark; an unknown one keeps a valid mark Network sent, else the link glyph.
+        const PLACES = { gitlab: ['GitLab', 'brand', 'gitlab'], forgejo: ['', 'icon', 'branch'], mastodon: ['Mastodon', 'brand', 'mastodon'],
+            bluesky: ['Bluesky', 'brand', 'bluesky'], lichess: ['Lichess', 'icon', 'game'], website: ['', 'icon', 'globe'], lemmy: ['Lemmy', 'icon', 'group'],
+            peertube: ['PeerTube', 'brand', 'peertube'], huggingface: ['Hugging Face', 'icon', 'robot'], nostr: ['Nostr', 'icon', 'key'] };
+        const SLUG = /^[a-z][a-z0-9-]{1,40}$/;
+        const clip = (v, n) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, n) : '');
+        const https = (v) => { try { const u = new URL(v); return u.protocol === 'https:' && !u.username && !u.password ? u : null; } catch { return null; } };
+        const out = [], seen = new Set(), p = person && typeof person === 'object' ? person : {};
+        for (const l of [...(Array.isArray(p.code_links) ? p.code_links : []), ...(Array.isArray(p.linked_services) ? p.linked_services : [])]) {
             if (!l || l.proof !== 'code' || out.length >= 12) continue;
-            const url = safeUrl(l.url);
-            const place = String(l.place || l.service || '').toLowerCase().replace(/^code:/, '');
-            if (!url || !MARK_SLUG.test(place) || seen.has(place)) continue;
+            const url = https(l.url), place = String(l.place || l.service || '').toLowerCase().replace(/^code:/, '');
+            if (!url || !SLUG.test(place) || seen.has(place)) continue;
             seen.add(place);
-            const host = new URL(url).hostname, known = PROOF_PLACES[place], name = clip(l.service_username, 80).replace(/^@/, '');
+            const known = PLACES[place], name = clip(l.service_username, 80).replace(/^@/, '');
             const handle = typeof l.handle === 'string' ? clip(l.handle, 80) : !name || place === 'website' ? ''
-                : ['mastodon', 'lemmy', 'peertube'].includes(place) ? `@${name}@${host}` : place === 'nostr' ? name : `@${name}`;
-            const carried = l.mark && typeof l.mark === 'object' ? (MARK_SLUG.test(l.mark.brand || '') ? ['brand', l.mark.brand] : MARK_SLUG.test(l.mark.icon || '') ? ['icon', l.mark.icon] : null) : null;
-            out.push({ label: clip(l.label, 60) || (known && known[0]) || host, handle, url, mark: known ? known.slice(1) : carried || ['icon', 'link'] });
+                : ['mastodon', 'lemmy', 'peertube'].includes(place) ? `@${name}@${url.hostname}` : place === 'nostr' ? name : `@${name}`;
+            const m = l.mark && typeof l.mark === 'object' ? l.mark : {};
+            const carried = SLUG.test(m.brand || '') ? ['brand', m.brand] : SLUG.test(m.icon || '') ? ['icon', m.icon] : null;
+            out.push({ label: clip(l.label, 60) || (known && known[0]) || url.hostname, handle, url: url.href, mark: known ? known.slice(1) : carried || ['icon', 'link'] });
         }
         return out;
     }
-    function proofsRow(doc, person) {
-        const proofs = proofsOf(person);
+    function ovProofsRow(doc, person) {
+        const proofs = ovProofsOf(person);
         if (!proofs.length) return null;
-        const nav = element(doc, 'nav', undefined, 'ovu-proofs'); nav.setAttribute('aria-label', `@${person.username} elsewhere`);
-        const list = element(doc, 'ul');
+        const el = (tag, cls, text) => { const e = doc.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+        const nav = el('nav', 'ovu-proofs');
+        nav.setAttribute('aria-label', `@${String(person.username || '')} elsewhere`);
+        const list = el('ul');
         for (const p of proofs) {
-            const a = element(doc, 'a'); a.href = p.url; a.rel = 'ugc nofollow noopener noreferrer';
+            const a = el('a'); a.href = p.url; a.rel = 'ugc nofollow noopener noreferrer';
             a.title = 'Linked with a code put on this profile';
-            const m = element(doc, 'span', undefined, 'ovu-proof-i'); m.setAttribute('aria-hidden', 'true');
-            const i = element(doc, 'i'); i.setAttribute(p.mark[0] === 'brand' ? 'data-ov-brand' : 'data-ov-icon', p.mark[1]);
+            const m = el('span', 'ovu-proof-i'); m.setAttribute('aria-hidden', 'true');
+            const i = el('i'); i.setAttribute(p.mark[0] === 'brand' ? 'data-ov-brand' : 'data-ov-icon', p.mark[1]);
             i.setAttribute('data-fb', p.label.charAt(0).toUpperCase()); m.appendChild(i);
-            const t = element(doc, 'span', p.label, 'ovu-proof-t');
-            if (p.handle) { t.append(' '); t.appendChild(element(doc, 'small', p.handle)); }
-            a.append(m, t);
-            const li = element(doc, 'li'); li.appendChild(a); list.appendChild(li);
+            const t = el('span', 'ovu-proof-t', p.label);
+            if (p.handle) { t.append(' '); t.appendChild(el('small', '', p.handle)); }
+            a.append(m, t, ' ', el('span', 'ovu-proof-ok', 'Checked'));
+            const li = el('li'); li.appendChild(a); list.appendChild(li);
         }
         nav.appendChild(list);
         return nav;
     }
+    // END proof badges
     function render(section, person) {
         const doc = section.ownerDocument;
         section.replaceChildren();
@@ -361,7 +362,7 @@
             chips.appendChild(li);
         }
         if (chips.childNodes.length) section.appendChild(chips);
-        const proofs = proofsRow(doc, person);
+        const proofs = ovProofsRow(doc, person);
         if (proofs) section.appendChild(proofs);
         if (Array.isArray(person.active_sites)) {
             const list = element(doc, 'ul', undefined, 'ovu-sites');

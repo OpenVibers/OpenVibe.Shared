@@ -38,10 +38,10 @@ const badges = () => [...host.querySelectorAll('.ovu-proofs a')].map((a) => {
             { service: 'code:bluesky', service_username: 'x', proof: 'code', url: 'http://bsky.app/profile/x' },
         ] });
         assert.deepStrictEqual(badges(), [
-            { text: 'GitLab @alex', href: 'https://gitlab.com/alex', rel: 'ugc nofollow noopener noreferrer', mark: 'brand:gitlab' },
-            { text: 'Mastodon @alex@mastodon.social', href: 'https://mastodon.social/@alex', rel: 'ugc nofollow noopener noreferrer', mark: 'brand:mastodon' },
-            { text: 'alex.example', href: 'https://alex.example/', rel: 'ugc nofollow noopener noreferrer', mark: 'icon:globe' },
-            { text: 'codeberg.org @alex', href: 'https://codeberg.org/alex', rel: 'ugc nofollow noopener noreferrer', mark: 'icon:branch' },
+            { text: 'GitLab @alex Checked', href: 'https://gitlab.com/alex', rel: 'ugc nofollow noopener noreferrer', mark: 'brand:gitlab' },
+            { text: 'Mastodon @alex@mastodon.social Checked', href: 'https://mastodon.social/@alex', rel: 'ugc nofollow noopener noreferrer', mark: 'brand:mastodon' },
+            { text: 'alex.example Checked', href: 'https://alex.example/', rel: 'ugc nofollow noopener noreferrer', mark: 'icon:globe' },
+            { text: 'codeberg.org @alex Checked', href: 'https://codeberg.org/alex', rel: 'ugc nofollow noopener noreferrer', mark: 'icon:branch' },
         ], 'code links only, one a place, https only, each with its place\'s mark');
         const nav = host.querySelector('nav.ovu-proofs');
         assert.strictEqual(nav.getAttribute('aria-label'), '@Example elsewhere');
@@ -58,7 +58,7 @@ const badges = () => [...host.querySelectorAll('.ovu-proofs a')].map((a) => {
             { place: 'npm', label: 'npm', handle: '@alex', url: 'https://www.npmjs.com/~alex', mark: { brand: 'npm' }, proof: 'code' },
             { place: 'odd', label: 'Odd', handle: '', url: 'https://odd.example/alex', mark: { icon: 'Bad Name!' }, proof: 'code' },
         ] });
-        assert.deepStrictEqual(badges().map((b) => [b.text, b.mark]), [['Lemmy @alex@lemmy.world', 'icon:group'], ['npm @alex', 'brand:npm'], ['Odd', 'icon:link']]);
+        assert.deepStrictEqual(badges().map((b) => [b.text, b.mark]), [['Lemmy @alex@lemmy.world Checked', 'icon:group'], ['npm @alex Checked', 'brand:npm'], ['Odd Checked', 'icon:link']]);
         m.destroy();
     }
     // None proved: no row at all.
@@ -69,6 +69,6 @@ const badges = () => [...host.querySelectorAll('.ovu-proofs a')].map((a) => {
     }
     // A finger's 44 px on a touch screen, as every other target on the card.
     const css = fs.readFileSync(path.join(__dirname, '..', 'ov-user.css'), 'utf8');
-    assert.match(css, /@media \(pointer: coarse\) \{[^}]*\.ovu-proofs a[^}]*min-height: 44px/);
+    assert.match(css, /@media \(pointer: coarse\) \{ \.ovu-proofs a \{ min-height: 44px; min-width: 44px; \} \}/);
     console.log('ov-user proofs: code links are badges with their mark and link, nothing else is: ok');
 })().catch((err) => { console.error(err); process.exit(1); });

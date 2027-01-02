@@ -14,8 +14,8 @@ if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('perso
 const root = path.join(__dirname, '..');
 const S = 'usr_01JAB2C3D4E5F6G7H8J9K0MNPQ';
 const THEMES = {
-    dark: '--bg-primary:#0f141c;--text-primary:#e6edf7;--text-secondary:#a8b3c4;--border:#2a3342;--accent:#3b82f6;--ovw-bg:#111826',
-    light: '--bg-primary:#ffffff;--text-primary:#111827;--text-secondary:#4b5563;--border:#d1d5db;--accent:#1d4ed8;--ovw-bg:#ffffff',
+    dark: '--bg-primary:#0f141c;--text-primary:#e6edf7;--text-secondary:#a8b3c4;--border:#2a3342;--accent:#3b82f6;--ovw-bg:#111826;--success-text:#86efac',
+    light: '--bg-primary:#ffffff;--text-primary:#111827;--text-secondary:#4b5563;--border:#d1d5db;--accent:#1d4ed8;--ovw-bg:#ffffff;--success-text:#15803d',
 };
 const page = (theme) => `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <style>:root{${THEMES[theme]}} body{margin:0;background:var(--bg-primary);color:var(--text-primary)}</style><body>
@@ -43,7 +43,8 @@ const READ = `(() => {
     return { card: card ? [card.scrollWidth, card.clientWidth] : null, page: [document.documentElement.scrollWidth, innerWidth],
         badges: links.map((a) => { const r = a.getBoundingClientRect(), c = card.getBoundingClientRect(); return { text: a.textContent, w: r.width, h: r.height,
             inside: r.left >= c.left - 0.5 && r.right <= c.right + 0.5, drawn: !!a.querySelector('.ovu-proof-i svg'),
-            border: getComputedStyle(a).borderTopColor, handle: a.querySelector('small') ? getComputedStyle(a.querySelector('small')).color : null }; }) };
+            border: getComputedStyle(a).borderTopColor, handle: a.querySelector('small') ? getComputedStyle(a.querySelector('small')).color : null,
+            ok: a.querySelector('.ovu-proof-ok') ? [a.querySelector('.ovu-proof-ok').textContent, getComputedStyle(a.querySelector('.ovu-proof-ok')).color] : null }; }) };
 })()`;
 (async () => {
     await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
@@ -70,6 +71,7 @@ const READ = `(() => {
                 const tok = (name) => rgb(new RegExp(`--${name}:(#[0-9a-f]{6})`).exec(THEMES[theme])[1]);
                 assert.equal(got.badges[0].border, tok('border'), `the badge's edge is the theme's border (${where})`);
                 assert.equal(got.badges[0].handle, tok('text-secondary'), `the handle is the theme's quiet text (${where})`);
+                for (const b of got.badges) assert.deepEqual(b.ok, ['Checked', tok('success-text')], `${b.text} says Checked, as /@name does (${where})`);
             }, { timeout: 8000 });
             // by keyboard: Tab reaches each badge
             const reached = await p.evaluate(`(() => { const a = document.querySelector('.ovu-proofs a'); a.focus(); return document.activeElement === a && a.tabIndex >= 0; })()`);
