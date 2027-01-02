@@ -340,6 +340,18 @@
         const img = n.sender_avatar || (rich.agent && rich.agent.avatar_url) || rich.thumbnail || (rich.user && rich.user.avatar_url);
         return img && /^https?:\/\//.test(String(img)) ? String(img) : null;
     }
+    // Item 124: a notice that names a person (rich_content.user) who has no picture shows the drawing of their name where
+    // the page has faces 'names' (navbar.js OV.face, faces.js decides): their letter until the drawing is here.
+    const FACED = new Map();
+    function faceOf(n) {
+        const u = richOf(n).user, de = typeof document !== 'undefined' && document.documentElement;
+        if (!u || typeof u.username !== 'string' || !u.username || u.is_bot || u.is_anon || !de || de.getAttribute('data-ov-faces') !== 'names') return null;
+        FACED.set(u.username, u);
+        return u.username;
+    }
+    function paintFaces(scope) {
+        if (scope && root.OV && typeof root.OV.face === 'function') scope.querySelectorAll('[data-ovn-who]:not([data-ov-face])').forEach((b) => root.OV.face(b, FACED.get(b.dataset.ovnWho), 44, false));
+    }
     /** A picture for the right of a row (rich_content.image, thumbnail_url or thumbnail), unless it is the avatar. */
     function thumbOf(n) {
         const rich = richOf(n);
@@ -354,6 +366,8 @@
         const agent = richOf(n).agent;
         if (!img && agent && Number.isInteger(agent.hue) && agent.hue >= 0 && agent.hue <= 359) return `<span class="ovn-glyph ovn-agent" style="--ovn-tone:hsl(${agent.hue} 75% 62%)" title="${esc(String(agent.name || 'Your agent').slice(0, 60))}">${svg(GLYPH[agent.glyph] || GLYPH[p.glyph] || GLYPH.bell)}</span>`;
         if (img) return `<span class="ovn-glyph ovn-avatar" style="--ovn-tone:${tone}"><img src="${esc(img)}" alt="" loading="lazy" onerror="this.remove()"><span class="ovn-badge">${svg(GLYPH[p.glyph] || GLYPH.bell)}</span></span>`;
+        const who = p.kind === 'ops' ? null : faceOf(n);
+        if (who) return `<span class="ovn-glyph ovn-avatar" style="--ovn-tone:${tone}"><span class="ovn-face" data-ovn-who="${esc(who)}">${esc(who[0].toUpperCase())}</span><span class="ovn-badge">${svg(GLYPH[p.glyph] || GLYPH.bell)}</span></span>`;
         return `<span class="ovn-glyph" style="--ovn-tone:${tone}">${svg(GLYPH[p.glyph] || GLYPH.bell)}</span>`;
     }
     /** Buttons a notice carries (rich_content.actions: [{ label, url, style: 'primary'|'danger'|'' }], https only, at most
@@ -695,7 +709,7 @@
             <div class="openvibe-toast-body">
                 <div class="openvibe-toast-title"><span class="t">${esc(p.title)}</span><span class="n" data-role="n"${q.count > 1 ? '' : ' hidden'}>×${q.count}</span></div>
                 <div class="openvibe-toast-sub">${esc(p.label || '')}${p.label ? '<span aria-hidden="true">·</span>' : ''}<span>now</span></div>
-                ${p.message ? `<div class="openvibe-toast-msg" data-role="msg">${esc(p.message)}</div>` : ''}
+                ${p.message ? `<div class="openvibe-toast-msg" data-role="msg" data-ov-private="message">${esc(p.message)}</div>` : ''}
                 <div data-role="chips">${chipsHtml({ ...p, chips: q.chips })}</div>
                 ${actions.length ? `<div class="openvibe-toast-actions">${actions.map(a => a.url
                     ? `<a href="${esc(a.url)}" data-action="${esc(a.id || 'open')}" class="${a.style === 'primary' ? 'primary' : ''}">${esc(a.label)}</a>`
@@ -733,6 +747,7 @@
         toast.addEventListener('focusout', () => resumeToast(toast));
         attachSwipe(toast);
         _toastContainer.appendChild(toast);
+        paintFaces(toast);
     }
     function mergeToast(el, n, p) {
         const st = el.__ovn;
@@ -1244,7 +1259,7 @@
                     ${glyphHtml(n, p)}
                     <div class="content">
                         <div class="title"><span class="t">${esc(p.title)}</span></div>
-                        ${p.message ? `<div class="msg">${esc(p.message)}</div>` : ''}
+                        ${p.message ? `<div class="msg" data-ov-private="message">${esc(p.message)}</div>` : ''}
                         ${chipsHtml({ ...p, chips })}
                         ${cmd ? `<button type="button" class="copy" data-row="copy" data-cmd="${esc(cmd)}">Copy fix command</button>` : ''}
                         ${actsHtml(n)}
@@ -1274,6 +1289,7 @@
             list.insertAdjacentHTML('beforeend', html);
             if (v.hasMore || earlierNext(view || v)) moreMark(view || v, list);   // the real view, never the tail's copy (its offset is stale)
         }
+        paintFaces(list);
         paintMutes();
         const st = v.root.querySelector('[data-role="status"]');
         if (st) st.textContent = statusText(view || v);
@@ -1769,7 +1785,7 @@
     function stopPolling() { if (_pollTimer) clearInterval(_pollTimer); _pollTimer = null; }
 
     // notification-live.js's content hash (scripts/sibling-revs.js writes it), so a release gives it a new URL.
-    const NOTIFY_REV = { 'notification-live.js': '260f68a06065', 'notification-ui.css': '0f9aade10720' };
+    const NOTIFY_REV = { 'notification-live.js': '260f68a06065', 'notification-ui.css': '792a6c21e1eb' };
     // ── Realtime (notification-live.js) ─────────────────────
     function liveOpen() { return !!(_live && _live.state().state === 'open'); }
     /** One re-read for a burst of events (a go-live fan-out, a replay after a reconnect); a gap re-reads open lists too. */

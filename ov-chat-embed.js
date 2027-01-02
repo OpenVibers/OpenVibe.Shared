@@ -49,7 +49,7 @@
    failed to load on the first press) answers menu: false, once per press, and Chat keeps its own. */
 (function (root) {
     'use strict';
-    const CSS_REV = { 'ov-chat-embed.css': '683a611972a7' };
+    const CSS_REV = { 'ov-chat-embed.css': 'bdcef91ba6eb' };
     // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function cssLink(id, file, rev, d) {
@@ -120,6 +120,13 @@
         wrap.append(frame, wait);
         box.appendChild(wrap);
         const st = { sent: false, failed: false, guest: false, timer: 0, refresh: 0, mo: null, soon: 0, menuWait: 0, menuAsk: false, want: false, gone: false, booted: false };
+        const showFrame = () => {
+            const hand = st.want && doc.activeElement === wait;
+            hide(false);
+            if (hand) frame.focus();
+            wait.hidden = true;
+            st.want = false;
+        };
         const inside = () => { const a = doc.activeElement; return !!a && (a === frame || wrap.contains(a)); };
         const restore = () => {
             if (!opener || !opener.isConnected || opener.disabled || typeof opener.focus !== 'function') return false;
@@ -181,13 +188,17 @@
                     clearTimeout(st.timer);
                     // Asked for focus while it opened and the words still hold it: into the chat. Focus anywhere else
                     // (a click outside leaves it on the page's body) is the person's, and Chat does not take it.
-                    const hand = st.want && doc.activeElement === wait;
+                    wrap.classList.remove('is-trouble');
                     wrap.classList.add('is-ready');
-                    hide(false);
-                    if (hand) frame.focus();
-                    st.want = false;
+                    showFrame();
                     if (typeof o.onReady === 'function') { try { o.onReady(); } catch { /* */ } }
                 }
+            } else if (e.data.type === 'ov-chat-trouble') {
+                // Reveal Chat's own waiting message and button, not a ready room. The existing frame owns retry.
+                if (!st.booted || wrap.classList.contains('is-ready')) return;
+                clearTimeout(st.timer);
+                wrap.classList.add('is-trouble');
+                showFrame();
             } else if (e.data.type === 'ov-chat-escape') {
                 // Only a key pressed in the chat: the frame holds focus then. Focus anywhere else (a field of this page,
                 // the opener after an earlier Escape, the words while the frame is still inert) is the person's, and a
@@ -226,7 +237,7 @@
             open(path) {
                 if (st.gone) return;
                 const had = inside();
-                wrap.classList.remove('is-ready'); st.booted = false;
+                wrap.classList.remove('is-ready', 'is-trouble'); wait.hidden = false; st.booted = false;
                 const next = make(path);
                 frame.replaceWith(next);
                 frame = next;
@@ -236,7 +247,7 @@
             /** Focus into the chat: now when it is shown, else on the words while it opens and into it once it is up. */
             focus() {
                 if (!wrap.isConnected) return;
-                if (wrap.classList.contains('is-ready')) { st.want = false; frame.focus(); return; }
+                if (wrap.classList.contains('is-ready') || wrap.classList.contains('is-trouble')) { st.want = false; frame.focus(); return; }
                 st.want = true;
                 try { wait.focus({ preventScroll: true }); } catch { /* */ }
             },

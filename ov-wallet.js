@@ -140,15 +140,15 @@
     const keep = (d) => { try { const { checkout: _, ...shown } = d; root.sessionStorage.setItem(KEEP, JSON.stringify(shown)); } catch { /* a closed store: it opens with placeholders */ } };
     // The words of a closed checkout before ov-payments-note.js has drawn its note, and where it never does (slow or missing).
     const PAY_WORDS = {
-        checking: { title: 'Checking payments', message: 'Nothing is for sale until we know payments are open.' },
-        unknown: { title: 'We can’t check payments right now', message: 'Nothing is for sale until we can. Try again in a few minutes.' },
+        checking: { title: 'Checking payments', message: 'One moment. Nothing can be bought until we know, and nobody is charged.' },
+        unknown: { title: 'We can’t check payments right now', message: 'Nothing can be bought until we can, so nobody is charged. Try again in a few minutes.' },
         frozen: { title: 'Adding Vibes is paused', message: 'Your balances and items are still here.' },
     };
     if (typeof document !== 'undefined' && document.addEventListener) document.addEventListener('openvibe-auth-changed', () => { try { root.sessionStorage.removeItem(KEEP); } catch { /* */ } });
 
     // 4.202.0 (asks 304 and 318): the wallet sits in the one window (ov-window.js, loaded from beside this file): the
     // same motion, keys, phone sheet and window style as every other window; its own <dialog> where that is missing.
-    const WALLET_REV = { 'ov-window.js': '2bdef0b671fe', 'ov-payments-note.js': '16e3508ed041' };
+    const WALLET_REV = { 'ov-window.js': '2bdef0b671fe', 'ov-payments-note.js': 'd268367f66a0' };
     const selfSrc = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     /** A script from beside this file, once; null where it cannot load. */
     function beside(file, name) {
@@ -566,9 +566,10 @@
                 // balance to be spent on our goods and services"): Vibes are the credit balance, OpenCoins free points.
                 title.querySelector('h3').append(el('span', 'ov-wallet-kind', id === 'vibes' ? 'Your credit balance' : 'Free points'));
                 const value = el('p', 'ov-wallet-value', amount(b));
+                value.setAttribute('data-ov-private', 'money');   // Live mode covers it while you stream (live-mode.js)
                 card.append(title, value);
                 const perUsd = Number(data.bits_per_usd);
-                if (id === 'vibes' && perUsd > 0 && Number.isFinite(Number(b.amount))) card.append(el('p', 'ov-wallet-par', `${amount({ amount: String(Math.round(Number(b.amount) * 100 / perUsd)), scale: 2, currency: 'USD' })} of credit`));
+                if (id === 'vibes' && perUsd > 0 && Number.isFinite(Number(b.amount))) { const par = el('p', 'ov-wallet-par', `${amount({ amount: String(Math.round(Number(b.amount) * 100 / perUsd)), scale: 2, currency: 'USD' })} of credit`); par.setAttribute('data-ov-private', 'money'); card.append(par); }
                 card.append(el('p', 'ov-wallet-purpose', SAY[id] || b.purpose));
                 if (id === 'coins') { const link = keyed(el('a', 'ov-wallet-button', 'How to earn'), 'earn:coins'); link.setAttribute('aria-label', b.action || 'How to earn OpenCoins'); link.href = 'https://openvibe.network/my#coins'; card.append(link); }
                 else { const action = keyed(button(b.action, () => checkout(id === 'vibes' ? 'vibes' : 'topup')), `add:${id}`); action.disabled = data.money_writes_frozen; card.append(action); }

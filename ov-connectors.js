@@ -1,6 +1,6 @@
 /*!
  * ov-connectors.js (openvibe-shared, 12-20): the cards for a person's linked accounts and outside places, drawn the same
- * on every site: where a stream goes out to (Twitch, YouTube, Kick, RobotStreamer, any RTMP or SRT address), the
+ * on every site: where a stream goes out to (Twitch, YouTube, Kick, any RTMP or SRT address), the
  * accounts an app acts as (Discord, GitHub, Google), storage, AI keys, payments, webhooks.
  *
  * The owner, 12-20 (Live's Restreams list: "show user name, live below … redesign, ugly, skinny"; then "make sure you
@@ -15,6 +15,7 @@
  *   OVConnectors.render(host, items, { add, empty, onToggle, asOf })   replaces host's cards; returns the count
  *     asOf     Date.now() when the poll behind `items` was sent: a poll older than a write that succeeded, or than one
  *              already drawn, does not undo it
+ *   OVConnectors.tint(id)                   its colour for a line or a mark ('' for a near-black brand: take the accent)
  *   OVConnectors.KINDS, OVConnectors.TONES
  *
  *   item: { id, connector, title?, account?, state?: { tone, text } | tone, on?, chips?: [{ text, glyph?, title? }],
@@ -76,7 +77,6 @@
         ['twitch', { name: 'Twitch', kind: 'stream', color: '#9146ff', brand: 'twitch', hint: 'Stream to your Twitch channel' }],
         ['youtube', { name: 'YouTube', kind: 'stream', color: '#ff0000', brand: 'youtube', hint: 'Go live on your YouTube channel' }],
         ['kick', { name: 'Kick', kind: 'stream', color: '#53fc18', brand: 'kick', hint: 'Stream to your Kick channel' }],
-        ['robotstreamer', { name: 'RobotStreamer', kind: 'stream', color: '#f97316', glyph: 'robot', hint: 'Your robots, signed in once' }],
         ['tiktok', { name: 'TikTok', kind: 'stream', color: '#ff0050', brand: 'tiktok' }],
         ['facebook', { name: 'Facebook', kind: 'stream', color: '#0866ff', brand: 'facebook' }],
         ['x', { name: 'X', kind: 'social', color: '#000000', brand: 'x' }],
@@ -634,5 +634,6 @@
         return all.length;
     }
 
-    root.OVConnectors = { register, get, list, card, addTile, render, KINDS, TONES };
+    // 2027-01-01: tint(id) gives ov-flow.js a connector's colour by the same near-black rule as its card ('' = the accent)
+    root.OVConnectors = { register, get, list, card, addTile, render, tint: (id) => tintOf(get(id).color), KINDS, TONES };
 })(typeof window !== 'undefined' ? window : (typeof globalThis !== 'undefined' ? globalThis : this));

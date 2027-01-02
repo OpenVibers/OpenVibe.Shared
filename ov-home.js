@@ -95,7 +95,7 @@
         return true;
     };
 
-    const CSS_REV = { 'ov-home.css': '9fc7d0a96c23' };
+    const CSS_REV = { 'ov-home.css': '79dc0b1b3681' };
     // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function cssLink(id, file, rev, d) {
@@ -524,6 +524,26 @@
         const m = h('span', 'ov-mark ovfd-ovmark'); m.setAttribute('data-size', String(size)); m.setAttribute('aria-hidden', 'true');
         return m;
     }
+    /**
+     * The menu's button wears three tiles of this arrangement (navbar.js orbSVG): the first three places whose colours differ,
+     * each as [site, solid, shapes], its glyph from ov-icons.js as the tile's own. null while there are not three.
+     */
+    function handOf(sites, icons) {
+        const names = [...new Set((sites || []).filter((s) => typeof s === 'string' && s))], pick = [];
+        const apart = (a, b) => { const d = Math.abs(hueOf(a) - hueOf(b)); return Math.min(d, 360 - d) >= 30; };
+        if (!icons || typeof icons.bareGlyph !== 'function' || names.length < 3) return null;
+        for (const s of names) if (pick.length < 3 && pick.every((p) => apart(p, s))) pick.push(s);
+        for (const s of names) if (pick.length < 3 && !pick.includes(s)) pick.push(s);
+        return pick.map((s) => { const m = icons.bareGlyph(s); return [s, /ovi-glyph--solid/.test(m) ? 1 : 0, ((/<g[^>]*>([\s\S]*)<\/g><\/svg>$/.exec(m) || [])[1] || '').replace(/ (?:style|stroke-width|stroke-linecap|stroke-linejoin|fill)="[^"]*"/g, '')]; });
+    }
+    /** Hands them to the button now, or as soon as the glyphs are loaded. */
+    let handing = 0;
+    function handOver(sites) {
+        const orb = root.OpenVibeOrb, turn = ++handing;
+        if (!orb || typeof orb.hand !== 'function') return;
+        const go = (left) => { if (turn !== handing) return; if (root.OpenVibeIcons) { const c = handOf(sites, root.OpenVibeIcons); if (c) orb.hand(c); } else if (left > 0) setTimeout(go, 400, left - 1); };
+        go(12);
+    }
     function siteIcon(site, size) {
         const s = h('span', 'ov-icon'); s.setAttribute('data-icon', site || 'ov'); s.setAttribute('data-size', String(size)); s.setAttribute('data-fx', 'none');
         return s;
@@ -581,7 +601,11 @@
         const who = h('a', 'ovh-who'); who.href = profile; who.setAttribute('data-ov-tip', 'Your profile');
         const av = h('span', 'ovh-av');
         const pic = /^https:\/\//.test(String(u.avatar_url || '')) ? u.avatar_url : '';
-        if (pic) faceImg(av, pic, ovAccountLabel(u)); else av.textContent = String(ovAccountLabel(u) || '?').trim().charAt(0).toUpperCase();
+        // Item 124: no picture (or one that breaks), the drawing of your name where the page has faces 'names' (navbar.js
+        // OV.face), as on the bar's button; never for a first-paint hint, which does not say whether there is a picture.
+        const drawn = (broken) => !u.__ssoHint && root.OV && typeof root.OV.face === 'function' && root.OV.face(av, u, 0, broken);
+        if (pic) faceImg(av, pic, ovAccountLabel(u)).addEventListener('error', () => drawn(true));
+        else { av.textContent = String(ovAccountLabel(u) || '?').trim().charAt(0).toUpperCase(); drawn(false); }
         const txt = h('span', 'ovh-who-txt');
         txt.append(h('b', '', ovAccountLabel(u) || 'You'), h('small', '', [u.username ? `@${u.username}` : '', 'Online'].filter(Boolean).join(' · ')));
         who.append(av, txt);
@@ -1097,6 +1121,7 @@
             if (known(o)) { const own = ownApps(); if (own) el.append(calm(own)); }
             const grid = h('div', 'ovh-grid ovh-home'); grid.setAttribute('aria-label', 'Your home');
             L.home.forEach((id, i) => grid.append(homeTile(id, i)));
+            handOver(L.home.map((id) => L.byId.get(id)).filter(Boolean).map((a) => a.site || a.id));
             el.append(grid);
             if (signedIn(o) && o.plans !== false && !state.edit) el.append(plansSlot(o));
             if (state.edit) state.open = null;
@@ -4758,5 +4783,5 @@
         if (typeof o.look === 'function') { try { o.look(box); } catch { /* the Display button stays a link */ } }
     }
     // glimpse: true says feed() takes { glimpse } (4.329.0); a page checks it before asking for one.
-    root.OpenVibeHome = { home, wallTop, timeline, feed, loadPulse, card: achievementCard, enhanceAchievements, youCard, actorCard: (box, o) => actor(box, o), _defaultHome: defaultHome, _groups: { mineOf, groupInto, takeOut, storeOf, layoutFrom }, _plans: { rows: plansRows, in: plansIn }, glimpse: true };
+    root.OpenVibeHome = { home, wallTop, timeline, feed, loadPulse, card: achievementCard, enhanceAchievements, youCard, actorCard: (box, o) => actor(box, o), _defaultHome: defaultHome, _handOf: handOf, _groups: { mineOf, groupInto, takeOut, storeOf, layoutFrom }, _plans: { rows: plansRows, in: plansIn }, glimpse: true };
 })(typeof window !== 'undefined' ? window : globalThis);

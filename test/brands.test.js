@@ -36,9 +36,17 @@ assert.ok(js.includes(`const FB = ${JSON.stringify(brands.FA)};`), 'the fa-brand
 assert.ok(!js.includes(brands.get('youtube').path), 'the drawings are not inline: brands.js loads when a page needs it');
 assert.ok(/return drawBrand\(el\)/.test(js), 'a brand element is drawn as a brand');
 assert.ok(glyphCss.includes('.ovg.ovg-brand>svg{fill:currentColor;stroke:none}'), 'brands are filled');
-assert.ok(js.includes("lum < 0.12 ? 'currentColor' : b.hex"), 'a near-black brand wears the text colour on its own colour setting');
+assert.ok(js.includes("lum < 0.12 || lum > 0.95 ? 'currentColor' : b.hex"), 'a near-black or white brand wears the text colour on its own colour setting');
 const files = fs.readFileSync(path.join(ROOT, 'files.js'), 'utf8');
 assert.ok(files.includes("'brands.js',"), 'brands.js is served');
 assert.ok(fs.readFileSync(path.join(ROOT, 'brands.js'), 'utf8').includes('CC0-1.0'), 'the licence travels with the drawings');
+const rev = require('../assets').hashAsset(fs.readFileSync(path.join(ROOT, 'brands.js')));
+assert.ok(js.includes(`const BRANDS_REV = '${rev}';`), 'ov-glyphs.js loads this brands.js, not one an edge kept');
+
+// Only the platforms OpenVibe works with have a mark: every brand is one a Font Awesome name points to, a place of
+// OpenRestream's catalogue, or in the script's OWN list.
+const OWN = require('vm').runInNewContext(`(${/\nconst OWN = (\{[^;]*\});/.exec(fs.readFileSync(path.join(ROOT, 'scripts', 'build-brands.js'), 'utf8'))[1]})`);
+const reached = new Set([...Object.values(brands.FA), ...Object.values(brands.PLACES), ...Object.keys(OWN)]);
+assert.deepStrictEqual(brands.SLUGS.filter((s) => !reached.has(s)), [], 'no brand without a name that reaches it');
 
 console.log(`brands: ${brands.SLUGS.length} brands for ${Object.keys(brands.FA).length} Font Awesome names; ov-glyphs.js draws them, loaded on demand`);

@@ -1,5 +1,85 @@
 # Changelog
 
+## 4.602.0 — 2027-01-01
+
+- Main is red: the icon check measures the open menu's close mark at rest (#1548)
+- View counts in the feed have one look, and the lights in the bar and feed come to rest (#1552)
+
+## 4.601.0 — 2027-01-01
+
+- Main is red: the bar's face no longer measures itself while the page starts (#1537)
+- Use the canonical terms path in the shared footer (#1542)
+- In OpenVibe.Shared shipped.js, make renderLatest hide the card when every fetched entry (#1541)
+- The balances in the bar have no box: a gem or coin and its number (#1549)
+- Vibe on a touch screen: the mic, the composer's tools and the Undo / Open chips are 44 px targets (#1538)
+- Profile and mention links open /@handle, not the public-only subject route (#1543)
+- Reserve the printed footer mark width before drawing (#1546)
+
+## 4.600.0 — 2027-01-01
+
+- First paint: the person's theme also where the browser refuses cookies (#1535)
+
+## 4.599.0 — 2027-01-01
+
+- Hold the legacy player display-wake contract (#1510)
+- Read aloud: words go only as the person they were queued for (#1482)
+- Brands: every place of OpenRestream's list has its mark or a letter tile (#1521)
+- Keep Kit result badges and actions inside their card (#1499)
+- Live mode: every site covers what is private while you are live (#1518)
+- ov-flow: see where a stream goes and how much of your line it uses (#1519)
+- Somebody without a picture wears the one their name draws, on every site (#1525)
+- The menu's button is a hand of your own places: three app tiles behind the V (#1527)
+- The menu's button stays in the middle of its box under a finger and pressed (#1529)
+- The menu's button: its V reads on every theme's accent (#1532)
+
+## 4.598.0 — 2027-01-01
+
+- The menu's Chat opens at the list, not in an old conversation (#1514)
+- RobotStreamer support is removed (#1515)
+- Tests wait for what they look for, not for a second on the clock (#1513)
+- Privacy and money pages: plain and kind words (#1516)
+
+## 4.597.0 — 2026-12-31
+
+- In openvibe-shared, make ov-chat-embed.js (#1474)
+- The menu's button is the menu: an open O of its five tabs and a V (#1511)
+
+## 4.596.0 — 2026-12-31
+
+- Somebody without a picture wears the one their name draws (#1504)
+- Small drawn faces are read at a glance: contrast, redraws, more colours for letter names (#1507)
+
+## 4.595.0 — 2026-12-31
+
+- Search: signed in, recent searches are the account's only (#1483)
+- Signing in removes this browser's signed-out recent searches (#1492)
+
+## 4.594.0 — 2026-12-31
+
+- A tool's answer says its whole title on a phone (#1498)
+- Default names of two words: names.js deals, reads and knows how each one is drawn (#1495)
+- Three names are dealt as living cards: name-cards.js (#1501)
+
+## 4.593.0 — 2026-12-31
+
+- Find card: amounts written by the SDK's factText, from a generated ov-find-core.js (#1466)
+- App row Chrome test: the drag's mouse move holds the button, so the drag is not lost under load (#1470)
+- Have the menu Feed cards in OpenVibe.Shared show the data-ov-view-count place (#1469)
+- Dock: another person on the same browser no longer sees your timer on the dot (#1472)
+- Dock chat: when the room cannot open, it says so and offers one Try again (#1475)
+- Data: Saver holds pages and scripts fetched ahead, Full lifts Save-Data (#1460)
+- Menu: each game world shows how often it was seen (#1476)
+- Keep explicit renderer refusal status on named Markdown twins (#1487)
+- Record a reproducible seasonal fall compositor diagnostic (#1491)
+- The footer's height on the first screen is right on a computer too (#1478)
+- Keep the left button held during timeline test drags (#1486)
+- Use the floating glass tier for the notification bell panel (#1490)
+- Load name motion for standalone legacy user cards (#1484)
+- Animated names rest when the page rests, the glitch effect included (#1481)
+- Dock test: the words are on the screen before the request has arrived (#1494)
+- Let navbar dropdowns sample the page through floating glass (#1489)
+- Dock Chat: a sign-in step that never opens the room gives way to the list (#1462)
+
 ## 4.592.0 — 2026-12-31
 
 - Composer Tools: Run again after a lost answer is the same run (#1458)
@@ -534,7 +614,7 @@
 - Feed post: say who wrote each picture's description (alt_source) (#1039)
 - seo-types: follow names the person on their own page (derive username from /@handle) (#906)
 - Readiness: a synthetic check never turns a service green (#997)
-- Brands: RobotStreamer's own mark (#1103)
+- Brands: one more platform's own mark (#1103)
 
 ## 4.498.0 — 2026-12-23
 

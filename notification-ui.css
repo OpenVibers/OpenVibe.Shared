@@ -48,6 +48,10 @@
             .ovn-glyph svg { width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
             .ovn-glyph.ovn-avatar { border-radius: 50%; background: var(--bg-tertiary, #2a2b33); }
             .ovn-glyph.ovn-avatar img { width: 44px; height: 44px; border-radius: 50%; object-fit: cover; display: block; }
+            /* Item 124: a person's letter until the drawing of their name is here; the drawing keeps its own lines. */
+            .ovn-glyph .ovn-face { width: 100%; height: 100%; border-radius: 50%; overflow: hidden; display: grid; place-items: center;
+                font-size: 18px; font-weight: 700; color: var(--text-secondary, #b0b0b8); }
+            .ovn-glyph .ovn-face svg { all: initial; }
             .ovn-glyph .ovn-badge { position: absolute; right: -3px; bottom: -3px; width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center;
                 background: var(--ovn-tone, var(--accent, #3b82f6)); color: var(--bg-elevated, var(--bg-card, #1f2129)); box-shadow: 0 0 0 2px var(--bg-elevated, var(--bg-card, #1f2129)); }
             .ovn-glyph .ovn-badge svg { width: 11px; height: 11px; stroke-width: 2.4; }
@@ -79,7 +83,9 @@
             .openvibe-notif-panel { position: fixed; z-index: 99999; display: none; flex-direction: column; overflow: hidden;
                 top: var(--ovn-top, 62px); right: max(8px, env(safe-area-inset-right, 0px)); width: min(420px, calc(100vw - 16px));
                 max-height: calc(100vh - var(--ovn-top, 62px) - 12px); max-height: calc(100dvh - var(--ovn-top, 62px) - 12px - env(safe-area-inset-bottom, 0px));
-                background: var(--bg-elevated, var(--bg-secondary, #1d1f27)); color: var(--text-primary, #ececf1); border: 1px solid var(--border, rgba(255,255,255,.1));
+                background: var(--ov-glass-float, var(--bg-elevated, var(--bg-secondary, #1d1f27))) var(--ov-glass-float-sheen, none);
+                -webkit-backdrop-filter: var(--ov-glass-float-backdrop, none); backdrop-filter: var(--ov-glass-float-backdrop, none);
+                color: var(--text-primary, #ececf1); border: 1px solid var(--ov-glass-line, var(--border, rgba(255,255,255,.1)));
                 border-radius: 18px; box-shadow: 0 24px 60px rgba(0,0,0,.45); animation: ovn-panel-in .2s cubic-bezier(.2,.8,.2,1); font-family: inherit; }
             .openvibe-notif-panel.open { display: flex; }
             .openvibe-notif-panel, .openvibe-notif-inbox, .openvibe-notif-dock { --ovn-bg: var(--bg-elevated, var(--bg-secondary, #1d1f27)); }
@@ -265,9 +271,12 @@
                bare X, buttons a notice brings (Approve, Deny, Watch). */
             .openvibe-notif-item .ovn-row { background: color-mix(in srgb, var(--text-primary, #ececf1) 3%, var(--ovn-bg, #1d1f27)); }
             .openvibe-notif-item.is-menu { overflow: visible; z-index: 3; }
-            .openvibe-notif-item .ovn-menu { position: absolute; right: 8px; top: 42px; z-index: 4; min-width: 220px; padding: 6px; border-radius: 14px; background: var(--bg-elevated, var(--bg-secondary, #1d1f27)); border: 1px solid var(--border, rgba(255,255,255,.12)); box-shadow: 0 14px 40px -12px rgba(0,0,0,.6); display: grid; gap: 2px; }
+            .openvibe-notif-item .ovn-menu { position: absolute; right: 8px; top: 42px; z-index: 4; min-width: 220px; padding: 6px; border-radius: 14px;
+                background: var(--ov-glass-float, var(--bg-elevated, var(--bg-secondary, #1d1f27))) var(--ov-glass-float-sheen, none);
+                -webkit-backdrop-filter: var(--ov-glass-float-backdrop, none); backdrop-filter: var(--ov-glass-float-backdrop, none);
+                border: 1px solid var(--ov-glass-line, var(--border, rgba(255,255,255,.12))); box-shadow: 0 14px 40px -12px rgba(0,0,0,.6); display: grid; gap: 2px; }
             .openvibe-notif-item .ovn-menu[hidden] { display: none; }
-            .openvibe-notif-item .ovn-menu button { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 8px 10px; border: 0; border-radius: 10px; background: transparent; color: var(--text-primary, #ececf1); font: inherit; font-size: 13.5px; font-weight: 600; text-align: left; cursor: pointer; }
+            .openvibe-notif-item .ovn-menu button { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 8px 10px; border: 0; border-radius: 10px; background: transparent; color: var(--text-primary, #ececf1); font: inherit; font-size: 13.5px; font-weight: 600; text-align: left; cursor: pointer; }
             .openvibe-notif-item .ovn-menu button:hover, .openvibe-notif-item .ovn-menu button:focus-visible { background: var(--bg-hover, rgba(255,255,255,.08)); outline: 0; }
             .openvibe-notif-item .ovn-menu button[data-row="dismiss"] { color: var(--danger-text, #f87171); }
             .openvibe-notif-item .ovn-menu svg { width: 17px; height: 17px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
@@ -282,6 +291,13 @@
             .openvibe-notif-item:hover .ovn-row { background: color-mix(in srgb, var(--text-primary, #ececf1) 5%, var(--ovn-bg, #1d1f27)); }
             .openvibe-notif-item.unread .ovn-row { background: color-mix(in srgb, var(--accent, #3b82f6) 8%, var(--ovn-bg, #1d1f27)); }
             .openvibe-notif-item.unread:hover .ovn-row { background: color-mix(in srgb, var(--accent, #3b82f6) 12%, var(--ovn-bg, #1d1f27)); }
+            /* The bell's glass is one surface: tint rather than paint a second solid card over it. Keep the
+               moving row opaque while uncovering its swipe underlay; the full inbox and dock keep their own ground. */
+            .openvibe-notif-panel .openvibe-notif-item:not([data-swipe]) .ovn-row { background: transparent; background: color-mix(in srgb, var(--text-primary, #ececf1) 3%, transparent); }
+            .openvibe-notif-panel .openvibe-notif-item:not([data-swipe]):hover .ovn-row { background: color-mix(in srgb, var(--text-primary, #ececf1) 5%, transparent); }
+            .openvibe-notif-panel .openvibe-notif-item.unread:not([data-swipe]) .ovn-row { background: color-mix(in srgb, var(--accent, #3b82f6) 8%, transparent); }
+            .openvibe-notif-panel .openvibe-notif-item.unread:not([data-swipe]):hover .ovn-row { background: color-mix(in srgb, var(--accent, #3b82f6) 12%, transparent); }
+            .openvibe-notif-panel .openvibe-notif-item .msg, .openvibe-notif-panel .openvibe-notif-item .meta { color: var(--ov-glass-float-text, var(--text-secondary, #b6b6c0)); }
             .openvibe-notif-item.swiping .ovn-row { transition: none; }
             .openvibe-notif-item .thumb { width: 56px; height: 56px; border-radius: 10px; object-fit: cover; display: block; background: var(--bg-tertiary, #2a2b33); }
             .openvibe-notif-item .ovn-under { position: absolute; inset: 0; display: none; align-items: center; justify-content: space-between; padding: 0 22px; font-size: 13px; font-weight: 750; }

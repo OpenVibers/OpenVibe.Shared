@@ -23,6 +23,10 @@
 
     // Only trusted structured references supplied at creation. Never look up historical text by handle.
     // Reject ambiguous targets for a token. Link a complete handle, not an email address or a URL fragment.
+    // The handle in the words is only what the person was called when the message was written: after a rename it can
+    // belong to someone else, so it never becomes the address. /u/<subject> answers only for a public profile. The mention
+    // is drawn without an address and carries its subject (data-ov-mention); items.js gives it /@<current handle> once
+    // Network names that subject's handle today. Until then, or when nobody can, it stays words.
     function ovMentionText(node, raw, refs) {
         const doc = node.ownerDocument || document;
         if (!Array.isArray(refs) || !refs.length || !raw.includes('@')) {
@@ -43,7 +47,7 @@
             const end = m.index + m[0].length, start = end - m[1].length - 1;
             node.appendChild(doc.createTextNode(raw.slice(at, start)));
             const a = doc.createElement('a');
-            a.href = 'https://openvibe.network/u/' + id;
+            a.setAttribute('data-ov-mention', id);
             a.textContent = raw.slice(start, end);
             node.appendChild(a);
             at = end;

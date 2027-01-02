@@ -45,13 +45,13 @@ const SETUP = `(async () => {
         { id: 13, connector: 'youtube', title: 'A <img src=x onerror="window.pwned=1"> name', account: '@<b>someone</b>', state: { tone: 'bad', text: 'Needs a look' }, on: true,
           note: { tone: 'bad', text: 'YouTube has not enabled live streaming on this channel yet.', action: { label: 'Retry', run: (it) => calls.push('retry:' + it.id) } } },
         { id: 14, connector: 'github', account: '@openvibers', state: 'linked' },
-        { id: 15, connector: 'robotstreamer', title: 'IRL (E-Biking)', account: '@Goosely · RobotStreamer', state: 'ready', on: true },
+        { id: 15, connector: 'rtmp', title: 'IRL (E-Biking)', account: 'rtmp://ingest.example.test/live', state: 'ready', on: true },
         { id: 16, connector: 'some-new-place', title: 'Somewhere new', state: 'off', on: false },
         { id: 17, connector: 'kick', title: 'Long one', account: '@someone', state: { tone: 'busy', text: 'Connecting to the ingest server in Frankfurt after the third retry, still waiting for a keyframe from the encoder' }, on: true,
           chips: [{ text: 'A-very-long-chip-label-that-goes-on' }, { text: 'and another long chip' }], actions: [{ label: 'Edit', run: () => {} }] },
     ];
     const n = C.render(document.getElementById('list'), items, {
-        add: { label: 'Add a platform', hint: 'and any RTMP or SRT address', connectors: ['twitch', 'youtube', 'kick', 'robotstreamer'], run: () => calls.push('add') },
+        add: { label: 'Add a platform', hint: 'and any RTMP or SRT address', connectors: ['twitch', 'youtube', 'kick', 'rtmp'], run: () => calls.push('add') },
         onToggle: (on, it) => { calls.push('toggle:' + it.id + ':' + on); if (it.id === 12) return Promise.reject(new Error('refused')); return Promise.resolve(); },
     });
     const ro = document.createElement('div'); ro.id = 'ro'; document.body.append(ro);
@@ -114,7 +114,7 @@ const MEASURE = `(() => {
             assert.strictEqual(m.names[5], 'Somewhere new');
             assert.strictEqual(m.accts[0], '@OpenVibeLive', 'the account under the name');
             assert.deepStrictEqual(m.tones.slice(0, 6), ['ovcx-live', 'ovcx-off', 'ovcx-bad', 'ovcx-linked', 'ovcx-ready', 'ovcx-off'], 'a place whose switch is off says Off');
-            assert.deepStrictEqual(m.brand.slice(0, 6), ['twitch', 'kick', 'youtube', 'github', 'robot', 'plug'], 'brand logos by slug, glyphs for the rest');
+            assert.deepStrictEqual(m.brand.slice(0, 6), ['twitch', 'kick', 'youtube', 'github', 'live', 'plug'], 'brand logos by slug, glyphs for the rest');
             assert.strictEqual(m.tint[0], '#9146ff', 'a connector\'s colour tints its card');
             assert.strictEqual(m.tint[3], '', 'a near-black brand (GitHub) takes the accent');
             assert.ok(!m.pwned && m.injected === 0 && m.names[2].includes('<img'), 'every field is text');

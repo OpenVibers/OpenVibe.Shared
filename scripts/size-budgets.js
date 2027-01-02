@@ -16,21 +16,24 @@ const path = require('path');
 const KB = 1024;
 
 const BUDGETS = Object.freeze({
-    'navbar.js': 74.2 * KB,            // eager on every page; history in test/nav-icons.test.js
+    'navbar.js': 74.7 * KB,            // eager on every page; history in test/nav-icons.test.js
     'dock.js': 40000,                  // every page for signed-in people; history in test/dock-size.test.js
     'notification-ui.js': 38.5 * KB,   // after sign-in, when the bell mounts; history in test/notification-live.test.js
     'notification-live.js': 3 * KB,    // loaded on demand by notification-ui.js
     'action-center.js': 8.2 * KB,      // the ✦'s first click only
     'release-watch.js': 5.5 * KB,      // history in test/release-update.test.js
     'release-update.js': 3.5 * KB,
-    'web-runtime.js': 7.0 * KB,        // replaces a site's own loader; history in test/web-runtime.test.js
+    'web-runtime.js': 7.1 * KB,        // replaces a site's own loader; history in test/web-runtime.test.js
     'ov-app-row.js': 6000,             // the home pages' drifting app row; asserted in test/ov-app-row-chrome.test.js
     'ov-app-row.css': 3000,
     // Waited on by every page before its first paint (docs/first-paint.md). This counts the source with its notes; what a
     // visitor is sent (minified) is about 1.05 KB, held under 1.5 KB by test/theme-season.test.js. 12-29: 1.6 to 1.7 KB for
     // the system's reduced motion in the first frame (about 70 B sent); 1.9 KB when what the system decided is asked again
-    // (a kept Calm only when chosen, Light or Dark on Auto by the system's answer now; about 200 B sent).
-    'theme-first.js': 2.0 * KB,
+    // (a kept Calm only when chosen, Light or Dark on Auto by the system's answer now; about 200 B sent). 2.1 KB (01-01, 2.07
+    // with notes, about 60 B more sent): Live mode's cover is on from the first frame (ov_live_cover, or Always). 2.2 KB (2.17
+    // with notes, about 50 B more sent; #1518's review): a look a link carried never lifts the cover (your own choice is
+    // read apart from the link's), and a first visit is covered after a covered page or while signed in and unasked.
+    'theme-first.js': 2.2 * KB,
     // 12-29 (docs/fold.md): on a page that folds what is far below its first screen, waited on before its first paint
     // like theme-first.js. 2.38 KB counts the notes; a visitor is sent about 1.3 KB minified, for the decision, the rules,
     // the first screen opened as the page is read, and OVFold itself (a page calls it folded or not). What it saves is

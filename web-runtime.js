@@ -254,9 +254,12 @@
         const sizes = pf.sizes || {};
         const spent = { count: 0, bytes: 0, skipped: 0, constrained: 0 };
         const prefetched = Object.create(null);
+        // html[data-ov-data] at each prefetch: Saver acts as Save-Data, Full lifts it (2G and small devices still wait).
         function constrained() {
+            const pick = document.documentElement.getAttribute('data-ov-data');
+            if (pick === 'saver') return true;
             const c = root.navigator && root.navigator.connection;
-            if (c && (c.saveData || /(^|-)2g$/.test(c.effectiveType || ''))) return true;
+            if (c && ((c.saveData && pick !== 'full') || /(^|-)2g$/.test(c.effectiveType || ''))) return true;
             return !!root.navigator && typeof root.navigator.deviceMemory === 'number' && root.navigator.deviceMemory < 2;
         }
         function prefetchAsset(p) {

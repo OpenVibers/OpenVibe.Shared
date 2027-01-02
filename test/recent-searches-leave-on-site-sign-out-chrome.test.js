@@ -14,7 +14,6 @@ const FRAME = { nav: [], groups: [], soon: [], footer: {} };
 const page = '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Bar</title><link rel="icon" href="data:,"></head><body>'
     + '<div id="navbar-mount"></div><script>'
     + 'window.fetch = (input) => Promise.resolve(new URL(String(input), location.href).pathname === "/api/frame" ? new Response(' + JSON.stringify(JSON.stringify(FRAME)) + ') : new Response(null, { status: 404 }));'
-    + 'localStorage.setItem("ov_search_recent", JSON.stringify(["a private question"]));'
     + '</script><script src="/shared/navbar.js"></script><script>'
     + 'OpenVibeNavbar.init({ service: "site", auth: "external", apiBase: location.origin, user: { id: "u1", username: "alex", display_name: "Alex" }, token: "t",'
     + ' presence: false, dock: false, onLogout: () => { window.__out = localStorage.getItem("ov_search_recent"); } });</script>'
@@ -36,6 +35,8 @@ const server = http.createServer((req, res) => {
         const p = await h.openPage(browser, await browser.newContext(), { width: 390, height: 800 });
         await p.goto(`http://127.0.0.1:${server.address().port}/`, { maxMs: 8000 });
         await h.eventually(async () => assert.ok(await p.evaluate("!!document.querySelector('#openvibe-logout-btn')"), 'the bar has Sign out'), { timeout: 8000 });
+        // Signing in removes the list (recent-searches-leave-on-sign-in-chrome.test.js); one made since is there before.
+        await p.evaluate('localStorage.setItem("ov_search_recent", JSON.stringify(["a private question"]))');
         assert.strictEqual(await p.evaluate("localStorage.getItem('ov_search_recent')"), '["a private question"]', 'the list is there before');
         await p.evaluate("document.querySelector('#openvibe-logout-btn').click()");
         await h.eventually(async () => assert.ok(await p.evaluate("'__out' in window"), 'the site\'s own sign-out ran'), { timeout: 4000 });

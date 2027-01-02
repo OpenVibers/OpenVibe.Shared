@@ -98,7 +98,7 @@ So `shell.page` puts the head line on every page it builds (`fold: false` leaves
   page's text version, find and print. `footer.js` starts it at once but draws it again (the site order, the phone's
   groups, the account row, the pulse, the "shipped" line) only as it opens. Its place before it was ever seen is guessed
   per width in `footer.css`, measured 12-30 at 360 to 1920 px where its columns change: 1060 px up to 560 px, then 1330
-  px with touch or 1070 px with a mouse, 620 px from 1100 px, 520 px from 1200 px; then the height last seen.
+  px with touch or 1070 px with a mouse, 620 px from 1100 px, 485 px from 1200 px (520 px with touch, 12-31); then the height last seen.
 - **the strip as a block of the page's root:** `frame.shipped` marks a strip that has rows `data-ov-fold="ov-shipped"`. It is
   folded only inside a page's fold root (Quest's home); outside a root nothing happens. A block inside another block is part
   of that one (Wiki's home holds the strip in its own `shipped` block), so a page's own block around it still works.
@@ -148,7 +148,8 @@ head line and no block ends the fold once it is read and loads nothing more.
   Measured 12-30 on the real homes at 1280 px: End left 73 px below on Rent, 72 on Wiki, 160 on Trade and 127 on News.
   The browser had already scrolled against the opened page; what grew after it was the "What shipped" strip
   (`shipped.js` draws its feed, more rows and the devblog card, once the strip opens: +41 to +161 px). The footer's guess
-  at 1280 is 5 to 66 px too tall, which shrinks the page and costs End nothing. A guess cannot know a feed that comes later.
+  at 1280 was 5 to 66 px too tall (heights 454–515 px, guess 520 px); the 12-31 desktop guess without touch is 485 px, centred on that range.
+  Its maximum difference from those measurements falls from 66 to 31 px; a guess cannot know a feed that comes later. The touch and smaller-width guesses are unchanged.
   At 390 the footer is taller than the screen, so scroll anchoring holds on to it and the end stayed the end; at 1280 the
   strip is on the screen above a short footer and grows below the node anchoring holds.
 

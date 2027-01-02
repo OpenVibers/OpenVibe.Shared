@@ -9,7 +9,7 @@
  */
 (function (root) {
     'use strict';
-    const UNKNOWN = { unknown: true, title: 'We can’t check payments right now', message: 'Nothing is for sale until we can. Try again in a few minutes.' };
+    const UNKNOWN = { unknown: true, title: 'We can’t check payments right now', message: 'Nothing can be bought until we can, so nobody is charged. Try again in a few minutes.' };
     const NOTE_REV = { 'ov-payments-note.css': '735a61b34df9' };
     const selfSrc = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text) n.textContent = text; return n; };

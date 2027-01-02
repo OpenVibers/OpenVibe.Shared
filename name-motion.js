@@ -19,8 +19,8 @@
     if (typeof window === 'undefined' || window.__ovNameMotion || typeof IntersectionObserver !== 'function'
         || typeof Element === 'undefined' || typeof Element.prototype.getAnimations !== 'function') return;
     window.__ovNameMotion = true;
-    const RUNS = /^(nameFx[A-Za-z]+|ovHatWarp|openvibe-rainbow)$/;
-    const SEL = '.ov-fx, .ov-hat-warp, .openvibe-name-fx-rainbow';
+    const RUNS = /^(nameFx[A-Za-z]+|ovHatWarp|openvibe-rainbow|openvibe-glitch)$/;
+    const SEL = '.ov-fx, .ov-hat-warp, .openvibe-name-fx-rainbow, .openvibe-name-fx-glitch';
     const MOST = 12, AWAKE = 5000, CALM = 0.6;
     const SIGNS = ['mousemove', 'pointerdown', 'touchstart', 'wheel', 'scroll', 'keydown'];
     const html = document.documentElement;

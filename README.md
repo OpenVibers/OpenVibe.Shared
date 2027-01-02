@@ -5,7 +5,7 @@
 **Docs:** https://openvibe.services · **For AI:** https://openvibe.network/llms.txt
 **Install and test:** `npm ci && npm test`
 
-**Status:** alpha, v4.592.0 (every release is a tag; see [CHANGELOG.md](CHANGELOG.md)). Every deployed
+**Status:** alpha, v4.602.0 (every release is a tag; see [CHANGELOG.md](CHANGELOG.md)). Every deployed
 consumer installs a tagged release and none keeps a vendored copy
 ([docs/migration-plan.md](docs/migration-plan.md) is done); each repository's `package.json` names
 the tag it pins.
@@ -22,9 +22,9 @@ were reconciled first.
 
 | Kind | Files |
 |---|---|
-| Browser scripts, served at `/shared/<file>` (listed in `files.js`) | `navbar.js`, `nav-icons.js`, `theme-loader.js`, `footer.js`, `notification-ui.js`, `notification-live.js`, `account-switcher.js`, `user-card.js`, `ov-mark.js`, `ov-icons.js`, `history.js`, `sso-client.js`, `panels.js`, `ui.js`, `island.js`, `tooltip.js`, `player.js`, `ov-float.js` (the move engine behind a PiP or a panel: dock/float, tuck, size and the kept place), `vibes-pay.js`, `release-watch.js`, `release-update.js`, `web-runtime.js`, `boost.js`, `soft.js`, `openvibe-sw.js` |
+| Browser scripts, served at `/shared/<file>` (listed in `files.js`) | `navbar.js`, `nav-icons.js`, `theme-loader.js`, `footer.js`, `notification-ui.js`, `notification-live.js`, `live-mode.js` (Live mode: what a page marks `data-ov-private` is covered while you are live, `window.OVLiveMode`; [usage](docs/live-mode.md)), `account-switcher.js`, `user-card.js`, `ov-mark.js`, `ov-icons.js`, `history.js`, `sso-client.js`, `panels.js`, `ui.js`, `island.js`, `tooltip.js`, `player.js`, `ov-float.js` (the move engine behind a PiP or a panel: dock/float, tuck, size and the kept place), `vibes-pay.js`, `release-watch.js`, `release-update.js`, `web-runtime.js`, `boost.js`, `soft.js`, `openvibe-sw.js` |
 | Fonts, served at `/shared/<file>` (`files.FONTS`) | `ov-brand.woff2`: the brand face the names are set in (Nunito, SIL OFL 1.1, `OFL-Nunito.txt`; Latin, 700–900), declared by `navbar.js` |
-| Node modules (`require('openvibe-shared/<name>')`) | `index` (`.`), `analytics` (+ `analytics/{privacy,pg,retention,event}`), `app-icon`, `glyphs` (the network's icons, one registry: `NAMES`, `path(name)`, `svg(name, { size, title })`, `fromFa(name)`, `FA`; the browser drop-in `ov-glyphs.js` shows them in place of Font Awesome's and keeps Font Awesome's classes, animations and `data-fa-transform`; also as fonts, `/shared/ov-glyphs.woff2` with `ov-glyphs-font.css` (`ovi ovi-<name>`) or `ov-glyphs-fa.css` (Font Awesome's names), `glyph-fonts/ov-glyphs.{ttf,otf}` and `glyph-codepoints.json`, and as the sprite `/shared/ov-glyphs.svg#ovg-<name>`), `mark` (the OpenVibe mark, the Pair, as static SVG: `svg({ form, tone, wide, size, title })`, `art()`, `geo()`, `shapes()`, `COLORS`; the browser drop-in `ov-mark.js` draws the same numbers), `app-icons` (every site's installable app icon set: `has(service)`, `url(service, size, { maskable })`, `isIcon(name)`, `path(name)`; the pre-rendered PNGs are served at `/shared/icons/<service>[-maskable]-<size>.png` and named by the web app manifest `serve.js` serves at `/shared/manifest/<service>.webmanifest`), `assets` (content-addressed image/asset URLs and responsive `<picture>` markup: `hash(bytes)`, `url(src, hash)`, `srcset(entries)`, `picture({ src, hash?, alt, width, height, sizes, sources })` — AVIF before WebP before the fallback `<img>`, an unhashed path kept exactly as given), `auth-client`, `brand`, `builtin-themes`, `cache-policy` (the one cache rule: a content-addressed asset — `?v=<hash>` or a hashed filename — is `public, max-age=31536000, immutable`, anything else is `public, max-age=300, stale-while-revalidate=86400`, HTML is `public, max-age=120, stale-while-revalidate=3600` and a personalised page is `private, no-store`; `assetHeaders`/`htmlHeaders`/`isHashed` plus an `applyHtml()` middleware, used by `serve.js`), `indexnow` (tell engines a page changed: `createIndexNow({ host, key, keyLocation?, endpoint?, fetch, log })` → `keyFile` for `/<key>.txt`, `ping(urls)` for one POST of a deduped, https-only, own-host batch of ≤10,000 URLs that never throws, and `pingSoon(urls)` debounced into one batch in 30s; an unset key sends nothing), `frame` (the OpenVibe Frame on the server), `legal`, `middleware`, `notifications`, `seo`, `social` (every site's 1200×630 share card: `url(service)`, served by `serve.js` at `/shared/social/<service>.jpg` and used by `shell.page()` for `og:image` when a page names none), `shell` (the server-rendered page shell: `page(o)` composes the doctype and `<head>` from `seo.headTags`/`seo.pageSummary`, the theme-loader before the first paint, `web-runtime`/`navbar`/`footer` through `serve.url`, the `frame.noscriptNav` no-JS nav, the body and `frame.footer`; `scripts(o)` is just the head scripts and the escaped runtime boot JSON), `theme-sync`, `url-resolver`, `files`, `egress` (SSRF-safe addresses and connect-time DNS for outbound fetches of user-chosen hosts), `trace` (the request's W3C trace on outbound calls inside the network), `text-policy` (the house's protective text classifiers in one reviewed place, read from Live, Vision and AI: `profile('live' | 'vision' | 'ai')` → `classifyText` into `fine`, `sex_acts` or `minor_sexual`, as that consumer's own copy answers, except that the live profile also counts preteens as children and rates a child with a sex act `minor_sexual`, as Vision and AI do; `INVARIANTS` and `checkInvariants(classifyText)` prove the floors on safe synthetic text; `DIFFERENCES` names where the copies part; no route uses it yet), `release`, `release-compat` (tests), `name-display-audit` (whole-tree visible-name guard; [usage and exceptions](docs/name-display.md)), `metrics`, `ready`, `config` (the configuration model: revisioned, validated, classified settings with last-known-good and `/api/admin/config`), `test-runner` (the `npm test` runner of every service's `test/run.js`: each `*.test.js` in its own process; a line `<label>: skipped (<why>)` makes a file skipped, listed with ○ and never counted as passed, and `--strict` fails on skips), `perf-budget` (size budgets for a page's first load, measured from the running server: HTML, same-origin scripts and stylesheets, raw and brotli; for `npm test`), `browser-harness` (real-Chrome checks of a running site: status, console errors, overflow, duplicate scripts, no-JS text, canonical, JSON-LD against visible text, axe-core, repeated-navigation growth and idle work; Node 22, Chrome), `home-paths` (the check that no test loads or starts something from a developer's home folder: `assertNoHomeLoads(__dirname)`; [usage](docs/home-paths.md)); `footer`, `shipped` (the shared "shipped X ago" pill, recent list and `/updates` log, from the network changelog) and `icons` (= `ov-icons.js`) work on both sides, and `release-update` gives Link its pure `plan()` |
+| Node modules (`require('openvibe-shared/<name>')`) | `index` (`.`), `analytics` (+ `analytics/{privacy,pg,retention,event}`), `app-icon`, `glyphs` (the network's icons, one registry: `NAMES`, `path(name)`, `svg(name, { size, title })`, `fromFa(name)`, `FA`; the browser drop-in `ov-glyphs.js` shows them in place of Font Awesome's and keeps Font Awesome's classes, animations and `data-fa-transform`; also as fonts, `/shared/ov-glyphs.woff2` with `ov-glyphs-font.css` (`ovi ovi-<name>`) or `ov-glyphs-fa.css` (Font Awesome's names), `glyph-fonts/ov-glyphs.{ttf,otf}` and `glyph-codepoints.json`, and as the sprite `/shared/ov-glyphs.svg#ovg-<name>`), `mark` (the OpenVibe mark, the Pair, as static SVG: `svg({ form, tone, wide, size, title })`, `art()`, `geo()`, `shapes()`, `COLORS`; the browser drop-in `ov-mark.js` draws the same numbers), `app-icons` (every site's installable app icon set: `has(service)`, `url(service, size, { maskable })`, `isIcon(name)`, `path(name)`; the pre-rendered PNGs are served at `/shared/icons/<service>[-maskable]-<size>.png` and named by the web app manifest `serve.js` serves at `/shared/manifest/<service>.webmanifest`), `assets` (content-addressed image/asset URLs and responsive `<picture>` markup: `hash(bytes)`, `url(src, hash)`, `srcset(entries)`, `picture({ src, hash?, alt, width, height, sizes, sources })` — AVIF before WebP before the fallback `<img>`, an unhashed path kept exactly as given), `auth-client`, `brand`, `builtin-themes`, `cache-policy` (the one cache rule: a content-addressed asset — `?v=<hash>` or a hashed filename — is `public, max-age=31536000, immutable`, anything else is `public, max-age=300, stale-while-revalidate=86400`, HTML is `public, max-age=120, stale-while-revalidate=3600` and a personalised page is `private, no-store`; `assetHeaders`/`htmlHeaders`/`isHashed` plus an `applyHtml()` middleware, used by `serve.js`), `indexnow` (tell engines a page changed: `createIndexNow({ host, key, keyLocation?, endpoint?, fetch, log })` → `keyFile` for `/<key>.txt`, `ping(urls)` for one POST of a deduped, https-only, own-host batch of ≤10,000 URLs that never throws, and `pingSoon(urls)` debounced into one batch in 30s; an unset key sends nothing), `frame` (the OpenVibe Frame on the server), `legal`, `middleware`, `notifications`, `seo`, `social` (every site's 1200×630 share card: `url(service)`, served by `serve.js` at `/shared/social/<service>.jpg` and used by `shell.page()` for `og:image` when a page names none), `shell` (the server-rendered page shell: `page(o)` composes the doctype and `<head>` from `seo.headTags`/`seo.pageSummary`, the theme-loader before the first paint, `web-runtime`/`navbar`/`footer` through `serve.url`, the `frame.noscriptNav` no-JS nav, the body and `frame.footer`; `scripts(o)` is just the head scripts and the escaped runtime boot JSON), `theme-sync`, `url-resolver`, `files`, `egress` (SSRF-safe addresses and connect-time DNS for outbound fetches of user-chosen hosts), `trace` (the request's W3C trace on outbound calls inside the network), `text-policy` (the house's protective text classifiers in one reviewed place, read from Live, Vision and AI: `profile('live' | 'vision' | 'ai')` → `classifyText` into `fine`, `sex_acts` or `minor_sexual`, as that consumer's own copy answers, except that the live profile also counts preteens as children and rates a child with a sex act `minor_sexual`, as Vision and AI do; `INVARIANTS` and `checkInvariants(classifyText)` prove the floors on safe synthetic text; `DIFFERENCES` names where the copies part; no route uses it yet), `release`, `release-compat` (tests), `name-display-audit` (whole-tree visible-name guard; [usage and exceptions](docs/name-display.md)), `metrics`, `ready`, `config` (the configuration model: revisioned, validated, classified settings with last-known-good and `/api/admin/config`), `test-runner` (the `npm test` runner of every service's `test/run.js`: each `*.test.js` in its own process; a line `<label>: skipped (<why>)` makes a file skipped, listed with ○ and never counted as passed, and `--strict` fails on skips), `perf-budget` (size budgets for a page's first load, measured from the running server: HTML, same-origin scripts and stylesheets, raw and brotli; for `npm test`), `browser-harness` (real-Chrome checks of a running site: status, console errors, overflow, duplicate scripts, no-JS text, canonical, JSON-LD against visible text, axe-core, repeated-navigation growth and idle work; Node 22, Chrome), `home-paths` (the check that no test loads or starts something from a developer's home folder: `assertNoHomeLoads(__dirname)`; [usage](docs/home-paths.md)), `names` (names that are dealt: `deal`, `near`, `read`; also `/shared/names.js`, `window.OVNames`), `name-art` (a name draws its own picture: `art`, `mount`; also `/shared/name-art.js`, `window.OVNameArt`), `faces` (somebody without a picture wears the one their name draws, where the page has `faces: 'names'` (the navbar's setting, default `'names'` since 4.599.0; `'letters'` keeps a page's letters): `nameOf`, `svg` for a server-drawn page, `paint`; a page calls `OV.face(box, person, size)` and navbar.js loads `/shared/faces.js`, which fetches `names.js` and `name-art.js` only once such a face is seen), `name-cards` (three names dealt as living cards: `mount`, `line`, `spoken`; a page loads `/shared/name-cards.js`, `window.OVNameCards`); `footer`, `shipped` (the shared "shipped X ago" pill, recent list and `/updates` log, from the network changelog) and `icons` (= `ov-icons.js`) work on both sides, and `release-update` gives Link its pure `plan()` |
 | Schemas | `docs/schemas/analytics-event.v1.json` (`analytics/event.v1`, exported as `openvibe-shared/analytics/event.v1.json`) |
 | Generators | `scripts/build-glyphs.js` (`ov-glyphs.js` and `ov-glyphs.svg` from `glyphs.js`), `scripts/build-glyph-fonts.py` (the glyph fonts and their CSS; Python with picosvg, fonttools and brotli), `scripts/build-nav-icons.py` (Font Awesome glyphs → `nav-icons.js`, `ov-icons.js`), `scripts/build-navbar-icons.js` (navbar.js's built-in glyphs), `scripts/build-theme-loader.js`, `scripts/build-app-icons.js`, `scripts/build-icons.js`, `scripts/build-social-cards.js` (share cards from the Contracts manifests; Chrome + ImageMagick) |
 | Pin bot | `scripts/pin-bump.js` (`node scripts/pin-bump.js <library> <tag> [--repos A,B] [--apply]`): after a release, one PR per repository that pins the library below the tag, with the lockfile refreshed and the docs-status fields rewritten; a dry run unless `--apply`; CI tests each PR |
@@ -821,7 +821,7 @@ have its `@view-transition` opt-in before it first renders):
 <script src="/shared/soft.js"></script>
 ```
 
-It prefetches a same-origin link on intent — pointer down, or 80 ms of hover on a computer — and never on Save-Data or a
+It prefetches a same-origin link on intent — pointer down, or 80 ms of hover on a computer — and never on Save-Data (or Data: Saver; Data: Full lifts Save-Data) or a
 2G/3G connection, never sign-in/out, auth/API, a download, a query URL, an in-page anchor or `data-ov-no-prefetch`, at
 most four at a time. Chrome/Edge get a `conservative` Speculation Rule for the press (the navbar's cross-site
 `[data-ov-net-link]` warm-up is kept); other browsers use `<link rel=prefetch>`, and no prerender is ever added. The
@@ -847,8 +847,9 @@ OpenVibe.Live's public/js/ov-loader.js so every OpenVibe site loads its code the
                             → a page while its route loads: hidden (keeping its space) until its styles and code are in;
                               route-transition.js (loaded on the first move) adds the top bar, a "Loading <label>…" line
                               after 150 ms with the phase, and the fade-in. rt.status(text) changes that line.
-  rt.prefetch('channel')    → download only (link rel=prefetch), never execute; skipped on Save-Data, 2g and < 2 GB
-                              of memory, and within a budget (count, and bytes where sizes are known).
+  rt.prefetch('channel')    → download only (link rel=prefetch), never execute; skipped on Save-Data or Data: Saver
+                              (Full lifts Save-Data), 2g and < 2 GB of memory, and within a budget (count, and bytes
+                              where sizes are known).
   rt.nextRoute() / rt.gen() / rt.isCurrent(gen)
                             → route generations: a loader that awaited something can tell whether the visitor moved on.
   rt.scope()                → timers, listeners, observers, fetches (AbortSignal) and child scopes owned by the current
@@ -1209,6 +1210,70 @@ over a stream) the audience is there, so its newest names on the screen move wit
 one IntersectionObserver and one listener for the page; a new name is found when its paused run starts, not by
 watching the page's changes.
 
+### Names that are dealt and drawn (`names.js`, `OVNames`)
+
+A default name is two words: how it is and what it is (VelvetComet, SleepyLantern). The second word is a figure and
+the first gives its colour, material and motion, so the name alone is enough to draw its picture. `names.js` holds
+the words (each with its family and its drawing) and works in Node (`require('openvibe-shared/names')`) and in a page
+(`/shared/names.js`, `window.OVNames`). The server deals; a page only reads:
+
+- `deal({ site, at, seed, taken, count = 3, offset })` gives three names: one with the site's words (Live: Radio,
+  Beacon; Food: Waffle, Olive), one with the moment's (night, the season, rain, New Year's Eve, seen `offset` minutes
+  east of UTC) and one from anywhere. The server hands in the seed; the same seed deals the same names. `taken` (a
+  list, a Set or a function) holds the taken and held names, so none is dealt. Sites about private things (sign-in,
+  mail, money, files, logs: `PRIVATE`) bring no words.
+- `near(wanted, taken)` gives up to three names that join a wanted name with a word that fits (AcousticAlex,
+  AlexAurora, AntAlex), never a digit, each at most 24 letters (so a wanted name of up to 21 letters can still
+  have a 3-letter word). It tries words with the same first letter in every shape before it widens
+  to every word, so a taken or too long pair never blocks the rest; only when every pair is taken does it give none.
+- `read(name)` gives the two words and their drawing, in any case, or null for a name that is not two of ours.
+
+Every pair is at most 16 letters, has no digit, is a valid username, and passes the word filter
+(`openvibe-sdk/front-page`), also across the seam between the two words (`test/names.test.js`). One word, one figure:
+the picture is exactly what the word says, and a figure has a second word only when it names the same thing (Comet,
+Meteor). Every family (each site's words and each moment) deals at least eight things; a family may share a word of
+another one (Star is the night's and New Year's Eve's), `FAMILIES` lists what each deals. No page loads `names.js` yet.
+
+### A name draws its own picture (`name-art.js`, `OVNameArt`)
+
+The picture of everybody who has none, and of the cards a new person is dealt, comes from the name alone: the second
+word is the figure (154 of them: fox, wolf, tiger, panda, comet, lantern, teapot, waffle, firework …), the first gives its colour, its material (glass you see
+through, folded paper with a cut edge, neon tubes, ember lit from inside, metal, velvet, ice, moss, cloud, stone, wood,
+water, star dust, silk, glow, chalk, clay) and how it moves. A name that is not ours (alex) gets all of them from its
+letters, always the same ones. It works in Node (`require('openvibe-shared/name-art')`) and in a page that has loaded
+`/shared/names.js` and then `/shared/name-art.js` (`window.OVNameArt`); no page loads it yet.
+
+- `art(name, { size = 160, still, id })` gives an SVG string: a full-bleed tile (cut it round or as a rounded square)
+  under 6 KB at 160 px. Below 40 px it is the chat size: figure and ground only, under 1.2 KB, never moving, and two
+  people with the same second word are still told apart by colour and material. A figure whose lines would be lost
+  there (the shell's ribs, the portal's swirl) has a drawing of its own for that size. Ids inside start with `id` (unique
+  per picture when none is given; pass one when a server and a page both draw on one page). The name is never written
+  into the picture and nothing in it comes from outside.
+- It moves with the first word (drift, spin, pulse, sway …, a 3 to 7 s loop) plus one thing only that figure does (the
+  comet's tail streams, the lantern's flame leans, the fox's ear flicks), with transforms and opacity only.
+  `html[data-ov-motion=off]` stands still; Calm (`reduced`, or the device asking) moves a third of the distance.
+- `mount(el, name, opts)` draws the living one into `el` and gives `{ svg, set(name), destroy() }`: it moves while it
+  is on the screen, at most `MOST` (12) at once, the newest first.
+
+### Three names dealt as living cards (`name-cards.js`, `name-cards.css`, `OVNameCards`)
+
+The three names a new person is dealt (`names.deal` on the server), as cards from a hand: they land one after another,
+settle, and each figure wakes up (`name-art.js`). A page loads `/shared/names.js`, `/shared/name-art.js`, then
+`/shared/name-cards.js`, which links its sheet beside itself. No page loads it yet; `docs/names-demo.html` is the gallery
+(the cards and every figure).
+
+- `mount(el, { cards, onPick, onAgain, onOwn, check, suggested, hello })` gives `{ name(), close(), destroy() }`. Each card
+  has its picture, the name large and one short line saying where it comes from ("from OpenVibe.Live", "tonight's",
+  "from anywhere"). Pressing a card brings it forward and the button says "I'm VelvetComet" (`onPick(name, { own, kept })`).
+  Say it reads the two words in the browser's own voice. Deal again gathers them and deals what `onAgain()` gives.
+- Type my own (shown when `check` is given) turns the middle card into a field: the picture changes with every letter,
+  `check(name)` says free or taken, and a taken name shows `near` as three chips. A free one goes to `onOwn(name)`.
+  `suggested` ("Or use the name from Google: …", only you see this) fills the field, so it is checked like any other.
+- `close()` keeps the first card (`onPick(first, { kept: true })`); the cards say so before ("Closing this keeps …").
+- Narrow (a phone, the 420 px sign-in popup): one card in front, two peeping out behind it, swiped like a hand; the buttons
+  stay at the bottom. From 720 px of room the three lie side by side. A radio group: arrows choose, Enter takes it. Targets
+  are 44 px; Off deals without motion and Calm fades the cards in where they lie.
+
 ### A person's stuff on any site (`profile-panel.js`, `profile-panel.css`)
 
 Steam-style: what someone wears, how many items, badges and achievements they have, their games with the latest
@@ -1456,7 +1521,7 @@ rt.boot({ initial: ['player'] });     // adopt the server's tags, load these, pr
 - **Loading.** `load(name)` puts in the feature's fragment first, then its dependencies, then its stylesheets and scripts (injected together, run in order), then calls `after` once. It fires `ov:feature` (and `ov:fragment` on the section). One promise per feature; tags already in the document count as loaded. `route(path)` loads every feature its routes name. `loadScript(src, { integrity, crossOrigin })` and `loadStyle(href)` load single files once, another origin's included.
 - **Transactional groups.** A feature is loaded only when every script loaded. When one fails, the attempt's own stylesheets leave the document (unless another feature wants them), the failed tag is removed, no hook runs, and a retry fetches only what is missing. A script that ran is never fetched or run again. A missing stylesheet never blocks: it waits at most 4 s.
 - **Route scopes.** `nextRoute()` starts a generation (`gen()`, `isCurrent(gen)`) and ends the previous route's scope. `scope()` owns `interval`, `timeout`, `listen`, `observe`, `onDispose`, `fetch` (its `signal` aborts when the route ends) and `child()` scopes for one component. Anything registered on an ended scope is refused and counted, never left running (`debug: true` also warns).
-- **Prefetch.** `prefetch(name)` and `prefetchRoute(path)` download without running (`link rel=prefetch`). Hover, focus and touch on in-site links prefetch their route. They skip Save-Data, 2g and devices under 2 GB of memory, and stop at the budget: a count, and bytes where `sizes` are known.
+- **Prefetch.** `prefetch(name)` and `prefetchRoute(path)` download without running (`link rel=prefetch`). Hover, focus and touch on in-site links prefetch their route. They skip Save-Data (and Data: Saver; Data: Full lifts Save-Data), 2g and devices under 2 GB of memory, and stop at the budget: a count, and bytes where `sizes` are known.
 - **Diagnostics.** `diagnostics()` lists loaded, loading and failed features, failed and rolled-back assets, duplicate tags in the document, late registrations, what the current scope holds and the prefetch budget spent. `leaks()` returns the problems as sentences, or `[]`. Browser smoke tests can compare them across navigations.
 - **Ready (next release).** A feature may name `ready`, a global its scripts define (`ready: 'loadHome'`). A tag the server sent counts as loaded even when it failed, so when `ready` is still missing after the scripts "loaded", they are fetched once more; still missing fails the feature (`feature.not_ready`) and the route shows its retry box instead of rendering against a missing script (12-11, Live's "loadHome is not defined").
 - **Also:** `installStubs()` (global functions that load their feature, then call the real one, for inline handlers) and `showRouteError(pageId, err, retry)` (a retry box built from DOM nodes).
@@ -1489,7 +1554,7 @@ vendored or rsynced from Network.
 ## Depends on
 
 - runtime dependencies in `package.json`: `acorn`, `clean-css`, `htmlparser2`, `jsonwebtoken`, `linkedom`, `saxes`, `structured-headers`, and `terser`
-- OpenVibe.Contracts (the release manifest contract; `openvibe-contracts` v0.522.0 is a devDependency
+- OpenVibe.Contracts (the release manifest contract; `openvibe-contracts` v0.525.0 is a devDependency
   the tests validate against)
 - in the browser, at run time: OpenVibe.Network (sessions, notifications and realtime tickets, the
   changelog feed) and OpenVibe.Events (the realtime stream for the notification bell)
@@ -1541,8 +1606,8 @@ Part of the [OpenVibe network](https://openvibe.network). Built in the open by [
 The Locker browser core, the arrange core and the Find core are generated from the pinned SDK release (`node scripts/build-locker-core.js`, `node scripts/build-arrange-core.js`, `node scripts/build-find-core.js`); a pin bump runs them (package.json `pinBump`), and by hand you run all three and commit the result.
 
 <!-- versions:start -->
-- openvibe-contracts: v0.522.0
-- openvibe-sdk: v0.266.0
+- openvibe-contracts: v0.525.0
+- openvibe-sdk: v0.273.0
 <!-- versions:end -->
 
 ### Optional test-result reuse

@@ -64,10 +64,10 @@ const KEY = { ArrowLeft: 37, ArrowRight: 39, End: 35 };
 
 (async () => {
     await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
-    const browser = await h.launch({ tmpDir: fs.mkdtempSync(path.join(os.tmpdir(), 'ovtl-')) });
+    const browser = await h.launch({ tmpDir: fs.mkdtempSync(path.join(os.tmpdir(), 'ovtl-')), args: ['--no-proxy-server', '--disable-background-networking', '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1'] });
     const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     try {
-        const p = await h.openPage(browser, await browser.newContext(), { width: 390, height: 900 });
+        const p = await h.openPage(browser, await browser.newContext(), { width: 390, height: 900, block: ['https://*', 'http://openvibe.*'] });
         await p.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
         await p.goto(`http://127.0.0.1:${server.address().port}/`, { maxMs: 6000 });
         const until = async (expr) => { const end = Date.now() + 6000; while (Date.now() < end) { const v = await p.evaluate(expr); if (v) return v; await wait(40); } return false; };
@@ -103,8 +103,13 @@ const KEY = { ArrowLeft: 37, ArrowRight: 39, End: 35 };
 
         const trackBox = await p.evaluate(`(() => { const r = document.querySelector('.ovtl-track').getBoundingClientRect(); return { x: r.x, y: r.y + r.height / 2, w: r.width }; })()`);
         const xAt = (at) => trackBox.x + ((at - START) / (END - START)) * trackBox.w;
-        const mouse = async (type, x) => p.send('Input.dispatchMouseEvent', { type, x, y: trackBox.y, button: type === 'mouseMoved' ? 'none' : 'left', buttons: type === 'mousePressed' ? 1 : 0, clickCount: type === 'mousePressed' ? 1 : 0 });
-        const drag = async (x1, x2) => { await mouse('mousePressed', x1); for (let i = 1; i <= 4; i++) await mouse('mouseMoved', x1 + (x2 - x1) * (i / 4)); await mouse('mouseReleased', x2); await wait(250); };
+        const mouseEvents = [];
+        const mouse = async (type, x, held = false) => {
+            const event = { type, x, y: trackBox.y, button: type === 'mouseMoved' && !held ? 'none' : 'left', buttons: type === 'mousePressed' || held ? 1 : 0, clickCount: type === 'mousePressed' ? 1 : 0 };
+            mouseEvents.push([type, event.button, event.buttons]);
+            await p.send('Input.dispatchMouseEvent', event);
+        };
+        const drag = async (x1, x2) => { await mouse('mousePressed', x1); for (let i = 1; i <= 4; i++) await mouse('mouseMoved', x1 + (x2 - x1) * (i / 4), true); await mouse('mouseReleased', x2); await wait(250); };
         const lastSeek = () => p.evaluate(`(() => { const s = window.__events.filter((e) => e[0] === 'seek'); return s.length ? s[s.length - 1] : null; })()`);
 
         // Hover shows thumbnail + wall-clock time.
@@ -118,6 +123,11 @@ const KEY = { ArrowLeft: 37, ArrowRight: 39, End: 35 };
 
         // A drag seeks where aimed, within a second.
         await drag(xAt(START + 30 * MIN), xAt(START + 33 * MIN));
+        assert.deepStrictEqual(mouseEvents.splice(0), [
+            ['mouseMoved', 'none', 0], ['mousePressed', 'left', 1],
+            ...Array.from({ length: 4 }, () => ['mouseMoved', 'left', 1]),
+            ['mouseReleased', 'left', 0],
+        ], 'hover is unpressed, four drag moves keep the left button held, then release');
         let seek = await lastSeek();
         assert.ok(Math.abs(seek[1] - (START + 33 * MIN)) <= 1500, `the drag landed where aimed (${new Date(seek[1]).toISOString()} vs +33min)`);
         assert.strictEqual(seek[2], 'scrub');

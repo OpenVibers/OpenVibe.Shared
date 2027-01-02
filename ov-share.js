@@ -177,6 +177,8 @@
         return d.toLocaleDateString(undefined, o);
     }
     function hue(s) { let h = 0; for (const c of String(s || '?')) h = (h * 31 + c.codePointAt(0)) % 360; return h; }
+    // Item 124: a person without a picture wears their name's drawing where the page has faces 'names' (navbar.js OV.face).
+    const face = (box, p, broken) => root && root.OV && typeof root.OV.face === 'function' && root.OV.face(box, p, 0, broken);
     function avatar(p) {
         const s = el('span', 'ov-share-av', { 'aria-hidden': 'true' });
         const initial = (nameOf(p).trim()[0] || '?').toUpperCase();
@@ -184,9 +186,9 @@
         const url = p && p.avatar_url;
         if (url && /^(https:\/\/|\/(?!\/))/.test(url)) {
             const img = el('img', null, { src: url, alt: '', loading: 'lazy', decoding: 'async', referrerpolicy: 'no-referrer' });
-            img.addEventListener('error', () => { img.remove(); s.textContent = initial; }, { once: true });
+            img.addEventListener('error', () => { img.remove(); s.textContent = initial; face(s, p, true); }, { once: true });
             s.appendChild(img);
-        } else s.textContent = initial;
+        } else { s.textContent = initial; face(s, p, false); }
         return s;
     }
 

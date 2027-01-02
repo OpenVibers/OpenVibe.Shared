@@ -1,7 +1,7 @@
 'use strict';
 // Animated names move while somebody looks at them (12-28: in a chat dozens of name effects repainted 60 times a second).
 // In a real headless Chrome, at 390 and 1280 px, a chat of 60 names wearing every effect (items.css's name-fx-*, the warp
-// hat, the old card's rainbow):
+// hat, the old card's rainbow and glitch):
 //   - without name-motion.js every one stands still on its frame, and nothing runs;
 //   - with it, nothing moves until somebody is there; then the newest twelve on the screen move, starting from the frame
 //     they stood on, and the name under the pointer moves as well;
@@ -27,8 +27,8 @@ if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('name-
 const ROOT = path.join(__dirname, '..');
 const FX = ['rainbow', 'golden', 'neon', 'fire', 'ice', 'galaxy', 'glitch', 'hologram', 'toxic', 'blood', 'divine', 'shadow', 'void', 'vegas', 'twofat'];
 const row = (i) => {
-    const k = i % (FX.length + 1);
-    const name = k === FX.length ? `<b class="openvibe-name-fx-rainbow">Old card ${i}</b>` : `<a href="#n${i}" class="ov-fx name-fx-${FX[k]}">Name ${i}</a>`;
+    const k = i % (FX.length + 2);
+    const name = k === FX.length ? `<b class="openvibe-name-fx-rainbow">Old card ${i}</b>` : k === FX.length + 1 ? `<b class="openvibe-name-fx-glitch">Old glitch ${i}</b>` : `<a href="#n${i}" class="ov-fx name-fx-${FX[k]}">Name ${i}</a>`;
     return `<p class="row">${i % 4 === 0 ? '<span class="ov-hat ov-hat-warp" aria-hidden="true">🎩</span>' : ''}${name}<span>: hello</span></p>`;
 };
 const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Names</title><link rel="icon" href="data:,">
@@ -43,7 +43,7 @@ const IO = IntersectionObserver, MO = MutationObserver, add = EventTarget.protot
 window.IntersectionObserver = class extends IO { constructor(cb, o) { super((...a) => { made.reports++; return cb(...a); }, o); made.io++; } };
 window.MutationObserver = class extends MO { constructor(...a) { super(...a); made.mo++; } };
 EventTarget.prototype.addEventListener = function (type, fn, o) { if (window.counting) made.listeners.add(fn); return add.call(this, type, fn, o); };
-const OURS = /^(nameFx|ovHatWarp$|openvibe-rainbow$)/;
+const OURS = /^(nameFx|ovHatWarp$|openvibe-rainbow$|openvibe-glitch$)/;
 const runs = (el) => el.getAnimations({ subtree: true }).filter((a) => OURS.test(a.animationName));
 window.rows = () => [...document.querySelectorAll('.row')];
 window.moving = () => rows().filter((r) => runs(r).some((a) => a.playState === 'running')).map((r) => r.querySelector('a, b').textContent);
@@ -71,6 +71,14 @@ const PAGES = {
     '/embed': pageWith(`<script>(function () { const html = document.documentElement, q = matchMedia('(prefers-reduced-motion: reduce)'); const apply = () => { if (q.matches) html.setAttribute('data-ov-motion', 'off'); else html.removeAttribute('data-ov-motion'); }; apply(); q.addEventListener('change', apply); })();</script>`),
 };
 
+// The legacy glitch is the only effect here. A page without a navbar must still discover it.
+for (const theme of ['light', 'dark']) {
+    PAGES['/glitch-' + theme] = pageWith(
+        `<style>html body{background:${theme === 'light' ? '#fff' : '#101820'};color:${theme === 'light' ? '#222' : '#eee'}} .row a{display:inline-flex;align-items:center;min-width:44px;min-height:44px;color:inherit}</style>`,
+        '<script src="/shared/items.js" defer></script>')
+        .replace(/<main id="chat">[\s\S]*?<\/main>/, '<main id="chat"><p class="row"><a href="#name" id="name" class="openvibe-name-fx-glitch">Example</a></p></main>');
+}
+
 const server = http.createServer((req, res) => {
     if (serveCss(req, res)) return;
     const u = req.url.split('?')[0];
@@ -82,7 +90,7 @@ const server = http.createServer((req, res) => {
 (async () => {
     await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
     const base = `http://127.0.0.1:${server.address().port}`;
-    const browser = await h.launch({ tmpDir: fs.mkdtempSync(path.join(os.tmpdir(), 'ov-name-motion-')) });
+    const browser = await h.launch({ tmpDir: fs.mkdtempSync(path.join(os.tmpdir(), 'ov-name-motion-')), args: ['--no-proxy-server', '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1'] });
     try {
         for (const width of [390, 1280]) {
             const label = `${width}px`;
@@ -265,6 +273,36 @@ const server = http.createServer((req, res) => {
                     assert.equal(await ev(`document.documentElement.getAttribute('data-ov-motion')`), 'off', 'embed: the page set Off');
                     assert.equal(await ev(`dispatchEvent(new MouseEvent('mousemove')), anyRunning()`), 0, 'embed: Off from the device stops every name while somebody is still there');
                 }, { timeout: 2000 });
+            } finally { await p.close(); }
+        }
+        // Old glitch alone: actual touch at phone width, Tab focus at desktop, both themes.
+        for (const width of [390, 1280]) for (const theme of ['light', 'dark']) {
+            const label = `legacy glitch ${width} ${theme}`;
+            const p = await h.openPage(browser, await browser.newContext(), { width, height: 844 });
+            const ev = (js) => p.evaluate(js);
+            try {
+                await p.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
+                await p.goto(base + '/glitch-' + theme);
+                await h.eventually(async () => assert.equal(await ev('window.__ovNameMotion === true'), true, label + ': sole effect loads its helper'));
+                // Navigation can deliver the browser's initial pointer event on a freshly loaded page.
+                await p.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: width - 4, y: 4 });
+                await h.eventually(async () => assert.equal(await ev('anyRunning()'), 0, label + ': still after the initial activity window expires'), { timeout: 8000, every: 100 });
+                assert.equal(await ev('getComputedStyle(document.body).backgroundColor'), theme === 'light' ? 'rgb(255, 255, 255)' : 'rgb(16, 24, 32)', label + ': theme');
+                assert.equal(await ev('document.documentElement.scrollWidth <= innerWidth'), true, label + ': no sideways scroll');
+                assert.equal(await ev('document.getElementById("name").getBoundingClientRect().height >= 44'), true, label + ': touch target');
+                if (width === 390) {
+                    await p.send('Emulation.setTouchEmulationEnabled', { enabled: true });
+                    await p.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 30, y: 22 }] });
+                    await p.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+                } else {
+                    await p.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
+                    await p.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
+                    assert.equal(await ev('document.activeElement.id'), 'name', label + ': keyboard focus');
+                }
+                await h.eventually(async () => assert.equal(await ev('anyRunning()'), 1, label + ': touch or key wakes it'));
+                await ev('document.documentElement.setAttribute("data-ov-motion","off"); dispatchEvent(new Event("ov:display")); 1');
+                assert.equal(await ev('anyRunning()'), 0, label + ': Off stops it');
+                console.log(label + ': touch or keyboard wakes it, Off stops it');
             } finally { await p.close(); }
         }
         console.log('name-motion-chrome: animated names move only on the screen while somebody is there, the newest twelve, and rest on their frame, at 390 and 1280 px; a focused name off the screen and a sign at the deadline rest too; Calm keeps 0.6 beside theme-loader, an OBS chat moves its newest names, and Off from the device stops them at once');

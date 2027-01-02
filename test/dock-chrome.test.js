@@ -488,7 +488,7 @@ const NO_FLOATING = "!document.querySelector('#ovdk-pill, .ovdk-pill') && [...do
                 const acks = readAcks.filter((a) => a.conv === '11' && a.body && Array.isArray(a.body.message_ids) && a.body.message_ids.includes(101));
                 assert.ok(acks.length >= 2 && acks[0].ok === false && acks[acks.length - 1].ok === true && acks[acks.length - 1].body.message_ids.includes(102), 'the failed ack\'s ids are retried until accepted: ' + JSON.stringify(readAcks));
             });
-            await eventually(async () => assert.ok(puts.some((b) => b.chat === '11'), `the open chat is the Dock's state (${JSON.stringify(puts)})`));
+            assert.ok(!puts.some((b) => b.chat), `the open chat is not kept on the account: the next visit starts at the list (${JSON.stringify(puts)})`);
             await p.evaluate("document.querySelector('.ovdk-back').click()");
             await until(p, "document.querySelectorAll('.ovdk .ovdk-chat').length === 2", 'back to the list');
             await p.close();
@@ -708,7 +708,8 @@ const NO_FLOATING = "!document.querySelector('#ovdk-pill, .ovdk-pill') && [...do
             const readsBeforeSend = runsReads;
             await p.evaluate("(() => { const t = document.querySelector('.ovs-door-host .ovse-compose textarea'); t.value = 'Remind me to stretch every 2 hours'; t.dispatchEvent(new Event('input', { bubbles: true })); const f = t.closest('form'); if (f.requestSubmit) f.requestSubmit(); else f.dispatchEvent(new Event('submit', { cancelable: true })); return 1; })()");
             await until(p, "!!document.querySelector('.ovs-door-host .ovse-thread .ovse-me')", 'my words at once');
-            assert.strictEqual(asked[0].message, 'Remind me to stretch every 2 hours');
+            // My words stand there before the request has reached the server (12-31: read too early on a busy machine).
+            await eventually(async () => assert.strictEqual(asked[0]?.message, 'Remind me to stretch every 2 hours'));
             assert.strictEqual(asked[0].kind, null, 'no kind: the Frame places the words');
             const answer = await until(p, "(() => { const m = document.querySelector('.ovs-door-host .ovse-say'); return m ? m.innerText : null; })()", 'the answer in place');
             assert.match(answer, /Reminder set: Stretch, every 2 hours/);

@@ -73,6 +73,7 @@
     // END username helpers
     const NAME = /^[A-Za-z0-9_]{3,24}$/;
     const MEDIA_ID = /^[A-Za-z0-9_-]{1,80}$/;
+    const BADGE_ID_CUT = 64; // the length Network has cut Quest badge ids to; see the badge list below
     const RARITY = ['common', 'uncommon', 'rare', 'epic', 'legendary'];
     const SAFE_HOST = /^(?:[a-z0-9-]+\.)*(?:openvibe\.[a-z]+|openre\.stream)$/;
     const api = () => String((root.OpenVibeProfilePanelConfig && root.OpenVibeProfilePanelConfig.api) || 'https://openvibe.network').replace(/\/+$/, '');
@@ -233,7 +234,20 @@
         if ((p.badges || []).length) {
             const s = section('Badges', 'ovpp-badges');
             const ul = el('ul', 'ovpp-chips');
-            p.badges.slice(0, 8).forEach((b) => ul.appendChild(el('li', 'ovpp-chip ovpp-badge', `\u{1F3C5} ${b.name}`)));
+            p.badges.slice(0, 8).forEach((b) => {
+                const li = el('li', 'ovpp-chip ovpp-badge');
+                li.appendChild(el('span', 'ovpp-badge-name', `\u{1F3C5} ${b.name}`));
+                // This is the badge's public number, not the person's profile or a new impression.
+                // Network has cut badge ids to 64 characters (profile/public.js badgesOf), while Quest's app badges
+                // run to 80 (app.<key>.<slug>). A 64-character id may be such a cut: two badges would share
+                // one wrong count, so that id shows its name only. Any other id up to 200 is asked for in full.
+                if (typeof b.id === 'string' && b.id.trim() && b.id.length <= 200 && b.id.length !== BADGE_ID_CUT) {
+                    const count = el('span', 'ovpp-badge-views is-static');
+                    count.setAttribute('data-ov-view-count', `quest:badge:${b.id}`);
+                    li.appendChild(count);
+                }
+                ul.appendChild(li);
+            });
             s.appendChild(ul);
             card.appendChild(s);
         }

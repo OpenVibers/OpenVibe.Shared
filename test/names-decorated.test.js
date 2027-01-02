@@ -103,7 +103,7 @@ function load(drawn = false) {
         cookie: '', title: 'T', readyState: 'complete', visibilityState: 'visible', documentElement: html, body: stubElement('body'),
         head: { appendChild(n) { if (String(n.tagName).toLowerCase() === 'script') scripts.push(n); else links.push(n); return n; } },
         getElementById: () => null,
-        querySelector: (sel) => (sel === 'link[data-ov-items-css]' ? (links[0] || null) : drawn && /\.ov-fx\b/.test(sel) ? {} : null),
+        querySelector: (sel) => (sel === 'link[data-ov-items-css]' ? (links[0] || null) : drawn && (drawn === 'glitch' ? /\.openvibe-name-fx-glitch\b/.test(sel) : /\.ov-fx\b/.test(sel)) ? {} : null),
         querySelectorAll: () => [],
         createElement: (tag) => stubElement(tag),
         addEventListener(type, fn) { listeners.push([type, fn]); },
@@ -168,6 +168,17 @@ const scope = (withSubject) => ({
         assert.strictEqual(scripts.filter((s) => /items\.js/.test(s.src)).length, 0, 'items.js is not loaded again');
     }
 
+    // A mention with no name beside it (usernames.js: <a data-ov-mention="usr_…">, no address): items.js gives it its
+    // person's current handle, so a scope holding only a mention is read too; otherwise it would stay words for good.
+    {
+        const { navbar } = load();
+        const seen = [];
+        global.OpenVibeItems = { decorate: (s) => { seen.push(s); return 0; } };
+        const mentionOnly = { querySelector: (sel) => (/\[data-ov-mention\]/.test(sel) ? {} : null), querySelectorAll: () => [] };
+        navbar.names(mentionOnly);
+        assert.deepStrictEqual(seen, [mentionOnly], 'a scope with only a mention is given to items.js');
+    }
+
     // The one call every renderer makes: OV.names(scope) — the same thing, under its short name.
     {
         const { navbar } = load();
@@ -199,6 +210,8 @@ const scope = (withSubject) => ({
         assert.strictEqual(motion(), 0, 'a page without an animated name does not load name-motion.js');
         start[1]({ animationName: 'ovkShimmer' });
         assert.strictEqual(motion(), 0, 'another animation does not load it');
+        start[1]({ animationName: 'openvibe-glitch' });
+        assert.strictEqual(motion(), 1, 'the legacy glitch start alone loads the helper');
         start[1]({ animationName: 'nameFxRainbow' });
         start[1]({ animationName: 'ovHatWarp' });
         assert.strictEqual(motion(), 1, 'the first animated name loads it, once');
@@ -223,7 +236,7 @@ const scope = (withSubject) => ({
                 head: { appendChild: (n) => scripts.push(n) },
                 addEventListener: (type, fn) => listeners.push([type, fn]),
                 removeEventListener: (type, fn) => { const i = listeners.findIndex((l) => l[0] === type && l[1] === fn); if (i >= 0) listeners.splice(i, 1); },
-                querySelector: (sel) => (drawn && /\.ov-fx\b/.test(sel) ? {} : null),
+                querySelector: (sel) => (drawn && (drawn === 'glitch' ? /\.openvibe-name-fx-glitch\b/.test(sel) : /\.ov-fx\b/.test(sel)) ? {} : null),
                 querySelectorAll: () => [],
             };
             const win = { document: doc };
@@ -238,11 +251,15 @@ const scope = (withSubject) => ({
         assert.strictEqual(motion(r).length, 0, 'items.js alone loads nothing');
         start[1]({ animationName: 'ovkShimmer' });
         assert.strictEqual(motion(r).length, 0, 'another animation does not load it');
+        start[1]({ animationName: 'openvibe-glitch' });
+        assert.strictEqual(motion(r).length, 1, 'the legacy glitch start alone loads the helper beside items.js');
         start[1]({ animationName: 'nameFxGolden' });
         start[1]({ animationName: 'ovHatWarp' });
         assert.deepStrictEqual(motion(r).map((s) => s.src.replace(/\?v=[0-9a-f]{12}$/, '?v=HASH')), ['https://live.example/shared/name-motion.js?v=HASH'], 'the first animated name loads it from beside items.js, once');
         assert.ok(!r.listeners.includes(start) && r.win.__ovNameMotionAsked === true, 'items.js stops listening and says it asked');
         assert.strictEqual(motion(items({ drawn: true })).length, 1, 'a name drawn before items.js loads it too');
+        assert.strictEqual(motion(items({ drawn: 'glitch' })).length, 1, 'a legacy glitch alone drawn before items.js loads it');
+        assert.strictEqual(load('glitch').scripts.filter((s) => /name-motion\.js/.test(s.src)).length, 1, 'a legacy glitch alone drawn before the navbar loads it');
         const later = items({ drawn: true, loading: true });
         assert.strictEqual(motion(later).length, 0, 'items.js in the head waits for the page');
         later.listeners.find(([type]) => type === 'DOMContentLoaded')[1]();

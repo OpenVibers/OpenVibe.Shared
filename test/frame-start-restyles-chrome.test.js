@@ -32,6 +32,8 @@ if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('frame
 // 6 a start, 50 and 51 in all. Then ov-mark.js reads its stylesheet in the read phase, bottom.js reads the page's room there
 // and writes it in the write phase, and a class on <html> no longer restyles the page: 2 to 5 a start, 44 and 46 in all.
 // What is left: the page's own first styles (the frame, and the footer's first read), and the navbar fitting its links.
+// 01-01, CI at 0982eb54: 51, as the bar's face (item 124) read img.width at start, one more for each member; it reads its
+// width attribute now.
 const EACH = 6, ALL = 50;
 const ROOT = path.join(__dirname, '..');
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -53,6 +55,14 @@ ${q.theme === 'season' ? '<link rel="stylesheet" href="/shared/theme-season.css"
   { const P = CSSStyleDeclaration.prototype, set = P.setProperty, del = P.removeProperty, ra = Element.prototype.removeAttribute;
     P.setProperty = function (k, v, p) { if (this === document.documentElement.style && /^(--(bg|text|accent|border)-|background$|color$|color-scheme$)/.test(k)) __writes.push('set ' + k); return set.call(this, k, v, p); };
     Element.prototype.removeAttribute = function (k) { if (this === document.documentElement && !this.hasAttribute(k)) __writes.push('remove absent ' + k); return ra.call(this, k); }; }
+  // 01-01: the bar measured its own face (img.width) while it started, a whole-page restyle more for every member. (The
+  // idle keyboard scan reads every box's clientWidth, faces too, reading only: not counted here.)
+  window.__measured = [];
+  for (const [proto, k] of [[HTMLImageElement.prototype, 'width'], [HTMLElement.prototype, 'offsetWidth']]) {
+    const d = Object.getOwnPropertyDescriptor(proto, k);
+    Object.defineProperty(proto, k, { ...d, get() { if (this.hasAttribute('data-ov-who')) __measured.push(k); return d.get.call(this); } });
+  }
+  { const r = Element.prototype.getBoundingClientRect; Element.prototype.getBoundingClientRect = function () { if (this.hasAttribute('data-ov-who')) __measured.push('getBoundingClientRect'); return r.call(this); }; }
   window.__shift = 0;
   new PerformanceObserver((l) => { for (const e of l.getEntries()) if (!e.hadRecentInput) __shift += e.value; }).observe({ type: 'layout-shift', buffered: true });
 </script>
@@ -119,7 +129,7 @@ const who = (e) => ((e.args.beginData && e.args.beginData.stackTrace) || []).sli
             try {
                 await p.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme === 'light' ? 'light' : 'dark' }] });
                 const events = await traced(p, `${base}/page?theme=${theme}&who=${whom}`, 3500);
-                const v = await p.evaluate(`({ n: document.getElementsByTagName('*').length, writes: __writes, shift: __shift, painted: __painted,
+                const v = await p.evaluate(`({ n: document.getElementsByTagName('*').length, writes: __writes, measured: __measured, faces: document.querySelectorAll('[data-ov-who]').length, shift: __shift, painted: __painted,
                     bg: getComputedStyle(document.documentElement).getPropertyValue('--bg-primary').trim(), wide: document.documentElement.scrollWidth > innerWidth,
                     nav: !!document.querySelector('.openvibe-navbar'), foot: !!document.querySelector('#ov-footer a'), bar: !!document.querySelector('.ovnav-appbar') })`);
                 const big = events.filter((e) => (e.args.elementCount || 0) > v.n / 2);
@@ -129,6 +139,8 @@ const who = (e) => ((e.args.beginData && e.args.beginData.stackTrace) || []).sli
                 assert.ok(v.nav && v.foot && v.bar, `${label}: the navbar, the footer and the app bar are drawn`);
                 assert.ok(big.length <= EACH, `${label}: at most ${EACH} restyles of more than half the page while it starts (${big.length}):\n  ${big.map((e) => `${e.args.elementCount} ${who(e)}`).join('\n  ')}`);
                 assert.ok(!v.wide, `${label}: no sideways scroll`);
+                if (whom === 'member') assert.ok(v.faces > 0, `${label}: the bar draws the member's face (data-ov-who)`);
+                assert.deepEqual(v.measured, [], `${label}: the bar does not measure its faces while the page starts (each read restyles the page)`);
                 for (const el of ['documentElement', 'body']) {
                     const n = await restyledBy(p, `document.${el}.classList.toggle('ov-probe-class')`);
                     assert.ok(n < 50, `${label}: a class written on <${el === 'body' ? 'body' : 'html'}> restyles ${n} of ${v.n} elements (at most 50)`);

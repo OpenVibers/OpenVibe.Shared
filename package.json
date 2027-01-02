@@ -1,6 +1,6 @@
 {
   "name": "openvibe-shared",
-  "version": "4.592.0",
+  "version": "4.602.0",
   "description": "Shared navbar, footer, themes, icons, legal pages, SEO, auth and analytics for every OpenVibe site",
   "main": "index.js",
   "bin": {
@@ -87,6 +87,8 @@
     "./connectors.css": "./ov-connectors.css",
     "./ov-connectors": "./ov-connectors.js",
     "./ov-connectors.css": "./ov-connectors.css",
+    "./ov-flow": "./ov-flow.js",
+    "./ov-flow.css": "./ov-flow.css",
     "./agent": "./ov-agent.js",
     "./tabs": "./ov-tabs.js",
     "./save": "./ov-save.js",
@@ -141,6 +143,7 @@
     "./ov-labels": "./ov-labels.js",
     "./ov-related": "./ov-related.js",
     "./ov-termcard": "./ov-termcard.js",
+    "./live-mode": "./live-mode.js",
     "./ov-look": "./ov-look.js",
     "./ov-fold": "./ov-fold.js",
     "./ov-fold-first": "./ov-fold-first.js",
@@ -204,6 +207,10 @@
     "./ui": "./ui.js",
     "./url-resolver": "./url-resolver.js",
     "./usernames": "./usernames.js",
+    "./names": "./names.js",
+    "./name-art": "./name-art.js",
+    "./faces": "./faces.js",
+    "./name-cards": "./name-cards.js",
     "./ov-user": "./ov-user.js",
     "./user-card": "./user-card.js",
     "./web-runtime": "./web-runtime.js",
@@ -323,8 +330,8 @@
   "devDependencies": {
     "@electric-sql/pglite": "^0.5.8",
     "express": "^4.22.3",
-    "openvibe-contracts": "https://git.openvibe.codes/api/v1/repos/openvibers/openvibe.contracts/archive/v0.522.0.tar.gz",
-    "openvibe-sdk": "https://git.openvibe.codes/api/v1/repos/openvibers/openvibe.sdk/archive/v0.266.0.tar.gz"
+    "openvibe-contracts": "https://git.openvibe.codes/api/v1/repos/openvibers/openvibe.contracts/archive/v0.525.0.tar.gz",
+    "openvibe-sdk": "https://git.openvibe.codes/api/v1/repos/openvibers/openvibe.sdk/archive/v0.273.0.tar.gz"
   },
   "pinBump": {
     "openvibe-sdk": [

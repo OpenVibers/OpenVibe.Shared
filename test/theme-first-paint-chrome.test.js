@@ -2,8 +2,8 @@
 // The first thing painted is already in the right colours (12-29: openvibe.live, .network and .tools painted the default
 // blue, rgb(10,15,28) and #3b82f6, and turned teal one to two seconds later, when the deferred theme-loader.js found the
 // season; a chosen theme the same, a second late). In real headless Chrome, processor 4x slower, theme-loader.js held back
-// so the first frame shows only what the stylesheets and theme-first.js give, on a page with its own head (the two lines of
-// docs/first-paint.md) and on shell.page()'s:
+// until the first frame has been read, so that frame shows only what the stylesheets and theme-first.js give, on a page
+// with its own head (the two lines of docs/first-paint.md) and on shell.page()'s:
 //   - the first frame (the pixel, and --accent and the canvas in the frame's own callback) is right for: no theme in season,
 //     no theme out of season, a chosen dark theme, a chosen light theme, a custom theme, seasons off, a larger text with
 //     OLED, and the first day after a season with yesterday's page and stylesheet;
@@ -26,7 +26,6 @@ const { KEYS } = require('../look-boot');   // theme-loader.js's own token names
 
 if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('theme-first-paint-chrome: skipped (no Chrome; set CHROME_BIN)'); process.exit(0); }
 
-const HOLD = 900;   // theme-loader.js answers this late: the first frame cannot be its work
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const at = (y, m, d, hh = 12, mm = 0, ss = 0) => new Date(y, m - 1, d, hh, mm, ss);
 const rgb = (c) => `rgb(${[1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)).join(', ')})`;
@@ -75,13 +74,22 @@ function pixel(b64) {
 }
 
 let serverNow = new Date(), page = '', hold = false, visits = 0;
+// A held theme-loader.js answers only once the test has read the first frame, however long that frame takes on a busy
+// machine: the first frame cannot be its work.
+const holding = [];
+const letGo = () => { hold = false; for (const next of holding.splice(0)) next(); };
 const app = express();
-app.get('/shared/theme-loader.js', (req, res, next) => (hold ? setTimeout(next, HOLD) : next()));
+app.get('/shared/theme-loader.js', (req, res, next) => (hold ? holding.push(next) : next()));
 app.use('/shared', serve.handler({ now: () => serverNow }));
 app.get('/page', (req, res) => res.type('html').set('Cache-Control', 'no-store').send(page));
 const server = http.createServer(app);
 
-const until = (p, expr, what) => h.eventually(async () => { if (!(await p.evaluate(expr))) throw new Error(`${what}: not yet`); }, { timeout: 8000 });
+// Once the page has loaded, two rounds of a frame and a task: theme-loader.js's own late work (its frame for the browser's
+// UI, the kept look it writes a task later) is done, however slow the machine.
+const SETTLED = `new Promise((ok) => { const round = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
+    const done = () => round().then(round).then(() => ok(true));
+    if (document.readyState === 'complete') done(); else addEventListener('load', done, { once: true }); })`;
+const until = (p, expr, what) => h.eventually(async () => { if (!(await p.evaluate(expr))) throw new Error(`${what}: not yet`); }, { timeout: 30000 });
 async function visit(p, base, { now, html, held = false }) {
     const { identifier } = await p.send('Page.addScriptToEvaluateOnNewDocument', { source: PROBE(now.getTime()) });
     // A new address each visit: the held loader is never one the browser kept.
@@ -93,11 +101,12 @@ async function visit(p, base, { now, html, held = false }) {
         const { height } = await p.evaluate('({ height: innerHeight })');
         const shot = await p.send('Page.captureScreenshot', { format: 'png', clip: { x: 3, y: height - 3, width: 1, height: 1, scale: 1 } });
         first.pixel = pixel(shot.data);
+        letGo();
         await until(p, '!!window.OpenVibeThemeLoader', 'theme-loader.js');
-        await wait(700);   // its frame, the browser's UI, the kept look
+        await p.evaluate(SETTLED, 30000);   // its frame, the browser's UI, the kept look
         const after = await p.evaluate(`({ writes: __writes, shift: __shift, accent: getComputedStyle(document.documentElement).getPropertyValue('--accent').trim(), bg: getComputedStyle(document.documentElement).backgroundColor, wide: document.documentElement.scrollWidth > innerWidth })`);
         return { first, after };
-    } finally { await p.send('Page.removeScriptToEvaluateOnNewDocument', { identifier }); hold = false; }
+    } finally { await p.send('Page.removeScriptToEvaluateOnNewDocument', { identifier }); letGo(); }
 }
 
 const FROST = { accent: '#2dd4bf', bg: rgb('#08111b') }, VIBE = { accent: '#3b82f6', bg: rgb('#0a0f1c') };
@@ -130,7 +139,7 @@ const CASES = [
                 const html = ownPage(c.day);
                 // The visit before: what the person chose, then theme-loader.js keeps the look (ov_paint).
                 await p.send('Page.navigate', { url: `${base}/shared/theme-season.css` });
-                await wait(200);
+                await until(p, "location.pathname === '/shared/theme-season.css' && document.readyState === 'complete'", 'the site\'s origin');
                 await p.evaluate(`localStorage.clear(); ${Object.entries(c.store || {}).map(([k, v]) => `localStorage.setItem(${JSON.stringify(k)}, ${JSON.stringify(JSON.stringify(v))});`).join(' ')} true`);
                 await visit(p, base, { now: c.day, html });
                 if (c.next) await wait(c.next.getTime() - c.day.getTime() > 0 ? 2300 : 0);   // yesterday's sheet, max-age=2, runs out

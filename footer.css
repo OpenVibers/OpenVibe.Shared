@@ -277,7 +277,9 @@ html[data-ov-motion=reduced] .ovf-network-pulse .ovf-who::details-content{transi
 @media(min-width:561px){.ovf[data-ov-fold]{--ov-fold-guess:1330px}}
 @media(min-width:561px) and (pointer:fine){.ovf[data-ov-fold]{--ov-fold-guess:1070px}}
 @media(min-width:1100px){.ovf[data-ov-fold]{--ov-fold-guess:620px}}
-@media(min-width:1200px){.ovf[data-ov-fold]{--ov-fold-guess:520px}}
+/* 12-31: the measured 1280 desktop footer was 454–515px; centre the first guess, retaining the touch height. */
+@media(min-width:1200px){.ovf[data-ov-fold]{--ov-fold-guess:485px}}
+@media(min-width:1200px) and (pointer:coarse){.ovf[data-ov-fold]{--ov-fold-guess:520px}}
 
 /* The server prints the stylesheet immediately before the footer. In ordinary
    document flow its otherwise empty box can absorb the free height above the

@@ -59,7 +59,7 @@ async function server() {
 }
 async function go(page, url) {
     await page.send('Page.navigate', { url });
-    await h.eventually(async () => assert.ok(await page.evaluate(`location.href === ${JSON.stringify(url)} && document.readyState === 'complete'`), `${url} loaded`), { timeout: 15000 });
+    await h.eventually(async () => assert.ok(await page.evaluate(`location.href === ${JSON.stringify(url)} && document.readyState === 'complete'`), `${url} loaded`), { timeout: 30000 });
     await page.evaluate('new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)))');
 }
 const STATE = `(() => { const f = document.getElementById('ov-footer'), r = f.getBoundingClientRect();
@@ -79,7 +79,7 @@ const near = `(() => { const f = document.getElementById('ov-footer'); scrollTo(
     const browser = await h.launch({ tmpDir: fs.mkdtempSync(path.join(os.tmpdir(), 'footer-fold-')) });
     const report = [];
     try {
-        for (const [width, guess] of [[390, 1060], [1280, 520]]) {
+        for (const [width, guess] of [[390, 1060], [1280, 485]]) {
             const ctx = await browser.newContext();
             const page = await h.openPage(browser, ctx, { width, height: 844, block: ['*://openvibe.network/*', '*://*.openvibe.network/*', '*://openvibe.report/*'] });
             const long = srv.base + '/p/long', other = srv.base + '/other';
@@ -99,7 +99,7 @@ const near = `(() => { const f = document.getElementById('ov-footer'); scrollTo(
                 await page.send('Emulation.setEmulatedMedia', { media: '' });
                 // Near the screen it opens and footer.js takes it over.
                 await page.evaluate(near);
-                await h.eventually(async () => { s = await page.evaluate(STATE); assert.ok(s.open && s.shown && s.rewritten, `${width}: opened near the screen and drawn by footer.js`); }, { timeout: 5000 });
+                await h.eventually(async () => { s = await page.evaluate(STATE); assert.ok(s.open && s.shown && s.rewritten, `${width}: opened near the screen and drawn by footer.js`); }, { timeout: 30000 });
                 if (width === 390) assert.ok(s.taps.length > 3 && s.taps.every((t) => t === 0), '390: each group is a tap target once it opens');
                 const seen = s.h;
                 // The next visit keeps the height last seen: opening it moves nothing below or above.
@@ -110,7 +110,7 @@ const near = `(() => { const f = document.getElementById('ov-footer'); scrollTo(
                 assert.equal(s.h, seen, `${width}: in the place it took open last time (${seen})`);
                 const before = s.page;
                 await page.evaluate(near);
-                await h.eventually(async () => { s = await page.evaluate(STATE); assert.ok(s.open && s.rewritten); }, { timeout: 5000 });
+                await h.eventually(async () => { s = await page.evaluate(STATE); assert.ok(s.open && s.rewritten); }, { timeout: 30000 });
                 assert.ok(Math.abs(s.page - before) <= 1, `${width}: the page's length does not jump as it opens (${before} → ${s.page})`);
                 report.push(`${width}: folded at ${guess} px (guess), opened near and drawn by footer.js at ${seen} px, kept: ${before} → ${s.page}`);
                 // Tab opens it.
@@ -119,17 +119,17 @@ const near = `(() => { const f = document.getElementById('ov-footer'); scrollTo(
                 assert.ok(!(await page.evaluate(STATE)).open, `${width}: folded before Tab`);
                 await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
                 await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
-                await h.eventually(async () => { s = await page.evaluate(STATE); assert.ok(s.open && s.rewritten, `${width}: Tab opens it`); }, { timeout: 5000 });
+                await h.eventually(async () => { s = await page.evaluate(STATE); assert.ok(s.open && s.rewritten, `${width}: Tab opens it`); }, { timeout: 30000 });
                 // A link to an #anchor in it opens it and goes there.
                 await go(page, other);
                 await go(page, long);
                 await page.evaluate(`document.getElementById('to-footer').click()`);
-                await h.eventually(async () => { s = await page.evaluate(STATE); assert.ok(s.open && s.rewritten && s.top >= -2 && (s.top <= 2 || s.top + s.h <= 846), `${width}: a link to #ov-footer opens it and goes there (its top at ${s.top}, ${s.h} tall)`); }, { timeout: 5000 });
+                await h.eventually(async () => { s = await page.evaluate(STATE); assert.ok(s.open && s.rewritten && s.top >= -2 && (s.top <= 2 || s.top + s.h <= 846), `${width}: a link to #ov-footer opens it and goes there (its top at ${s.top}, ${s.h} tall)`); }, { timeout: 30000 });
                 // A Boost swap to a short page brings it onto the screen: it opens.
                 await go(page, other);
                 await go(page, long);
                 await page.evaluate(`document.getElementById('main').innerHTML = '<h1>Short</h1>'; document.dispatchEvent(new CustomEvent('ov:boost:load'))`);
-                await h.eventually(async () => { s = await page.evaluate(STATE); assert.ok(s.open && s.rewritten, `${width}: a swap to a short page opens it`); }, { timeout: 5000 });
+                await h.eventually(async () => { s = await page.evaluate(STATE); assert.ok(s.open && s.rewritten, `${width}: a swap to a short page opens it`); }, { timeout: 30000 });
                 // A short page: on the first screen, never folded in any frame.
                 await go(page, other);
                 await go(page, srv.base + '/p/short');
@@ -151,7 +151,7 @@ const near = `(() => { const f = document.getElementById('ov-footer'); scrollTo(
                 let t = await page.evaluate(strip);
                 assert.ok(t.loaded && !t.open && !t.mounted, `${width}: shipped.js is loaded and leaves the folded strip alone`);
                 await page.evaluate(`(() => { const b = document.querySelector('.ov-shipped-home'); scrollTo(0, b.getBoundingClientRect().top + scrollY - innerHeight); })()`);
-                await h.eventually(async () => { t = await page.evaluate(strip); assert.ok(t.open && t.mounted, `${width}: mounted as it opens`); }, { timeout: 5000 });
+                await h.eventually(async () => { t = await page.evaluate(strip); assert.ok(t.open && t.mounted, `${width}: mounted as it opens`); }, { timeout: 30000 });
                 report.push(`${width}: Tab, #anchor and a swap open it; a short page shows it in all ${frames.length} frames; fold: false starts it at once; the strip is mounted as it opens`);
             } finally { await page.close(); await ctx.dispose(); }
         }

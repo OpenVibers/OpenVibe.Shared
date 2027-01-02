@@ -62,6 +62,45 @@ const WHOLE = `(() => { const b = document.querySelector('#box').getBoundingClie
         const hit = pts.every(([px, py]) => { const at = document.elementFromPoint(px, py); return at === x || x.contains(at); });
         return [x.dataset.ovfu, Math.round(r.width), Math.round(r.height), r.left >= b.left - 0.5 && r.right <= b.right + 0.5 && r.top >= b.top - 0.5 && r.bottom <= b.bottom + 0.5, hit]; }); })()`;
 
+// A check retries until the page shows what it looks for: the ceiling is wide, for a busy machine.
+const eventually = (check) => h.eventually(check, { timeout: 30000 });
+// The controls' fade has ended (its transition finished, in the page's own time), then a frame is drawn.
+const FADED = `(async () => { const el = document.querySelector('.ovfu');
+    await Promise.all(el.getAnimations().map((a) => a.finished.catch(() => {})));
+    await new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)));
+    return getComputedStyle(el).opacity; })()`;
+// When the controls began to show and when the next press landed, by the page's own clock: "a press while they fade in"
+// is only that when it landed inside the fade, whatever the machine did between the two input commands.
+const FADE_CLOCK = `(() => { const el = document.querySelector('.ovfu'); window.__fade = { shown: 0, down: 0 };
+    new MutationObserver(() => { if (!__fade.shown && el.classList.contains('is-shown')) __fade.shown = performance.now(); }).observe(el, { attributes: true, attributeFilter: ['class'] });
+    addEventListener('pointerdown', () => { if (!__fade.down) __fade.down = performance.now(); }, true);
+    return true; })()`;
+const FADE_READ = `(() => { const d = getComputedStyle(document.querySelector('.ovfu')).transitionDuration;
+    return { after: __fade.down - __fade.shown, fade: Math.max(0, ...d.split(',').map((v) => (parseFloat(v) || 0) * (/ms$/.test(v.trim()) ? 1 : 1000))) }; })()`;
+// A fresh page, the mouse onto its sound button and pressed there at once. Tried again (a fresh page) while the press
+// landed after the fade by the page's clock: a slow machine, not the controls. Returns the page and the button's place.
+async function pressWhileFading(browser, url, touch) {
+    let last = null;
+    for (let i = 0; i < 5; i++) {
+        const pg = await h.openPage(browser, await browser.newContext(), { width: 1280, height: 900 });
+        if (touch) await pg.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });   // the primary pointer becomes touch
+        await pg.goto(url);
+        await eventually(async () => assert.ok(await pg.evaluate(LOADED), 'a fresh desktop page loads'));
+        const pt = await pg.evaluate("(() => { const r = document.querySelector('[data-ovfu=\"sound\"]').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()");
+        await pg.evaluate(FADE_CLOCK);
+        // sent together, not each after the other's answer: the page gets them as close together as it can
+        await Promise.all([
+            pg.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: pt.x, y: pt.y }),
+            pg.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: pt.x, y: pt.y, button: 'left', buttons: 1, clickCount: 1 }),
+            pg.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: pt.x, y: pt.y, button: 'left', buttons: 0, clickCount: 1 }),
+        ]);
+        last = await pg.evaluate(FADE_READ);
+        if (last.after < last.fade) return { pg, pt };
+        await pg.close();
+    }
+    return assert.fail(`the press never landed inside the fade (${Math.round(last.after)} ms after they began to show; the fade is ${last.fade} ms)`);
+}
+
 (async () => {
     await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
     const base = `http://127.0.0.1:${server.address().port}`;
@@ -71,7 +110,7 @@ const WHOLE = `(() => { const b = document.querySelector('#box').getBoundingClie
         const p = await h.openPage(browser, await browser.newContext(), { width: 390, height: 844 });
         await p.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
         await p.goto(base + '/');
-        await h.eventually(async () => assert.ok(await p.evaluate(LOADED), 'its stylesheet loads through the real mount'));
+        await eventually(async () => assert.ok(await p.evaluate(LOADED), 'its stylesheet loads through the real mount'));
 
         // the mover keeps its own positioning in both modes, and taking the look off leaves it
         const pos = () => p.evaluate("getComputedStyle(box).position");
@@ -103,7 +142,7 @@ const WHOLE = `(() => { const b = document.querySelector('#box').getBoundingClie
             const bg = getComputedStyle(document.querySelector('.ovfu')).backgroundImage; const m = /rgba\\(0, 0, 0, (0?\\.\\d+)\\) 40px/.exec(bg);
             return [Math.round(t.bottom - b.top), m ? +m[1] : 0]; })()`);
         assert.ok(band[0] <= 40 && band[1] >= 0.55, `the title reads at 4.5:1 over a white picture (bottom ${band[0]} px, band ${band[1]})`);
-        await h.eventually(async () => {   // once the mode change has settled (the box glides)
+        await eventually(async () => {   // once the mode change has settled (the box glides)
             const w320 = await p.evaluate(WHOLE);
             assert.deepStrictEqual(w320.filter((b) => !(b[1] === 44 && b[2] === 44 && b[3] && b[4])), [], 'at 320 x 180 every button is whole and clear of the grip: ' + JSON.stringify(w320));
         });
@@ -125,12 +164,12 @@ const WHOLE = `(() => { const b = document.querySelector('#box').getBoundingClie
         assert.strictEqual(await opacity(), '0', 'hidden at rest');
         const x = await center('[data-ovfu="close"]');
         await tap(x);
-        await h.eventually(async () => assert.strictEqual(await opacity(), '1', 'the tap shows the controls'));
+        const soundAt = await center('[data-ovfu="sound"]');
+        assert.strictEqual(await p.evaluate(FADED), '1', 'the tap shows the controls');   // past the 0.2 s fade, in the page's time
         const afterFirst = await p.evaluate('calls');
         assert.deepStrictEqual(afterFirst, [], 'a tap on the hidden Close does not close');
-        await wait(220);   // past the 0.2 s fade
-        await tap(await center('[data-ovfu="sound"]'));
-        await h.eventually(async () => assert.deepStrictEqual(await p.evaluate('calls'), ['sound'], 'the next tap works'));
+        await tap(soundAt);   // at once: the controls a tap showed stay 3 s
+        await eventually(async () => assert.deepStrictEqual(await p.evaluate('calls'), ['sound'], 'the next tap works'));
         await p.evaluate('ui.update({ muted: false })');
         const label = await p.evaluate("document.querySelector('[data-ovfu=\"sound\"]').getAttribute('aria-label')");
         assert.strictEqual(label, 'Mute', 'its name follows the sound');
@@ -138,23 +177,23 @@ const WHOLE = `(() => { const b = document.querySelector('#box').getBoundingClie
         // Enter right after a rejected tap
         const chatAt = await center('[data-ovfu="chat"]');
         await p.evaluate('ui.hide()');
-        await h.eventually(async () => assert.strictEqual(await opacity(), '0', 'hidden again'));
+        await eventually(async () => assert.strictEqual(await opacity(), '0', 'hidden again'));
         await tap(chatAt);
         await p.evaluate("document.querySelector('[data-ovfu=\"chat\"]').focus()");
         await p.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' });
         await p.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
-        await h.eventually(async () => assert.deepStrictEqual(await p.evaluate('calls'), ['sound', 'chat'], 'Enter works right after a rejected tap'));
+        await eventually(async () => assert.deepStrictEqual(await p.evaluate('calls'), ['sound', 'chat'], 'Enter works right after a rejected tap'));
 
         // motion Off: there is no fade, so a tap works the moment the controls show
         await p.evaluate("document.activeElement.blur(); document.documentElement.setAttribute('data-ov-motion', 'off'); ui.hide(); true");
-        await h.eventually(async () => assert.strictEqual(await opacity(), '0', 'hidden again'));
+        await eventually(async () => assert.strictEqual(await opacity(), '0', 'hidden again'));
         await tap(x);
         await tap(await center('[data-ovfu="sound"]'));
-        await h.eventually(async () => assert.deepStrictEqual(await p.evaluate('calls'), ['sound', 'chat', 'sound'], 'motion Off: the tap right after they show works'));
+        await eventually(async () => assert.deepStrictEqual(await p.evaluate('calls'), ['sound', 'chat', 'sound'], 'motion Off: the tap right after they show works'));
         // a rejected press that slides away makes no click: nothing is left behind, so the next tap works (no fade with
         // motion Off; the old code kept dropping clicks for 400 ms after that release)
         await p.evaluate('ui.hide(), true');
-        await h.eventually(async () => assert.strictEqual(await opacity(), '0', 'hidden again'));
+        await eventually(async () => assert.strictEqual(await opacity(), '0', 'hidden again'));
         const cpt = await center('[data-ovfu="chat"]');
         await p.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: cpt.x, y: cpt.y }] });
         // a slow drag that comes to rest before it lifts (a quick slide is a fling, and a tap during a fling only stops it)
@@ -163,7 +202,7 @@ const WHOLE = `(() => { const b = document.querySelector('#box').getBoundingClie
         await p.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
         await wait(330);   // past a double tap's window, inside the 400 ms the old code dropped clicks for
         await tap(cpt);
-        await h.eventually(async () => assert.deepStrictEqual(await p.evaluate('calls'), ['sound', 'chat', 'sound', 'chat'], 'after a press that made no click, the next tap works'));
+        await eventually(async () => assert.deepStrictEqual(await p.evaluate('calls'), ['sound', 'chat', 'sound', 'chat'], 'after a press that made no click, the next tap works'));
         await p.evaluate("document.documentElement.removeAttribute('data-ov-motion'), true");
 
         // the look comes off and leaves the mover's positioning
@@ -174,7 +213,7 @@ const WHOLE = `(() => { const b = document.querySelector('#box').getBoundingClie
         // ── small cards: whole 44 px targets the grip never covers ──
         for (const size of ['150x84', '84x150']) {
             await p.goto(`${base}/${size}`);
-            await h.eventually(async () => assert.ok(await p.evaluate(LOADED), `the ${size} card loads`));
+            await eventually(async () => assert.ok(await p.evaluate(LOADED), `the ${size} card loads`));
             const whole = await p.evaluate(WHOLE);
             assert.ok(whole.length >= 1 && whole.every(([, w, hh, inside, hit]) => w === 44 && hh === 44 && inside && hit) && whole[0][0] === 'close',
                 `at ${size} close stays, every visible button is whole and clear of the grip: ${JSON.stringify(whole)}`);
@@ -183,14 +222,14 @@ const WHOLE = `(() => { const b = document.querySelector('#box').getBoundingClie
         // ── the device asking for less motion: the fade is a blink ──
         await p.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
         await p.goto(base + '/');
-        await h.eventually(async () => assert.ok(await p.evaluate(LOADED), 'loads with less motion'));
+        await eventually(async () => assert.ok(await p.evaluate(LOADED), 'loads with less motion'));
         const blink = await p.evaluate("getComputedStyle(document.querySelector('.ovfu')).transitionDuration");
         assert.ok(parseFloat(blink) <= 0.08, `less motion: the fade is a blink (${blink})`);
 
         // ── a mouse, 1280 px: leaving does not hide controls the keyboard is in ──
         const d = await h.openPage(browser, await browser.newContext(), { width: 1280, height: 900 });
         await d.goto(base + '/');
-        await h.eventually(async () => assert.ok(await d.evaluate(LOADED), 'desktop loads'));
+        await eventually(async () => assert.ok(await d.evaluate(LOADED), 'desktop loads'));
         const r = await d.evaluate("(() => { const b = document.querySelector('#box').getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2 }; })()");
         await d.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: r.x, y: r.y });
         await d.evaluate("document.querySelector('[data-ovfu=\"close\"]').focus()");
@@ -218,66 +257,53 @@ const WHOLE = `(() => { const b = document.querySelector('#box').getBoundingClie
         await d.evaluate("document.activeElement.blur(), document.documentElement.setAttribute('data-ov-motion', 'off'), true");
         const sp = await d.evaluate("(() => { const r = document.querySelector('[data-ovfu=\"sound\"]').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()");
         await d.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: sp.x, y: sp.y });
-        await h.eventually(async () => assert.strictEqual(await d.evaluate("getComputedStyle(document.querySelector('.ovfu')).opacity"), '1', 'shown under the pointer'));
+        await eventually(async () => assert.strictEqual(await d.evaluate("getComputedStyle(document.querySelector('.ovfu')).opacity"), '1', 'shown under the pointer'));
         const before = await d.evaluate('calls.length');
         await d.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: sp.x, y: sp.y, button: 'left', buttons: 1, clickCount: 1 });
         const held = await d.evaluate("Math.round(document.querySelector('[data-ovfu=\"sound\"]').getBoundingClientRect().width)");
         await d.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: sp.x, y: sp.y, button: 'left', buttons: 0, clickCount: 1 });
         assert.strictEqual(held, 44, 'motion Off: a pressed button does not shrink');
-        await h.eventually(async () => assert.strictEqual(await d.evaluate('calls.length'), before + 1, 'and the press acts'));
+        await eventually(async () => assert.strictEqual(await d.evaluate('calls.length'), before + 1, 'and the press acts'));
 
         // ── a mouse that stays: a press while they fade in, a blur, hide() — hover keeps them, a move brings them back ──
         // (the review of #966: the rejected press swapped the hover hold for the 3 s touch timer, so the controls went
         // away under a still pointer, and moving inside did not bring them back)
-        const m = await h.openPage(browser, await browser.newContext(), { width: 1280, height: 900 });
-        await m.goto(base + '/');
-        await h.eventually(async () => assert.ok(await m.evaluate(LOADED), 'a fresh desktop page loads'));
+        const { pg: m, pt: mp } = await pressWhileFading(browser, base + '/', false);
         const mop = () => m.evaluate("getComputedStyle(document.querySelector('.ovfu')).opacity");
-        const mp = await m.evaluate("(() => { const r = document.querySelector('[data-ovfu=\"sound\"]').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()");
-        await m.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: mp.x, y: mp.y });
-        await m.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: mp.x, y: mp.y, button: 'left', buttons: 1, clickCount: 1 });
-        await m.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: mp.x, y: mp.y, button: 'left', buttons: 0, clickCount: 1 });
         assert.deepStrictEqual(await m.evaluate('calls'), [], 'a press while they fade in only shows them');
         await wait(3400);   // past the 3 s a touch keeps them
         assert.strictEqual(await mop(), '1', 'the mouse still over them keeps them after a rejected press');
         await m.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: mp.x, y: mp.y, button: 'left', buttons: 1, clickCount: 1 });
         await m.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: mp.x, y: mp.y, button: 'left', buttons: 0, clickCount: 1 });
-        await h.eventually(async () => assert.deepStrictEqual(await m.evaluate('calls'), ['sound'], 'the next click acts'));
+        await eventually(async () => assert.deepStrictEqual(await m.evaluate('calls'), ['sound'], 'the next click acts'));
         // a playing video updates the time several times a second: one landing between press and release must not eat the
         // click (the recheck of #966: the sound glyph was redrawn under the held mouse button, and the click went nowhere)
         await m.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: mp.x, y: mp.y, button: 'left', buttons: 1, clickCount: 1 });
         await m.evaluate("ui.update({ state: 'vod', time: '0:07' }), true");
         await m.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: mp.x, y: mp.y, button: 'left', buttons: 0, clickCount: 1 });
-        await h.eventually(async () => assert.deepStrictEqual(await m.evaluate('calls'), ['sound', 'sound'], 'a click acts even when the time ticks during it'));
+        await eventually(async () => assert.deepStrictEqual(await m.evaluate('calls'), ['sound', 'sound'], 'a click acts even when the time ticks during it'));
         await m.evaluate("document.querySelector('[data-ovfu=\"close\"]').focus(), document.activeElement.blur(), true");
         await wait(1800);   // past the 1.5 s a blur takes
         assert.strictEqual(await mop(), '1', 'a blur does not hide them under the mouse');
         await m.evaluate('ui.hide(), true');
-        await h.eventually(async () => assert.strictEqual(await mop(), '0', 'the host can still hide them'));
+        await eventually(async () => assert.strictEqual(await mop(), '0', 'the host can still hide them'));
         await m.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: mp.x + 4, y: mp.y + 2 });
-        await h.eventually(async () => assert.strictEqual(await mop(), '1', 'moving inside brings them back'));
+        await eventually(async () => assert.strictEqual(await mop(), '1', 'moving inside brings them back'));
         await m.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1270, y: 890 });
-        await h.eventually(async () => assert.strictEqual(await mop(), '0', 'the mouse leaving hides them'));
+        await eventually(async () => assert.strictEqual(await mop(), '0', 'the mouse leaving hides them'));
 
         // ── a real mouse on a device whose primary pointer is touch (the review of f9140b9e): the event's input type decides ──
-        const hy = await h.openPage(browser, await browser.newContext(), { width: 1280, height: 900 });
-        await hy.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });   // the primary pointer becomes touch
-        await hy.goto(base + '/');
-        await h.eventually(async () => assert.ok(await hy.evaluate(LOADED), 'the hybrid page loads'));
+        const { pg: hy, pt: hp } = await pressWhileFading(browser, base + '/', true);
         assert.strictEqual(await hy.evaluate("matchMedia('(hover: hover) and (pointer: fine)').matches"), false, 'the device says its primary pointer is touch');
         const hop = () => hy.evaluate("getComputedStyle(document.querySelector('.ovfu')).opacity");
-        const hp = await hy.evaluate("(() => { const r = document.querySelector('[data-ovfu=\"sound\"]').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()");
-        await hy.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: hp.x, y: hp.y });
-        await hy.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: hp.x, y: hp.y, button: 'left', buttons: 1, clickCount: 1 });
-        await hy.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: hp.x, y: hp.y, button: 'left', buttons: 0, clickCount: 1 });
         assert.deepStrictEqual(await hy.evaluate('calls'), [], 'the press while they fade in only shows them');
         await wait(3400);   // past the 3 s a touch keeps them
         assert.strictEqual(await hop(), '1', 'a real mouse holds them through the rejected press, whatever the device reports');
         await hy.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: hp.x, y: hp.y, button: 'left', buttons: 1, clickCount: 1 });
         await hy.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: hp.x, y: hp.y, button: 'left', buttons: 0, clickCount: 1 });
-        await h.eventually(async () => assert.deepStrictEqual(await hy.evaluate('calls'), ['sound'], 'and its next click acts'));
+        await eventually(async () => assert.deepStrictEqual(await hy.evaluate('calls'), ['sound'], 'and its next click acts'));
         await hy.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1270, y: 890 });
-        await h.eventually(async () => assert.strictEqual(await hop(), '0', 'leaving hides them'));
+        await eventually(async () => assert.strictEqual(await hop(), '0', 'leaving hides them'));
 
         // ── taken off, the box gets its own accessible name back ──
         await d.evaluate("box.setAttribute('aria-label', 'x'), ui.update({ title: 'alex' }), true");

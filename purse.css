@@ -6,28 +6,31 @@
 [data-purse="balance"] { --pc: color-mix(in oklab, var(--accent, #3b82f6) 78%, var(--text-primary, #e6edf7)); }
 [data-purse="channel-points"] { --pc: color-mix(in oklab, #e899fb 85%, var(--text-primary, #e6edf7)); }
 .ovp-ic { display: block; flex: none; overflow: visible; }
-.openvibe-navbar .ovnav-chip.ovnav-chip--all.is-purse { height: 32px; padding: 0 3px 0 2px; border-radius: 999px; overflow: hidden; font-size: 13.5px; font-weight: 750; letter-spacing: -.1px; transition: background-color .2s, border-color .3s, box-shadow .3s, transform .15s; }
+.openvibe-navbar .ovnav-chip.ovnav-chip--all.is-purse { height: 32px; padding: 0 1px 0 0; border-radius: 999px; overflow: hidden; font-size: 14.5px; font-weight: 750; letter-spacing: -.1px; }
 .openvibe-navbar .ovnav-chip--all.is-purse:active { filter: brightness(.9); }
-.is-purse .ovnav-chip-mini { gap: 6px; padding: 0 8px 0 5px; font-variant-numeric: tabular-nums; transform: translateY(calc(85% * var(--ov-move, 1))); transition: transform .5s cubic-bezier(.3, 1.35, .45, 1), opacity .28s; }
+/* No box (navbar.css): the number ends beside the menu icon whichever balance is the wider one. */
+.is-purse .ovnav-chip-mini { align-self: stretch; justify-content: flex-end; gap: 5px; padding: 0 4px 0 3px; font-variant-numeric: tabular-nums; transform: translateY(calc(45% * var(--ov-move, 1))); transition: transform .5s cubic-bezier(.3, 1.35, .45, 1), opacity .28s, background-size .35s cubic-bezier(.2, 1.4, .4, 1); }
 .is-purse .ovnav-chip-mini.is-on { transform: none; }
-.is-purse .ovnav-chip-mini.is-out { transform: translateY(calc(-85% * var(--ov-move, 1))); }
-.is-purse .ovnav-chip-mini .ovp-ic { width: 19px; height: 19px; filter: drop-shadow(0 1px 1.5px color-mix(in srgb, var(--pd) 55%, transparent)); }
+.is-purse .ovnav-chip-mini.is-out { transform: translateY(calc(-45% * var(--ov-move, 1))); }
+.is-purse .ovnav-chip-mini .ovp-ic { width: 23px; height: 23px; filter: drop-shadow(0 1px 1.5px color-mix(in srgb, var(--pd) 55%, transparent)); }
 /* Each icon moves its own way as its balance turns up. */
 .is-purse .is-on .ovp-spin { transform-origin: 12px 12px; animation: ovpSpin .7s cubic-bezier(.3, .9, .3, 1) both; }
 .is-purse .is-on .ovp-gem { transform-origin: 12px 12px; animation: ovpGem .7s cubic-bezier(.3, 1.4, .4, 1) both; }
 .is-purse .is-on .ovp-note { transform-origin: 12px 12px; animation: ovpNote .6s cubic-bezier(.3, 1.3, .4, 1) both; }
-.is-purse .is-on .ovp-glint { animation: ovpGlint 2.8s ease-in-out .6s infinite; }
+/* Four glints, then it rests: on every page of every site something would otherwise be drawn for ever (2027-01-01). */
+.is-purse .is-on .ovp-glint { animation: ovpGlint 2.8s ease-in-out .6s 4; }
 /* Anywhere else: .ovp-play on an icon's holder plays its move once (take the class off and put it back to replay). */
 .ovp-play .ovp-spin { transform-origin: 12px 12px; animation: ovpSpin .7s cubic-bezier(.3, .9, .3, 1) both; }
 .ovp-play .ovp-gem { transform-origin: 12px 12px; animation: ovpGem .7s cubic-bezier(.3, 1.4, .4, 1) both; }
 .ovp-play .ovp-note { transform-origin: 12px 12px; animation: ovpNote .6s cubic-bezier(.3, 1.3, .4, 1) both; }
-.ovp-play .ovp-glint { animation: ovpGlint 2.8s ease-in-out .6s infinite; }
+.ovp-play .ovp-glint { animation: ovpGlint 2.8s ease-in-out .6s 4; }
 @keyframes ovpSpin { from { transform: scaleX(calc(1 - 2 * var(--ov-move, 1))); } 50% { transform: scaleX(calc(1 - .9 * var(--ov-move, 1))); } }
 @keyframes ovpGem { from { transform: rotate(calc(-28deg * var(--ov-move, 1))) scale(.6); } }
 @keyframes ovpNote { from { transform: translateX(calc(-5px * var(--ov-move, 1))) rotate(calc(-12deg * var(--ov-move, 1))); } }
 @keyframes ovpGlint { 0%, 70%, 100% { opacity: .75; } 82% { opacity: .1; } }
-/* A balance went up or down: the pill takes that balance's colour for a moment and its icon jumps or dips. */
-.openvibe-navbar .ovnav-chip--all.is-purse.is-gain, .openvibe-navbar .ovnav-chip--all.is-purse.is-loss { border-color: color-mix(in srgb, var(--pf, currentColor) 60%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--pf, currentColor) 16%, transparent); }
+/* A balance went up or down: its glow comes up for a moment, its number takes its colour and its icon jumps or dips. */
+.is-purse:is(.is-gain, .is-loss) .ovnav-chip-mini.is-on { background-size: 100% 100%; }
+.is-purse:is(.is-gain, .is-loss) .is-on .ovnav-chip-mv, .is-purse:is(.is-gain, .is-loss) .is-on .ovnav-chip-v { color: var(--pc); }
 .is-purse.is-gain .is-on .ovp-ic { animation: ovpHop .55s cubic-bezier(.3, 1.6, .4, 1); }
 .is-purse.is-loss .is-on .ovp-ic { animation: ovpDip .5s ease-out; }
 @keyframes ovpHop { 35% { transform: translateY(calc(-4px * var(--ov-move, 1))) scale(1.22); } }
@@ -35,5 +38,5 @@
 .ovp-bit, .ovp-delta { position: fixed; z-index: 2147483000; pointer-events: none; left: 0; top: 0; will-change: transform, opacity; }
 .ovp-delta { padding: 2px 8px; border-radius: 999px; font: 800 12.5px/1.3 var(--font, system-ui, sans-serif); font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--pc);
   background: color-mix(in srgb, var(--bg-elevated, var(--bg-secondary, #111826)) 92%, var(--pc)); border: 1px solid color-mix(in srgb, var(--pc) 45%, transparent); box-shadow: 0 6px 18px rgba(0, 0, 0, .28); }
-@media (max-width: 400px) { .openvibe-navbar .ovnav-chip.ovnav-chip--all.is-purse { font-size: 13px; letter-spacing: -.2px; } .is-purse .ovnav-chip-mini { gap: 4px; padding: 0 6px 0 4px; } .is-purse .ovnav-chip-mini .ovp-ic { width: 17px; height: 17px; } }
+@media (max-width: 400px) { .openvibe-navbar .ovnav-chip.ovnav-chip--all.is-purse { font-size: 14px; letter-spacing: -.2px; } .is-purse .ovnav-chip-mini { gap: 4px; padding: 0 3px 0 2px; } .is-purse .ovnav-chip-mini .ovp-ic { width: 22px; height: 22px; } }
 :root:root[data-ov-motion=off] .is-purse .ovnav-chip-mini, :root:root[data-ov-motion=off] .is-purse .ovnav-chip-mini * { animation: none !important; transition: none !important; }
