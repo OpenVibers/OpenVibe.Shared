@@ -95,9 +95,11 @@
         all.forEach((b) => { ro.observe(b); if (folded(b)) io.observe(b); });
 
         // A fast scroll looks further ahead, the way it goes: as far as it travels in 400 ms, on top of the screen.
-        let lastY = scrollY, lastT = performance.now(), queued = false, still = 0, step = 0, loaded = document.readyState === 'complete';
-        function ahead(v) {
-            const reach = Math.abs(v) * 400, h = innerHeight;
+        let lastY = scrollY, lastT = -Infinity, queued = false, still = 0, step = 0, loaded = document.readyState === 'complete';
+        function ahead(v, first) {
+            const h = innerHeight;
+            // Only a measured speed predicts the full 400 ms. One unmeasured jump opens at most one extra screen.
+            const reach = Math.min(Math.abs(v) * 400, first ? h : Infinity);
             const hits = blocks().filter((b) => {
                 if (!folded(b)) return false;
                 const r = b.getBoundingClientRect();
@@ -106,12 +108,15 @@
             return () => hits.forEach(F.open);
         }
         on(window, 'scroll', () => {
-            const now = performance.now(), v = (scrollY - lastY) / Math.max(1, now - lastT);
+            // A new swipe's first event has no earlier sample in this swipe. Use one frame for it, not the time
+            // spent waiting for the reader to move (the end tracker below uses the same 250 ms gap and 16 ms start).
+            const now = performance.now(), elapsed = now - lastT, first = elapsed > 250;
+            const v = (scrollY - lastY) / (first ? 16 : Math.max(1, elapsed));
             lastY = scrollY; lastT = now;
             moved();
             if (Math.abs(v) < 1.5 || queued) return;
             queued = true;
-            const read = () => { queued = false; return ac.signal.aborted ? () => {} : ahead(v); };   // the page went before its frame
+            const read = () => { queued = false; return ac.signal.aborted ? () => {} : ahead(v, first); };   // the page went before its frame
             if (window.OpenVibeFrame && window.OpenVibeFrame.measure) window.OpenVibeFrame.measure('ov-fold', read);
             else requestAnimationFrame(() => read()());
         }, { passive: true });
