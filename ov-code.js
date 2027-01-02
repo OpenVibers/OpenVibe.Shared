@@ -256,12 +256,14 @@
     const wordStart = (s, i) => { let j = i; while (j > 0 && /[ \t]/.test(s[j - 1])) j--; while (j > 0 && /[\w-]/.test(s[j - 1])) j--; return j; };
 
     const SHELL = words('if then else elif fi for in do done while until case esac function return exit export local set unset source alias shift break continue trap eval exec time');
+    // $ and %, root's # after a name (a # alone is a comment), PowerShell's and Windows' >. A > alone is what npm prints, no prompt.
+    const PROMPT = /^(\s*)((?:[\w.-]{1,40}@[\w.-]{1,60}[:\w~/.-]{0,80})?[$%]|[\w.-]{1,40}@[\w.-]{1,60}[:\w~/.-]{0,80}[#>]|PS [^>]{0,80}>|[A-Z]:\\[^>]{0,80}>) /;
     function shell(s) {
         const o = out();
         each(s, (l, nl) => {
             let i = 0, first = true; const n = l.length;
-            const pr = /^(\s*)((?:[\w.-]+@[\w.-]+[:\w~/.-]*)?[$#%>]|PS [^>]{0,80}>|[A-Z]:\\[^>]{0,80}>) /.exec(l.slice(0, 120));
-            if (pr && !/^#/.test(pr[2])) { o.add('', pr[1]); o.add('pr', pr[2] + ' '); i = pr[0].length; }
+            const pr = PROMPT.exec(l.slice(0, 220));
+            if (pr) { o.add('', pr[1]); o.add('pr', pr[2] + ' '); i = pr[0].length; }
             while (i < n) {
                 const ch = l[i];
                 if (ch === '#' && (i === 0 || /\s/.test(l[i - 1]))) { o.add('c', l.slice(i)); i = n; break; }
@@ -483,6 +485,19 @@
         }
         return html;
     }
+    // A terminal: the lines with a prompt are commands (with the lines a \\ at their end carries on), the others are what came back, in
+    // plain words: an apostrophe or a number there is no code. null when no line has a prompt.
+    function session(src) {
+        const asks = (l) => PROMPT.test(l.slice(0, 220));
+        if (!src.some(asks)) return null;
+        const rows = [];
+        for (let i = 0; i < src.length;) {
+            if (!asks(src[i])) { rows.push([['', src[i++]]]); continue; }
+            let to = i + 1; while (to < src.length && src[to - 1].endsWith('\\')) to++;
+            rows.push(...tokens(src.slice(i, to).join('\n'), 'bash')); i = to;
+        }
+        return rows;
+    }
     function block(text, info) {
         const o = infoOf(info);
         const raw = String(text == null ? '' : text).replace(/\r\n?/g, '\n').replace(/\n+$/, '').split('\n');
@@ -495,7 +510,7 @@
             }
             return l;
         });
-        const clean = src.join('\n'), id = o.plain ? 'text' : o.id || 'text', rows = tokens(clean, id);
+        const clean = src.join('\n'), id = o.plain ? 'text' : o.id || 'text', rows = (!o.plain && /^(console|terminal)$/i.test(o.asked) && session(src)) || tokens(clean, id);
         const marks = new Map(), mark = (i, a, b, level) => { if (!marks.has(i)) marks.set(i, []); marks.get(i).push({ a, b, level }); };
         for (const [i, list] of notes) for (const n of list) if (n.word) { const a = (src[i] || '').indexOf(n.word); if (a >= 0) mark(i, a, a + n.word.length, n.level); }
         if (o.lint) for (const e of lint(clean, id)) { mark(e.line - 1, e.col - 1, e.end - 1, e.level); put(e.line - 1, e.level, e.message, ''); }

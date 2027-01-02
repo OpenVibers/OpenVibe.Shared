@@ -46,6 +46,10 @@ assert.ok(C.block('a\nb\nc\nd', 'text max=3').includes('Show all 4 lines') && C.
 assert.ok(C.block('x', { lang: 'js', title: 'a.js', lit: [1] }).includes('is-lit'), 'an object says the same');
 assert.ok(!/class="[^"]*undefined|NaN/.test(C.block('', '') + C.block(null, null) + C.block('x', 'js start=abc max=0 {9-1}')));
 
+// A terminal: what came back is words, whatever is in it, and the next command is a command again.
+const term = C.block("$ npm test \\\n  --fast\n412 passed, don't \"worry\nuser@host:~$ ls -l\ntotal 3\nroot@h:/srv# id\nPS C:\\> dir\n> openvibe@1 test", 'console');
+assert.ok(term.includes('>412 passed, don&#39;t &quot;worry</span>') && term.includes('>total 3</span>') && term.includes('>&gt; openvibe@1 test</span>') && (term.match(/tk-pr/g) || []).length === 4 && /tk-f">ls</.test(term), term);
+
 // Mistakes, where they are.
 const at = (t, l) => C.lint(t, l).map((e) => `${e.line}:${e.col} ${e.message}`);
 assert.deepStrictEqual(at('{"a": 1,\n "b": [1 2]}', 'json'), ['2:10 A comma is missing before this']);
