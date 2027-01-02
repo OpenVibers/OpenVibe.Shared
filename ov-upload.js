@@ -137,22 +137,25 @@
         render();
         return { update: update, destroy: function () { if (timer) clearInterval(timer); } };
     }
+    // A picker retires its old row when it is removed or replaced. Detached but current rows still work.
+    var retiredRows = new WeakSet();
     async function preflight(file, lookup, row, callbacks, maxBytes) {
-        if (typeof lookup !== 'function') return null;
+        if (typeof lookup !== 'function' || retiredRows.has(row)) return null;
         var hash = await sha256(file, maxBytes);
-        if (!hash) return null;
+        if (!hash || retiredRows.has(row)) return null;
         var existing = await lookup(file, hash);
-        if (!existing) return null;
+        if (!existing || retiredRows.has(row)) return null;
         var target = existing.object || existing;
         var actions = node('div', 'ov-upload__duplicate-actions');
         var note = node('p', 'ov-upload__duplicate-note', 'You already uploaded this on ' + day(target.date || target.created_at) + '.');
         var open = node('a', 'ovk-btn ovk-btn--quiet', 'Open it'); open.href = target.address || target.url || '#';
         var use = node('button', 'ovk-btn ovk-btn--quiet', 'Use that one'); use.type = 'button';
-        use.addEventListener('click', function () { if (callbacks && callbacks.onUse) callbacks.onUse(target); });
+        use.addEventListener('click', function () { if (!retiredRows.has(row) && callbacks && callbacks.onUse) callbacks.onUse(target); });
         var again = node('button', 'ovk-btn ovk-btn--quiet', 'Upload again'); again.type = 'button';
-        again.addEventListener('click', function () { actions.remove(); if (callbacks && callbacks.onAgain) callbacks.onAgain(); });
+        again.addEventListener('click', function () { if (retiredRows.has(row)) return; actions.remove(); if (callbacks && callbacks.onAgain) callbacks.onAgain(); });
         actions.append(note, open, use, again); row.append(actions);
         row.dispatchEvent(new CustomEvent('ov-upload:duplicate', { detail: { file: file, existing: target } }));
+        if (retiredRows.has(row)) return null;
         if (callbacks && callbacks.onDuplicate) callbacks.onDuplicate(target);
         return target;
     }
@@ -168,7 +171,9 @@
         card.addEventListener('click', function () { input.click(); });
         var rows = node('div', 'ov-upload__rows');
         root.classList.add('ov-upload'); root.append(input, card, rows);
+        var discardSingle = null;
         function add(files) {
+            if (!options.multiple && files.length && discardSingle) discardSingle();
             Array.prototype.forEach.call(options.multiple ? files : Array.prototype.slice.call(files, 0, 1), function (file) {
                 var row = node('div', 'ov-upload__row');
                 var preview = node('div', 'ov-upload__preview'); preview.innerHTML = ICON_FILE;
@@ -184,7 +189,15 @@
                 text.append(node('strong', '', file.name), node('small', '', size(file.size)));
                 var remove = node('button', 'ov-upload__remove'); remove.type = 'button'; remove.innerHTML = ICON_X;
                 remove.setAttribute('aria-label', 'Remove ' + file.name); remove.title = 'Remove';
-                remove.addEventListener('click', function () { row.dispatchEvent(new Event('remove')); row.remove(); if (options.onRemove) options.onRemove(file); });
+                function discard() {
+                    if (retiredRows.has(row)) return;
+                    retiredRows.add(row);
+                    if (discardSingle === discard) discardSingle = null;
+                    row.dispatchEvent(new Event('remove')); row.remove();
+                    if (options.onRemove) options.onRemove(file);
+                }
+                remove.addEventListener('click', discard);
+                if (!options.multiple) discardSingle = discard;
                 row.append(preview, text, remove); rows.append(row);
                 if (options.onFile) options.onFile(file, row);
             });
