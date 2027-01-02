@@ -893,7 +893,7 @@
 
     // ── Time, in the reader's own clock (4.248.0) ────────────
     // Every OpenVibe page says a moment in the reader's time zone and clock: the device's by default, the account's choice
-    // when they made one (display tz and clock). A server writes <time datetime="…Z" data-ov-time="datetime|date|time|day">
+    // when they made one (display tz and clock). A server writes <time datetime="…Z" data-ov-time="datetime|date|longdate|time|day">
     // with a UTC fallback for crawlers and no-script; this rewrites it in place, again when the choice changes and for any
     // such element added later. Script that draws a time calls time.format(value, kind).
     function deviceZone() { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; } catch (e) { return 'UTC'; } }
@@ -902,6 +902,7 @@
     const KINDS = {
         time: { hour: 'numeric', minute: '2-digit' },
         date: { year: 'numeric', month: 'short', day: 'numeric' },
+        longdate: { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' },
         datetime: { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' },
         full: { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' },
     };
@@ -931,7 +932,7 @@
             return fmt(new Date(ms).getUTCFullYear() === new Date(now).getUTCFullYear() ? { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' } : KINDS.datetime) + (other ? tzName() : '');
         }
         if (k === 'full') return fmt(KINDS.full);
-        return fmt(KINDS[k] || KINDS.datetime) + (other && k !== 'date' ? tzName() : '');
+        return fmt(KINDS[k] || KINDS.datetime) + (other && k !== 'date' && k !== 'longdate' ? tzName() : '');
     }
     function upgradeTimes(scope) {
         if (typeof document === 'undefined') return;
@@ -939,7 +940,10 @@
         for (let i = 0; i < list.length; i++) {
             const el = list[i], words = formatTime(el.getAttribute('datetime'), el.getAttribute('data-ov-time'));
             if (!words) continue;
-            if (el.textContent !== words) el.textContent = words;
+            // A glyph beside the words stays: only the words are written again.
+            let at = el;
+            if (el.firstElementChild) for (let n = el.lastChild; n; n = n.previousSibling) if (n.nodeType === 3 && n.data.trim()) { at = n; break; }
+            if (at.textContent !== words) at.textContent = words;
             const full = formatTime(el.getAttribute('datetime'), 'full');
             if (full && el.getAttribute('title') !== full) el.setAttribute('title', full);
         }
