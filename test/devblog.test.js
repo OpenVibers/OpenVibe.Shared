@@ -65,8 +65,8 @@ assert.ok(/<img src="\/pic\/a&#39;b&quot;c\(d\)\.png"/.test(D.card({ title: 'Q',
 }
 const post = { title: 'Quinn learns to host', url: '/@quinn/hosting', summary: 'Memories that last.', date: '2026-11-28', site: 'quinn', category: { name: 'Bots', url: '/category/bots' }, author: { name: 'Quinn', url: '/@quinn' } };
 const hero = D.hero(post);
-assert.ok(hero.includes('Saturday, 28 November 2026') && hero.includes('href="/@quinn/hosting"') && hero.includes('Read more') && hero.includes('>Bots</a>'));
-assert.ok(D.card(post).includes('28 Nov 2026') && D.grid([post, post]).match(/<li class="ovdb-card"/g).length === 2);
+assert.ok(hero.includes('Saturday, November 28, 2026') && hero.includes('href="/@quinn/hosting"') && hero.includes('Read more') && hero.includes('>Bots</a>'));
+assert.ok(D.card(post).includes('>Nov 28, 2026</time>') && D.grid([post, post]).match(/<li class="ovdb-card"/g).length === 2);
 assert.ok(D.postHead(post).includes('<span class="ovdb-sr">Quinn learns to host</span>'), 'the page title is in the h1 for readers and search');
 // UI note #251 (12-08): the h1's title art is decorative (its text layers repeated the title eleven times in an
 // accessibility snapshot); the title is read once, from the span.

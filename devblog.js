@@ -166,13 +166,15 @@
     function dateParts(v) {
         const d = v == null || v === '' ? null : new Date(typeof v === 'number' || /^\d+$/.test(String(v)) ? Number(v) : v);
         if (!d || !Number.isFinite(+d)) return null;
-        return { iso: d.toISOString().slice(0, 10), long: `${DAYS[d.getUTCDay()]}, ${String(d.getUTCDate()).padStart(2, '0')} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`,
-            short: `${String(d.getUTCDate()).padStart(2, '0')} ${MONTHS[d.getUTCMonth()].slice(0, 3)} ${d.getUTCFullYear()}` };
+        // A day alone ("2026-12-24") is that day everywhere; a moment is another day in another time zone.
+        const moment = !/^\d{4}-\d\d-\d\d$/.test(String(v).trim()), m = MONTHS[d.getUTCMonth()], rest = `${d.getUTCDate()}, ${d.getUTCFullYear()}`;
+        return { iso: moment ? d.toISOString() : d.toISOString().slice(0, 10), moment, long: `${DAYS[d.getUTCDay()]}, ${m} ${rest}`, short: `${m.slice(0, 3)} ${rest}` };
     }
     const CLOCK = '<svg class="ovdb-ic" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8 4.6V8l2.4 1.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>';
     function dateChip(v, long) {
         const d = dateParts(v);
-        return d ? `<time class="ovdb-date" datetime="${d.iso}">${long ? CLOCK : ''}${esc(long ? d.long : d.short)}</time>` : '';
+        // The words are the day in UTC; theme-loader.js writes the reader's own (data-ov-time), in the same form.
+        return d ? `<time class="ovdb-date" datetime="${d.iso}"${d.moment ? ` data-ov-time="${long ? 'longdate' : 'date'}"` : ''}>${long ? CLOCK : ''}${esc(long ? d.long : d.short)}</time>` : '';
     }
     function tag(cat) {
         if (!cat || !cat.name) return '';

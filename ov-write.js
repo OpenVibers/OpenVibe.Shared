@@ -29,7 +29,7 @@
     const doc = root.document;
     const SELF = ((doc.currentScript || doc.querySelector('script[src*="ov-write"]') || {}).src) || '/shared/ov-write.js';
     // By content hash (scripts/sibling-revs.js writes this line at each release).
-    const SIBLING_REV = { 'ov-code.js': 'fbcd44fab007', 'ov-code.css': '826378d4ba5b' };
+    const SIBLING_REV = { 'ov-code.js': '3698473cb3cb', 'ov-code.css': '06249fd40de8' };
     const sibling = (f) => SELF.replace(/ov-write(?:\.[0-9a-f]{6,})?\.js([?#].*)?$/, '') + f + (SIBLING_REV[f] ? '?v=' + SIBLING_REV[f] : '');
     const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
     const icon = (n) => `<i data-ov-icon="${esc(n)}" aria-hidden="true" contenteditable="false"></i>`;
@@ -104,6 +104,9 @@
             let m;
             if ((m = /^(\s*:::+)([\w-]*)(.*)$/.exec(s))) {
                 if (!m[2] && !m[3].trim()) { depth = Math.max(0, depth - 1); out.push(['ovwr-blk is-end' + (depth ? ' is-in' : ''), mk(s)]); continue; }
+                // One that opens and closes on its own line (":::divider{look=\"dots\"}:::") is a whole frame, and what follows stands outside it.
+                const one = /^(.*?)(:::+\s*)$/.exec(m[3]);
+                if (one) { out.push(['ovwr-blk is-start is-one' + inside, mk(m[1]) + `<b class="ovwr-bname">${esc(m[2])}</b><span class="ovwr-info">${esc(one[1])}</span>` + mk(one[2])]); continue; }
                 out.push(['ovwr-blk is-start' + inside, mk(m[1]) + `<b class="ovwr-bname">${esc(m[2])}</b><span class="ovwr-info">${esc(m[3])}</span>`]); depth += 1; continue;
             }
             if ((m = /^(#{1,6})(\s+)(.*)$/.exec(s))) { out.push([`ovwr-h${m[1].length}${inside}`, mk(m[1] + m[2]) + inline(m[3], 0)]); continue; }

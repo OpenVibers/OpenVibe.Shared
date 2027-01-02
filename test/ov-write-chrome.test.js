@@ -123,6 +123,8 @@ const READ = `JSON.stringify((() => {
         assert.ok((await val(p)).endsWith('Mine\n:::\n\n| name | count |\n| --- | --- |\n| bread | 2 |\n'), JSON.stringify((await val(p)).slice(-60)));
         // The host sets the words: they are drawn, and the form sends them.
         assert.equal(await p.evaluate(`(() => { const t = document.getElementById('body'); t.value = '## New'; return document.querySelector('.ovwr-surf').firstElementChild.className.includes('ovwr-h2') && new FormData(document.getElementById('f')).get('body'); })()`), '## New');
+        // A block that opens and closes on its own line is a whole frame; what follows stands outside it.
+        assert.equal(await p.evaluate(`(() => { const t = document.getElementById('body'); t.value = ':::divider{look="dots"}:::\\nAfter it.'; return [...document.querySelectorAll('.ovwr-surf > .ovwr-l')].map((l) => l.className.replace('ovwr-l ', '').replace(' is-here', '')).join('|'); })()`), 'ovwr-blk is-start is-one|ovwr-p');
         await key(p, 'z', 'KeyZ', 90, 2);
         assert.ok((await val(p)).endsWith('| bread | 2 |\n'), 'a host\'s change is a step of the same history');
         await p.close();

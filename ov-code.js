@@ -537,14 +537,17 @@
     const CMT = { shell: '#', yaml: '#', ini: '#', nginx: '#', docker: '#', make: '#', html: '<!-- -->', markdown: '<!-- -->', css: '/* */' };
     const comment = (name) => { const L = SPEC[langOf(name)]; if (!L) return ''; if (L.kind === 'c') return L.line[0] || (L.block[0] ? L.block[0].join(' ') : ''); return CMT[L.kind] || ''; };
 
-    const api = { block, html: htmlOf, inline, tokens, lint, langOf, infoOf, comment, LANGS, enhance: () => 0 };
+    // The words a language knows (its keywords, literals, types and built-ins), for an editor's completion; [] when it has none.
+    const wordsOf = (name) => { const L = SPEC[langOf(name)]; if (!L) return []; if (L.kind === 'shell') return [...SHELL]; return [L.key, L.lit, L.type, L.built].join(' ').split(' ').filter(Boolean); };
+
+    const api = { block, html: htmlOf, inline, tokens, lint, langOf, infoOf, comment, words: wordsOf, LANGS, enhance: () => 0 };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     if (!doc || !root) return;
     if (root.OVCode) return;
     root.OVCode = api;
 
     // ── In a page ──────────────────────────────────────────────────────────────────────────────────────────
-    const SIBLING_REV = { 'ov-code.css': '826378d4ba5b' };
+    const SIBLING_REV = { 'ov-code.css': '06249fd40de8' };
     const SELF = (doc.currentScript && doc.currentScript.src) || '';
     let dressed = null;      // null: not asked, false: on its way, true: here
     function look(then) {

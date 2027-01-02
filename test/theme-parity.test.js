@@ -73,7 +73,8 @@ assert.ok(LT.arctic['--success'], 'loader entries carry the full token set');
 // measured 47,973, was 47,523).
 // 48,600 (12-30: New Year, a season of two days in winter's colours that may run past winter's end; measured 48,310, was 47,973).
 // 49,300 (01-01: live mode, the cover kept with the display settings and on before the first paint; measured 49,020, was 48,310).
-require('../minify').minifyJs(loader).then((sent) => assert.ok(sent.length < 49300, `theme-loader.js stays small for first paint (${sent.length} characters sent)`));
+// 49,600 (01-02: a date in the reader's zone keeps the glyph beside it, and a long form of it; measured 49,428, was 49,300).
+require('../minify').minifyJs(loader).then((sent) => assert.ok(sent.length < 49600, `theme-loader.js stays small for first paint (${sent.length} characters sent)`));
 assert.ok(loader.includes('KNOWN_PROPS'), 'loader clears tokens the new theme does not set');
 
 // 5. Derived tokens: text on the accent always reads, on every theme.

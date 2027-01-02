@@ -5,7 +5,7 @@
 **Docs:** https://openvibe.services · **For AI:** https://openvibe.network/llms.txt
 **Install and test:** `npm ci && npm test`
 
-**Status:** alpha, v4.610.0 (every release is a tag; see [CHANGELOG.md](CHANGELOG.md)). Every deployed
+**Status:** alpha, v4.613.0 (every release is a tag; see [CHANGELOG.md](CHANGELOG.md)). Every deployed
 consumer installs a tagged release and none keeps a vendored copy
 ([docs/migration-plan.md](docs/migration-plan.md) is done); each repository's `package.json` names
 the tag it pins.
@@ -1411,7 +1411,9 @@ OVCode.lint('{"a": 1,}', 'json');                          // [{ line, col, end,
 A page needs nothing: the navbar loads it where a `pre > code[class*="language-"]` stands. See [docs/code.md](docs/code.md).
 
 An editor on a plain `<textarea data-ov="code" data-lang="js">` (`ov-code-edit.js`, `.css`): colours while typing, line numbers,
-brackets, indent keys, comments, moving lines, mistakes marked and listed; the textarea stays in the form. `OVCodeEdit.of(textarea)`.
+brackets, indent keys, comments, moving lines, mistakes marked and listed, find and replace, Ctrl/Cmd+D, words completed, undo past a
+reload (never for private fields or keys), wrap, text size, full size, a map from 1100 px and a row of keys on a phone; the textarea
+stays in the form. `OVCodeEdit.of(textarea)`.
 
 ### Files (`ov-files.js`)
 

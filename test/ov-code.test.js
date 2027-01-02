@@ -73,4 +73,7 @@ for (const [lang, t] of [['js', '/*'.repeat(N / 2)], ['js', '`${'.repeat(N / 3)]
 assert.ok(C.block(`x ${'// [!note '.repeat(3000)}`, 'js').length > 0);
 // How an editor makes a line a comment, from the same table as the colours.
 assert.deepEqual(['js', 'server.py', 'sql', 'lua', 'yaml', 'bash', 'html', 'css', 'markdown', 'json', 'text', 'nope'].map(C.comment), ['//', '#', '--', '--', '#', '#', '<!-- -->', '/* */', '<!-- -->', '', '', '']);
+// The words an editor offers while typing, from the same table as the colours.
+assert.ok(C.words('js').includes('function') && C.words('js').includes('console') && C.words('sql').includes('select') && C.words('bash').includes('export'));
+assert.deepEqual([C.words('json'), C.words('nope')], [[], []]);
 console.log(`ov-code: ${Object.keys(SAMPLES).length} languages give back their text, markup stays text, notes, marks and mistakes stand where they belong, and nothing is slow`);
