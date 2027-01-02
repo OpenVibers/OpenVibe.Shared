@@ -9,7 +9,8 @@
  *
  *   input[type=password]          an eye shows and hides it; it hides itself when its form is sent or reset, when the page is
  *                                 left, and 30 s after the field is; caps lock is said. No copy of the words is kept, logged
- *                                 or sent, and while they are shown no spell checker reads them.
+ *                                 or sent, and while they are shown no spell checker reads them. A page with its own Show
+ *                                 beside the field keeps that one.
  *   autocomplete="one-time-code"  with a maxlength of 4 to 10: a cell for each sign; a paste or a code from a message keeps
  *                                 only the code ("G-123 456" is 123456 when its pattern is digits)
  *   textarea                      grows with its words once someone types, up to half the screen; a page's own height, a
@@ -81,6 +82,15 @@
     }) : null;
 
     // ── A password: the eye and caps lock ──
+    // A page that has its own Show beside the field keeps it: never two eyes on one password (the sign-in page, a stream key).
+    const SHOWS = /\b(show|hide|reveal|unhide)\b/i;
+    const ownEye = (n) => {
+        for (let box = n.parentElement, i = 0; box && i < 2; box = box.parentElement, i++) {
+            if (box.querySelectorAll('input').length > 1) break;
+            for (const b of box.querySelectorAll('button, [role="button"], a[onclick]')) if (!b.closest('.ovf-over') && SHOWS.test(`${b.getAttribute('aria-label') || ''} ${b.title || ''} ${b.textContent || ''}`)) return true;
+        }
+        return false;
+    };
     function password(n) {
         const s = st.get(n);
         const f = over(n, 'ovf-pw');
@@ -201,7 +211,7 @@
         const all = base.matches && base.matches(sel) ? [base] : Array.prototype.slice.call(base.querySelectorAll(sel));
         for (const n of all) {
             if (st.has(n) || skip(n)) continue;
-            const kind = n.tagName === 'TEXTAREA' ? text : n.type === 'password' ? password
+            const kind = n.tagName === 'TEXTAREA' ? text : n.type === 'password' ? (ownEye(n) ? null : password)
                 : n.maxLength >= 4 && n.maxLength <= 10 && /^(text|tel|)$/.test(n.getAttribute('type') || '') ? code : null;
             if (!kind) continue;
             st.set(n, { over: [] });

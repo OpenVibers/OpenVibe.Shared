@@ -56,7 +56,7 @@ body { font: 16px/24px sans-serif; margin: 10px; } label { display: grid; gap: 4
 <label>Code<input id="otp" class="site" name="otp" autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]*" maxlength="6"></label>
 <textarea id="ta" rows="2"></textarea><textarea id="long" rows="2">${'A line of its own\n'.repeat(6)}</textarea>
 <textarea id="app" style="height: 60px"></textarea><div class="ov-composer"><textarea id="comp" rows="1"></textarea></div><div class="ovt-composer" data-ovt-composer><textarea id="ovt" rows="1" maxlength="40"></textarea></div>
-<span data-ov-native><input id="natpw" class="site" type="password"></span><button id="send">Send</button></form>
+<span data-ov-native><input id="natpw" class="site" type="password"></span><span class="own"><input id="ownpw" class="site" type="password"><button type="button" aria-label="Show password">o</button></span><button id="send">Send</button></form>
 <form class="c4-signin-code" data-c4-signin-code><label>The code the page shows<input id="claude" name="code" autocomplete="one-time-code" spellcheck="false" required></label><button class="c4-button" type="submit">Send</button></form>
 <script>const wait = setTimeout; window.setTimeout = (f, ms, ...a) => wait(f, ms === 30000 ? 60 : ms, ...a);
 window.sent = []; document.getElementById('f').addEventListener('submit', (e) => { e.preventDefault(); sent.push(document.getElementById('pw').type); });
@@ -166,7 +166,7 @@ async function texts(browser, width) {
     const look = await js(`const r = (e) => e.getBoundingClientRect(); return { grew: Object.entries(before).filter(([id, [w, h]]) => { const n = document.getElementById(id); return Math.abs(n.offsetWidth - w) > 0.5 || Math.abs(n.offsetHeight - h) > 0.5; }).map(([id]) => id),
         frames: ['pw', 'np', 'key', 'thin', 'otp'].map((id) => { const n = document.getElementById(id), f = n.nextElementSibling, a = r(n), b = r(f), eye = f.querySelector('.ovf-eye'), e = eye && r(eye), c = getComputedStyle(n), end = f.querySelector('.ovf-end');
             return { id, off: Math.max(Math.abs(a.left - b.left), Math.abs(a.top - b.top), Math.abs(a.width - b.width), Math.abs(a.height - b.height)), eye: e && { mid: e.top + e.height / 2 - (a.top + a.height / 2), w: e.width, inside: e.right <= a.right - parseFloat(c.borderRightWidth) + 0.01 && e.left >= a.left, clear: r(end).left >= a.right - parseFloat(c.paddingRight) - 0.5 } }; }),
-        none: ['user', 'natpw', 'claude', 'comp', 'ovt'].filter((id) => { const n = document.getElementById(id); return (n.nextElementSibling && n.nextElementSibling.classList.contains('ovf-over')) || n.hasAttribute('data-ovf-code') || n.hasAttribute('data-ovf-grow'); }),
+        none: ['user', 'natpw', 'ownpw', 'claude', 'comp', 'ovt'].filter((id) => { const n = document.getElementById(id); return (n.nextElementSibling && n.nextElementSibling.classList.contains('ovf-over')) || n.hasAttribute('data-ovf-code') || n.hasAttribute('data-ovf-grow'); }),
         coarse: matchMedia('(pointer: coarse)').matches, wide: document.documentElement.scrollWidth <= innerWidth };`);
     assert.deepEqual(look.grew, [], `${at}: no field grew or moved when its kind arrived`);
     assert.deepEqual(look.none, [], `${at}: an email, data-ov-native, the Claude and OpenAI code box and the composer stay as they are`);
