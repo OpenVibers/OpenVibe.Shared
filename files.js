@@ -86,6 +86,7 @@ const BROWSER = Object.freeze([
     'ov-transfer.js',       // one transfer engine: pieces, retries, resume, speed and time left (4.416.0)
     'chat-ai-mark-client.js',  // the AI viewer line disclosure and room display rules (openvibe-shared/chat-ai-mark)
     'messages.js',          // Chat's two views: room lines and texting bubbles (openvibe-shared/messages)
+    'ov-relay-lines.js',    // a line from Twitch, Kick, YouTube and the others: paid lines and linked people, the same in every chat
     'ov-thread.js',         // one conversation UI (L55 C4): the drawer, search, composer, copy, streaming turns; markup from openvibe-shared/thread, drawn with thread.css
     'ov-composer.js',       // shared composer
     'ov-color-picker.js',   // one colour picker for every site (S6; docs/forms.md)
@@ -191,6 +192,7 @@ const STYLES = Object.freeze([
     'ov-upload.css',        // picker, queue and ov-progress states
     'chat-ai-mark.css',   // shared, always-on AI viewer disclosure
     'messages.css',         // the room and bubble views' look
+    'ov-relay-lines.css',   // ov-relay-lines.js's look: the paid chip, note and ground; a linked person's name
     'room.css',             // kit.card, kit.rail and a room's accent (4.29.1; load after kit.css where cards, rails or sc.room() are)
     'thread.css',           // the conversation UI's look (openvibe-shared/thread, ov-thread.js; plan L55 C4)
     'thread-inline.css',    // the inline Community thread's look (openvibe-shared/thread renderThread; 4.215.0)

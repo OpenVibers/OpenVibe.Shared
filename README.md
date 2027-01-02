@@ -1503,6 +1503,16 @@ Neither uses the sender's name or words. `classifyGlobalRoomOrigin` and `canGrou
 use the verified room fields only; `collapsedRoomPreview` skips AI text. These are presentation
 helpers, not permission checks. Consumers still enforce their own visibility before passing rows.
 
+**Lines from other platforms.** `/shared/ov-relay-lines.js` (`window.OVRelayLines`, and the server subpath
+`openvibe-shared/ov-relay-lines`, the same file) draws a Twitch, Kick, YouTube or other relayed line the same in every
+chat. Load `/shared/ov-relay-lines.css` beside it. `decorate(row, text, metadata, colour)` shows what was paid (a chip with
+the exact amount in the writer's currency, a gift or membership note, a step larger by tier, an edge in the platform's
+colour); on a server `paid(metadata, colour)` gives the same `rowClass`, `style`, `textClass` and escaped `html`.
+`people({ root, rows, id, name, mark, picture })` takes a chat's `line-person` frames (`frame(m)`), a row's known
+`line_person` (`row(li, lp)`) and the server's `data-line-person` rows (`page()`): the row shows the person's name and
+picture with the platform's mark beside it, linked to their `/@handle`; `person: null` gives the platform's name back.
+Only what the platform reported is shown: nothing is converted, summed or granted.
+
 **Web runtime: a site's feature loader (1.23.0).** `web-runtime.js` (`OVWebRuntime`) is OpenVibe.Live's route loader, made shareable (roadmap WS-P task 6). A site describes its features once and loads each when it is needed:
 
 ```js
