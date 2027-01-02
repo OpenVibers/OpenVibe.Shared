@@ -1,5 +1,9 @@
 # Changelog
 
+## 4.605.0 — 2027-01-02
+
+- Retire the old row when replacing a single picked file (#1565)
+
 ## 4.604.0 — 2027-01-01
 
 - Place the printed footer at the page floor before paint (#1488)
