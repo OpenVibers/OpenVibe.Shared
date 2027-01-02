@@ -1688,7 +1688,7 @@ The Locker browser core, the arrange core and the Find core are generated from t
 
 <!-- versions:start -->
 - openvibe-contracts: v0.525.0
-- openvibe-sdk: v0.274.0
+- openvibe-sdk: v0.275.0
 <!-- versions:end -->
 
 ### Optional test-result reuse
