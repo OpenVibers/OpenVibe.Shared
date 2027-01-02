@@ -13,6 +13,7 @@ const path = require('path');
 const http = require('http');
 const h = require('../browser-harness');
 const { offsetIcons } = require('../scripts/icon-center');
+const { STILL_JS } = require('./helpers/shared-icon-alignment');
 
 if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('icon-center-chrome: skipped (no Chrome; set CHROME_BIN)'); process.exit(0); }
 
@@ -50,7 +51,9 @@ const server = http.createServer((req, res) => {
         const p = await h.openPage(browser, await browser.newContext(), { width: 390, height: 844 });
         await p.goto(`http://127.0.0.1:${server.address().port}/`, { maxMs: 6000 });
         await h.eventually(async () => assert.ok(await p.evaluate('!!document.querySelector(".openvibe-navbar")')));
-        const check = () => p.evaluate(`(${offsetIcons.toString()})({ limit: 1.5 })`);
+        // An icon is measured at rest: the open menu's close mark slides into place (its tile up 6.3 px, the button to its
+        // corner), and measured in that motion it reads as drawn low (01-01, CI at 34931806: drawn [0, 7]).
+        const check = async () => { await p.evaluate(STILL_JS, 30000); return p.evaluate(`(${offsetIcons.toString()})({ limit: 1.5 })`); };
         let found = await check();
         const planted = found.filter((f) => /#bad/.test(f.box));
         assert.strictEqual(planted.length, 1, `the planted offset is caught (${JSON.stringify(found)})`);
