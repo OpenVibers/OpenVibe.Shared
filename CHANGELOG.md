@@ -1,5 +1,9 @@
 # Changelog
 
+## 4.603.0 — 2027-01-01
+
+- Show Quest badge view count places in the shared profile panel (#1544)
+
 ## 4.602.0 — 2027-01-01
 
 - Main is red: the icon check measures the open menu's close mark at rest (#1548)
