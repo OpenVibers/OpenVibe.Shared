@@ -83,9 +83,10 @@
             .ovdk-res-a button:disabled { opacity: .55; cursor: default; }
             .ovdk-res-c.is-stopped { border-color: var(--border, rgba(255,255,255,.12)); background: transparent; }
             .ovdk-res-c.is-stopped .ovdk-i, .ovdk-res-c.is-stopped .ovdk-res-t { color: var(--text-muted, #8b8b96); }
-            /* Plan 131: a finger's target on a touch screen. The composer's mic, picture, Code and send (40 px with a mouse)
+            /* Plan 131: a finger's target on a touch screen. The Vibe header and composer controls (40 px with a mouse)
                and the Undo / Open chips under what Vibe did (30 px) are 44 px there. */
             @media (pointer: coarse) {
+                .ovdk-vibe-h .ovdk-vibe-back, .ovdk-vibe-h .ovdk-ib { width: 44px; height: 44px; min-width: 44px; min-height: 44px; }
                 .ovdk-send-tools .ovdk-attach, .ovdk-send-tools .ovdk-mic, .ovdk-send-tools .ovdk-go { width: 44px; height: 44px; }
                 .ovdk-send-tools .ovdk-attach { margin-left: 0; }   /* dock.css pulls a channel's attach in 8 px; here it slid under Add */
                 .ovdk-res-a button, .ovdk-res-a a { min-width: 44px; min-height: 44px; justify-content: center; }
