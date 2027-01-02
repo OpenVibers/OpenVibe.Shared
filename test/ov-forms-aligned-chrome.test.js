@@ -5,7 +5,8 @@
 // their controls (their own thumb, a border, a padding, a least height): a switch has one thumb, in the middle of its track
 // and as far from either end; a box and a ring keep their shape, with one mark in the middle and level with their words; a
 // number field has our − and +, answers a press, a hold, a tap and the keys with input and change, never grows, dims the one
-// at its end, and shows a narrow shape when it is narrow. Dates and times (INPUTS_DATE) keep their size and their
+// at its end, and shows a narrow shape when it is narrow. Money and a length (data-ov) show their words in the
+// person's language while what a script reads and the form sends stays a plain number. Dates and times (INPUTS_DATE) keep their size and their
 // neighbours' height, with our glyph in the middle of their height and readable in a light and a dark theme.
 // A password has an eye in the middle of its end that shows it without changing the element a password manager filled, hides it again when the form is sent or the field is left, and says caps lock;
 // a one-time code stands in cells that take a paste; a long text grows once written in, and a
@@ -46,8 +47,12 @@ ${BOXES.map((c) => `<div class="${c}"><label><input type="checkbox" data-box="${
 <div style="display:flex;gap:6px;align-items:start"><input class="site" id="words" value="Words" style="width:70px"><input type="date" class="site" id="dd" value="2027-01-08" style="width:auto"><input type="time" class="site" id="tt" value="09:30" style="width:auto"></div>
 <div style="display:flex;gap:6px;align-items:start"><input type="datetime-local" class="site" id="ddt" style="width:auto"><input type="month" class="content-box" id="mm" value="2027-03"></div>
 <div style="display:flex;gap:6px;align-items:start"><input id="wplain" value="Words" style="width:60px"><input type="date" id="dplain" value="2027-01-08"><input type="time" id="tplain" value="09:30"></div><span data-ov-native><input type="date" class="site" id="dnative"></span>
+<form id="kf"><label>G<input class="site" id="price" name="price" data-ov="money" data-ov-currency="USD" value="1234.5"></label>
+<label>H<input type="number" class="content-box" id="cents" name="cents" data-ov="money" data-ov-currency="EUR" min="1" step="0.01" value="5"></label>
+<label>I<input class="site" id="len" name="len" data-ov="duration" value="90"></label><label>J<input class="site" id="yen" data-ov="money" data-ov-currency="JPY" value="1500"></label><span data-ov-native><input class="site" id="plain" name="plain" data-ov="money" value="3.5"></span></form>
 <script>window.said = []; for (const t of ['input', 'change', 'focusin']) document.addEventListener(t, (e) => said.push(t + ':' + e.target.id + ':' + e.target.value));</script>
-<script>window.before = Object.fromEntries([...document.querySelectorAll('input[type=number], input[type*=date], input[type=time], input[type=month]')].map((n) => [n.id, n.getBoundingClientRect().width]));</script>
+<script>window.before = Object.fromEntries([...document.querySelectorAll('input[type=number], input[type*=date], input[type=time], input[type=month]')].map((n) => [n.id, n.getBoundingClientRect().width]));
+window.boxes = () => Object.fromEntries([...document.querySelectorAll('input[data-ov]')].map((n) => { const r = n.getBoundingClientRect(), f = kf.getBoundingClientRect(); return [n.id, [r.x - f.x, r.y - f.y, r.width, r.height].map(Math.round).join(' ')]; })); window.kindsBefore = boxes();</script>
 <script src="/ov-forms.js"></script></body></html>`;
 // Passwords, codes and long texts (ov-fields.js, loaded by ov-forms.js): the same page rules, and a page that counts every
 // request and shortens only the 30 s wait before a shown password hides itself again.
@@ -79,7 +84,7 @@ const server = http.createServer((req, res) => {
     let body = ''; req.on('data', (c) => { body += c; });
     req.on('end', () => {
         heard.push(req.url + ' ' + body);
-        const f = { '/ov-forms.css': 'text/css', '/ov-forms.js': 'text/javascript', '/ov-fields.css': 'text/css', '/ov-fields.js': 'text/javascript', '/ov-date.css': 'text/css', '/ov-date.js': 'text/javascript' }[u];
+        const f = { '/ov-forms.css': 'text/css', '/ov-forms.js': 'text/javascript', '/ov-fields.css': 'text/css', '/ov-fields.js': 'text/javascript', '/ov-kinds.css': 'text/css', '/ov-kinds.js': 'text/javascript', '/ov-date.css': 'text/css', '/ov-date.js': 'text/javascript' }[u];
         res.writeHead(200, { 'content-type': f || 'text/html' }); res.end(f ? fs.readFileSync(path.join(root, u.slice(1))) : u === '/text' ? textPage() : page());
     });
 });
@@ -189,6 +194,49 @@ const near = (a, b, by, say) => assert.ok(Math.abs(a - b) <= by, `${say}: ${a} a
         for (const type of ['keyDown', 'keyUp']) await p.send('Input.dispatchKeyEvent', { type, key: 'PageDown', code: 'PageDown', windowsVirtualKeyCode: 34 });
         assert.equal((await state('a')).v, '40');
 
+        // Money and a length: the words are the person's, the value a plain number, and nothing moved.
+        const kinds = `JSON.stringify(Object.fromEntries(['price', 'cents', 'len', 'plain'].map((id) => { const n = document.getElementById(id); return [id, [HTMLInputElement.prototype.__lookupGetter__('value').call(n), n.value]]; })))`;
+        await h.eventually(async () => assert.equal(await p.evaluate("document.getElementById('len').value"), '90'));
+        assert.deepEqual(JSON.parse(await p.evaluate(kinds)), { price: ['$1,234.50', '1234.5'], cents: ['€5.00', '5'], len: ['1h 30m', '90'], plain: ['3.5', '3.5'] });
+        assert.deepEqual(JSON.parse(await p.evaluate('JSON.stringify([...new FormData(kf)])')), [['price', '1234.5'], ['cents', '5'], ['len', '90'], ['plain', '3.5']], 'the form sends plain numbers');
+        assert.deepEqual(JSON.parse(await p.evaluate('JSON.stringify(boxes())')), JSON.parse(await p.evaluate('JSON.stringify(kindsBefore)')), 'no money or length field grew or moved');
+        assert.deepEqual(JSON.parse(await p.evaluate("JSON.stringify([cents.getAttribute('data-ov-num'), cents.inputMode, price.valueAsNumber])")), [null, 'decimal', 1234.5], 'money has no − and +, and the keyboard for numbers');
+        const typed = async (id, text) => { for (const ch of text) await p.send('Input.insertText', { text: ch }); return JSON.parse(await p.evaluate(`JSON.stringify((() => { const n = document.getElementById(${JSON.stringify(id)}); return { shown: HTMLInputElement.prototype.__lookupGetter__('value').call(n), value: n.value, at: n.selectionStart, why: n.validationMessage }; })())`)); };
+        await p.evaluate("price.focus(); price.select(); said.length = 0; 1");
+        assert.deepEqual(await typed('price', '12345'), { shown: '$12,345', value: '12345', at: 7, why: '' }, 'grouped while it is typed');
+        await p.evaluate('price.setSelectionRange(3, 3); 1');
+        assert.deepEqual(await typed('price', '0'), { shown: '$120,345', value: '120345', at: 4, why: '' }, 'the caret stays after the digit typed in the middle');
+        await p.evaluate('price.setSelectionRange(5, 5); 1');
+        for (const type of ['keyDown', 'keyUp']) await p.send('Input.dispatchKeyEvent', { type, key: 'Backspace', code: 'Backspace', windowsVirtualKeyCode: 8 });
+        assert.deepEqual(await typed('price', ''), { shown: '$12,345', value: '12345', at: 3, why: '' }, 'Backspace after a group mark takes the digit before it');
+        await p.evaluate('price.setSelectionRange(7, 7); 1');
+        assert.deepEqual((await typed('price', '.5')).shown, '$12,345.5');
+        assert.deepEqual((await typed('price', '55')).value, '12345.55', 'no more cents than the currency has');
+        assert.deepEqual((await typed('price', '.5')).value, '12345.55', 'a second decimal mark typed at the end does nothing');
+        await p.evaluate('price.blur(); 1');
+        assert.deepEqual(JSON.parse(await p.evaluate(kinds)).price, ['$12,345.55', '12345.55']);
+        assert.deepEqual(JSON.parse(await p.evaluate('JSON.stringify(said.splice(0))')).filter((x) => x.startsWith('change')), ['change:price:12345.55'], 'change says the plain number');
+        await p.evaluate('yen.focus(); yen.setSelectionRange(6, 6); 1');
+        assert.deepEqual(await typed('yen', '.'), { shown: '¥1,500', value: '1500', at: 6, why: '' }, 'a currency without cents takes no decimal mark, so a 5 after it is never ¥15,005');
+        await p.evaluate("yen.select(); 1");
+        assert.deepEqual((await typed('yen', '12345678901234567')).value, '12345678901234567', 'a big amount keeps every digit');
+        await p.evaluate("price.value = '7'; cents.value = '0.5'; 1");
+        assert.deepEqual(JSON.parse(await p.evaluate(kinds)).price, ['$7.00', '7'], 'a script that sets the value is drawn');
+        await p.evaluate("len.value = '1h 5'; 1");
+        assert.deepEqual(JSON.parse(await p.evaluate(kinds)).len, ['1h 5m', '65'], 'and words a script sets are read');
+        assert.equal(await p.evaluate('cents.validationMessage'), 'At least €1.00', 'min is said in money');
+        await p.evaluate("len.focus(); len.select(); 1");
+        assert.deepEqual(await typed('len', '2h 15'), { shown: '2h 15', value: '135', at: 5, why: '' }, 'a length is read as typed and left as typed');
+        await p.evaluate('len.blur(); 1');
+        assert.deepEqual(JSON.parse(await p.evaluate(kinds)).len, ['2h 15m', '135']);
+        await p.evaluate("len.focus(); len.select(); 1");
+        assert.deepEqual((await typed('len', 'soon')).why, 'Write it like 1h 30');
+        await p.evaluate("len.select(); 1");
+        assert.deepEqual((await typed('len', '1:05')).value, '65');
+        for (const type of ['keyDown', 'keyUp']) await p.send('Input.dispatchKeyEvent', { type, key: 'ArrowUp', code: 'ArrowUp', windowsVirtualKeyCode: 38 });
+        assert.deepEqual(JSON.parse(await p.evaluate(kinds)).len, ['1h 6m', '66'], '↑ adds a step');
+        await p.evaluate('document.activeElement.blur(); 1');
+
         // A tap on a phone: one more when the finger leaves, no keyboard; a field drawn later gets them too.
         await p.evaluate("document.activeElement.blur(); said.length = 0; const l = document.createElement('input'); l.type = 'number'; l.id = 'later'; l.className = 'site'; l.value = '1'; const box = document.createElement('div'); box.append(l); document.body.prepend(box); 1");
         await h.eventually(async () => assert.equal(await p.evaluate("document.getElementById('later').getAttribute('data-ov-num')"), 'pair'));
@@ -202,8 +250,18 @@ const near = (a, b, by, say) => assert.ok(Math.abs(a - b) <= by, `${say}: ${a} a
         assert.equal(await p.evaluate('document.documentElement.scrollWidth <= innerWidth'), true, 'nothing sticks out on a phone');
         await p.close();
         for (const width of [390, 1280]) await texts(browser, width);
+
+        // In German: "1.234,50 $", and a comma typed is the decimal.
+        const de = await h.openPage(browser, await browser.newContext(), { width: 1280, height: 900 });
+        await de.send('Emulation.setLocaleOverride', { locale: 'de-DE' });
+        await de.goto(`http://127.0.0.1:${server.address().port}/`, { maxMs: 8000 });
+        await h.eventually(async () => assert.equal(await de.evaluate("HTMLInputElement.prototype.__lookupGetter__('value').call(price)"), '1.234,50\u00a0$'));
+        await de.evaluate('price.focus(); price.select(); 1');
+        for (const ch of '9876,5') await de.send('Input.insertText', { text: ch });
+        assert.deepEqual(JSON.parse(await de.evaluate("JSON.stringify([HTMLInputElement.prototype.__lookupGetter__('value').call(price), price.value, len.value, HTMLInputElement.prototype.__lookupGetter__('value').call(len)])")), ['9.876,5\u00a0$', '9876.5', '90', '1h, 30 Min.']);
+        await de.close();
         console.log(`ov-forms-aligned-chrome: ${sw.length} switches with one thumb in the middle, ${boxes.length} boxes and rings level with their words, numbers with our − and + by press, hold, tap and keys, dates and times with their glyph in the middle`
-            + ', passwords with an eye that hides itself, codes in cells that take a paste, long texts that grow, at 390 and 1280');
+            + ', money and lengths in the person\'s language with the plain number kept, passwords with an eye that hides itself, codes in cells that take a paste, long texts that grow, at 390 and 1280');
     } finally { await browser.close(); server.close(); fs.rmSync(tmpDir, { recursive: true, force: true }); }
 })().catch((e) => { console.error(e); process.exit(1); });
 

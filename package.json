@@ -247,6 +247,7 @@
     "./ov-color-picker": "./ov-color-picker.js",
     "./ov-date": "./ov-date.js",
     "./ov-fields": "./ov-fields.js",
+    "./ov-kinds": "./ov-kinds.js",
     "./ov-timeline": "./ov-timeline.js",
     "./ov-stream-player": "./ov-stream-player.js",
     "./ov-player-canvas": "./ov-player-canvas.js",
