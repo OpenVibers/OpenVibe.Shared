@@ -1555,7 +1555,7 @@ vendored or rsynced from Network.
 ## Depends on
 
 - runtime dependencies in `package.json`: `acorn`, `clean-css`, `htmlparser2`, `jsonwebtoken`, `linkedom`, `saxes`, `structured-headers`, and `terser`
-- OpenVibe.Contracts (the release manifest contract; `openvibe-contracts` v0.525.0 is a devDependency
+- OpenVibe.Contracts (the release manifest contract; `openvibe-contracts` v0.527.0 is a devDependency
   the tests validate against)
 - in the browser, at run time: OpenVibe.Network (sessions, notifications and realtime tickets, the
   changelog feed) and OpenVibe.Events (the realtime stream for the notification bell)
@@ -1607,7 +1607,7 @@ Part of the [OpenVibe network](https://openvibe.network). Built in the open by [
 The Locker browser core, the arrange core and the Find core are generated from the pinned SDK release (`node scripts/build-locker-core.js`, `node scripts/build-arrange-core.js`, `node scripts/build-find-core.js`); a pin bump runs them (package.json `pinBump`), and by hand you run all three and commit the result.
 
 <!-- versions:start -->
-- openvibe-contracts: v0.525.0
+- openvibe-contracts: v0.527.0
 - openvibe-sdk: v0.273.0
 <!-- versions:end -->
 
