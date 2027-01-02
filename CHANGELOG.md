@@ -1,5 +1,10 @@
 # Changelog
 
+## 4.610.0 — 2027-01-02
+
+- A terminal's answers are plain words, only its commands are coloured (#1603)
+- Forms: money and lengths as plain inputs, in the person's language, sent as plain numbers (#1604)
+
 ## 4.609.0 — 2027-01-02
 
 - Code in colour on every site, with notes, marks and mistakes (#1601)
