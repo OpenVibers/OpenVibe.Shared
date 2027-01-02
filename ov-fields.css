@@ -1,65 +1,65 @@
 /* openvibe-shared/ov-fields.css — the look of ov-fields.js: a password's eye and caps lock, a one-time code's cells, a long
  * text that grows (docs/forms.md). What is drawn lies over the field in a frame pinned to it, out of the page's flow;
  * the select's box (ov-sel) is the model: the same ring, radius and quiet colours. Tokens only, motion by html[data-ov-motion]. */
-.ovf-over {
-    --ovf-accent: var(--accent, #3b82f6);
-    --ovf-muted: var(--text-muted, color-mix(in srgb, CanvasText 55%, Canvas));
+.ovfi-over {
+    --ovfi-accent: var(--accent, #3b82f6);
+    --ovfi-muted: var(--text-muted, color-mix(in srgb, CanvasText 55%, Canvas));
     position: absolute; top: anchor(top); right: anchor(right); bottom: anchor(bottom); left: anchor(left);
     box-sizing: border-box; display: flex; margin: 0; pointer-events: none; font: inherit; line-height: 1;
 }
-.ovf-over[hidden], .ovf-over [hidden] { display: none !important; }
+.ovfi-over[hidden], .ovfi-over [hidden] { display: none !important; }
 
 /* ── A password: the eye and caps lock at its end ── */
-.ovf-pw { justify-content: flex-end; }
-.ovf-end { display: flex; align-items: center; gap: 2px; height: 100%; padding-inline-end: 3px; }   /* as far from the end as from the top in a 44 px field */
-.ovf-caps {
+.ovfi-pw { justify-content: flex-end; }
+.ovfi-end { display: flex; align-items: center; gap: 2px; height: 100%; padding-inline-end: 3px; }   /* as far from the end as from the top in a 44 px field */
+.ovfi-caps {
     display: inline-grid; place-items: center; box-sizing: border-box; width: 20px; height: 20px; margin-inline: 2px;
     border: 1.5px solid currentColor; border-radius: 6px; color: var(--warning-text, var(--warning, #b45309)); font-size: 12px;
 }
-.ovf-eye {
+.ovfi-eye {
     position: relative; display: inline-grid; place-items: center; box-sizing: border-box; flex: none;
     width: 36px; height: min(calc(100% - 6px), 36px); min-height: 0; margin: 0; padding: 0; border: 0;
     border-radius: max(4px, calc(var(--ov-radius-1, 10px) - 3px)); background: none; box-shadow: none;
-    color: var(--ovf-muted); font-size: 20px; line-height: 1; cursor: pointer; pointer-events: auto; -webkit-tap-highlight-color: transparent;
+    color: var(--ovfi-muted); font-size: 20px; line-height: 1; cursor: pointer; pointer-events: auto; -webkit-tap-highlight-color: transparent;
     transition: color .15s ease, background-color .15s ease;
 }
-.ovf-eye:hover { color: var(--text-primary, CanvasText); background: var(--bg-hover, color-mix(in srgb, CanvasText 7%, transparent)); }
-.ovf-eye[aria-pressed="true"] { color: var(--ovf-accent); }
-.ovf-eye:focus-visible { outline: 2px solid var(--ovf-accent); outline-offset: -2px; }
-:disabled + .ovf-pw .ovf-eye { opacity: .5; pointer-events: none; }
-.ovf-eye > i, .ovf-caps > i { display: block; width: 1em; height: 1em; }
-.ovf-eye svg, .ovf-caps svg { display: block; width: 100%; height: 100%; }
-.ovf-say { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.ovfi-eye:hover { color: var(--text-primary, CanvasText); background: var(--bg-hover, color-mix(in srgb, CanvasText 7%, transparent)); }
+.ovfi-eye[aria-pressed="true"] { color: var(--ovfi-accent); }
+.ovfi-eye:focus-visible { outline: 2px solid var(--ovfi-accent); outline-offset: -2px; }
+:disabled + .ovfi-pw .ovfi-eye { opacity: .5; pointer-events: none; }
+.ovfi-eye > i, .ovfi-caps > i { display: block; width: 1em; height: 1em; }
+.ovfi-eye svg, .ovfi-caps svg { display: block; width: 100%; height: 100%; }
+.ovfi-say { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 /* A finger gets 44 px, reaching over the field's edge where the field is shorter. */
-@media (pointer: coarse) { .ovf-eye { width: 44px; } .ovf-eye::after { content: ""; position: absolute; inset: min(0px, calc(50% - 22px)) 0; } }
+@media (pointer: coarse) { .ovfi-eye { width: 44px; } .ovfi-eye::after { content: ""; position: absolute; inset: min(0px, calc(50% - 22px)) 0; } }
 
 /* ── A one-time code: the field's words are not seen, each sign stands in a cell of its own, the next one ringed ── */
-input[data-ovf-code] {
+input[data-ovfi-code] {
     color: transparent !important; -webkit-text-fill-color: transparent !important; caret-color: transparent !important; text-shadow: none !important;
     background: transparent !important; border-color: transparent !important; box-shadow: none !important; outline: none !important;
 }
-input[data-ovf-code]::selection { background: transparent; }
-input[data-ovf-code]:-webkit-autofill { -webkit-background-clip: text !important; background-clip: text !important; }
-.ovf-cells { gap: 8px; padding: 0 !important; }   /* the cells are the field's box: its own border is not seen */
-.ovf-cells.is-centre { justify-content: center; }
-.ovf-cell {
+input[data-ovfi-code]::selection { background: transparent; }
+input[data-ovfi-code]:-webkit-autofill { -webkit-background-clip: text !important; background-clip: text !important; }
+.ovfi-cells { gap: 8px; padding: 0 !important; }   /* the cells are the field's box: its own border is not seen */
+.ovfi-cells.is-centre { justify-content: center; }
+.ovfi-cell {
     flex: 1 1 0; min-width: 0; max-width: 56px; display: grid; place-items: center; box-sizing: border-box;
-    border: var(--ovf-bw, 1px) solid var(--ovf-line, var(--border, color-mix(in srgb, CanvasText 20%, transparent)));
-    border-radius: var(--ovf-r, var(--ov-radius-1, 10px)); background: var(--ovf-bg, var(--bg-input, var(--bg-tertiary, Field))); color: var(--text-primary, CanvasText);
+    border: var(--ovfi-bw, 1px) solid var(--ovfi-line, var(--border, color-mix(in srgb, CanvasText 20%, transparent)));
+    border-radius: var(--ovfi-r, var(--ov-radius-1, 10px)); background: var(--ovfi-bg, var(--bg-input, var(--bg-tertiary, Field))); color: var(--text-primary, CanvasText);
     font-size: 1.25em; font-weight: 650; font-variant-numeric: tabular-nums;
     transition: border-color .15s ease, outline-color .15s ease, background-color .15s ease;
 }
-.ovf-cell.is-at { border-color: var(--ovf-accent); outline: 3px solid color-mix(in srgb, var(--ovf-accent) 32%, transparent); outline-offset: 0; }
-.ovf-cell.is-at:empty::after { content: ""; width: 2px; height: 1.1em; border-radius: 1px; background: var(--ovf-accent); animation: ovf-caret 1.1s steps(1) infinite; }
-@keyframes ovf-caret { 50% { opacity: 0; } }
-:hover + .ovf-cells .ovf-cell:not(.is-at) { border-color: color-mix(in srgb, var(--ovf-accent) 45%, var(--ovf-line, var(--border, color-mix(in srgb, CanvasText 20%, transparent)))); }
-:is([aria-invalid="true"], :user-invalid) + .ovf-cells .ovf-cell { border-color: var(--danger, #ef4444); }
-.ovf-cells.is-off { opacity: .55; }
+.ovfi-cell.is-at { border-color: var(--ovfi-accent); outline: 3px solid color-mix(in srgb, var(--ovfi-accent) 32%, transparent); outline-offset: 0; }
+.ovfi-cell.is-at:empty::after { content: ""; width: 2px; height: 1.1em; border-radius: 1px; background: var(--ovfi-accent); animation: ovfi-caret 1.1s steps(1) infinite; }
+@keyframes ovfi-caret { 50% { opacity: 0; } }
+:hover + .ovfi-cells .ovfi-cell:not(.is-at) { border-color: color-mix(in srgb, var(--ovfi-accent) 45%, var(--ovfi-line, var(--border, color-mix(in srgb, CanvasText 20%, transparent)))); }
+:is([aria-invalid="true"], :user-invalid) + .ovfi-cells .ovfi-cell { border-color: var(--danger, #ef4444); }
+.ovfi-cells.is-off { opacity: .55; }
 
 /* ── A long text: it grows (ov-fields.js lifts the top once someone types) ── */
-textarea[data-ovf-grow] { field-sizing: content; }
-:where(textarea[data-ovf-grow]) { max-height: max(var(--ovf-min, 0px), 50vh); overflow-y: auto; }
+textarea[data-ovfi-grow] { field-sizing: content; }
+:where(textarea[data-ovfi-grow]) { max-height: max(var(--ovfi-min, 0px), 50vh); overflow-y: auto; }
 
-html[data-ov-motion="off"] .ovf-over * { transition: none !important; animation: none !important; }
-html[data-ov-motion="calm"] .ovf-cell.is-at:empty::after { animation-duration: 1.6s; }
-@media (forced-colors: active) { .ovf-cell { border-color: CanvasText; } .ovf-cell.is-at { outline-color: Highlight; } }
+html[data-ov-motion="off"] .ovfi-over * { transition: none !important; animation: none !important; }
+html[data-ov-motion="calm"] .ovfi-cell.is-at:empty::after { animation-duration: 1.6s; }
+@media (forced-colors: active) { .ovfi-cell { border-color: CanvasText; } .ovfi-cell.is-at { outline-color: Highlight; } }

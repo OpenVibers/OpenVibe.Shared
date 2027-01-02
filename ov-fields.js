@@ -42,9 +42,9 @@
     // ── A frame over the field: its box, on every scroll and resize; pointer-events pass through all but its buttons ──
     function over(n, cls) {
         const s = st.get(n);
-        const f = el('span', `ovf-over ${cls}`);
+        const f = el('span', `ovfi-over ${cls}`);
         if (!s.anchor) {
-            s.anchor = `--ovf-${++uid}`;
+            s.anchor = `--ovfi-${++uid}`;
             const own = root.getComputedStyle(n).getPropertyValue('anchor-name');
             n.style.setProperty('anchor-name', own && own !== 'none' ? `${own}, ${s.anchor}` : s.anchor);
         }
@@ -88,19 +88,19 @@
     const ownEye = (n) => {
         for (let box = n.parentElement, i = 0; box && i < 2; box = box.parentElement, i++) {
             if (box.querySelectorAll('input').length > 1) break;
-            for (const b of box.querySelectorAll('button, [role="button"], a[onclick]')) if (!b.closest('.ovf-over') && SHOWS.test(`${b.getAttribute('aria-label') || ''} ${b.title || ''} ${b.textContent || ''}`)) return true;
+            for (const b of box.querySelectorAll('button, [role="button"], a[onclick]')) if (!b.closest('.ovfi-over') && SHOWS.test(`${b.getAttribute('aria-label') || ''} ${b.title || ''} ${b.textContent || ''}`)) return true;
         }
         return false;
     };
     function password(n) {
         const s = st.get(n);
-        const f = over(n, 'ovf-pw');
-        const end = el('span', 'ovf-end');
-        const caps = el('span', 'ovf-caps', { hidden: '', title: 'Caps lock is on' });
+        const f = over(n, 'ovfi-pw');
+        const end = el('span', 'ovfi-end');
+        const caps = el('span', 'ovfi-caps', { hidden: '', title: 'Caps lock is on' });
         caps.append(glyph('arrow-up'));
-        const eye = el('button', 'ovf-eye', { type: 'button', 'aria-pressed': 'false', 'aria-label': 'Show password', title: 'Show password' });
+        const eye = el('button', 'ovfi-eye', { type: 'button', 'aria-pressed': 'false', 'aria-label': 'Show password', title: 'Show password' });
         eye.append(glyph('eye'));
-        const say = el('span', 'ovf-say', { 'aria-live': 'polite' });
+        const say = el('span', 'ovfi-say', { 'aria-live': 'polite' });
         end.append(caps, eye, say);
         f.append(end);
         s.room = () => room(n, s, end.offsetWidth + 4);
@@ -148,15 +148,15 @@
         const s = st.get(n);
         const many = n.maxLength;
         const digits = /^\^?(\\d|\[0-9\])/.test(n.getAttribute('pattern') || '') || n.inputMode === 'numeric' || n.type === 'tel';
-        const f = over(n, 'ovf-cells');
+        const f = over(n, 'ovfi-cells');
         f.setAttribute('aria-hidden', 'true');
-        const cells = Array.from({ length: many }, () => f.appendChild(el('span', 'ovf-cell')));
+        const cells = Array.from({ length: many }, () => f.appendChild(el('span', 'ovfi-cell')));
         // The cells wear the field's own border, ground and corners, read before the field itself stops showing them.
         const c = root.getComputedStyle(n);
-        if (px(c.borderTopWidth)) { f.style.setProperty('--ovf-line', c.borderTopColor); f.style.setProperty('--ovf-bw', c.borderTopWidth); }
-        if (!/^(transparent|rgba\(0, 0, 0, 0\))$/.test(c.backgroundColor)) f.style.setProperty('--ovf-bg', c.backgroundColor);
-        f.style.setProperty('--ovf-r', c.borderTopLeftRadius);
-        n.setAttribute('data-ovf-code', String(many));
+        if (px(c.borderTopWidth)) { f.style.setProperty('--ovfi-line', c.borderTopColor); f.style.setProperty('--ovfi-bw', c.borderTopWidth); }
+        if (!/^(transparent|rgba\(0, 0, 0, 0\))$/.test(c.backgroundColor)) f.style.setProperty('--ovfi-bg', c.backgroundColor);
+        f.style.setProperty('--ovfi-r', c.borderTopLeftRadius);
+        n.setAttribute('data-ovfi-code', String(many));
         if (c.textAlign === 'center') f.classList.add('is-centre');
         const clean = (t) => String(t || '').replace(digits ? /\D+/g : /[^\p{L}\p{N}]+/gu, '').slice(0, many);
         const draw = () => {
@@ -193,14 +193,14 @@
             const h = n.offsetHeight, wide = n.offsetWidth;
             s.grown = false;
             n.style.minHeight = `${h}px`; n.style.maxHeight = `${h}px`;
-            n.setAttribute('data-ovf-grow', '');
+            n.setAttribute('data-ovfi-grow', '');
             if (Math.abs(n.offsetWidth - wide) > 0.5) n.style.width = `${wide}px`;
-            n.style.setProperty('--ovf-min', `${h}px`);
-            n.addEventListener('input', () => { if (!s.grown && n.hasAttribute('data-ovf-grow')) { s.grown = true; n.style.removeProperty('max-height'); } });
+            n.style.setProperty('--ovfi-min', `${h}px`);
+            n.addEventListener('input', () => { if (!s.grown && n.hasAttribute('data-ovfi-grow')) { s.grown = true; n.style.removeProperty('max-height'); } });
             // A height set by anyone else (a drag of its corner, an app of its own), or rows it changes: theirs from then on.
             if (typeof root.MutationObserver === 'function') new root.MutationObserver((rs, mo) => {
                 if (!n.style.height && !rs.some((r) => r.attributeName === 'rows')) return;
-                mo.disconnect(); n.removeAttribute('data-ovf-grow'); n.style.removeProperty('min-height'); n.style.removeProperty('max-height');
+                mo.disconnect(); n.removeAttribute('data-ovfi-grow'); n.style.removeProperty('min-height'); n.style.removeProperty('max-height');
             }).observe(n, { attributes: true, attributeFilter: ['style', 'rows'] });
         };
     }
@@ -220,7 +220,7 @@
             sizes.observe(n);
         }
     }
-    root.addEventListener('resize', () => { if (ANCHOR) return; for (const n of doc.querySelectorAll('[data-ovf-code], [data-ovf-grow], input[type="password"], textarea')) { const s = st.get(n); if (s) place(n, s, n.offsetWidth); } });
+    root.addEventListener('resize', () => { if (ANCHOR) return; for (const n of doc.querySelectorAll('[data-ovfi-code], [data-ovfi-grow], input[type="password"], textarea')) { const s = st.get(n); if (s) place(n, s, n.offsetWidth); } });
     root.OVFields = { enhance };
     if (root.OVForms) enhance(doc);
 })(typeof window !== 'undefined' ? window : undefined);

@@ -39,9 +39,9 @@ assert.deepStrictEqual([C.infoOf('server.js').id, C.infoOf('server.js').title, C
 // A block: markup stays text, notes stand under their line and are not in the code.
 const evil = C.block('let a = "<img src=x onerror=alert(1)>"; // [!error "<img" <b>no</b>]\nb(); // [!+]\nc(); # [!-]\nd // [!note]', 'js title="<script>" "<i>cap</i>"');
 assert.ok(!/<(img|script|b>no|i>cap)/.test(evil), evil);
-assert.ok(evil.includes('<u class="ovc-sq is-error"><span class="tk-s">&lt;img</span></u>') && evil.includes('&lt;b&gt;no&lt;/b&gt;') && !evil.includes('[!'));
-assert.ok(/ovc-l is-add" data-n="2"/.test(evil) && /ovc-l is-del" data-n="3"/.test(evil) && /ovc-l has-note" data-n="4"/.test(evil));
-assert.strictEqual((evil.match(/class="ovc-note /g) || []).length, 1, 'a mark without words says nothing');
+assert.ok(evil.includes('<u class="ovcd-sq is-error"><span class="tk-s">&lt;img</span></u>') && evil.includes('&lt;b&gt;no&lt;/b&gt;') && !evil.includes('[!'));
+assert.ok(/ovcd-l is-add" data-n="2"/.test(evil) && /ovcd-l is-del" data-n="3"/.test(evil) && /ovcd-l has-note" data-n="4"/.test(evil));
+assert.strictEqual((evil.match(/class="ovcd-note /g) || []).length, 1, 'a mark without words says nothing');
 assert.ok(C.block('a\nb\nc\nd', 'text max=3').includes('Show all 4 lines') && C.block('$ ls\na', 'console').includes('is-term') && C.block('{"a":1,}', 'json lint').includes('No comma after the last one'));
 assert.ok(C.block('x', { lang: 'js', title: 'a.js', lit: [1] }).includes('is-lit'), 'an object says the same');
 assert.ok(!/class="[^"]*undefined|NaN/.test(C.block('', '') + C.block(null, null) + C.block('x', 'js start=abc max=0 {9-1}')));

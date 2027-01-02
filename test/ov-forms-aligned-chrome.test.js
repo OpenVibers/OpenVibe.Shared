@@ -269,15 +269,15 @@ async function texts(browser, width) {
     const p = await h.openPage(browser, await browser.newContext(), { width, height: 1600 });
     await p.goto(`http://127.0.0.1:${server.address().port}/text`, { maxMs: 8000 });
     // Drawn, and measured once (the room for the eye, a long text's height kept): what a person sees when the page settles.
-    await h.eventually(async () => assert.equal(await p.evaluate("!!document.querySelector('#otp + .ovf-cells') && document.getElementById('long').hasAttribute('data-ovf-grow') && ['pw', 'np', 'key', 'thin'].every((id) => document.getElementById(id).style.paddingInlineEnd)"), true));
+    await h.eventually(async () => assert.equal(await p.evaluate("!!document.querySelector('#otp + .ovfi-cells') && document.getElementById('long').hasAttribute('data-ovfi-grow') && ['pw', 'np', 'key', 'thin'].every((id) => document.getElementById(id).style.paddingInlineEnd)"), true));
     const js = async (x) => JSON.parse(await p.evaluate(`JSON.stringify((() => { ${x} })())`));
     const at = `${width} px`;
 
     // Nothing the page drew moved or grew; each frame lies on its field; the eye is in the middle of the field's height.
     const look = await js(`const r = (e) => e.getBoundingClientRect(); return { grew: Object.entries(before).filter(([id, [w, h]]) => { const n = document.getElementById(id); return Math.abs(n.offsetWidth - w) > 0.5 || Math.abs(n.offsetHeight - h) > 0.5; }).map(([id]) => id),
-        frames: ['pw', 'np', 'key', 'thin', 'otp'].map((id) => { const n = document.getElementById(id), f = n.nextElementSibling, a = r(n), b = r(f), eye = f.querySelector('.ovf-eye'), e = eye && r(eye), c = getComputedStyle(n), end = f.querySelector('.ovf-end');
+        frames: ['pw', 'np', 'key', 'thin', 'otp'].map((id) => { const n = document.getElementById(id), f = n.nextElementSibling, a = r(n), b = r(f), eye = f.querySelector('.ovfi-eye'), e = eye && r(eye), c = getComputedStyle(n), end = f.querySelector('.ovfi-end');
             return { id, off: Math.max(Math.abs(a.left - b.left), Math.abs(a.top - b.top), Math.abs(a.width - b.width), Math.abs(a.height - b.height)), eye: e && { mid: e.top + e.height / 2 - (a.top + a.height / 2), w: e.width, inside: e.right <= a.right - parseFloat(c.borderRightWidth) + 0.01 && e.left >= a.left, clear: r(end).left >= a.right - parseFloat(c.paddingRight) - 0.5 } }; }),
-        none: ['user', 'natpw', 'ownpw', 'claude', 'comp', 'ovt'].filter((id) => { const n = document.getElementById(id); return (n.nextElementSibling && n.nextElementSibling.classList.contains('ovf-over')) || n.hasAttribute('data-ovf-code') || n.hasAttribute('data-ovf-grow'); }),
+        none: ['user', 'natpw', 'ownpw', 'claude', 'comp', 'ovt'].filter((id) => { const n = document.getElementById(id); return (n.nextElementSibling && n.nextElementSibling.classList.contains('ovfi-over')) || n.hasAttribute('data-ovfi-code') || n.hasAttribute('data-ovfi-grow'); }),
         coarse: matchMedia('(pointer: coarse)').matches, wide: document.documentElement.scrollWidth <= innerWidth };`);
     assert.deepEqual(look.grew, [], `${at}: no field grew or moved when its kind arrived`);
     assert.deepEqual(look.none, [], `${at}: an email, data-ov-native, the Claude and OpenAI code box and the composer stay as they are`);
@@ -293,10 +293,10 @@ async function texts(browser, width) {
     // Show and hide: the same element, its name and autocomplete kept, the caret kept, no spell checker while shown.
     await p.evaluate("document.getElementById('pw').focus(); 1");
     await p.send('Input.insertText', { text: SECRET });
-    const eye = await js("const r = document.querySelector('#pw + .ovf-pw .ovf-eye').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 };");
+    const eye = await js("const r = document.querySelector('#pw + .ovfi-pw .ovfi-eye').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 };");
     const click = async (pt) => { for (const type of ['mousePressed', 'mouseReleased']) await p.send('Input.dispatchMouseEvent', { type, x: pt.x, y: pt.y, button: 'left', clickCount: 1 }); };
     await click(eye);
-    const pw = `const n = document.getElementById('pw'), b = n.nextElementSibling.querySelector('.ovf-eye'); return { type: n.type, same: n === pwEl, name: n.name, auto: n.getAttribute('autocomplete'), spell: n.getAttribute('spellcheck'), pressed: b.getAttribute('aria-pressed'), label: b.getAttribute('aria-label'), focus: document.activeElement.id, caret: n.selectionStart };`;
+    const pw = `const n = document.getElementById('pw'), b = n.nextElementSibling.querySelector('.ovfi-eye'); return { type: n.type, same: n === pwEl, name: n.name, auto: n.getAttribute('autocomplete'), spell: n.getAttribute('spellcheck'), pressed: b.getAttribute('aria-pressed'), label: b.getAttribute('aria-label'), focus: document.activeElement.id, caret: n.selectionStart };`;
     assert.deepEqual(await js(pw), { type: 'text', same: true, name: 'password', auto: 'current-password', spell: 'false', pressed: 'true', label: 'Hide password', focus: 'pw', caret: SECRET.length }, `${at}: the eye shows it, and the field stays the one a password manager filled`);
     await p.evaluate("document.getElementById('f').requestSubmit(); 1");
     assert.deepEqual([await p.evaluate('sent[0]'), (await js(pw)).type, (await js(pw)).spell], ['password', 'password', null], `${at}: sent hidden, and the spell check is the page's again`);
@@ -306,7 +306,7 @@ async function texts(browser, width) {
 
     // Caps lock is said, and the words make room for it.
     const caps = async (on) => js(`const n = document.getElementById('pw'); n.focus(); n.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', modifierCapsLock: ${on}, bubbles: true })); const f = n.nextElementSibling;
-        return { seen: !f.querySelector('.ovf-caps').hidden, say: f.querySelector('.ovf-say').textContent, clear: f.querySelector('.ovf-end').getBoundingClientRect().left >= n.getBoundingClientRect().right - parseFloat(getComputedStyle(n).paddingRight) - 0.5 };`);
+        return { seen: !f.querySelector('.ovfi-caps').hidden, say: f.querySelector('.ovfi-say').textContent, clear: f.querySelector('.ovfi-end').getBoundingClientRect().left >= n.getBoundingClientRect().right - parseFloat(getComputedStyle(n).paddingRight) - 0.5 };`);
     assert.deepEqual(await caps(true), { seen: true, say: 'Caps lock is on', clear: true }, `${at}: caps lock`);
     assert.deepEqual(await caps(false), { seen: false, say: '', clear: true });
 
@@ -315,7 +315,7 @@ async function texts(browser, width) {
 
     // A code: six cells, as tall as the field, in its box; a paste keeps only the code.
     await js("const n = document.getElementById('otp'); n.focus(); said.length = 0; const d = new DataTransfer(); d.setData('text/plain', 'G-123 456'); n.dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true })); return 1;");
-    const cells = await js(`const n = document.getElementById('otp'), a = n.getBoundingClientRect(); const cs = [...n.nextElementSibling.querySelectorAll('.ovf-cell')].map((c) => c.getBoundingClientRect());
+    const cells = await js(`const n = document.getElementById('otp'), a = n.getBoundingClientRect(); const cs = [...n.nextElementSibling.querySelectorAll('.ovfi-cell')].map((c) => c.getBoundingClientRect());
         return { value: n.value, said: said.splice(0), text: [...n.nextElementSibling.children].map((c) => c.textContent).join(''), n: cs.length, tall: cs.every((c) => Math.abs(c.height - a.height) < 0.6 && Math.abs(c.top - a.top) < 0.6), inside: cs.every((c) => c.left >= a.left - 0.01 && c.right <= a.right + 0.01), even: Math.max(...cs.map((c) => c.width)) - Math.min(...cs.map((c) => c.width)), ink: getComputedStyle(n).color };`);
     assert.deepEqual({ ...cells, even: cells.even < 0.6 }, { value: '123456', said: ['input:otp:123456'], text: '123456', n: 6, tall: true, inside: true, even: true, ink: 'rgba(0, 0, 0, 0)' }, `${at}: a pasted code fills the cells`);
     assert.equal(await js("const n = document.getElementById('otp'); n.value = '42'; return [...n.nextElementSibling.children].map((c) => c.textContent).join('');"), '42', `${at}: a script that sets the value is drawn`);
@@ -331,6 +331,6 @@ async function texts(browser, width) {
     await type('app', 'a\nb\nc\nd\ne\nf');
     assert.equal(await sizeOf('app'), app0, `${at}: an app's own height wins`);
     await p.evaluate("document.getElementById('ta').style.height = '70px'; 1");
-    await h.eventually(async () => assert.deepEqual([await sizeOf('ta'), await p.evaluate("document.getElementById('ta').hasAttribute('data-ovf-grow')")], [70, false], `${at}: a height set by hand wins from then on`));
+    await h.eventually(async () => assert.deepEqual([await sizeOf('ta'), await p.evaluate("document.getElementById('ta').hasAttribute('data-ovfi-grow')")], [70, false], `${at}: a height set by hand wins from then on`));
     await p.close();
 }

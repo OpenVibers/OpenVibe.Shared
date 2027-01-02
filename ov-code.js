@@ -7,7 +7,7 @@
  *                                  after the fence: 'js title="server.js" {3,5-7} +9 -8 lines start=40 wrap max=20 lint "Caption"'
  *                                  or the same as an object ({ lang, title, lit: [3], add, del, focus, lines, start, wrap, max, lint, caption })
  *   OVCode.html(text, lang)      → the coloured code alone, escaped, for a <code>
- *   OVCode.inline(text, lang)    → <code class="ovc-in"> in a sentence
+ *   OVCode.inline(text, lang)    → <code class="ovcd-in"> in a sentence
  *   OVCode.tokens(text, lang)    → lines of [kind, text]
  *   OVCode.lint(text, lang)      → [{ line, col, end, level, message }]: JSON, brackets, quotes, HTML tags, YAML's tabs
  *   OVCode.langOf(name or file)  → a language's id or '' · OVCode.LANGS → { id: title }
@@ -400,7 +400,7 @@
     const HEX = /^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
     const span = ([k, t]) => (!k ? esc(t) : HEX.test(t) && k === 'n' ? `<span class="tk-n tk-hex" style="--c:${t}">${esc(t)}</span>` : `<span class="tk-${k}">${esc(t)}</span>`);
     const htmlOf = (text, lang) => tokens(text, lang).map((r) => r.map(span).join('')).join('\n');
-    const inline = (text, lang) => `<code class="ovc-in"${langOf(lang) ? ` data-lang="${langOf(lang)}"` : ''}>${htmlOf(text, lang)}</code>`;
+    const inline = (text, lang) => `<code class="ovcd-in"${langOf(lang) ? ` data-lang="${langOf(lang)}"` : ''}>${htmlOf(text, lang)}</code>`;
 
     // ── Mistakes it can find without running anything ───────────────────────────────────────────────────────
     const place = (s, at) => { const b = s.slice(0, at), line = b.split('\n').length; return { line, col: at - b.lastIndexOf('\n') }; };
@@ -481,7 +481,7 @@
             let from = 0; const cuts = [];
             for (const m of marks) { const a = Math.max(0, m.a - at), b = Math.min(t.length, m.b - at); if (b > a) cuts.push([a, b, m.level]); }
             cuts.sort((x, y) => x[0] - y[0]);
-            for (const [a, b, lv] of cuts) { if (a < from) continue; html += span([k, t.slice(from, a)]) + `<u class="ovc-sq is-${lv}">${span([k, t.slice(a, b)])}</u>`; from = b; }
+            for (const [a, b, lv] of cuts) { if (a < from) continue; html += span([k, t.slice(from, a)]) + `<u class="ovcd-sq is-${lv}">${span([k, t.slice(a, b)])}</u>`; from = b; }
             html += from ? (t.slice(from) ? span([k, t.slice(from)]) : '') : span([k, t]); at += t.length;
         }
         return html;
@@ -521,16 +521,16 @@
         const body = rows.map((row, i) => {
             const n = o.start + i, k = [o.add.has(n) && 'is-add', o.del.has(n) && 'is-del', o.lit.has(n) && 'is-lit', o.focus.size && !o.focus.has(n) && 'is-dim', ...(notes.get(i) || []).slice(0, 1).map((x) => `has-${x.level}`)].filter(Boolean).join(' ');
             const line = marks.has(i) ? under(row, marks.get(i)) : row.map(span).join('');
-            const said = (notes.get(i) || []).filter((x) => x.words).map((x) => `<span class="ovc-note is-${x.level}" role="note">${icon(LEVEL[x.level][0])}<span><b class="ovc-sr">${LEVEL[x.level][1]}: </b>${esc(x.words)}</span></span>`).join('');
-            return `<span class="ovc-l${k ? ` ${k}` : ''}" data-n="${n}">${line || ' '}</span>${said}`;
+            const said = (notes.get(i) || []).filter((x) => x.words).map((x) => `<span class="ovcd-note is-${x.level}" role="note">${icon(LEVEL[x.level][0])}<span><b class="ovcd-sr">${LEVEL[x.level][1]}: </b>${esc(x.words)}</span></span>`).join('');
+            return `<span class="ovcd-l${k ? ` ${k}` : ''}" data-n="${n}">${line || ' '}</span>${said}`;
         }).join('\n');
         const name = o.title || '', label = SPEC[id] && id !== 'text' ? SPEC[id].title : '';
-        return `<figure class="ovc${numbered ? ' has-n' : ''}${o.wrap ? ' is-wrap' : ''}${term ? ' is-term' : ''}${changes ? ' has-changes' : ''}${o.max && many > o.max ? ' is-long' : ''}" data-ovc${id !== 'text' ? ` data-lang="${id}"` : ''} style="--ovc-w:${wide}ch${o.max && many > o.max ? `;--ovc-max:${o.max}` : ''}">`
-            + `<div class="ovc-head">${term ? '<span class="ovc-dots" aria-hidden="true"></span>' : ''}<span class="ovc-title">${name ? `${icon(term ? 'terminal' : 'file')}<b>${esc(name)}</b>` : ''}${label && !(term && !name) ? `<small>${esc(label)}</small>` : term && !name ? '<small>Terminal</small>' : ''}</span>`
-            + `<span class="ovc-tools" data-ovc-js hidden><button type="button" class="ovc-btn" data-ovc-wrap aria-pressed="${o.wrap ? 'true' : 'false'}" aria-label="Wrap long lines" title="Wrap long lines">${icon('align-left')}</button><button type="button" class="ovc-btn" data-ovc-copy>${icon('copy')}<span>Copy</span></button></span></div>`
-            + `<pre class="ovc-pre" tabindex="0" role="region" aria-label="${esc(name || label || 'Code')}"><code${id !== 'text' ? ` class="language-${id}"` : ''}>${body}</code></pre>`
-            + (o.max && many > o.max ? `<button type="button" class="ovc-more" data-ovc-js data-ovc-all hidden>Show all ${many} lines</button>` : '')
-            + (o.caption ? `<figcaption class="ovc-cap">${esc(o.caption)}</figcaption>` : '') + '</figure>';
+        return `<figure class="ovcd${numbered ? ' has-n' : ''}${o.wrap ? ' is-wrap' : ''}${term ? ' is-term' : ''}${changes ? ' has-changes' : ''}${o.max && many > o.max ? ' is-long' : ''}" data-ovcd${id !== 'text' ? ` data-lang="${id}"` : ''} style="--ovcd-w:${wide}ch${o.max && many > o.max ? `;--ovcd-max:${o.max}` : ''}">`
+            + `<div class="ovcd-head">${term ? '<span class="ovcd-dots" aria-hidden="true"></span>' : ''}<span class="ovcd-title">${name ? `${icon(term ? 'terminal' : 'file')}<b>${esc(name)}</b>` : ''}${label && !(term && !name) ? `<small>${esc(label)}</small>` : term && !name ? '<small>Terminal</small>' : ''}</span>`
+            + `<span class="ovcd-tools" data-ovcd-js hidden><button type="button" class="ovcd-btn" data-ovcd-wrap aria-pressed="${o.wrap ? 'true' : 'false'}" aria-label="Wrap long lines" title="Wrap long lines">${icon('align-left')}</button><button type="button" class="ovcd-btn" data-ovcd-copy>${icon('copy')}<span>Copy</span></button></span></div>`
+            + `<pre class="ovcd-pre" tabindex="0" role="region" aria-label="${esc(name || label || 'Code')}"><code${id !== 'text' ? ` class="language-${id}"` : ''}>${body}</code></pre>`
+            + (o.max && many > o.max ? `<button type="button" class="ovcd-more" data-ovcd-js data-ovcd-all hidden>Show all ${many} lines</button>` : '')
+            + (o.caption ? `<figcaption class="ovcd-cap">${esc(o.caption)}</figcaption>` : '') + '</figure>';
     }
 
     // How a line is made a comment, for an editor: '//', '#', '--', or an open and a close ('<!-- -->'); '' when it has none.
@@ -547,7 +547,7 @@
     root.OVCode = api;
 
     // ── In a page ──────────────────────────────────────────────────────────────────────────────────────────
-    const SIBLING_REV = { 'ov-code.css': '826378d4ba5b' };
+    const SIBLING_REV = { 'ov-code.css': '06249fd40de8' };
     const SELF = (doc.currentScript && doc.currentScript.src) || '';
     let dressed = null;      // null: not asked, false: on its way, true: here
     function look(then) {
@@ -564,44 +564,44 @@
     }
     // The code as its writer would paste it: no notes, no removed lines, no prompts of a terminal.
     function cleanOf(fig) {
-        const rows = [...fig.querySelectorAll('.ovc-l')].filter((l) => !l.classList.contains('is-del')), cmds = rows.filter((l) => l.querySelector('.tk-pr'));
+        const rows = [...fig.querySelectorAll('.ovcd-l')].filter((l) => !l.classList.contains('is-del')), cmds = rows.filter((l) => l.querySelector('.tk-pr'));
         const take = (l) => { const c = l.cloneNode(true); c.querySelectorAll('.tk-pr').forEach((p) => p.remove()); return c.textContent.replace(/^ $/, ''); };
         return (cmds.length ? cmds : rows).map(take).join('\n');
     }
     function onClick(e) {
         const fig = this, t = e.target;
-        const c = t.closest('[data-ovc-copy]');
+        const c = t.closest('[data-ovcd-copy]');
         if (c) {
             const said = (w) => { const s = c.querySelector('span'), was = s.textContent; s.textContent = w; c.classList.add('is-done'); setTimeout(() => { s.textContent = was; c.classList.remove('is-done'); }, 1400); };
             const text = cleanOf(fig);
             if (root.navigator && root.navigator.clipboard) root.navigator.clipboard.writeText(text).then(() => said('Copied'), () => { const r = doc.createRange(); r.selectNodeContents(fig.querySelector('code')); const s = root.getSelection(); s.removeAllRanges(); s.addRange(r); said('Selected'); });
             return;
         }
-        const w = t.closest('[data-ovc-wrap]'); if (w) { const on = fig.classList.toggle('is-wrap'); w.setAttribute('aria-pressed', String(on)); return; }
-        if (t.closest('[data-ovc-all]')) { fig.classList.remove('is-long'); t.closest('[data-ovc-all]').remove(); return; }
-        const l = t.closest('.ovc-l');
+        const w = t.closest('[data-ovcd-wrap]'); if (w) { const on = fig.classList.toggle('is-wrap'); w.setAttribute('aria-pressed', String(on)); return; }
+        if (t.closest('[data-ovcd-all]')) { fig.classList.remove('is-long'); t.closest('[data-ovcd-all]').remove(); return; }
+        const l = t.closest('.ovcd-l');
         if (l && fig.id && e.clientX - l.getBoundingClientRect().left < 44 && fig.classList.contains('has-n')) {
             const at = e.shiftKey && fig.__line ? [Math.min(fig.__line, +l.dataset.n), Math.max(fig.__line, +l.dataset.n)] : [+l.dataset.n, +l.dataset.n]; fig.__line = +l.dataset.n;
             light(fig, at[0], at[1]); try { root.history.replaceState(root.history.state, '', `#${fig.id}:L${at[0]}${at[1] > at[0] ? `-${at[1]}` : ''}`); } catch { /* a sandboxed frame */ }
         }
     }
-    const light = (fig, a, b) => fig.querySelectorAll('.ovc-l').forEach((l) => l.classList.toggle('is-here', +l.dataset.n >= a && +l.dataset.n <= b));
-    function fromHash() { const m = /^#(.+):L(\d{1,6})(?:-(\d{1,6}))?$/.exec(root.location.hash || ''); const fig = m && doc.getElementById(m[1]); if (fig && fig.hasAttribute('data-ovc')) { fig.classList.remove('is-long'); light(fig, +m[2], +(m[3] || m[2])); const l = fig.querySelector(`.ovc-l[data-n="${m[2]}"]`); if (l) l.scrollIntoView({ block: 'center' }); } }
+    const light = (fig, a, b) => fig.querySelectorAll('.ovcd-l').forEach((l) => l.classList.toggle('is-here', +l.dataset.n >= a && +l.dataset.n <= b));
+    function fromHash() { const m = /^#(.+):L(\d{1,6})(?:-(\d{1,6}))?$/.exec(root.location.hash || ''); const fig = m && doc.getElementById(m[1]); if (fig && fig.hasAttribute('data-ovcd')) { fig.classList.remove('is-long'); light(fig, +m[2], +(m[3] || m[2])); const l = fig.querySelector(`.ovcd-l[data-n="${m[2]}"]`); if (l) l.scrollIntoView({ block: 'center' }); } }
     let count = 0;
     function enhance(where) {
         const base = where && where.querySelectorAll ? where : doc; let n = 0;
         // Its look first: a plain block is framed only once the frame can be seen.
-        if (!base.querySelector('pre > code[class*="language-"], [data-ovc]') || !look(() => enhance(doc))) return 0;
+        if (!base.querySelector('pre > code[class*="language-"], [data-ovcd]') || !look(() => enhance(doc))) return 0;
         // A page's own plain blocks (a chat line, a doc) get their colours too, and the same frame.
         base.querySelectorAll('pre > code[class*="language-"]').forEach((c) => {
-            if (c.closest('[data-ovc], [data-ov-native], .hljs') || c.querySelector('span')) return;
+            if (c.closest('[data-ovcd], [data-ov-native], .hljs') || c.querySelector('span')) return;
             const lang = (/language-([\w+#.-]+)/.exec(c.className) || [])[1]; if (!langOf(lang)) return;
             const box = doc.createElement('div'); box.innerHTML = block(c.textContent, { lang }); c.parentElement.replaceWith(box.firstChild);
         });
-        base.querySelectorAll('[data-ovc]').forEach((fig) => {
-            if (fig.__ovc) return; fig.__ovc = true; n++; count++;
+        base.querySelectorAll('[data-ovcd]').forEach((fig) => {
+            if (fig.__ovcd) return; fig.__ovcd = true; n++; count++;
             if (!fig.id) fig.id = `code-${count}`;
-            fig.querySelectorAll('[data-ovc-js]').forEach((x) => { x.hidden = false; }); fig.addEventListener('click', onClick);
+            fig.querySelectorAll('[data-ovcd-js]').forEach((x) => { x.hidden = false; }); fig.addEventListener('click', onClick);
         });
         if (n) fromHash();
         return n;
@@ -613,7 +613,7 @@
         if (typeof root.MutationObserver !== 'function' || !doc.body) return;
         new root.MutationObserver((rs) => {
             if (soon) return;
-            for (const r of rs) for (const n of r.addedNodes) if (n.nodeType === 1 && (n.matches('[data-ovc], pre') || (n.querySelector && n.querySelector('[data-ovc], pre > code[class*="language-"]')))) { soon = setTimeout(() => { soon = 0; enhance(doc); }, 50); return; }
+            for (const r of rs) for (const n of r.addedNodes) if (n.nodeType === 1 && (n.matches('[data-ovcd], pre') || (n.querySelector && n.querySelector('[data-ovcd], pre > code[class*="language-"]')))) { soon = setTimeout(() => { soon = 0; enhance(doc); }, 50); return; }
         }).observe(doc.body, { childList: true, subtree: true });
     }
     const start = () => { enhance(doc); watch(); };

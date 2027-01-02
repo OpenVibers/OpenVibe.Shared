@@ -27,7 +27,7 @@
     'use strict';
     if (!root || !root.document || root.OVCodeEdit) return;
     const doc = root.document;
-    const SIBLING_REV = { 'ov-code.js': 'fbcd44fab007', 'ov-code.css': '826378d4ba5b', 'ov-code-edit.css': 'd6df6c2a15e1' };
+    const SIBLING_REV = { 'ov-code.js': '3698473cb3cb', 'ov-code.css': '06249fd40de8', 'ov-code-edit.css': 'c9d80314637c' };
     const SELF = (doc.currentScript && doc.currentScript.src) || '';
     const beside = (f) => (SELF ? SELF.replace(/ov-code-edit(?:\.[0-9a-f]{6,})?\.js([?#].*)?$/, f) : '/shared/' + f) + (SIBLING_REV[f] ? `?v=${SIBLING_REV[f]}` : '');
     const esc = (s) => s.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
@@ -66,20 +66,20 @@
         const C = root.OVCode, lang = C.langOf(ta.dataset.lang || ta.dataset.title || '') || 'text';
         const cs = root.getComputedStyle(ta), tall = ta.offsetHeight, wide = ta.offsetWidth, parentW = ta.parentElement ? ta.parentElement.clientWidth : 0;
         const box = doc.createElement('div'), id = `ovce-${Math.random().toString(36).slice(2, 8)}`, title = ta.dataset.title || '';
-        box.className = 'ovc ovce'; box.dataset.lang = lang;
-        box.innerHTML = `<div class="ovc-head"><span class="ovc-title">${title ? `<i data-ov-icon="file-code" aria-hidden="true"></i><b>${esc(title)}</b>` : ''}<small>${esc(C.LANGS[lang] || 'Text')}</small></span>`
-            + '<span class="ovce-pos" aria-hidden="true"></span><span class="ovc-tools"><button type="button" class="ovc-btn ovce-bad" data-ovce-bad hidden></button>'
-            + `${FORMATS[lang] ? '<button type="button" class="ovc-btn" data-ovce-format title="Format (Shift+Alt+F)"><i data-ov-icon="wand" aria-hidden="true"></i><span>Format</span></button>' : ''}`
+        box.className = 'ovcd ovce'; box.dataset.lang = lang;
+        box.innerHTML = `<div class="ovcd-head"><span class="ovcd-title">${title ? `<i data-ov-icon="file-code" aria-hidden="true"></i><b>${esc(title)}</b>` : ''}<small>${esc(C.LANGS[lang] || 'Text')}</small></span>`
+            + '<span class="ovce-pos" aria-hidden="true"></span><span class="ovcd-tools"><button type="button" class="ovcd-btn ovce-bad" data-ovce-bad hidden></button>'
+            + `${FORMATS[lang] ? '<button type="button" class="ovcd-btn" data-ovce-format title="Format (Shift+Alt+F)"><i data-ov-icon="wand" aria-hidden="true"></i><span>Format</span></button>' : ''}`
             + `${btn('find', 'search', 'Find and replace (Ctrl+F)')}${btn('wrap', 'align-left', 'Wrap long lines', 1)}${btn('size', 'text', 'Text size')}${btn('full', 'expand', 'Full size', 1)}</span></div>`
             + '<div class="ovce-find" role="search" data-ov-native hidden><div class="ovce-frow"><i data-ov-icon="search" aria-hidden="true"></i><input type="text" data-ovce-q aria-label="Find" placeholder="Find" autocomplete="off" spellcheck="false" enterkeyhint="next">'
             + `<span class="ovce-fbtn"><span class="ovce-count"></span>${btn('prev', 'arrow-up', 'Previous (Shift+Enter)')}${btn('next', 'arrow-down', 'Next (Enter)')}${btn('shut', 'close', 'Close (Escape)')}</span></div>`
             + '<div class="ovce-frow"><i data-ov-icon="swap" aria-hidden="true"></i><input type="text" data-ovce-r aria-label="Replace with" placeholder="Replace" autocomplete="off" spellcheck="false" enterkeyhint="done">'
-            + '<span class="ovce-fbtn"><button type="button" class="ovc-btn ovce-tog" data-ovce-re aria-pressed="false" aria-label="Regular expression" title="Regular expression">.*</button><button type="button" class="ovc-btn ovce-tog" data-ovce-word aria-pressed="false" aria-label="Whole words" title="Whole words">W</button>'
-            + '<button type="button" class="ovc-btn" data-ovce-one>Replace</button><button type="button" class="ovc-btn" data-ovce-all>All</button></span></div></div>'
+            + '<span class="ovce-fbtn"><button type="button" class="ovcd-btn ovce-tog" data-ovce-re aria-pressed="false" aria-label="Regular expression" title="Regular expression">.*</button><button type="button" class="ovcd-btn ovce-tog" data-ovce-word aria-pressed="false" aria-label="Whole words" title="Whole words">W</button>'
+            + '<button type="button" class="ovcd-btn" data-ovce-one>Replace</button><button type="button" class="ovcd-btn" data-ovce-all>All</button></span></div></div>'
             + '<div class="ovce-main"><div class="ovce-body"><div class="ovce-in"><div class="ovce-gut" aria-hidden="true"><div class="ovce-nums"></div><div class="ovce-gcur"></div></div>'
             + `<div class="ovce-code"><div class="ovce-cur"></div><div class="ovce-lines" aria-hidden="true"></div><div class="ovce-tip" role="tooltip" hidden></div><ul class="ovce-hint" role="listbox" id="${id}-words" aria-label="Words" hidden></ul></div></div></div>`
             + '<div class="ovce-map" aria-hidden="true" hidden><canvas></canvas><div class="ovce-view"></div></div></div>'
-            + `<ol class="ovce-list" hidden></ol><span class="ovc-sr" id="${id}-hint">Code, ${esc(C.LANGS[lang] || 'Text')}. Tab indents; press Escape, then Tab, to leave.</span><span class="ovc-sr" aria-live="polite"></span>`;
+            + `<ol class="ovce-list" hidden></ol><span class="ovcd-sr" id="${id}-hint">Code, ${esc(C.LANGS[lang] || 'Text')}. Tab indents; press Escape, then Tab, to leave.</span><span class="ovcd-sr" aria-live="polite"></span>`;
         // The editor takes the text area's own place: its margin, its width, its part of a flex or grid row.
         for (const k of ['marginTop', 'marginRight', 'marginBottom', 'marginLeft', 'flex', 'alignSelf', 'gridArea', 'order']) box.style[k] = cs[k];
         if (wide && parentW && Math.abs(wide - parentW) > 1) box.style.width = `${wide}px`;
@@ -148,7 +148,7 @@
         update(E); lint(E); setLook(E, LOOK.get()); history(E); caret(E);
         return E;
     }
-    const btn = (k, icon, label, pressed) => `<button type="button" class="ovc-btn" data-ovce-${k} aria-label="${label.replace(/ \(.*/, '')}" title="${label}"${pressed ? ' aria-pressed="false"' : ''}><i data-ov-icon="${icon}" aria-hidden="true"></i></button>`;
+    const btn = (k, icon, label, pressed) => `<button type="button" class="ovcd-btn" data-ovce-${k} aria-label="${label.replace(/ \(.*/, '')}" title="${label}"${pressed ? ' aria-pressed="false"' : ''}><i data-ov-icon="${icon}" aria-hidden="true"></i></button>`;
     const lineH = (E) => parseFloat(root.getComputedStyle(E.linesEl).lineHeight) || 22;
 
     // ── Drawing: the value is split into lines, and only the lines that differ from the last drawing are read again ──────
@@ -242,7 +242,7 @@
     }
     function lineHTML(E, i) {
         const row = E.rows[i] || [], marks = [];
-        for (const m of E.marks.get(i) || []) marks.push([m.from, m.to, `ovc-sq is-${m.level}`, m.k]);
+        for (const m of E.marks.get(i) || []) marks.push([m.from, m.to, `ovcd-sq is-${m.level}`, m.k]);
         for (const h of E.f.lines.get(i) || []) marks.push([h[0], h[1], h[2], -1]);
         if (E.br) for (const j of [0, 2]) if (E.br[j] === i) marks.push([E.br[j + 1], E.br[j + 1] + 1, 'ovce-br', -1]);
         const cuts = [...new Set(marks.flatMap((m) => [m[0], m[1]]))].sort((x, y) => x - y);
@@ -829,7 +829,7 @@
     function keysShow(E) {
         if (!COARSE || !COARSE.matches || E.ta.readOnly || E.ta.disabled) return;
         if (!KEYS) {
-            KEYS = doc.createElement('div'); KEYS.className = 'ovc ovce-keys'; KEYS.hidden = true; KEYS.dataset.ovNative = '';
+            KEYS = doc.createElement('div'); KEYS.className = 'ovcd ovce-keys'; KEYS.hidden = true; KEYS.dataset.ovNative = '';
             KEYS.setAttribute('role', 'toolbar'); KEYS.setAttribute('aria-label', 'Keys for code');
             KEYS.innerHTML = KEYSET.map((k, i) => (typeof k === 'string' ? `<button type="button" tabindex="-1" data-k="${i}">${esc(k)}</button>`
                 : k[2] ? `<button type="button" tabindex="-1" data-k="${i}" aria-label="${k[2]}"><i data-ov-icon="${k[1]}" aria-hidden="true"></i></button>` : `<button type="button" tabindex="-1" data-k="${i}" class="is-word">${k[1]}</button>`)).join('');

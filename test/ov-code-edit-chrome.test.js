@@ -78,7 +78,7 @@ const set = (p, v, at) => p.evaluate(`(() => { const t = document.getElementById
             await h.eventually(async () => assert.equal(await p.evaluate(`document.querySelectorAll('.ovce').length`), 2, 'the form kit drew both editors, not the one kept native'));
             const shape = JSON.parse(await p.evaluate(`JSON.stringify((() => { const a = document.getElementById('a'), box = a.closest('.ovce'); return { inForm: a.form && a.form.id, data: [...new FormData(a.form)].map((x) => x[0]).join(), own: !document.getElementById('own').closest('.ovce'),
                 wide: document.documentElement.scrollWidth, lines: box.querySelectorAll('.ovce-l').length, nums: box.querySelector('.ovce-nums').textContent.trim().split('\\n').length, coarse: matchMedia('(pointer: coarse)').matches,
-                small: [...document.querySelectorAll('.ovce .ovc-btn:not([hidden]), .ovce-list button')].filter((b) => b.getClientRects().length && b.getBoundingClientRect().height < 44).length }; })())`));
+                small: [...document.querySelectorAll('.ovce .ovcd-btn:not([hidden]), .ovce-list button')].filter((b) => b.getClientRects().length && b.getBoundingClientRect().height < 44).length }; })())`));
             assert.deepEqual([shape.inForm, shape.data, shape.own, shape.wide <= width, shape.lines, shape.nums], ['f', 'code,j', true, true, 12, 12], `${width}: ${JSON.stringify(shape)}`);
             if (shape.coarse) assert.equal(shape.small, 0, `${width}: every button is 44 px on touch`);
 
@@ -90,11 +90,11 @@ const set = (p, v, at) => p.evaluate(`(() => { const t = document.getElementById
                     const b = body.getBoundingClientRect(), g = box.querySelector('.ovce-gut').getBoundingClientRect(), l = box.querySelector('.ovce-lines'), cs = getComputedStyle(l);
                     return { x: Math.ceil(g.right), y: Math.ceil(b.top), w: Math.floor(b.left + body.clientWidth - Math.ceil(g.right)), h: Math.floor(body.clientHeight), top: l.getBoundingClientRect().top + parseFloat(cs.paddingTop) - Math.ceil(b.top), lh: parseFloat(cs.lineHeight) }; })())`));
                 const shot = async (css) => {
-                    await p.evaluate(`(() => { let s = document.getElementById('t'); if (!s) { s = document.createElement('style'); s.id = 't'; document.head.appendChild(s); } s.textContent = ${JSON.stringify('.ovc.ovce{--ovc-bg:#000!important}.ovce-l::before,.ovce-cur,.ovce-gcur{display:none!important}' + css)}; return new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(1)))); })()`);
+                    await p.evaluate(`(() => { let s = document.getElementById('t'); if (!s) { s = document.createElement('style'); s.id = 't'; document.head.appendChild(s); } s.textContent = ${JSON.stringify('.ovcd.ovce{--ovcd-bg:#000!important}.ovce-l::before,.ovce-cur,.ovce-gcur{display:none!important}' + css)}; return new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(1)))); })()`);
                     return png(Buffer.from((await p.send('Page.captureScreenshot', { format: 'png', clip: { x: geo.x, y: geo.y, width: geo.w, height: geo.h, scale: 1 } })).data, 'base64'));
                 };
                 const under = inkRows(await shot('.ovce-lines,.ovce-lines *{color:#fff!important}'), geo.top, geo.lh, Math.floor(geo.h / geo.lh));
-                const over = inkRows(await shot('.ovce-lines{visibility:hidden!important}.ovc.ovce textarea.ovce-ta{-webkit-text-fill-color:#fff!important}'), geo.top, geo.lh, Math.floor(geo.h / geo.lh));
+                const over = inkRows(await shot('.ovce-lines{visibility:hidden!important}.ovcd.ovce textarea.ovce-ta{-webkit-text-fill-color:#fff!important}'), geo.top, geo.lh, Math.floor(geo.h / geo.lh));
                 await p.evaluate(`document.getElementById('t').remove(), 1`);
                 let worst = 0, rows = 0;
                 under.forEach((u, i) => {
@@ -153,7 +153,7 @@ const set = (p, v, at) => p.evaluate(`(() => { const t = document.getElementById
                 return i < 0 && one.length === whole.length && a.closest('.ovce').querySelector('.ovce-lines').textContent === a.value.replace(/\\n/g, '') ? 'same' : \`line \${i}: \${one[i]} | \${whole[i]}\`; })()`);
             assert.equal(same, 'same', 'lines coloured one at a time match the whole text coloured at once');
             // Mistakes: marked, said, listed, an event; Format waits until nothing is broken, then keeps numbers as written.
-            const j = JSON.parse(await p.evaluate(`JSON.stringify((() => { const b = document.getElementById('j').closest('.ovce'); return { sq: b.querySelectorAll('.ovc-sq').length, list: [...b.querySelectorAll('.ovce-list li')].map((l) => l.textContent), off: b.querySelector('[data-ovce-format]').disabled, heard: said.includes('ov-code-lint:j'), api: OVCodeEdit.of(document.getElementById('j')).format() }; })())`));
+            const j = JSON.parse(await p.evaluate(`JSON.stringify((() => { const b = document.getElementById('j').closest('.ovce'); return { sq: b.querySelectorAll('.ovcd-sq').length, list: [...b.querySelectorAll('.ovce-list li')].map((l) => l.textContent), off: b.querySelector('[data-ovce-format]').disabled, heard: said.includes('ov-code-lint:j'), api: OVCodeEdit.of(document.getElementById('j')).format() }; })())`));
             assert.deepEqual(j, { sq: 1, list: ['Line 1No comma after the last one'], off: true, heard: true, api: false });
             await p.evaluate(`(() => { const j = document.getElementById('j'); j.focus(); j.setSelectionRange(11, 12); document.execCommand('delete'); return 1; })()`);
             await h.eventually(async () => assert.equal(await p.evaluate(`document.getElementById('j').closest('.ovce').querySelector('[data-ovce-format]').disabled`), false));
