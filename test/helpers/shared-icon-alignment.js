@@ -178,4 +178,4 @@ async function run(width, part = '') {
     }
     console.log(`${part || 'Kit and composer'}: ink stays centred at ${width}, dark/light, hover/focus/press and application states`);
 }
-module.exports = { run };
+module.exports = { run, STILL_JS };
