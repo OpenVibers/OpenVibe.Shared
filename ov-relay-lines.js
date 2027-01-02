@@ -6,6 +6,7 @@
  *
  * Paid lines (openre.chat.message `paid`, `gift`, `member_months`, openvibe-contracts PR #665):
  *   shape(x)                 → { paid?, gift?, member_months? } in the contract's shapes only, or null
+ *   digitsOf(code)           → the currency's ISO 4217 minor-unit digits (2 unless listed): how amount_minor is read everywhere
  *   read(metadata)           → null or { chip, kind, step, note }: chip the amount in the writer's currency, exact
  *                              ("$5.00", "¥1,000") or bits ("500 bits"); kind the platform's word (the chip's title);
  *                              step 1..3 (the platform's five tiers in three); note "gifted 10 subs", "member for 14 months"
@@ -49,15 +50,23 @@
         return out.paid || out.gift || out.member_months ? out : null;
     }
     var count = function (n, one, many) { return new Intl.NumberFormat('en').format(n) + ' ' + (n === 1 ? one : many); };
+    // ISO 4217's minor units, the one reading of amount_minor for who sends it (OpenRestream), keeps it and shows it. Every
+    // currency not listed has two. Intl's own digits are not used: they follow CLDR, which shows no cents for IDR, HUF,
+    // COP, PKR and more and none of IQD's three, and differ between ICU versions: 100 times too much on one side.
+    var DIGITS = { 0: 'BIF CLP DJF GNF ISK JPY KMF KRW PYG RWF UGX UYI VND VUV XAF XOF XPF', 3: 'BHD IQD JOD KWD LYD OMR TND', 4: 'CLF UYW' };
+    function digitsOf(currency) {
+        for (var d in DIGITS) if ((' ' + DIGITS[d] + ' ').indexOf(' ' + currency + ' ') !== -1) return Number(d);
+        return 2;
+    }
     function amount(p) {
         if (p.kind === 'bits') return count(p.bits, 'bit', 'bits');
+        var d = digitsOf(p.currency), s = String(p.amount_minor);
+        while (s.length <= d) s = '0' + s;
         try {
-            // The currency's minor-unit digits as Intl ('en') reads them, on both ends. The amount goes in as a decimal
-            // string, so a large one is exact (9007199254740991 cents is …409.91, not the .90 a division by 100 gives).
-            var money = new Intl.NumberFormat('en', { style: 'currency', currency: p.currency });
-            var digits = money.resolvedOptions().maximumFractionDigits, s = String(p.amount_minor);
-            if (digits > 0) { s = s.length > digits ? s : new Array(digits - s.length + 2).join('0') + s; s = s.slice(0, -digits) + '.' + s.slice(-digits); }
-            return money.format(s);
+            // The amount goes in as a decimal string, so a large one is exact (9007199254740991 cents is …409.91, not the
+            // .90 a division by 100 gives).
+            return new Intl.NumberFormat('en', { style: 'currency', currency: p.currency, minimumFractionDigits: d, maximumFractionDigits: d })
+                .format(d ? s.slice(0, s.length - d) + '.' + s.slice(s.length - d) : s);
         } catch (e) { return ''; }
     }
     function read(metadata) {
@@ -196,5 +205,5 @@
             },
         };
     }
-    return { shape: shape, read: read, paid: paid, decorate: decorate, person: person, people: people };
+    return { shape: shape, digitsOf: digitsOf, read: read, paid: paid, decorate: decorate, person: person, people: people };
 });

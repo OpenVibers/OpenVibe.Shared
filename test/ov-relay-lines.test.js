@@ -13,6 +13,11 @@ const money = (kind, amount_minor, currency, tier) => ({ paid: { kind, amount_mi
 // ── what was paid ──
 assert.deepEqual(R.read(money('super_chat', 500, 'USD')), { chip: '$5.00', kind: 'Super Chat', step: 1, note: '' });
 assert.equal(R.read(money('tip', 1000, 'JPY')).chip, '¥1,000', 'a currency without minor units');
+// By ISO 4217, never by Intl's own digits: those show 50,000 rupiah (5,000,000 minor units) as 5,000,000.
+for (const [n, code, want] of [[5000000, 'IDR', 'IDR 50,000.00'], [100000, 'HUF', 'HUF 1,000.00'], [150050, 'PKR', 'PKR 1,500.50'], [1500, 'KWD', 'KWD 1.500'], [5, 'USD', '$0.05'], [5000, 'KRW', '₩5,000'], [1234, 'IQD', 'IQD 1.234']]) {
+    assert.equal(R.read(money('super_chat', n, code)).chip.replace(/\u00a0/g, ' '), want, `${n} ${code}`);
+}
+assert.deepEqual(['USD', 'IDR', 'JPY', 'KWD', 'CLF', 'XYZ'].map(R.digitsOf), [2, 2, 0, 3, 4, 2], 'the digits a sender uses too');
 assert.equal(R.read(money('rant', 9007199254740991, 'USD')).chip, '$90,071,992,547,409.91', 'a large amount is exact');
 assert.equal(R.read(money('tip', 7, 'EUR')).chip, '€0.07', 'a few cents');
 assert.deepEqual(R.read({ paid: { kind: 'bits', bits: 500, tier: 3 } }), { chip: '500 bits', kind: 'Bits', step: 2, note: '' });
