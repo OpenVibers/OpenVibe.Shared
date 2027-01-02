@@ -1,5 +1,10 @@
 # Changelog
 
+## 4.602.0 — 2027-01-01
+
+- Main is red: the icon check measures the open menu's close mark at rest (#1548)
+- View counts in the feed have one look, and the lights in the bar and feed come to rest (#1552)
+
 ## 4.601.0 — 2027-01-01
 
 - Main is red: the bar's face no longer measures itself while the page starts (#1537)
