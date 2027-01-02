@@ -12,8 +12,8 @@ if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('title
 const names = ['Røsvik','Ærø','Åse','Zoë','Müller','Peña','Garçon'];
 const scenes = Object.entries(H.SCENES);
 const card = (scene, sc, name, words = null) => {
-    const needed = Object.keys(sc.slots).find(k => sc.slots[k].needed);
-    const input = words || { [needed]: name, ...(sc.slots.aside ? { aside: name } : {}), ...(sc.slots.name ? { name } : {}) };
+    const needed = Object.fromEntries(Object.entries(sc.slots).filter(([,v]) => v.needed).map(([k]) => [k, name]));
+    const input = words || { ...needed, ...(sc.slots.aside ? { aside: name } : {}), ...(sc.slots.name ? { name } : {}) };
     return '<section data-case="' + scene + ': ' + name + '"><h2>' + scene + ' · ' + name + '</h2>' + H.art({ scene, words: input, title: name, image: '/picture.svg' }) + '</section>';
 };
 const all = scenes.flatMap(([scene, sc]) => names.map(name => card(scene, sc, name))).join('');
@@ -55,7 +55,7 @@ const server = http.createServer((req, res) => {
             }
             return {count:cases.length,overflow:document.documentElement.scrollWidth>390,issues};
         })())`,15000));
-        assert.equal(out.count,56);
+        assert.equal(out.count,scenes.length * names.length);
         assert.equal(out.overflow,false,'no horizontal scroll at 390px');
         assert.deepStrictEqual(out.issues,[],'letter geometry stays inside each SVG');
         await p.goto(base + '/preview', { maxMs:10000 });
@@ -65,7 +65,7 @@ const server = http.createServer((req, res) => {
             fs.writeFileSync(process.env.OV_TITLE_HAND_PREVIEW,Buffer.from(pic.data,'base64'));
         }
         await p.close();
-        console.log('title-hand-letters-chrome: 56 named pictures at 390px all letters inside SVG; no horizontal scroll');
+        console.log(`title-hand-letters-chrome: ${scenes.length * names.length} named pictures at 390px all letters inside SVG; no horizontal scroll`);
     } finally {
         await browser.close();
         await new Promise(ok=>server.close(ok));
