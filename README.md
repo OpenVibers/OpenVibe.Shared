@@ -1369,6 +1369,20 @@ OVAudio.create({ src: URL.createObjectURL(file), measure: file });   // a file j
 - Only an http(s), `blob:` or same-site path plays. Any other source keeps the words and says the recording is not
   available.
 
+### Code (`ov-code.js`, `ov-code.css`)
+
+Code in colour on every site, the same function in Node and in a page: 29 languages, a title, lit, added and removed lines,
+notes under a line, wavy lines under a mistake, a terminal, colour swatches, copy without the notes. No library.
+
+```js
+const OVCode = require('openvibe-shared/ov-code');
+OVCode.block(text, 'js title="server.js" {3,5-7} lint');   // a figure; link ov-code.css beside it
+OVCode.inline('const x = 1', 'js');                        // in a sentence
+OVCode.lint('{"a": 1,}', 'json');                          // [{ line, col, end, level, message }]
+```
+
+A page needs nothing: the navbar loads it where a `pre > code[class*="language-"]` stands. See [docs/code.md](docs/code.md).
+
 ### Files (`ov-files.js`)
 
 Every file anywhere on OpenVibe is drawn the same way: a `file-view@1` model (the reader's output, ask 166) becomes a
