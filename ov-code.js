@@ -469,7 +469,7 @@
         return o;
     }
     const MARK = /\s*(?:\/\/|#|--|;|<!--|\/\*)\s*\[!(note|tip|warn|error|lit|focus|\+|-)(?:\s+"([^"]{1,120})")?\s*([^\]]{0,400})\]\s*(?:-->|\*\/)?\s*$/;
-    const LEVEL = { note: ['info', 'Note'], tip: ['sparkle', 'Tip'], warn: ['alert', 'Careful'], error: ['close', 'Mistake'] };
+    const LEVEL = { note: ['info', 'Note'], tip: ['idea', 'Tip'], warn: ['alert', 'Careful'], error: ['close', 'Mistake'] };
     const icon = (n) => `<i data-ov-icon="${n}" aria-hidden="true"></i>`;
     // The text from column a to b of a line gets a wavy line, over the coloured pieces it crosses.
     function under(row, marks) {
