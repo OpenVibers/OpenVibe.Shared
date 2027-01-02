@@ -81,6 +81,12 @@ assert.strictEqual(kept.f, 0, 'made from no choice');
 assert.strictEqual(kept.k[9], '#2dd4bf', 'every token kept, though none was written');
 p = load(at(2027, 3, 10), new Map(), computed(at(2027, 3, 10)));
 assert.deepStrictEqual(p.writes, [], 'out of season, nothing chosen: none either');
+// Somebody who picked the default theme has a copy of it saved: the same colours, so none is written for them either
+// (2027-01-01: every colour was, on every page, on each day without a season). Another look under that name still is.
+const savedVibe = (change = {}) => new Map([['ov_theme', JSON.stringify({ id: 'vibe', variables: { ...p.L.THEMES.vibe, ...change }, at: 1 })]]);
+const mine = load(at(2027, 3, 10), savedVibe(), computed(at(2027, 3, 10)));
+assert.deepStrictEqual(mine.writes, [], 'out of season, the default picked by hand: no colour written');
+assert.ok(load(at(2027, 3, 10), savedVibe({ '--accent': '#ff0000' }), computed(at(2027, 3, 10))).writes.includes('--accent'), 'an older copy with another colour is painted as it was saved');
 // A sheet from yesterday (the season's) under today's default: the loader corrects it, as before.
 p = load(at(2027, 1, 2), new Map(), computed(at(2027, 1, 1)));
 assert.ok(p.writes.includes('--accent') && p.writes.includes('background'), 'a stale sheet is corrected');

@@ -215,13 +215,22 @@
         setAttr(el, 'data-ov-season-mark', marked ? marked.id : null);
     }
 
+    function sameVars(a, b) {
+        if (!a || !b) return false;
+        const k = Object.keys(b);
+        return Object.keys(a).length === k.length && k.every((p) => String(a[p] == null ? '' : a[p]).trim() === String(b[p]).trim());
+    }
+
     /** What show() paints for a theme: its half for `mode` (the device's when none) under Auto, or the season's. */
     function pick(themeId, vars, custom, mode) {
         const half = halfFor(themeId, vars, !!custom, mode);
         const s = isDefault(half.id) && !half.custom && readDisplay().seasonal !== 'off' ? seasonNow() : null;
         const seasonTheme = s ? (modeOf(half.id) === 'light' && s.light ? s.light : s.theme) : null;
         const seasonal = seasonTheme && THEMES[seasonTheme] ? s : null;
-        return { seasonal: seasonal, painted: seasonal ? seasonTheme : half.id, vars: seasonal ? THEMES[seasonTheme] : half.vars };
+        // A saved copy of a built-in theme is that theme: applyVars then sees that its colours are in force already and writes none
+        // (2027-01-01: on a day without a season everybody who had picked the default got every colour written again after the first paint).
+        const own = !half.custom && sameVars(half.vars, THEMES[half.id]) ? THEMES[half.id] : half.vars;
+        return { seasonal: seasonal, painted: seasonal ? seasonTheme : half.id, vars: seasonal ? THEMES[seasonTheme] : own };
     }
 
     /** The Light / Dark / Auto switch's state: 'auto', else the mode of the theme on screen. */
