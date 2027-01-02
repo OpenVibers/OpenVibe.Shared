@@ -75,6 +75,7 @@ html[data-ov-motion="calm"] .ovfv, html[data-ov-motion="calm"] .ovfv-dialog { --
 .ovfv-search { flex: 1; min-width: 0; height: 44px; border: 0; outline: 0; background: transparent; color: var(--ovfv-text); font: inherit; font-size: 14px; }
 .ovfv-search::placeholder { color: var(--ovfv-muted); }
 .ovfv-hits { color: var(--ovfv-muted); font-size: 12.5px; }
+.ovfv-hits:empty { position: absolute; }   /* no count yet: the search reaches the card's edge (display none would mute its first words) */
 
 /* A card shows the cited rows or lines and their neighbours; the full size view shows them all. */
 .ovfv-card [data-far] { display: none !important; }

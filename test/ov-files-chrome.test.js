@@ -52,6 +52,8 @@ const READ = `(() => {
             await p.goto(`${base}/docs/files-demo.html?mode=${mode}`, { maxMs: 10000 });
             await h.eventually(async () => assert.ok(await p.evaluate("!!window.OVFiles && !document.querySelector('.ovfv-full[hidden]')")), { timeout: 6000 });
             await p.evaluate(READ);
+            const short = await p.evaluate(`[...document.querySelectorAll('.ovfv-tree .ovfv-tools')].filter(__visible).filter((t) => { const f = t.querySelector('.ovfv-find'); return f && !t.querySelector('.ovfv-hits').textContent && Math.abs(f.getBoundingClientRect().right - t.getBoundingClientRect().right) > 1; }).length`);
+            assert.strictEqual(short, 0, `${width} ${mode}: a tree's search reaches the card's edge while nothing was counted`);
             // A site's own rules for every button and for a heading in a post (OpenVibe.Blog's): a card's head stays in line.
             const head = () => p.evaluate(`[...document.querySelectorAll('.ovfv-card .ovfv-head, .ovfv-line')].filter(__visible).map((x) => [...x.children].filter(__visible).map((c) => Math.round(c.getBoundingClientRect().top - x.getBoundingClientRect().top)).join(',')).join('|')`);
             const own = await head();
