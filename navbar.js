@@ -522,7 +522,7 @@
         { id: 'ov-views-loader', file: 'ov-views.js', sel: '[data-ov-view],[data-ov-view-count],[data-ov-view-open]', has: () => root.OpenVibeViews },
         { id: 'ov-kitweb-loader', file: 'kit-web.js', sel: KIT_MARKUP, has: () => root.OpenVibeKitWeb || document.querySelector('script[src*="kit-web.js"]') },
         // 4.419.0 (12-12, plan 10r c): an item's relatives on the other sites, where a page marks the place.
-        { id: 'ov-code-loader', file: 'ov-code.js', sel: '[data-ovc],pre>code[class*=language-]', has: () => root.OVCode },
+        { id: 'ov-code-loader', file: 'ov-code.js', sel: '[data-ovcd],pre>code[class*=language-]', has: () => root.OVCode },
         { id: 'ov-related-loader', file: 'ov-related.js', sel: '[data-ov-related]', has: () => root.OVRelated },
         // plan-link-graph-1218 piece 1: a link the shared term linker drew gets its hover/focus card.
         { id: 'ov-termcard-loader', file: 'ov-termcard.js', sel: 'a.ov-term', has: () => root.OVTermcard },

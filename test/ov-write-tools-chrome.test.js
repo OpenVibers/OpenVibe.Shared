@@ -40,14 +40,14 @@ const server = http.createServer((q, r) => {
     if (FILES.has(f)) { r.writeHead(200, { 'content-type': TYPES[path.extname(f)] }); r.end(fs.readFileSync(path.join(root, f))); return; }
     r.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); r.end(page(u.searchParams.get('t') || 'vibe'));
 });
-const ready = `document.querySelector('.ovw-head i[data-ov-icon="search"] svg') ? 1 : 0`;
+const ready = `document.querySelector('.ovwr-head i[data-ov-icon="search"] svg') ? 1 : 0`;
 const j = async (p, expr) => JSON.parse(await p.evaluate(`JSON.stringify((() => { ${expr} })())`));
 // The colours the tools draw, each on the ground it stands on (as ov-write-chrome.test.js reads them).
 const READ = `const cv = document.createElement('canvas').getContext('2d', { willReadFrequently: true }); const px = (c, over) => { cv.clearRect(0, 0, 1, 1); if (over) { cv.fillStyle = over; cv.fillRect(0, 0, 1, 1); } cv.fillStyle = c; cv.fillRect(0, 0, 1, 1); return [...cv.getImageData(0, 0, 1, 1).data].slice(0, 3); };
     const lum = (c) => { const f = c.map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * f[0] + 0.7152 * f[1] + 0.0722 * f[2]; };
     const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
     const css = (c) => 'rgb(' + c.join(',') + ')'; const out = [];
-    for (const e of document.querySelectorAll('.ovw-mode, .ovw-fn, .ovw-txt, .ovw-in, .ovw-vbody p, .ovw-vbody h1, .ovw-hint, .ovw-oh')) {
+    for (const e of document.querySelectorAll('.ovwr-mode, .ovwr-fn, .ovwr-txt, .ovwr-in, .ovwr-vbody p, .ovwr-vbody h1, .ovwr-hint, .ovwr-oh')) {
         if (!e.getClientRects().length || !e.textContent.trim() && !e.value) continue;
         const chain = []; for (let p = e; p; p = p.parentElement) chain.unshift(p); let g = null; for (const p of chain) { const b = getComputedStyle(p).backgroundColor; if (b !== 'rgba(0, 0, 0, 0)') g = css(px(b, g)); }
         out.push([e.className.slice(0, 24) + (e.getAttribute('aria-pressed') === 'true' ? ' on' : ''), Math.round(ratio(px(getComputedStyle(e).color, g), px(g)) * 100) / 100]);
@@ -62,64 +62,64 @@ const READ = `const cv = document.createElement('canvas').getContext('2d', { wil
     const type = (p, text) => p.send('Input.insertText', { text });
     const val = (p) => p.evaluate(`document.getElementById('body').value`);
     const press = (p, sel) => p.evaluate(`(() => { document.querySelector(${JSON.stringify(sel)}).click(); return 1; })()`);
-    const caretEnd = (p) => p.evaluate(`(() => { const s = document.querySelector('.ovw-surf'); s.focus(); const r = document.createRange(); r.selectNodeContents(s.lastElementChild); r.collapse(false); getSelection().removeAllRanges(); getSelection().addRange(r); return 1; })()`);
+    const caretEnd = (p) => p.evaluate(`(() => { const s = document.querySelector('.ovwr-surf'); s.focus(); const r = document.createRange(); r.selectNodeContents(s.lastElementChild); r.collapse(false); getSelection().removeAllRanges(); getSelection().addRange(r); return 1; })()`);
     const paste = (p, items) => p.evaluate(`(() => { const d = new DataTransfer(); for (const [k, v] of ${JSON.stringify(items)}) { if (k === 'file') d.items.add(new File([new Uint8Array(v[1])], v[0], { type: v[2] })); else d.setData(k, v); }
-        document.querySelector('.ovw-surf').dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true })); return 1; })()`);
+        document.querySelector('.ovwr-surf').dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true })); return 1; })()`);
     try {
         const ctx = await browser.newContext();
         const p = await h.openPage(browser, ctx, { width: 1280, height: 900 }); await p.goto(base, { maxMs: 8000 });
         await h.eventually(async () => assert.equal(await p.evaluate(ready), 1, 'drawn, with its tools'), { timeout: 8000 });
         // The / menu: a small heading and a numbered list wear glyphs of their own.
         await caretEnd(p); await type(p, '\n/');
-        await h.eventually(async () => assert.ok(await p.evaluate(`document.querySelectorAll('.ovw-menu .ovw-opt').length`) >= 9));
-        assert.deepEqual(await j(p, `return ['Small heading', 'Numbered list'].map((w) => [...document.querySelectorAll('.ovw-opt')].find((o) => o.querySelector('b').textContent === w).querySelector('i').dataset.ovIcon);`), ['heading-small', 'list-ordered']);
-        assert.equal(await p.evaluate(`document.querySelector('.ovw-opt i[data-ov-icon="heading-small"] svg path') ? 1 : 0`), 1, 'the small heading is drawn');
+        await h.eventually(async () => assert.ok(await p.evaluate(`document.querySelectorAll('.ovwr-menu .ovwr-opt').length`) >= 9));
+        assert.deepEqual(await j(p, `return ['Small heading', 'Numbered list'].map((w) => [...document.querySelectorAll('.ovwr-opt')].find((o) => o.querySelector('b').textContent === w).querySelector('i').dataset.ovIcon);`), ['heading-small', 'list-ordered']);
+        assert.equal(await p.evaluate(`document.querySelector('.ovwr-opt i[data-ov-icon="heading-small"] svg path') ? 1 : 0`), 1, 'the small heading is drawn');
         await shot(p, 'tools-slash-1280-vibe');
         await key(p, 'Escape', 'Escape', 27); await key(p, 'Backspace', 'Backspace', 8); await key(p, 'Backspace', 'Backspace', 8);
         assert.equal(await val(p), SOURCE);
 
         // Side by side from 1000 px: the real preview beside the words, drawn again as they change; nothing of it runs.
-        assert.deepEqual(await j(p, `return [...document.querySelectorAll('.ovw-mode')].filter((b) => b.getClientRects().length).map((b) => b.textContent);`), ['Write', 'Side by side', 'Preview']);
+        assert.deepEqual(await j(p, `return [...document.querySelectorAll('.ovwr-mode')].filter((b) => b.getClientRects().length).map((b) => b.textContent);`), ['Write', 'Side by side', 'Preview']);
         await press(p, '[data-mode="both"]');
-        await h.eventually(async () => assert.equal(await p.evaluate(`(document.querySelector('.ovw-vbody h2') || {}).textContent`), 'The middle'));
-        const both = await j(p, `const s = document.querySelector('.ovw-surf').getBoundingClientRect(), v = document.querySelector('.ovw-view').getBoundingClientRect(); return { beside: v.left >= s.right - 1 && Math.abs(v.top - s.top) < 1, half: Math.abs(v.width - s.width) <= 2, wide: document.documentElement.scrollWidth <= document.documentElement.clientWidth };`);
+        await h.eventually(async () => assert.equal(await p.evaluate(`(document.querySelector('.ovwr-vbody h2') || {}).textContent`), 'The middle'));
+        const both = await j(p, `const s = document.querySelector('.ovwr-surf').getBoundingClientRect(), v = document.querySelector('.ovwr-view').getBoundingClientRect(); return { beside: v.left >= s.right - 1 && Math.abs(v.top - s.top) < 1, half: Math.abs(v.width - s.width) <= 2, wide: document.documentElement.scrollWidth <= document.documentElement.clientWidth };`);
         assert.deepEqual(both, { beside: true, half: true, wide: true }, JSON.stringify(both));
         await shot(p, 'tools-both-1280-vibe');
         const was = asked;
         await caretEnd(p); await type(p, ' **three** HOSTILE');
-        await h.eventually(async () => assert.equal(await p.evaluate(`(document.querySelector('.ovw-vbody li:last-child strong') || {}).textContent`), 'three'));
+        await h.eventually(async () => assert.equal(await p.evaluate(`(document.querySelector('.ovwr-vbody li:last-child strong') || {}).textContent`), 'three'));
         assert.ok(asked - was <= 2, `typing asks once it rests (${asked - was} asks)`);
         await new Promise((ok) => setTimeout(ok, 300));
-        assert.deepEqual(await j(p, `const v = document.querySelector('.ovw-vbody'); return [window.bad || 0, !!v.querySelector('script, [onerror], [srcdoc], a[href^="javascript"], #jt[href]'), v.querySelector('#jl').target];`), [0, false, '_blank']);
+        assert.deepEqual(await j(p, `const v = document.querySelector('.ovwr-vbody'); return [window.bad || 0, !!v.querySelector('script, [onerror], [srcdoc], a[href^="javascript"], #jt[href]'), v.querySelector('#jl').target];`), [0, false, '_blank']);
 
         // Full size: nothing else on the screen; Escape gives the page back where it was.
         await p.evaluate(`scrollTo(0, 60); 1`);
         await press(p, '[data-tool="full"]');
-        const fl = await j(p, `const b = document.querySelector('.ovw').getBoundingClientRect(), inside = [[5, 5], [640, 450], [1275, 895], [5, 895]].every(([x, y]) => document.elementFromPoint(x, y).closest('.ovw'));
-            return { box: [b.left, b.top, b.width, b.height], inside, lock: getComputedStyle(document.documentElement).overflow, beside: document.querySelector('.ovw-view').getBoundingClientRect().left > 600, label: document.querySelector('[data-tool="full"]').getAttribute('aria-label') };`);
+        const fl = await j(p, `const b = document.querySelector('.ovwr').getBoundingClientRect(), inside = [[5, 5], [640, 450], [1275, 895], [5, 895]].every(([x, y]) => document.elementFromPoint(x, y).closest('.ovwr'));
+            return { box: [b.left, b.top, b.width, b.height], inside, lock: getComputedStyle(document.documentElement).overflow, beside: document.querySelector('.ovwr-view').getBoundingClientRect().left > 600, label: document.querySelector('[data-tool="full"]').getAttribute('aria-label') };`);
         assert.deepEqual(fl, { box: [0, 0, 1280, 900], inside: true, lock: 'hidden', beside: true, label: 'Leave full size' }, JSON.stringify(fl));
         await shot(p, 'tools-full-1280-vibe');
-        await p.evaluate(`document.querySelector('.ovw-surf').focus(); 1`); await key(p, 'Escape', 'Escape', 27);
-        assert.deepEqual(await j(p, `return [document.querySelector('.ovw.is-full') ? 1 : 0, scrollY, getComputedStyle(document.documentElement).overflow];`), [0, 60, 'visible']);
+        await p.evaluate(`document.querySelector('.ovwr-surf').focus(); 1`); await key(p, 'Escape', 'Escape', 27);
+        assert.deepEqual(await j(p, `return [document.querySelector('.ovwr.is-full') ? 1 : 0, scrollY, getComputedStyle(document.documentElement).overflow];`), [0, 60, 'visible']);
         await press(p, '[data-mode="write"]');
-        assert.equal(await p.evaluate(`document.querySelector('.ovw-view').hidden`), true);
+        assert.equal(await p.evaluate(`document.querySelector('.ovwr-view').hidden`), true);
 
         // Find and replace: Ctrl+F takes the chosen words; the places are lit where they stand; Replace all is one step of the history.
         const before = await val(p);
-        await p.evaluate(`(() => { const w = document.createTreeWalker(document.querySelector('.ovw-surf'), 4); for (let t = w.nextNode(); t; t = w.nextNode()) { const i = t.data.indexOf('one'); if (i >= 0) { getSelection().setBaseAndExtent(t, i, t, i + 3); return 1; } } })()`);
+        await p.evaluate(`(() => { const w = document.createTreeWalker(document.querySelector('.ovwr-surf'), 4); for (let t = w.nextNode(); t; t = w.nextNode()) { const i = t.data.indexOf('one'); if (i >= 0) { getSelection().setBaseAndExtent(t, i, t, i + 3); return 1; } } })()`);
         await key(p, 'f', 'KeyF', 70, 2);
-        const fd = await j(p, `return { open: !document.querySelector('.ovw-findbar').hidden, q: document.activeElement.value, n: document.querySelector('.ovw-fn').textContent, lit: CSS.highlights.get('ovw-find').size, now: CSS.highlights.get('ovw-find-now').size, word: String([...CSS.highlights.get('ovw-find-now')][0]) };`);
+        const fd = await j(p, `return { open: !document.querySelector('.ovwr-findbar').hidden, q: document.activeElement.value, n: document.querySelector('.ovwr-fn').textContent, lit: CSS.highlights.get('ovwr-find').size, now: CSS.highlights.get('ovwr-find-now').size, word: String([...CSS.highlights.get('ovwr-find-now')][0]) };`);
         assert.deepEqual(fd, { open: true, q: 'one', n: '2 of 4', lit: 3, now: 1, word: 'one' }, JSON.stringify(fd));
         await key(p, 'Enter', 'Enter', 13, 0, '\r');
-        assert.equal(await p.evaluate(`document.querySelector('.ovw-fn').textContent`), '3 of 4');
+        assert.equal(await p.evaluate(`document.querySelector('.ovwr-fn').textContent`), '3 of 4');
         await shot(p, 'tools-find-1280-vibe');
-        await p.evaluate(`(() => { const r = document.querySelectorAll('.ovw-in')[1]; r.focus(); r.value = '1'; return 1; })()`);
+        await p.evaluate(`(() => { const r = document.querySelectorAll('.ovwr-in')[1]; r.focus(); r.value = '1'; return 1; })()`);
         await press(p, '[data-tool="one"]');
         assert.equal(await val(p), before.replace('and one', 'and 1'));
-        assert.equal(await p.evaluate(`document.querySelector('.ovw-fn').textContent`), '3 of 3', 'on to the next');
+        assert.equal(await p.evaluate(`document.querySelector('.ovwr-fn').textContent`), '3 of 3', 'on to the next');
         await press(p, '[data-tool="every"]');
         assert.equal(await val(p), before.replace(/one/gi, '1'));
-        assert.equal(await p.evaluate(`document.querySelector('.ovw-fn').textContent + '|' + document.activeElement.className`), 'None|ovw-in ovw-r', 'the caret stays in the find field');
+        assert.equal(await p.evaluate(`document.querySelector('.ovwr-fn').textContent + '|' + document.activeElement.className`), 'None|ovwr-in ovwr-r', 'the caret stays in the find field');
         await key(p, 'Escape', 'Escape', 27);
         await key(p, 'z', 'KeyZ', 90, 2);
         assert.equal(await val(p), before.replace('and one', 'and 1'), 'Replace all goes back in one step');
@@ -128,10 +128,10 @@ const READ = `const cv = document.createElement('canvas').getContext('2d', { wil
 
         // The outline: every heading, at its depth; a press puts the caret on it.
         await press(p, '[data-tool="outline"]');
-        assert.deepEqual(await j(p, `return [...document.querySelectorAll('.ovw-outline .ovw-oh')].map((b) => b.className.split(' ').pop() + ':' + b.textContent);`), ['is-l1:A post', 'is-l2:The middle', 'is-l3:A small part']);
+        assert.deepEqual(await j(p, `return [...document.querySelectorAll('.ovwr-outline .ovwr-oh')].map((b) => b.className.split(' ').pop() + ':' + b.textContent);`), ['is-l1:A post', 'is-l2:The middle', 'is-l3:A small part']);
         await shot(p, 'tools-outline-1280-vibe');
-        await press(p, '.ovw-oh.is-l2');
-        assert.deepEqual(await j(p, `return [!!document.querySelector('.ovw-outline'), document.querySelector('.ovw-l.is-here').textContent];`), [false, '## The middle']);
+        await press(p, '.ovwr-oh.is-l2');
+        assert.deepEqual(await j(p, `return [!!document.querySelector('.ovwr-outline'), document.querySelector('.ovwr-l.is-here').textContent];`), [false, '## The middle']);
 
         // Pasted HTML is the Markdown that writes it; a document's bold-by-style too.
         await caretEnd(p); await key(p, 'Enter', 'Enter', 13, 0, '\r'); await key(p, 'Enter', 'Enter', 13, 0, '\r');
@@ -149,12 +149,12 @@ const READ = `const cv = document.createElement('canvas').getContext('2d', { wil
         await p.evaluate(`OVWrite.use(document.getElementById('body'), { upload: (file, { onProgress }) => new Promise((ok) => { window.sent = ok; onProgress({ uploadedBytes: file.size / 2 }); }) }); 1`);
         await paste(p, [['file', ['shot.png', [137, 80, 78, 71], 'image/png']], ['text/plain', 'x']]);
         assert.equal((await val(p)).slice(at2), '![shot.png](uploading:1)');
-        const up = await j(p, `const e = document.querySelector('.ovw-a.is-up'); return [!!e, e && getComputedStyle(e).getPropertyValue('--p'), document.getElementById('body').validity.valid, document.querySelector('.ovw-hint').textContent, !!(e && e.querySelector('i[data-ov-icon="upload"]'))];`);
+        const up = await j(p, `const e = document.querySelector('.ovwr-a.is-up'); return [!!e, e && getComputedStyle(e).getPropertyValue('--p'), document.getElementById('body').validity.valid, document.querySelector('.ovwr-hint').textContent, !!(e && e.querySelector('i[data-ov-icon="upload"]'))];`);
         assert.deepEqual(up, [true, '0.5', false, 'Sending shot.png: 50 %', true], JSON.stringify(up));
         await type(p, ' after');
         await p.evaluate(`window.sent({ url: '/files/a shot.png' }); 1`);
         await h.eventually(async () => assert.equal((await val(p)).slice(at2), '![shot.png](/files/a%20shot.png) after'));
-        assert.deepEqual(await j(p, `return [document.getElementById('body').validity.valid, !!document.querySelector('.ovw-a.is-up'), document.querySelector('.ovw-hint').textContent];`), [true, false, 'Type / for blocks']);
+        assert.deepEqual(await j(p, `return [document.getElementById('body').validity.valid, !!document.querySelector('.ovwr-a.is-up'), document.querySelector('.ovwr-hint').textContent];`), [true, false, 'Type / for blocks']);
         await type(p, '!');
         assert.ok((await val(p)).endsWith(' after!'), 'the caret stayed where it was written');
         await p.close();
@@ -162,7 +162,7 @@ const READ = `const cv = document.createElement('canvas').getContext('2d', { wil
         // Every new colour reads in every built-in theme (the tools, find, the preview, the outline).
         const q = await h.openPage(browser, ctx, { width: 1280, height: 900 }); await q.goto(base, { maxMs: 8000 });
         await h.eventually(async () => assert.equal(await q.evaluate(ready), 1), { timeout: 8000 });
-        await press(q, '[data-mode="both"]'); await h.eventually(async () => assert.ok(await q.evaluate(`!!document.querySelector('.ovw-vbody h1')`)));
+        await press(q, '[data-mode="both"]'); await h.eventually(async () => assert.ok(await q.evaluate(`!!document.querySelector('.ovwr-vbody h1')`)));
         await caretEnd(q); await key(q, 'f', 'KeyF', 70, 2); await type(q, 'one'); await press(q, '[data-tool="outline"]');
         // Themes change in place here: nothing may be caught half way through a transition.
         await q.evaluate(`document.head.appendChild(Object.assign(document.createElement('style'), { textContent: '*, *::before, *::after { transition: none !important; animation: none !important; }' })) && 1`);
@@ -179,33 +179,33 @@ const READ = `const cv = document.createElement('canvas').getContext('2d', { wil
         for (const [width, theme] of [[390, 'vibe'], [390, 'daylight'], [1280, 'daylight']]) {
             const r = await h.openPage(browser, ctx, { width, height: 844 }); await r.goto(`${base}?t=${theme}`, { maxMs: 8000 });
             await h.eventually(async () => assert.equal(await r.evaluate(ready), 1), { timeout: 8000 });
-            const modes = await j(r, `return [...document.querySelectorAll('.ovw-mode')].filter((b) => b.getClientRects().length).map((b) => b.textContent);`);
+            const modes = await j(r, `return [...document.querySelectorAll('.ovwr-mode')].filter((b) => b.getClientRects().length).map((b) => b.textContent);`);
             assert.deepEqual(modes, width < 1000 ? ['Write', 'Preview'] : ['Write', 'Side by side', 'Preview'], `${width}: ${modes}`);
             await shot(r, `tools-${width}-${theme}`);
             await press(r, '[data-mode="view"]');
-            await h.eventually(async () => assert.ok(await r.evaluate(`!!document.querySelector('.ovw-vbody h1')`)));
-            assert.deepEqual(await j(r, `return [document.querySelector('.ovw-surf').getClientRects().length, document.querySelector('.ovw-view').getClientRects().length];`), [0, 1], 'one view at a time');
+            await h.eventually(async () => assert.ok(await r.evaluate(`!!document.querySelector('.ovwr-vbody h1')`)));
+            assert.deepEqual(await j(r, `return [document.querySelector('.ovwr-surf').getClientRects().length, document.querySelector('.ovwr-view').getClientRects().length];`), [0, 1], 'one view at a time');
             await shot(r, `tools-preview-${width}-${theme}`);
             await press(r, '[data-mode="write"]');
             if (width < 1000) {
                 // The keyboard takes the lower 344 px: the row stands on it, and a tap on a key keeps the caret in the words.
                 await caretEnd(r);
                 await r.evaluate(`(() => { Object.defineProperty(visualViewport, 'height', { configurable: true, get: () => 500 }); visualViewport.dispatchEvent(new Event('resize')); return 1; })()`);
-                const row = await j(r, `const k = document.querySelector('.ovw-keys'), b = k.getBoundingClientRect(), s = getSelection().getRangeAt(0).getBoundingClientRect(); return { shown: !k.hidden, bottom: Math.round(b.bottom), left: b.left, right: Math.round(b.right), btn: Math.min(...[...k.querySelectorAll('button')].map((x) => Math.min(x.offsetWidth, x.offsetHeight))), caret: s.bottom <= b.top };`);
+                const row = await j(r, `const k = document.querySelector('.ovwr-keys'), b = k.getBoundingClientRect(), s = getSelection().getRangeAt(0).getBoundingClientRect(); return { shown: !k.hidden, bottom: Math.round(b.bottom), left: b.left, right: Math.round(b.right), btn: Math.min(...[...k.querySelectorAll('button')].map((x) => Math.min(x.offsetWidth, x.offsetHeight))), caret: s.bottom <= b.top };`);
                 assert.deepEqual(row, { shown: true, bottom: 500, left: 0, right: width, btn: 44, caret: true }, JSON.stringify(row));
                 await shot(r, `tools-keys-${width}-${theme}`);
-                const bold = await j(r, `const b = document.querySelector('.ovw-keys [data-key="bold"]').getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2];`);
+                const bold = await j(r, `const b = document.querySelector('.ovwr-keys [data-key="bold"]').getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2];`);
                 for (const t of ['touchStart', 'touchEnd']) await r.send('Input.dispatchTouchEvent', { type: t, touchPoints: t === 'touchEnd' ? [] : [{ x: bold[0], y: bold[1] }] });
                 await h.eventually(async () => assert.ok((await val(r)).endsWith('- two****')));
-                assert.equal(await r.evaluate(`document.activeElement.className`), 'ovw-surf', 'the key kept the caret');
+                assert.equal(await r.evaluate(`document.activeElement.className`), 'ovwr-surf', 'the key kept the caret');
                 await type(r, 'x');
                 assert.ok((await val(r)).endsWith('- two**x**'), 'written between the marks');
-                await r.evaluate(`document.querySelector('.ovw-keys [data-key="done"]').click(); 1`);
-                assert.equal(await r.evaluate(`document.querySelector('.ovw-keys').hidden`), true, 'no row without the keyboard');
+                await r.evaluate(`document.querySelector('.ovwr-keys [data-key="done"]').click(); 1`);
+                assert.equal(await r.evaluate(`document.querySelector('.ovwr-keys').hidden`), true, 'no row without the keyboard');
             }
             await press(r, '[data-tool="find"]');
             await shot(r, `tools-find-${width}-${theme}`);
-            const got = await j(r, `const touch = matchMedia('(pointer: coarse)').matches, t = [...document.querySelectorAll('.ovw-head button, .ovw-findbar button, .ovw-findbar input')].filter((x) => x.getClientRects().length).map((x) => x.getBoundingClientRect());
+            const got = await j(r, `const touch = matchMedia('(pointer: coarse)').matches, t = [...document.querySelectorAll('.ovwr-head button, .ovwr-findbar button, .ovwr-findbar input')].filter((x) => x.getClientRects().length).map((x) => x.getBoundingClientRect());
                 return { wide: document.documentElement.scrollWidth, inside: t.every((b) => b.left >= 0 && b.right <= innerWidth), small: Math.min(...t.map((b) => b.height)), touch };`);
             assert.ok(got.wide <= width, `${width} ${theme}: ${got.wide} wide`);
             assert.equal(got.inside, true, `${width}: the tools are in the window`);

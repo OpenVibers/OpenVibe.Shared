@@ -5,7 +5,7 @@ page. No library; 29 languages; every scan goes once through the text, so a long
 
 ```js
 const OVCode = require('openvibe-shared/ov-code');
-OVCode.block(text, 'js title="server.js" {3,5-7} +9 -8 lint "Caption"');   // <figure class="ovc">, escaped; link ov-code.css
+OVCode.block(text, 'js title="server.js" {3,5-7} +9 -8 lint "Caption"');   // <figure class="ovcd">, escaped; link ov-code.css
 OVCode.block(text, { lang: 'js', title: 'server.js', lit: [3], add: [9] }); // the same
 OVCode.html(text, 'js');      // the coloured words for a <code>
 OVCode.inline(text, 'js');    // in a sentence
@@ -46,7 +46,7 @@ At a line's end, in that language's comment. It is taken out of what is shown an
 
 ## In a page
 
-The navbar loads `ov-code.js` where a `pre > code[class*="language-"]` or a `[data-ovc]` stands: a plain block is coloured and framed,
+The navbar loads `ov-code.js` where a `pre > code[class*="language-"]` or a `[data-ovcd]` stands: a plain block is coloured and framed,
 now or when it comes later (a chat line). Copy, Wrap, Show all, and a press on a line's number gives it an address (`#code-1:L3-4`).
 `data-ov-native` on it or around it leaves it alone. A colour in the code (`#ff8800`) shows itself.
 

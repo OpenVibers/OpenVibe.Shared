@@ -33,7 +33,7 @@
     const sibling = (f) => SELF.replace(/ov-write(?:\.[0-9a-f]{6,})?\.js([?#].*)?$/, '') + f + (SIBLING_REV[f] ? '?v=' + SIBLING_REV[f] : '');
     const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
     const icon = (n) => `<i data-ov-icon="${esc(n)}" aria-hidden="true" contenteditable="false"></i>`;
-    const mk = (s) => (s ? `<span class="ovw-mk">${esc(s)}</span>` : '');
+    const mk = (s) => (s ? `<span class="ovwr-mk">${esc(s)}</span>` : '');
     const editors = new WeakMap();
     let uid = 0;
 
@@ -48,21 +48,21 @@
             const w = m[0];
             if (m[1]) {
                 const lang = m[3] && root.OVCode && root.OVCode.langOf(m[3]);
-                out += mk(m[1]) + `<code class="ovw-code ovc-in">${lang ? toks(m[2], lang, 0) : esc(m[2])}</code>` + mk(m[1]) + mk(m[3] ? `{${m[3]}}` : '');
+                out += mk(m[1]) + `<code class="ovwr-code ovcd-in">${lang ? toks(m[2], lang, 0) : esc(m[2])}</code>` + mk(m[1]) + mk(m[3] ? `{${m[3]}}` : '');
             } else if (m[4] != null) out += mk('**') + `<strong>${inline(m[4], depth + 1)}</strong>` + mk('**');
             else if (m[5] != null) out += mk('__') + `<strong>${inline(m[5], depth + 1)}</strong>` + mk('__');
             else if (m[6] != null || m[7] != null) out += mk(w[0]) + `<em>${inline(m[6] != null ? m[6] : m[7], depth + 1)}</em>` + mk(w[0]);
             else if (m[8] != null) out += mk('~~') + `<s>${inline(m[8], depth + 1)}</s>` + mk('~~');
-            else if (m[10] != null) out += mk('==' + (m[9] || '')) + `<mark class="ovw-hl">${inline(m[10], depth + 1)}</mark>` + mk('==');
+            else if (m[10] != null) out += mk('==' + (m[9] || '')) + `<mark class="ovwr-hl">${inline(m[10], depth + 1)}</mark>` + mk('==');
             else if (m[12] != null) {
                 const up = /^uploading:(\d+)$/.exec(m[13]);
-                out += `<span class="ovw-a${m[11] ? ' is-pic' : ''}${up ? `" data-up="${up[1]}` : ''}">` + (m[11] || up ? icon(up ? 'upload' : 'image') : '') + mk(m[11] + '[') + `<span class="ovw-at">${inline(m[12], depth + 1)}</span>`
-                    + mk('](') + `<span class="ovw-url ovw-mk">${esc(m[13] + m[14])}</span>` + mk(')') + '</span>';
+                out += `<span class="ovwr-a${m[11] ? ' is-pic' : ''}${up ? `" data-up="${up[1]}` : ''}">` + (m[11] || up ? icon(up ? 'upload' : 'image') : '') + mk(m[11] + '[') + `<span class="ovwr-at">${inline(m[12], depth + 1)}</span>`
+                    + mk('](') + `<span class="ovwr-url ovwr-mk">${esc(m[13] + m[14])}</span>` + mk(')') + '</span>';
             } else if (m[15]) {
                 const words = m[17] ? m[17].slice(1) : '';
-                out += (m[15] === 'icon' ? icon(m[16].split(/\s/)[0]) : '') + mk(`[[${m[15]}:`) + (m[15] === 'icon' ? mk(m[16]) : `<span class="ovw-tag">${esc(m[16])}</span>`)
+                out += (m[15] === 'icon' ? icon(m[16].split(/\s/)[0]) : '') + mk(`[[${m[15]}:`) + (m[15] === 'icon' ? mk(m[16]) : `<span class="ovwr-tag">${esc(m[16])}</span>`)
                     + (m[17] ? mk('|') + inline(words, depth + 1) : '') + mk(']]');
-            } else out += `<span class="ovw-a"><span class="ovw-at">${esc(w)}</span></span>`;
+            } else out += `<span class="ovwr-a"><span class="ovwr-at">${esc(w)}</span></span>`;
         }
         return out + esc(s.slice(at));
     }
@@ -93,36 +93,36 @@
                 const body = L.slice(i + 1, j).join('\n');
                 let lines = null;
                 if (id && body.length < 200000) { try { lines = root.OVCode.tokens(body, id); } catch { lines = null; } }
-                out.push(['ovw-fence is-start ovc-in' + (j >= L.length ? ' is-open' : '') + inside, mk(f[1] + f[2]) + (f[3] ? `<span class="ovw-info">${esc(f[3])}</span>` : '')]);
+                out.push(['ovwr-fence is-start ovcd-in' + (j >= L.length ? ' is-open' : '') + inside, mk(f[1] + f[2]) + (f[3] ? `<span class="ovwr-info">${esc(f[3])}</span>` : '')]);
                 for (let k = i + 1; k < Math.min(j, L.length); k += 1) {
                     const t = lines && lines[k - i - 1];
-                    out.push(['ovw-fence ovc-in' + inside, t ? t.map(([kind, x]) => (kind ? `<span class="tk-${kind}">${esc(x)}</span>` : esc(x))).join('') : esc(L[k])]);
+                    out.push(['ovwr-fence ovcd-in' + inside, t ? t.map(([kind, x]) => (kind ? `<span class="tk-${kind}">${esc(x)}</span>` : esc(x))).join('') : esc(L[k])]);
                 }
-                if (j < L.length) out.push(['ovw-fence is-end ovc-in' + inside, mk(L[j])]);
+                if (j < L.length) out.push(['ovwr-fence is-end ovcd-in' + inside, mk(L[j])]);
                 i = j; continue;
             }
             let m;
             if ((m = /^(\s*:::+)([\w-]*)(.*)$/.exec(s))) {
-                if (!m[2] && !m[3].trim()) { depth = Math.max(0, depth - 1); out.push(['ovw-blk is-end' + (depth ? ' is-in' : ''), mk(s)]); continue; }
-                out.push(['ovw-blk is-start' + inside, mk(m[1]) + `<b class="ovw-bname">${esc(m[2])}</b><span class="ovw-info">${esc(m[3])}</span>`]); depth += 1; continue;
+                if (!m[2] && !m[3].trim()) { depth = Math.max(0, depth - 1); out.push(['ovwr-blk is-end' + (depth ? ' is-in' : ''), mk(s)]); continue; }
+                out.push(['ovwr-blk is-start' + inside, mk(m[1]) + `<b class="ovwr-bname">${esc(m[2])}</b><span class="ovwr-info">${esc(m[3])}</span>`]); depth += 1; continue;
             }
-            if ((m = /^(#{1,6})(\s+)(.*)$/.exec(s))) { out.push([`ovw-h${m[1].length}${inside}`, mk(m[1] + m[2]) + inline(m[3], 0)]); continue; }
-            if ((m = /^(\s*(?:>\s?)+)(.*)$/.exec(s))) { out.push(['ovw-q' + inside, mk(m[1]) + inline(m[2], 0)]); continue; }
-            if (/^\s{0,3}([-*_])(\s*\1){2,}\s*$/.test(s)) { out.push(['ovw-hr' + inside, mk(s)]); continue; }
+            if ((m = /^(#{1,6})(\s+)(.*)$/.exec(s))) { out.push([`ovwr-h${m[1].length}${inside}`, mk(m[1] + m[2]) + inline(m[3], 0)]); continue; }
+            if ((m = /^(\s*(?:>\s?)+)(.*)$/.exec(s))) { out.push(['ovwr-q' + inside, mk(m[1]) + inline(m[2], 0)]); continue; }
+            if (/^\s{0,3}([-*_])(\s*\1){2,}\s*$/.test(s)) { out.push(['ovwr-hr' + inside, mk(s)]); continue; }
             if ((m = ITEM.exec(s))) {
                 const ol = /\d/.test(m[2]), on = m[4] && m[4] !== '[ ]';
-                out.push([(ol ? 'ovw-li is-ol' : 'ovw-li') + (m[4] ? ' is-task' : '') + (on ? ' is-done' : '') + inside, esc(m[1]) + (m[4]
-                    ? `<span class="ovw-tmk">${esc(m[2] + m[3])}</span><span class="ovw-task${on ? ' is-on' : ''}">${esc(m[4])}</span>${esc(/^\s*/.exec(m[5])[0])}<span class="ovw-itext">${inline(m[5].replace(/^\s+/, ''), 0)}</span>`
-                    : `<span class="ovw-bul">${esc(m[2])}</span>${esc(m[3])}${inline(m[5], 0)}`)]);
+                out.push([(ol ? 'ovwr-li is-ol' : 'ovwr-li') + (m[4] ? ' is-task' : '') + (on ? ' is-done' : '') + inside, esc(m[1]) + (m[4]
+                    ? `<span class="ovwr-tmk">${esc(m[2] + m[3])}</span><span class="ovwr-task${on ? ' is-on' : ''}">${esc(m[4])}</span>${esc(/^\s*/.exec(m[5])[0])}<span class="ovwr-itext">${inline(m[5].replace(/^\s+/, ''), 0)}</span>`
+                    : `<span class="ovwr-bul">${esc(m[2])}</span>${esc(m[3])}${inline(m[5], 0)}`)]);
                 continue;
             }
             const row = (x) => /^\s*\|.*\|\s*$/.test(x || ''), sep = (x) => /^\s*\|[\s|:-]*-[\s|:-]*$/.test(x || '');
             if (row(s)) {
-                const cls = 'ovw-tr' + (sep(s) ? ' is-sep' : sep(L[i + 1]) ? ' is-head' : '') + (row(L[i - 1]) ? '' : ' is-first') + (row(L[i + 1]) ? '' : ' is-last');
-                out.push([cls + inside, s.split('|').map((c) => (sep(s) ? esc(c) : inline(c, 0))).join('<span class="ovw-pipe">|</span>')]);
+                const cls = 'ovwr-tr' + (sep(s) ? ' is-sep' : sep(L[i + 1]) ? ' is-head' : '') + (row(L[i - 1]) ? '' : ' is-first') + (row(L[i + 1]) ? '' : ' is-last');
+                out.push([cls + inside, s.split('|').map((c) => (sep(s) ? esc(c) : inline(c, 0))).join('<span class="ovwr-pipe">|</span>')]);
                 continue;
             }
-            out.push(['ovw-p' + inside, inline(s, 0)]);
+            out.push(['ovwr-p' + inside, inline(s, 0)]);
         }
         return out;
     }
@@ -134,7 +134,7 @@
         for (const c of Array.from(surf.childNodes)) if (c.nodeType !== 1) c.remove();
         let n = surf.firstElementChild;
         rows.forEach(([cls, html], i) => {
-            const h = html || '<br>', c = 'ovw-l ' + cls;
+            const h = html || '<br>', c = 'ovwr-l ' + cls;
             if (!n) { n = doc.createElement('div'); surf.appendChild(n); ed.drawn[i] = null; }
             if (ed.drawn[i] !== c + h || n.className.replace(' is-here', '') !== c || n.childNodes.length === 0) { n.className = c; n.innerHTML = h; ed.drawn[i] = c + h; }
             n = n.nextElementSibling;
@@ -254,7 +254,7 @@
         const el = ed.surf.children[t.slice(0, a).split('\n').length - 1];
         let m;
         if (el && el.classList.contains('is-start') && el.classList.contains('is-open') && !rest && /^\s{0,3}(`{3,}|~{3,})/.test(line)) { const f = /^\s{0,3}(`{3,}|~{3,})/.exec(line)[1]; apply(ed, a, b, `\n\n${f}`, 'line', a + 1); return; }
-        if (el && el.classList.contains('ovw-fence')) { apply(ed, a, b, '\n' + /^\s*/.exec(line)[0], 'line'); return; }
+        if (el && el.classList.contains('ovwr-fence')) { apply(ed, a, b, '\n' + /^\s*/.exec(line)[0], 'line'); return; }
         if ((m = ITEM.exec(line)) || (m = /^(\s*(?:>\s?)+)(.*)$/.exec(line))) {
             const item = m.length > 3;
             if (!(item ? m[5] : m[2]).trim() && !rest.trim()) { apply(ed, s, b, '', 'line'); return; }   // an empty one ends the list
@@ -410,15 +410,15 @@
         const found = blocksOf(ed).map((x) => [x, !q ? 1 : x.title.toLowerCase().startsWith(q) || x.name.startsWith(q) ? 3 : (x.title + ' ' + x.name + ' ' + x.about).toLowerCase().includes(q) ? 2 : 0])
             .filter((x) => x[1]).sort((x, y) => y[1] - x[1]).map((x) => x[0]);
         if (!ed.menu) {
-            ed.menu = Object.assign(doc.createElement('div'), { className: 'ovw-menu', id: `${ed.id}-menu` });
+            ed.menu = Object.assign(doc.createElement('div'), { className: 'ovwr-menu', id: `${ed.id}-menu` });
             ed.menu.setAttribute('role', 'listbox'); ed.menu.setAttribute('aria-label', 'Blocks');
             ed.menu.addEventListener('pointerdown', (e) => { e.preventDefault(); const o = e.target.closest('[data-i]'); if (o) choose(ed, +o.dataset.i); });
             doc.body.appendChild(ed.menu);
             ed.surf.setAttribute('aria-controls', ed.menu.id);
         }
         ed.found = found; ed.pick = Math.min(ed.pick || 0, Math.max(0, found.length - 1)); ed.from = s;
-        ed.menu.innerHTML = found.length ? found.map((x, i) => `<div class="ovw-opt" role="option" id="${ed.id}-o${i}" data-i="${i}" aria-selected="${i === ed.pick}">`
-            + `<span class="ovw-pic">${icon(x.icon)}</span><span class="ovw-words"><b>${esc(x.title)}</b><small>${esc(x.about)}</small></span></div>`).join('') : '<p class="ovw-none">No block by that name</p>';
+        ed.menu.innerHTML = found.length ? found.map((x, i) => `<div class="ovwr-opt" role="option" id="${ed.id}-o${i}" data-i="${i}" aria-selected="${i === ed.pick}">`
+            + `<span class="ovwr-pic">${icon(x.icon)}</span><span class="ovwr-words"><b>${esc(x.title)}</b><small>${esc(x.about)}</small></span></div>`).join('') : '<p class="ovwr-none">No block by that name</p>';
         pickTo(ed, ed.pick); place(ed, ed.menu);
     }
     function pickTo(ed, i) {
@@ -459,23 +459,23 @@
     }
 
     // ── The bar over a selection ────────────────────────────────────────────────────────────────────────────────────────────────
-    const BAR = [['bold', '<b class="ovw-glyph">B</b>', 'Bold', (ed) => wrap(ed, '**')], ['italic', '<i class="ovw-glyph ovw-it">I</i>', 'Italic', (ed) => wrap(ed, '*')],
-        ['code', icon('code'), 'Code', (ed) => wrap(ed, '`')], ['link', icon('link'), 'Link', link], ['mark', '<span class="ovw-glyph ovw-hlg">ab</span>', 'Highlight', (ed) => wrap(ed, '==')],
+    const BAR = [['bold', '<b class="ovwr-glyph">B</b>', 'Bold', (ed) => wrap(ed, '**')], ['italic', '<i class="ovwr-glyph ovwr-it">I</i>', 'Italic', (ed) => wrap(ed, '*')],
+        ['code', icon('code'), 'Code', (ed) => wrap(ed, '`')], ['link', icon('link'), 'Link', link], ['mark', '<span class="ovwr-glyph ovwr-hlg">ab</span>', 'Highlight', (ed) => wrap(ed, '==')],
         ['heading', icon('heading'), 'Heading', (ed) => lines(ed, '## ')], ['quote', icon('quote'), 'Quote', (ed) => lines(ed, '> ')], ['list', icon('list'), 'List', (ed) => lines(ed, '- ')],
         ['shorter', icon('compress'), 'Ask Vibe to shorten', (ed) => ask(ed, 'shorter'), 'ask'], ['correct', icon('check'), 'Ask Vibe to correct', (ed) => ask(ed, 'correct'), 'ask']];
     function bar(ed) {
         const [a, b] = ed.sel;
         if (a === b || doc.activeElement !== ed.surf || ed.menu) { if (ed.bar) ed.bar.hidden = true; return; }
         if (!ed.bar) {
-            ed.bar = Object.assign(doc.createElement('div'), { className: 'ovw-bar' });
+            ed.bar = Object.assign(doc.createElement('div'), { className: 'ovwr-bar' });
             ed.bar.setAttribute('role', 'toolbar'); ed.bar.setAttribute('aria-label', 'Format');
             ed.bar.addEventListener('pointerdown', (e) => e.preventDefault());
             ed.bar.addEventListener('click', (e) => { const k = e.target.closest('[data-do]'); if (k) { const x = BAR.find((y) => y[0] === k.dataset.do); ed.surf.focus({ preventScroll: true }); setSel(ed, ed.sel[0], ed.sel[1]); x[3](ed); } });
             doc.body.appendChild(ed.bar);
         }
         const can = typeof ed.host.ask === 'function';
-        ed.bar.innerHTML = BAR.filter((x) => !x[4] || can).map((x, i, l) => (x[4] && !l[i - 1][4] ? '<span class="ovw-sep"></span>' : '')
-            + `<button type="button" class="ovw-btn" data-do="${x[0]}" aria-label="${esc(x[2])}" title="${esc(x[2])}">${x[1]}</button>`).join('');
+        ed.bar.innerHTML = BAR.filter((x) => !x[4] || can).map((x, i, l) => (x[4] && !l[i - 1][4] ? '<span class="ovwr-sep"></span>' : '')
+            + `<button type="button" class="ovwr-btn" data-do="${x[0]}" aria-label="${esc(x[2])}" title="${esc(x[2])}">${x[1]}</button>`).join('');
         ed.bar.hidden = false; place(ed, ed.bar, true);
     }
     async function ask(ed, how) {
@@ -541,7 +541,7 @@
         if (on === ed.full) return;
         if (on) ed.scrollWas = root.scrollY;
         ed.full = on; ed.box.classList.toggle('is-full', on);
-        doc.documentElement.classList.toggle('ovw-lock', !!doc.querySelector('.ovw.is-full'));
+        doc.documentElement.classList.toggle('ovwr-lock', !!doc.querySelector('.ovwr.is-full'));
         const b = ed.head.querySelector('[data-tool="full"]');
         b.setAttribute('aria-pressed', String(on)); b.setAttribute('aria-label', on ? 'Leave full size' : 'Full size'); b.title = b.getAttribute('aria-label');
         b.innerHTML = icon(on ? 'compress' : 'expand'); if (root.OVGlyphs && root.OVGlyphs.swap) root.OVGlyphs.swap(b);
@@ -553,10 +553,10 @@
         if (ed.bar) ed.bar.hidden = true;
         const L = ed.text.split('\n'), list = [];
         Array.prototype.forEach.call(ed.surf.children, (l, i) => { const m = /\bovw-h([1-6])\b/.exec(l.className); if (m) list.push([+m[1], i, L[i].replace(/^#+\s+/, '').replace(/[*_~=`]+|\]\([^)]*\)|\[/g, '').trim() || 'A heading with no words']); });
-        const o = ed.outline = Object.assign(doc.createElement('div'), { className: 'ovw-menu ovw-outline' });
+        const o = ed.outline = Object.assign(doc.createElement('div'), { className: 'ovwr-menu ovwr-outline' });
         o.setAttribute('role', 'dialog'); o.setAttribute('aria-label', 'Outline');
-        o.innerHTML = list.length ? list.map(([lv, i, w]) => `<button type="button" class="ovw-opt ovw-oh is-l${lv}" data-line="${i}"><span class="ovw-ot">${esc(w)}</span></button>`).join('')
-            : '<p class="ovw-none">No headings yet: a line that starts with # is one.</p>';
+        o.innerHTML = list.length ? list.map(([lv, i, w]) => `<button type="button" class="ovwr-opt ovwr-oh is-l${lv}" data-line="${i}"><span class="ovwr-ot">${esc(w)}</span></button>`).join('')
+            : '<p class="ovwr-none">No headings yet: a line that starts with # is one.</p>';
         o.addEventListener('pointerdown', (e) => e.preventDefault());
         o.addEventListener('click', (e) => {
             const x = e.target.closest('[data-line]'); if (!x) return;
@@ -597,7 +597,7 @@
     }
     let HL = null;
     function light(ed) {
-        if (!HL) { if (!(root.CSS && root.CSS.highlights && root.Highlight)) return; HL = [new root.Highlight(), new root.Highlight()]; root.CSS.highlights.set('ovw-find', HL[0]); root.CSS.highlights.set('ovw-find-now', HL[1]); }
+        if (!HL) { if (!(root.CSS && root.CSS.highlights && root.Highlight)) return; HL = [new root.Highlight(), new root.Highlight()]; root.CSS.highlights.set('ovwr-find', HL[0]); root.CSS.highlights.set('ovwr-find-now', HL[1]); }
         (ed.lit || []).forEach((r) => { HL[0].delete(r); HL[1].delete(r); });
         ed.lit = [];
         if (ed.findbar.hidden || !ed.q.value) return;
@@ -618,18 +618,18 @@
 
     // ── A key row over the phone's keyboard: the marks a phone's keys make hard, where the keyboard's top is ─────────────────────────
     const bar1 = (n) => BAR.find((x) => x[0] === n)[3];
-    const KEYS = [['slash', '<b class="ovw-glyph">/</b>', 'Blocks', (ed) => { const [a] = getSel(ed), t = ed.text, s = lineStart(t, a), e = lineEnd(t, a); if (t.slice(s, e).trim()) apply(ed, e, e, '\n/', 'type'); else apply(ed, s, e, '/', 'type'); }],
-        ['heading', icon('heading'), 'Heading', bar1('heading')], ['bold', '<b class="ovw-glyph">B</b>', 'Bold', bar1('bold')], ['italic', '<i class="ovw-glyph ovw-it">I</i>', 'Italic', bar1('italic')],
+    const KEYS = [['slash', '<b class="ovwr-glyph">/</b>', 'Blocks', (ed) => { const [a] = getSel(ed), t = ed.text, s = lineStart(t, a), e = lineEnd(t, a); if (t.slice(s, e).trim()) apply(ed, e, e, '\n/', 'type'); else apply(ed, s, e, '/', 'type'); }],
+        ['heading', icon('heading'), 'Heading', bar1('heading')], ['bold', '<b class="ovwr-glyph">B</b>', 'Bold', bar1('bold')], ['italic', '<i class="ovwr-glyph ovwr-it">I</i>', 'Italic', bar1('italic')],
         ['link', icon('link'), 'Link', link], ['list', icon('list'), 'List', bar1('list')], ['tasks', icon('check'), 'Tasks', (ed) => lines(ed, '- [ ] ')], ['code', icon('code'), 'Code', bar1('code')],
-        ['in', icon('arrow-right'), 'Move in', (ed) => indent(ed, false)], ['out', icon('arrow-left'), 'Move out', (ed) => indent(ed, true)], ['undo', icon('undo'), 'Undo', (ed) => step(ed, true)], ['redo', `<span class="ovw-flip">${icon('undo')}</span>`, 'Redo', (ed) => step(ed, false)],
+        ['in', icon('arrow-right'), 'Move in', (ed) => indent(ed, false)], ['out', icon('arrow-left'), 'Move out', (ed) => indent(ed, true)], ['undo', icon('undo'), 'Undo', (ed) => step(ed, true)], ['redo', `<span class="ovwr-flip">${icon('undo')}</span>`, 'Redo', (ed) => step(ed, false)],
         ['done', icon('keyboard'), 'Hide the keyboard', (ed) => ed.surf.blur()]];
     function keys(ed) {
         const on = !ed.ro && ed.mode !== 'view' && doc.activeElement === ed.surf && touch();
         if (!on) { if (ed.keys) ed.keys.hidden = true; return; }
         if (!ed.keys) {
-            const k = ed.keys = Object.assign(doc.createElement('div'), { className: 'ovw-keys' });
+            const k = ed.keys = Object.assign(doc.createElement('div'), { className: 'ovwr-keys' });
             k.setAttribute('role', 'toolbar'); k.setAttribute('aria-label', 'Keys');
-            k.innerHTML = KEYS.map((x) => `<button type="button" class="ovw-btn" data-key="${x[0]}" aria-label="${esc(x[2])}" title="${esc(x[2])}">${x[1]}</button>`).join('');
+            k.innerHTML = KEYS.map((x) => `<button type="button" class="ovwr-btn" data-key="${x[0]}" aria-label="${esc(x[2])}" title="${esc(x[2])}">${x[1]}</button>`).join('');
             k.addEventListener('pointerdown', (e) => e.preventDefault()); k.addEventListener('mousedown', (e) => e.preventDefault());
             k.addEventListener('click', (e) => { const b = e.target.closest('[data-key]'); if (!b) return; const x = KEYS.find((y) => y[0] === b.dataset.key); if (x[0] !== 'done') { ed.surf.focus({ preventScroll: true }); setSel(ed, ed.sel[0], ed.sel[1]); } x[3](ed); });
             doc.body.appendChild(k); if (root.OVGlyphs && root.OVGlyphs.swap) root.OVGlyphs.swap(k);
@@ -669,26 +669,26 @@
     const KEEP = ['margin-top', 'margin-right', 'margin-bottom', 'margin-left', 'flex', 'align-self', 'grid-column', 'grid-row', 'order', 'max-width'];
     function attach(ta) {
         if (editors.has(ta) || ta.closest('[data-ov-native]') || doc.documentElement.getAttribute('data-ov-forms') === 'off') return editors.get(ta);
-        const cs = root.getComputedStyle(ta), id = `ovw-${++uid}`;
-        const box = Object.assign(doc.createElement('div'), { className: 'ovw' });
+        const cs = root.getComputedStyle(ta), id = `ovwr-${++uid}`;
+        const box = Object.assign(doc.createElement('div'), { className: 'ovwr' });
         for (const p of KEEP) { const v = cs.getPropertyValue(p); if (v && v !== 'auto' && v !== 'none' && v !== '0px' && v !== 'normal') box.style.setProperty(p, v); }
-        box.style.setProperty('--ovw-h', `${Math.max(120, ta.offsetHeight || 0)}px`);
+        box.style.setProperty('--ovwr-h', `${Math.max(120, ta.offsetHeight || 0)}px`);
         const canView = !!ta.dataset.preview && sameSite(ta.dataset.preview), ro = ta.disabled || ta.readOnly;
-        const tool = (n, ic, words, more) => `<button type="button" class="ovw-btn" data-tool="${n}" aria-label="${words}" title="${words}"${more || ''}>${icon(ic)}</button>`;
-        box.innerHTML = '<div class="ovw-head" role="toolbar" aria-label="Writing tools">'
-            + (canView ? '<span class="ovw-modes" role="group" aria-label="See"><button type="button" class="ovw-mode" data-mode="write" aria-pressed="true">Write</button>'
-                + '<button type="button" class="ovw-mode" data-mode="both" aria-pressed="false">Side by side</button><button type="button" class="ovw-mode" data-mode="view" aria-pressed="false">Preview</button></span>' : '')
-            + '<span class="ovw-grow"></span>' + tool('outline', 'list', 'Outline', ' aria-expanded="false" aria-haspopup="dialog"') + tool('find', 'search', 'Find and replace', ' aria-pressed="false"')
+        const tool = (n, ic, words, more) => `<button type="button" class="ovwr-btn" data-tool="${n}" aria-label="${words}" title="${words}"${more || ''}>${icon(ic)}</button>`;
+        box.innerHTML = '<div class="ovwr-head" role="toolbar" aria-label="Writing tools">'
+            + (canView ? '<span class="ovwr-modes" role="group" aria-label="See"><button type="button" class="ovwr-mode" data-mode="write" aria-pressed="true">Write</button>'
+                + '<button type="button" class="ovwr-mode" data-mode="both" aria-pressed="false">Side by side</button><button type="button" class="ovwr-mode" data-mode="view" aria-pressed="false">Preview</button></span>' : '')
+            + '<span class="ovwr-grow"></span>' + tool('outline', 'list', 'Outline', ' aria-expanded="false" aria-haspopup="dialog"') + tool('find', 'search', 'Find and replace', ' aria-pressed="false"')
             + tool('full', 'expand', 'Full size', ' aria-pressed="false"') + '</div>'
-            + `<div class="ovw-findbar" data-ov-native hidden><span class="ovw-qw"><input type="text" class="ovw-in ovw-q" role="searchbox" aria-label="Find" placeholder="Find" enterkeyhint="search" autocomplete="off" spellcheck="false"><span class="ovw-fn" aria-live="polite"></span></span>`
+            + `<div class="ovwr-findbar" data-ov-native hidden><span class="ovwr-qw"><input type="text" class="ovwr-in ovwr-q" role="searchbox" aria-label="Find" placeholder="Find" enterkeyhint="search" autocomplete="off" spellcheck="false"><span class="ovwr-fn" aria-live="polite"></span></span>`
             + `${tool('prev', 'arrow-up', 'The one before')}${tool('next', 'arrow-down', 'The next one')}${tool('close', 'close', 'Close find')}`
-            + (ro ? '' : `<input type="text" class="ovw-in ovw-r" aria-label="Replace with" placeholder="Replace with" enterkeyhint="done" autocomplete="off"><button type="button" class="ovw-txt" data-tool="one">Replace</button><button type="button" class="ovw-txt" data-tool="every">All</button>`) + '</div>'
-            + '<div class="ovw-panes"><div class="ovw-surf" role="textbox" aria-multiline="true" spellcheck="true"></div>'
-            + (canView ? '<div class="ovw-view" role="region" aria-label="Preview" tabindex="-1" hidden><p class="ovw-vnote" aria-live="polite"></p><div class="ovw-vbody"></div></div>' : '') + '</div>'
-            + '<div class="ovw-foot"><span class="ovw-hint" aria-live="polite">Type / for blocks</span><span class="ovw-count"></span></div>';
-        const surf = box.querySelector('.ovw-surf'), q = (c) => box.querySelector(c), ins = box.querySelectorAll('.ovw-in');
-        const ed = { ta, box, surf, id, ro, canView, count: q('.ovw-count'), hint: q('.ovw-hint'), hintWords: 'Type / for blocks', head: q('.ovw-head'), panes: q('.ovw-panes'), findbar: q('.ovw-findbar'), q: ins[0], r: ins[1] || { value: '' },
-            findN: q('.ovw-fn'), hits: [], hit: 0, view: q('.ovw-view'), viewBody: q('.ovw-vbody'), viewNote: q('.ovw-vnote'), viewN: 0, viewed: null, mode: 'write', full: false, ups: new Map(),
+            + (ro ? '' : `<input type="text" class="ovwr-in ovwr-r" aria-label="Replace with" placeholder="Replace with" enterkeyhint="done" autocomplete="off"><button type="button" class="ovwr-txt" data-tool="one">Replace</button><button type="button" class="ovwr-txt" data-tool="every">All</button>`) + '</div>'
+            + '<div class="ovwr-panes"><div class="ovwr-surf" role="textbox" aria-multiline="true" spellcheck="true"></div>'
+            + (canView ? '<div class="ovwr-view" role="region" aria-label="Preview" tabindex="-1" hidden><p class="ovwr-vnote" aria-live="polite"></p><div class="ovwr-vbody"></div></div>' : '') + '</div>'
+            + '<div class="ovwr-foot"><span class="ovwr-hint" aria-live="polite">Type / for blocks</span><span class="ovwr-count"></span></div>';
+        const surf = box.querySelector('.ovwr-surf'), q = (c) => box.querySelector(c), ins = box.querySelectorAll('.ovwr-in');
+        const ed = { ta, box, surf, id, ro, canView, count: q('.ovwr-count'), hint: q('.ovwr-hint'), hintWords: 'Type / for blocks', head: q('.ovwr-head'), panes: q('.ovwr-panes'), findbar: q('.ovwr-findbar'), q: ins[0], r: ins[1] || { value: '' },
+            findN: q('.ovwr-fn'), hits: [], hit: 0, view: q('.ovwr-view'), viewBody: q('.ovwr-vbody'), viewNote: q('.ovwr-vnote'), viewN: 0, viewed: null, mode: 'write', full: false, ups: new Map(),
             text: ta.value, sel: [0, 0], drawn: [], undo: [], redo: [], kind: '', at: 0, host: {}, menu: null, bar: null, noSlash: -1,
             value: Object.getOwnPropertyDescriptor(root.HTMLTextAreaElement.prototype, 'value') };
         editors.set(ta, ed); all.add(ed);
@@ -701,7 +701,7 @@
         if (ta.required) surf.setAttribute('aria-required', 'true');
         if (ro) surf.setAttribute('aria-readonly', 'true');
         ta.insertAdjacentElement('afterend', box);
-        ta.classList.add('ovw-ta'); ta.tabIndex = -1; ta.setAttribute('aria-hidden', 'true');
+        ta.classList.add('ovwr-ta'); ta.tabIndex = -1; ta.setAttribute('aria-hidden', 'true');
         // textarea.value = x draws x, and is a step of the history.
         Object.defineProperty(ta, 'value', { configurable: true, get() { return ed.value.get.call(ta); },
             set(v) { ed.value.set.call(ta, v); if (!ed.writing) { record(ed, 'set'); ed.text = ed.value.get.call(ta); draw(ed); } } });
@@ -763,8 +763,8 @@
             surf.focus({ preventScroll: true }); if (p != null) setSel(ed, p, p);
             send(ed, files);
         });
-        box.querySelector('.ovw-head').addEventListener('click', (e) => {
-            const m = e.target.closest('.ovw-mode'), t = e.target.closest('[data-tool]');
+        box.querySelector('.ovwr-head').addEventListener('click', (e) => {
+            const m = e.target.closest('.ovwr-mode'), t = e.target.closest('[data-tool]');
             if (m) viewAs(ed, m.dataset.mode);
             else if (t && t.dataset.tool === 'full') full(ed, !ed.full);
             else if (t && t.dataset.tool === 'find') { if (ed.findbar.hidden) openFind(ed); else closeFind(ed, true); }
@@ -804,7 +804,7 @@
             if (e.key === 'Tab' && !mod && !e.altKey && indent(ed, e.shiftKey)) e.preventDefault();
         });
         surf.addEventListener('pointerdown', (e) => {
-            const box2 = e.target.closest && e.target.closest('.ovw-task');
+            const box2 = e.target.closest && e.target.closest('.ovwr-task');
             if (box2 && !ro) { e.preventDefault(); const p = offsetAt(ed, box2.firstChild, 1); if (p != null) { const on = ed.text[p] !== ' '; apply(ed, p, p + 1, on ? ' ' : 'x', 'edit', ed.sel[0], ed.sel[1]); } return; }
             ed.down = true;
         });

@@ -61,13 +61,13 @@
         const C = root.OVCode, lang = C.langOf(ta.dataset.lang || ta.dataset.title || '') || 'text';
         const cs = root.getComputedStyle(ta), tall = ta.offsetHeight, wide = ta.offsetWidth, parentW = ta.parentElement ? ta.parentElement.clientWidth : 0;
         const box = doc.createElement('div'), id = `ovce-${Math.random().toString(36).slice(2, 8)}`, title = ta.dataset.title || '';
-        box.className = 'ovc ovce'; box.dataset.lang = lang;
-        box.innerHTML = `<div class="ovc-head"><span class="ovc-title">${title ? `<i data-ov-icon="file-code" aria-hidden="true"></i><b>${esc(title)}</b>` : ''}<small>${esc(C.LANGS[lang] || 'Text')}</small></span>`
-            + '<span class="ovce-pos" aria-hidden="true"></span><span class="ovc-tools"><button type="button" class="ovc-btn ovce-bad" data-ovce-bad hidden></button>'
-            + `${lang === 'json' ? '<button type="button" class="ovc-btn" data-ovce-format title="Format (Shift+Alt+F)"><i data-ov-icon="wand" aria-hidden="true"></i><span>Format</span></button>' : ''}</span></div>`
+        box.className = 'ovcd ovce'; box.dataset.lang = lang;
+        box.innerHTML = `<div class="ovcd-head"><span class="ovcd-title">${title ? `<i data-ov-icon="file-code" aria-hidden="true"></i><b>${esc(title)}</b>` : ''}<small>${esc(C.LANGS[lang] || 'Text')}</small></span>`
+            + '<span class="ovce-pos" aria-hidden="true"></span><span class="ovcd-tools"><button type="button" class="ovcd-btn ovce-bad" data-ovce-bad hidden></button>'
+            + `${lang === 'json' ? '<button type="button" class="ovcd-btn" data-ovce-format title="Format (Shift+Alt+F)"><i data-ov-icon="wand" aria-hidden="true"></i><span>Format</span></button>' : ''}</span></div>`
             + '<div class="ovce-body"><div class="ovce-in"><div class="ovce-gut" aria-hidden="true"><div class="ovce-nums"></div><div class="ovce-gcur"></div></div>'
             + '<div class="ovce-code"><div class="ovce-cur"></div><div class="ovce-lines" aria-hidden="true"></div><div class="ovce-tip" role="tooltip" hidden></div></div></div></div>'
-            + `<ol class="ovce-list" hidden></ol><span class="ovc-sr" id="${id}-hint">Code, ${esc(C.LANGS[lang] || 'Text')}. Tab indents; press Escape, then Tab, to leave.</span><span class="ovc-sr" aria-live="polite"></span>`;
+            + `<ol class="ovce-list" hidden></ol><span class="ovcd-sr" id="${id}-hint">Code, ${esc(C.LANGS[lang] || 'Text')}. Tab indents; press Escape, then Tab, to leave.</span><span class="ovcd-sr" aria-live="polite"></span>`;
         // The editor takes the text area's own place: its margin, its width, its part of a flex or grid row.
         for (const k of ['marginTop', 'marginRight', 'marginBottom', 'marginLeft', 'flex', 'alignSelf', 'gridArea', 'order']) box.style[k] = cs[k];
         if (wide && parentW && Math.abs(wide - parentW) > 1) box.style.width = `${wide}px`;
@@ -199,7 +199,7 @@
     }
     function lineHTML(E, i) {
         const row = E.rows[i] || [], marks = [];
-        for (const m of E.marks.get(i) || []) marks.push([m.from, m.to, `ovc-sq is-${m.level}`, m.k]);
+        for (const m of E.marks.get(i) || []) marks.push([m.from, m.to, `ovcd-sq is-${m.level}`, m.k]);
         if (E.br) for (const j of [0, 2]) if (E.br[j] === i) marks.push([E.br[j + 1], E.br[j + 1] + 1, 'ovce-br', -1]);
         const cuts = [...new Set(marks.flatMap((m) => [m[0], m[1]]))].sort((x, y) => x - y);
         let at = 0, html = '';
