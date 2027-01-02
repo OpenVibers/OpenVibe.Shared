@@ -5,7 +5,7 @@
   "id": "med_sample_archive",
   "name": "site.zip",
   "mime": "application/zip",
-  "bytes": 331,
+  "bytes": 337,
   "title": null,
   "facts": [
     {
@@ -22,7 +22,7 @@
     },
     {
       "label": "Size",
-      "value": "331 bytes"
+      "value": "337 bytes"
     }
   ],
   "text": "Zip archive with 3 files:\nindex.html\ncss/site.css\nimg/",

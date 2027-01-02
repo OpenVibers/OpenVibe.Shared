@@ -9,7 +9,7 @@ function zipOf(files, opts = {}) {
     for (const f of files) {
         const name = Buffer.from(f.name, 'utf8');
         const raw = Buffer.isBuffer(f.data) ? f.data : Buffer.from(f.data, 'utf8');
-        const packed = f.packed || (f.store ? raw : zlib.deflateRawSync(raw));
+        const packed = f.packed || (f.store ? raw : zlib.deflateRawSync(raw, { level: 0 }));   // level 0: the same bytes in every Node, so a fixture's size never moves
         const method = f.store ? 0 : 8;
         const size = f.size === undefined ? raw.length : f.size;
         const crc = zlib.crc32 ? zlib.crc32(raw) : 0;
