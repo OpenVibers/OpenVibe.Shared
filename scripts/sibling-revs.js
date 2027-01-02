@@ -163,6 +163,9 @@ const OWN = { 'player.js': { name: 'CREDENTIALS_REV', files: ['credentials.js'] 
     'ov-audio.js': { name: 'CSS_REV', files: ['ov-audio.css'] },
     // ask 166: the files view's look, and the one sound player and video player it hands a file's sound and picture to.
     'ov-code.js': { name: 'SIBLING_REV', files: ['ov-code.css'] },
+    // ask 170 (CODE_EDIT): the form kit loads the code editor, which brings the colours and both looks.
+    'ov-forms.js': { name: 'EDIT_REV', files: ['ov-code-edit.js'] },
+    'ov-code-edit.js': { name: 'SIBLING_REV', files: ['ov-code.js', 'ov-code.css', 'ov-code-edit.css'] },
     'ov-files.js': { name: 'SIBLING_REV', files: ['ov-files.css', 'ov-audio.js', 'player.js', 'player.css'] },
     'ov-timeline.js': { name: 'CSS_REV', files: ['ov-timeline.css'] },
     // plan-one-player: the parts OVPlayer.create loads beside itself, only those its preset needs.

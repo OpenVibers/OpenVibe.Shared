@@ -11,6 +11,7 @@
  *   OVCode.tokens(text, lang)    → lines of [kind, text]
  *   OVCode.lint(text, lang)      → [{ line, col, end, level, message }]: JSON, brackets, quotes, HTML tags, YAML's tabs
  *   OVCode.langOf(name or file)  → a language's id or '' · OVCode.LANGS → { id: title }
+ *   OVCode.comment(lang)         → how a line becomes a comment: '//', '#', '<!-- -->' … ('' when the language has none)
  *   OVCode.enhance(root)         → in a page: copy, wrap, links to lines, show all; colours a plain pre > code.language-…
  *
  * At a line's end, in a comment (taken out of what is shown and copied): [!note words] [!tip …] [!warn …] [!error "word" why]
@@ -517,7 +518,11 @@
             + (o.caption ? `<figcaption class="ovc-cap">${esc(o.caption)}</figcaption>` : '') + '</figure>';
     }
 
-    const api = { block, html: htmlOf, inline, tokens, lint, langOf, infoOf, LANGS, enhance: () => 0 };
+    // How a line is made a comment, for an editor: '//', '#', '--', or an open and a close ('<!-- -->'); '' when it has none.
+    const CMT = { shell: '#', yaml: '#', ini: '#', nginx: '#', docker: '#', make: '#', html: '<!-- -->', markdown: '<!-- -->', css: '/* */' };
+    const comment = (name) => { const L = SPEC[langOf(name)]; if (!L) return ''; if (L.kind === 'c') return L.line[0] || (L.block[0] ? L.block[0].join(' ') : ''); return CMT[L.kind] || ''; };
+
+    const api = { block, html: htmlOf, inline, tokens, lint, langOf, infoOf, comment, LANGS, enhance: () => 0 };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     if (!doc || !root) return;
     if (root.OVCode) return;

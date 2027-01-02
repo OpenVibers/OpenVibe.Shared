@@ -441,7 +441,8 @@
     doc.addEventListener('scroll', (e) => { if (open && !open.sheet && !(open.wrap && open.wrap.contains(e.target))) place(open); }, true);
 
     const COLOUR_INPUT = 'input[type="color"]:not([data-ovcp-attached], [data-ov-native], [data-ov-native] *)';
-    const FORM_DESCENDANTS = `select, input[type="range"], input[type="number"], ${COLOUR_INPUT}`;
+    const CODE = 'textarea[data-ov="code"]:not([data-ov-native], [data-ov-native] *)';
+    const FORM_DESCENDANTS = `select, input[type="range"], input[type="number"], ${COLOUR_INPUT}, ${CODE}`;
     function enhance(scope) {
         const base = scope && scope.querySelectorAll ? scope : doc;
         if (base.tagName === 'SELECT') { enhanceOne(base); return; }
@@ -450,13 +451,23 @@
         const measured = todo.map(measure);
         todo.forEach((s, i) => enhanceOne(s, measured[i]));
         Array.prototype.forEach.call(base.querySelectorAll('input[type="range"]'), fill);
-        if (doc.documentElement.getAttribute('data-ov-forms') !== 'off') { numbersIn(base); squares(base); }
+        if (doc.documentElement.getAttribute('data-ov-forms') !== 'off') { numbersIn(base); squares(base); codeIn(base); }
         // The navbar owns the separate picker script and stylesheet. Opt-outs alone must not load either one.
         if (doc.documentElement.getAttribute('data-ov-forms') !== 'off'
             && ((base.matches && base.matches(COLOUR_INPUT)) || base.querySelector(COLOUR_INPUT))) {
             if (root.OpenVibeColorPicker) root.OpenVibeColorPicker.init(base);
             else if (root.OpenVibeNavbar && typeof root.OpenVibeNavbar.loadColourPicker === 'function') root.OpenVibeNavbar.loadColourPicker();
         }
+    }
+    /** A code editor (ask 170, CODE_EDIT): ov-code-edit.js beside this file, by its content, the first time a
+     *  textarea[data-ov="code"] is on the page; it brings ov-code.js and the looks itself, and draws later ones when told. */
+    const EDIT_REV = { 'ov-code-edit.js': '4c0e3a3ee715' };
+    function codeIn(base) {
+        if (!((base.matches && base.matches(CODE)) || base.querySelector(CODE))) return;
+        if (root.OVCodeEdit) { root.OVCodeEdit.enhance(base); return; }
+        if (doc.getElementById('ov-code-edit-loader')) return;
+        const me = doc.querySelector('script[src*="ov-forms."]'), src = me && me.src ? me.src : '/shared/ov-forms.js';
+        doc.head.appendChild(el('script', null, { id: 'ov-code-edit-loader', src: src.replace(/ov-forms(?:\.[0-9a-f]{6,})?\.js([?#].*)?$/, 'ov-code-edit.js') + `?v=${EDIT_REV['ov-code-edit.js']}` }));
     }
     /** A page's rule for every input (width: 100%, a height) stretches a box or a ring out of its square: it is told to keep
      *  it. One with a track's shape (44 by 26, a switch a page drew itself and did not name) is named a switch, and gets its
@@ -592,7 +603,7 @@
         if (typeof root.MutationObserver !== 'function' || !doc.body) return;
         new root.MutationObserver((records) => {
             for (const r of records) for (const n of r.addedNodes) {
-                if (n.nodeType === 1 && (n.tagName === 'SELECT' || n.tagName === 'INPUT' || (n.querySelector && n.querySelector(FORM_DESCENDANTS)))) {
+                if (n.nodeType === 1 && (n.tagName === 'SELECT' || n.tagName === 'INPUT' || n.tagName === 'TEXTAREA' || (n.querySelector && n.querySelector(FORM_DESCENDANTS)))) {
                     if (!soon) soon = setTimeout(() => { soon = 0; enhance(doc); }, 60);
                     return;
                 }

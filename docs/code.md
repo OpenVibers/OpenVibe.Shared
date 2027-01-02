@@ -55,3 +55,37 @@ now or when it comes later (a chat line). Copy, Wrap, Show all, and a press on a
 `k` a word of the language, `t` a type, `f` a function, `s` a text, `e` an escape or `${…}`, `n` a number, `c` a comment, `b` built in, `a` a
 name or an attribute, `g` a tag or selector, `v` a variable, `r` a regular expression, `m` a decorator, `p` a sign, `i` and `d` added and
 removed, `ok` and `bad` an answer's status, `pr` a prompt. `test/ov-code-chrome.test.js` holds each to 4.5:1 in every built-in theme.
+
+## Editing: `ov-code-edit.js`
+
+```html
+<textarea name="code" data-ov="code" data-lang="js" data-title="server.js"></textarea>
+```
+
+The form kit (`ov-forms.js`) loads `ov-code-edit.js` the first time one is drawn; it brings `ov-code.js`, `ov-code.css` and
+`ov-code-edit.css`. The textarea stays in the form, holds the value, fires `input` and `change`, and keeps its own caret, selection and
+undo: it lies on top with clear ink, the coloured lines under it, in one scroll box. One font, size, line height, padding and tab size
+for both: `test/ov-code-edit-chrome.test.js` takes a picture of each and holds every line's ink within 0.5 px of the other. Without script
+it is a text area in a fixed-width face (`theme-loader.css`). `data-ov-native` or `<html data-ov-forms="off">` keep the browser's own.
+
+Only the lines that changed are coloured again (from a few lines before, until the lines after come out as they were); blocks of 64
+lines more than a screen away are not laid out at all. A key at 2,000 lines is drawn in under 16 ms.
+
+| Key | |
+|---|---|
+| Tab · Shift+Tab | indent, outdent (the lines a selection touches) |
+| Escape, then Tab | leaves the field; a screen reader hears "Tab now leaves the editor" |
+| Enter | keeps the indent; between `{` and `}` (or `<div>` and `</div>`) opens them |
+| `(` `[` `{` `"` `'` `` ` `` | come with their partner, around a selection too; a closer typed before the same one steps over it |
+| Ctrl/Cmd+/ | a comment, or none (`OVCode.comment(lang)`) |
+| Alt+↑ / ↓ · Shift+Alt+↑ / ↓ | move the lines, copy them |
+| Shift+Alt+F | format (JSON now; only when nothing in it is broken; numbers and texts stay as written) |
+
+A press on a line's number selects the line. The current line, its number and the bracket matching the one at the caret are lit;
+indent guides mark each step. Mistakes (`OVCode.lint`) get a wavy line; their words show on hover and while the caret stands on them,
+are said to a screen reader, and stand in a list under the code (a press goes there). A page that sets `textarea.value` sees it drawn.
+
+```js
+const ed = OVCodeEdit.of(textarea);   // { value, lang, lint(), format(), insert(text), focus() }, or null before it is drawn
+textarea.addEventListener('ov-code-lint', (e) => e.detail.marks);   // [{ line, col, end, level, message }]
+```

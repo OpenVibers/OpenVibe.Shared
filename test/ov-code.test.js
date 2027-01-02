@@ -67,4 +67,6 @@ for (const [lang, t] of [['js', '/*'.repeat(N / 2)], ['js', '`${'.repeat(N / 3)]
     const f2 = Date.now(); C.block(t.slice(0, 20000), `${lang} lint`); assert.ok(Date.now() - f2 < 1500, `${lang} drawn and checked`);
 }
 assert.ok(C.block(`x ${'// [!note '.repeat(3000)}`, 'js').length > 0);
+// How an editor makes a line a comment, from the same table as the colours.
+assert.deepEqual(['js', 'server.py', 'sql', 'lua', 'yaml', 'bash', 'html', 'css', 'markdown', 'json', 'text', 'nope'].map(C.comment), ['//', '#', '--', '--', '#', '#', '<!-- -->', '/* */', '<!-- -->', '', '', '']);
 console.log(`ov-code: ${Object.keys(SAMPLES).length} languages give back their text, markup stays text, notes, marks and mistakes stand where they belong, and nothing is slow`);
