@@ -23,6 +23,18 @@
 .ovu-sites { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .ovu-sites a { display: inline-flex; align-items: center; min-height: 32px; padding: 0 11px; border-radius: 999px; border: 1px solid var(--border, rgba(255,255,255,.12)); color: inherit; text-decoration: none; font-size: 13px; font-weight: 600; }
 .ovu-sites a:hover { border-color: var(--accent, #3b82f6); }
+/* 01-01: the profiles the person proved with a code, a badge each: the place's mark, its name and the handle */
+.ovu-proofs { margin: 0 16px; }
+.ovu-proofs ul { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.ovu-proofs li { min-width: 0; max-width: 100%; }
+.ovu-proofs a { box-sizing: border-box; display: flex; align-items: center; gap: 7px; min-height: 36px; max-width: 100%; padding: 4px 11px 4px 5px; border-radius: 999px; border: 1px solid var(--border, rgba(255,255,255,.12)); color: inherit; text-decoration: none; font-size: 13px; font-weight: 650; }
+.ovu-proofs a:hover { border-color: var(--accent, #3b82f6); }
+.ovu-proofs a:focus-visible { outline: 2px solid var(--accent, #3b82f6); outline-offset: 2px; }
+.ovu-proof-i { display: grid; place-items: center; flex: none; width: 26px; height: 26px; border-radius: 50%; background: color-mix(in srgb, var(--accent, #3b82f6) 13%, transparent); }
+.ovu-proof-i i { display: inline-grid; place-items: center; width: 16px; height: 16px; font-style: normal; }
+.ovu-proof-i i:empty::before { content: attr(data-fb); font-size: 12px; font-weight: 800; }   /* the place's initial until the glyphs draw */
+.ovu-proof-t { min-width: 0; overflow-wrap: anywhere; }
+.ovu-proof-t small { font-size: 12.5px; font-weight: 500; color: var(--text-secondary, #a8b3c4); }
 .ovu-acts { display: flex; gap: 8px; margin: 2px 16px 0; }
 .ovu-more { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 16px; }
 .ovu-more a, .ovu-more button { all: unset; box-sizing: border-box; display: inline-grid; place-items: center; min-height: 40px; padding: 0 14px; border-radius: 999px; cursor: pointer; font-size: 13.5px; font-weight: 650; color: var(--text-primary, #e6edf7); background: color-mix(in srgb, var(--text-primary, #e6edf7) 7%, transparent); }
@@ -53,7 +65,7 @@ html[data-ov-motion=off] .ovu-live::before, html[data-ov-motion=off] .ovu-wait i
 .ovu-here button i:empty { display: none; }   /* no gap on a page that has not loaded the glyphs */
 /* the #904 recheck (12-22): on a touch screen every target on the card is a finger's 44 px, both ways (12-23: a one-letter
    site action was narrower), the fallback dialog's Close included */
-@media (pointer: coarse) { .ovu-here button, .ovu-more a, .ovu-more button, .ovu-sites a, .ovu-acts a, .ovu-close { min-height: 44px; min-width: 44px; justify-content: center; } }
+@media (pointer: coarse) { .ovu-here button, .ovu-more a, .ovu-more button, .ovu-sites a, .ovu-proofs a, .ovu-acts a, .ovu-close { min-height: 44px; min-width: 44px; justify-content: center; } }
 /* Plan new 194: after a Follow, alerts on this device (Live#332's offer, on every card) */
 .ovu-offer { display: grid; gap: 10px; margin: 2px 16px 0; padding: 12px; border-radius: 12px; background: color-mix(in srgb, var(--accent, #3b82f6) 10%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent, #3b82f6) 30%, transparent); }
 .ovu-offer p { margin: 0; font-size: 13.5px; color: var(--text-primary, #e6edf7); overflow-wrap: anywhere; }
