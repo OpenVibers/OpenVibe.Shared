@@ -19,10 +19,10 @@ html[data-theme-mode="light"] :is(.ovc), html[data-theme-mode="light"] :is(.ovc-
 .ovc-title b + small::before { content: "· "; }
 .ovc-tools { display: flex; flex: none; gap: 2px; }
 .ovc-tools[hidden] { display: none; }
-.ovc-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 36px; height: 36px; padding: 0 10px; border: 0; border-radius: 9px; background: none; color: var(--ovc-muted); font: 600 12.5px/1 inherit; font-family: inherit; cursor: pointer; transition: background-color .15s ease, color .15s ease; }
-.ovc-btn:hover, .ovc-btn[aria-pressed="true"] { background: color-mix(in srgb, var(--ovc-text) 9%, transparent); color: var(--ovc-text); }
-.ovc-btn.is-done { color: var(--ovc-good); }
-.ovc-btn:focus-visible, .ovc-more:focus-visible, .ovc-pre:focus-visible { outline: 2px solid var(--accent, #3b82f6); outline-offset: -2px; }
+.ovc .ovc-btn { appearance: none; box-sizing: border-box; margin: 0; width: auto; min-height: 0; box-shadow: none; text-transform: none; letter-spacing: 0; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 36px; height: 36px; padding: 0 10px; border: 0; border-radius: 9px; background: none; color: var(--ovc-muted); font-family: inherit; font-size: 12.5px; font-weight: 600; line-height: 1; cursor: pointer; transition: background-color .15s ease, color .15s ease; }
+.ovc .ovc-btn:hover, .ovc .ovc-btn[aria-pressed="true"] { background: color-mix(in srgb, var(--ovc-text) 9%, transparent); color: var(--ovc-text); }
+.ovc .ovc-btn.is-done { color: var(--ovc-good); }
+.ovc .ovc-btn:focus-visible, .ovc .ovc-more:focus-visible, .ovc .ovc-pre:focus-visible { outline: 2px solid var(--accent, #3b82f6); outline-offset: -2px; }
 .ovc .ovc-pre { margin: 0; padding: 12px 0; border: 0; border-radius: 0; overflow: auto; overscroll-behavior-x: contain; background: none; color: inherit; font-size: inherit; scrollbar-width: thin; scrollbar-color: var(--ovc-line) transparent; tab-size: 4; max-height: none; }
 .ovc .ovc-pre > code { display: grid; width: max-content; min-width: 100%; margin: 0; padding: 0; border: 0; background: none; color: inherit; font: 400 13.5px/1.65 ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, Consolas, monospace; white-space: pre; }
 .ovc-l { display: block; position: relative; padding: 0 20px 0 16px; border-left: 3px solid transparent; }
@@ -49,9 +49,9 @@ html[data-theme-mode="light"] :is(.ovc), html[data-theme-mode="light"] :is(.ovc-
 .ovc-sq.is-error { text-decoration-color: var(--ovc-bad); } .ovc-sq.is-warn { text-decoration-color: var(--ovc-warn); } .ovc-sq.is-tip { text-decoration-color: var(--ovc-good); }
 .is-wrap > .ovc-pre > code { width: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
 .ovc.is-long > .ovc-pre { max-height: calc(var(--ovc-max, 20) * 1.65 * 13.5px + 12px); }
-.ovc-more { display: block; width: 100%; min-height: 44px; border: 0; border-top: 1px solid var(--ovc-line); background: color-mix(in srgb, var(--ovc-text) 4%, transparent); color: var(--ovc-text); font: 650 13.5px/1 inherit; font-family: inherit; cursor: pointer; }
-.ovc-more:hover { background: color-mix(in srgb, var(--ovc-text) 9%, transparent); }
-.ovc-more[hidden] { display: none; }
+.ovc .ovc-more { appearance: none; box-sizing: border-box; display: block; width: 100%; min-height: 44px; margin: 0; padding: 0 16px; border: 0; border-radius: 0; box-shadow: none; text-transform: none; letter-spacing: 0; border-top: 1px solid var(--ovc-line); background: color-mix(in srgb, var(--ovc-text) 4%, transparent); color: var(--ovc-text); font-family: inherit; font-size: 13.5px; font-weight: 650; line-height: 1; cursor: pointer; }
+.ovc .ovc-more:hover { background: color-mix(in srgb, var(--ovc-text) 9%, transparent); }
+.ovc .ovc-more[hidden] { display: none; }
 .ovc-cap { padding: 9px 16px 11px; border-top: 1px solid var(--ovc-line); color: var(--ovc-muted); font-size: 13.5px; }
 .ovc-dots { flex: none; width: 42px; height: 10px; background: radial-gradient(circle at 5px 5px, #ff5f57 4.6px, transparent 5px), radial-gradient(circle at 21px 5px, #febc2e 4.6px, transparent 5px), radial-gradient(circle at 37px 5px, #28c840 4.6px, transparent 5px); }
 .ovc-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -62,12 +62,12 @@ html[data-theme-mode="light"] :is(.ovc), html[data-theme-mode="light"] :is(.ovc-
 .tk-b { color: var(--ovc-b); } .tk-a { color: var(--ovc-a); } .tk-g { color: var(--ovc-g); } .tk-v { color: var(--ovc-v); } .tk-r { color: var(--ovc-r); } .tk-m { color: var(--ovc-m); } .tk-p { color: var(--ovc-p); }
 .tk-i, .tk-ok { color: var(--ovc-good); } .tk-d, .tk-bad { color: var(--ovc-bad); } .tk-pr { color: var(--ovc-good); font-weight: 700; user-select: none; }
 .tk-hex::before { content: ""; display: inline-block; width: .78em; height: .78em; margin-right: .32em; border-radius: 3px; background: var(--c); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ovc-text) 34%, transparent); vertical-align: -.06em; }
-@media (pointer: coarse) { .ovc-btn { min-width: 44px; height: 44px; } }
+@media (pointer: coarse) { .ovc .ovc-btn { min-width: 44px; height: 44px; } }
 @media (max-width: 600px) {
     .ovc { font-size: 14px; } .ovc .ovc-pre > code { font-size: 12.75px; } .ovc-head { padding-left: 12px; }
     .ovc-l { padding-left: 11px; padding-right: 14px; } .ovc-note { max-width: calc(100vw - 72px); margin-left: 14px; }
     .has-n > .ovc-pre .ovc-l { padding-left: calc(var(--ovc-w, 2ch) + 22px); } .has-n > .ovc-pre .ovc-l::before { left: 6px; } .has-n > .ovc-pre .ovc-note { margin-left: 14px; }
     .has-changes > .ovc-pre .ovc-l::after { left: calc(var(--ovc-w, 2ch) + 9px); }
 }
-@media print { .ovc-tools, .ovc-more { display: none !important; } .ovc .ovc-pre { max-height: none !important; overflow: visible; } .ovc .ovc-pre > code { white-space: pre-wrap; width: auto; } .ovc-l.is-dim { opacity: 1; } }
+@media print { .ovc-tools, .ovc .ovc-more { display: none !important; } .ovc .ovc-pre { max-height: none !important; overflow: visible; } .ovc .ovc-pre > code { white-space: pre-wrap; width: auto; } .ovc-l.is-dim { opacity: 1; } }
 html[data-ov-motion="off"] .ovc-btn, html[data-ov-motion="off"] .ovc-l.is-dim { transition: none; }

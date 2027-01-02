@@ -539,7 +539,7 @@
     root.OVCode = api;
 
     // ── In a page ──────────────────────────────────────────────────────────────────────────────────────────
-    const SIBLING_REV = { 'ov-code.css': '6761294c0582' };
+    const SIBLING_REV = { 'ov-code.css': '246b9fcb9cdb' };
     const SELF = (doc.currentScript && doc.currentScript.src) || '';
     let dressed = null;      // null: not asked, false: on its way, true: here
     function look(then) {
