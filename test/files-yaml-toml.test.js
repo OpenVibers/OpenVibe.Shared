@@ -87,7 +87,9 @@ const T = (text) => toml.parse(text, 64, () => false);
     assert.deepStrictEqual([tree(bad), bad.problem], [{ a: 1 }, 'Line 4 of this TOML could not be read, so only the part above it is shown.']);
     assert.strictEqual(read('key = value with spaces\n', { name: 'x.toml' }).kind, 'code', 'an INI file named .toml stays code');
     assert.deepStrictEqual(T('a = 01\n').stop.why, 'bad', 'a leading zero is not a TOML number');
-    console.log('ok - TOML tables, arrays of tables, dotted keys, strings, numbers and dates');
+    assert.deepStrictEqual(tree(read('a = 1e999\nb = -1e999\nc = 1.5e3\n', { name: 'x.toml' })), { a: '1e999', b: '-1e999', c: 1500 },
+        'a float too big to hold stays as written, never null');
+    console.log('ok - TOML tables, arrays of tables, dotted keys, strings, numbers and dates, a float too big kept as written');
 }
 
 // ── cover(): the same YAML or TOML, its findings covered ─────────────────────────
@@ -107,6 +109,13 @@ const T = (text) => toml.parse(text, 64, () => false);
     const joined = cover('a: "some.body@exa\\\n  mple.com"\n', { name: 'a.yaml' });
     assert.deepStrictEqual([joined.bytes, joined.problem], [null, 'Part of this file is written in a way that cannot be covered safely, so no copy was made.']);
     assert.strictEqual(cover('a: "some.body@exa\\\n  mple.com"\nb: 203.0.113.9\n', { name: 'a.yaml', what: ['ip'] }).problem, null, 'only what was asked');
+    // The same joined string as a key of a flow map: keys are read again too.
+    const key2 = cover('a: {"some.body@exa\\\n  mple.com": 1}\n', { name: 'a.yaml' });
+    assert.deepStrictEqual([key2.bytes, key2.problem], [null, 'Part of this file is written in a way that cannot be covered safely, so no copy was made.']);
+    // JSON keys are findings as well, and a path never spells out the key that held one.
+    const j = read('{"ann@example.com": {"x": "call +44 20 7946 0958"}}', { name: 'a.json' });
+    assert.deepStrictEqual(j.findings, [{ what: 'email', count: 1, where: ['/'] }, { what: 'phone', count: 1, where: ['/*/x'] }]);
+    assert.ok(!JSON.stringify(j.findings).includes('ann@'), 'no key in the findings');
     assert.strictEqual(cover('<a>x@example.com</a>', { name: 'a.xml' }).problem, 'A covered copy can be made of JSON, YAML and TOML, not yet of XML.');
-    console.log('ok - a covered YAML or TOML copy reads back with nothing left to find');
+    console.log('ok - a covered YAML or TOML copy reads back with nothing left to find, in its keys too');
 }

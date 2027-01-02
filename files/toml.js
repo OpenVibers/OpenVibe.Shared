@@ -14,7 +14,7 @@ const ESC = Object.assign(obj(), { b: '\b', t: '\t', n: '\n', f: '\f', r: '\r', 
 const HEX = Object.assign(obj(), { x: 2, u: 4, U: 8 });
 const safe = (n, s) => (Number.isSafeInteger(n) ? n : s);
 
-// A bare value: true, false, a number, or a date or time (kept as the text it is).
+// A bare value: true, false, a number, or a date or time (kept as the text it is); a number too big to hold stays text.
 function bare(s) {
     if (s === 'true') return true;
     if (s === 'false') return false;
@@ -27,7 +27,10 @@ function bare(s) {
         if (!new RegExp(`^[${'0123456789abcdef'.slice(0, base)}]+$`, 'i').test(digits)) return undefined;
         return safe(parseInt(digits, base), s);
     }
-    if (/^[+-]?(?:0|[1-9](?:_?[0-9])*)(?:\.[0-9](?:_?[0-9])*)?(?:[eE][+-]?[0-9](?:_?[0-9])*)?$/.test(s)) return Number(s.replace(/_/g, ''));
+    if (/^[+-]?(?:0|[1-9](?:_?[0-9])*)(?:\.[0-9](?:_?[0-9])*)?(?:[eE][+-]?[0-9](?:_?[0-9])*)?$/.test(s)) {
+        const f = Number(s.replace(/_/g, ''));
+        return Number.isFinite(f) ? f : s;   // 1e999 is no number JSON can hold: it stays as written, not null
+    }
     if (/^\d{4}-\d{2}-\d{2}(?:[Tt ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:[Zz]|[+-]\d{2}:\d{2})?)?$|^\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?$/.test(s)) return s;
     return undefined;
 }

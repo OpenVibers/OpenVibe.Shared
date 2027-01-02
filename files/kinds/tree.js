@@ -7,7 +7,8 @@ const findings = require('../findings');
 const yaml = require('../yaml');
 const toml = require('../toml');
 
-// Findings by JSON path, array places written as *: "/users/*/email".
+// Findings by JSON path, array places written as *: "/users/*/email". Keys are scanned as values are (a map may be
+// keyed by address); a key that holds a finding stands in the path as *, so no path carries what was found.
 function found(v, late) {
     const t = findings.tally();
     const stack = [[v, '']];
@@ -17,7 +18,15 @@ function found(v, late) {
         if (x && typeof x === 'object') {
             const arr = Array.isArray(x);
             const ks = Object.keys(x);
-            for (let i = ks.length - 1; i >= 0; i--) stack.push([x[ks[i]], `${path}/${arr ? '*' : ks[i].replace(/~/g, '~0').replace(/\//g, '~1').slice(0, 100)}`]);
+            for (let i = ks.length - 1; i >= 0; i--) {
+                let part = arr ? '*' : ks[i].replace(/~/g, '~0').replace(/\//g, '~1').slice(0, 100);
+                if (!arr && ks[i].length >= 7) {
+                    const hs = findings.hits(ks[i]);
+                    for (const h of hs) t.add(h.what, path || '/');
+                    if (hs.length) part = '*';
+                }
+                stack.push([x[ks[i]], `${path}/${part}`]);
+            }
         } else if ((typeof x === 'string' && x.length >= 7) || (typeof x === 'number' && Math.abs(x) >= 1e7)) {
             for (const h of findings.hits(String(x))) t.add(h.what, path || '/');
         }

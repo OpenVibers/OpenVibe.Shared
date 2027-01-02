@@ -33,7 +33,7 @@ reader loads only when `read` or `cover` is first called. The reader lives in `f
   `problem`. A caller may lower a limit (`read(bytes, { limits: { rows: 20 } })`), never raise one.
 - **Findings never carry a value.** E-mail addresses, IPs, phone numbers, card numbers (Luhn) and keys are counted
   with the column (`"email"`, `"People: mail"`), the lines (`"L12-40"`) or the JSON path (`"/users/*/email"`) they stand
-  in. No value goes into the findings, a problem, a log or an error.
+  in. Map keys are scanned as values are, and a key that holds a finding stands in a path as `*`. No value goes into the findings, a problem, a log or an error.
 
 ## A file somebody sent
 
@@ -86,7 +86,8 @@ stays code.
 - **TOML:** `[tables]`, `[[arrays of tables]]`, dotted and quoted keys, the four kinds of string, numbers with `_`,
   `0x`, `0o` and `0b`, dates and times as written, arrays and inline tables over lines. A later key of the same name
   takes the place of an earlier one.
-- Both: maps are `Object.create(null)` (`__proto__` is a key), a whole number too big to keep exactly stays as written,
+- Both: maps are `Object.create(null)` (`__proto__` is a key), a whole number too big to keep exactly stays as written
+  and so does a float too big to hold (`1e999`),
   and findings are counted by line, the way `cover()` finds them, comments included. A broken file shows the part above
   the line in words without a value ("Line 4 of this YAML could not be read, so only the part above it is shown.").
 
@@ -113,7 +114,7 @@ reads the file wins; a kind that returns `null` or throws passes the file to the
 `•••• •••• •••• 4242`, `+•• ••• ••• ••34`, `ghp_•••`. It covers tables (CSV, TSV, JSON Lines), JSON, YAML, TOML,
 Markdown, logs, code and plain text. Other kinds are refused in words ("A covered copy can be made of tables, text, JSON,
 YAML, TOML, Markdown and logs, not of this image file."), with `bytes: null`. A YAML or TOML copy is read again once
-covered: when a value still holds something (a string that joins its lines with a `\` can hide an address from any
+covered: when a value or a key still holds something (a string that joins its lines with a `\` can hide an address from any
 scan of the text), no copy is made at all. `what` picks some of `email`, `ip`, `phone`, `card`, `key`; all
 of them by default.
 
