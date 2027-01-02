@@ -35,7 +35,7 @@
         return n;
     };
     const glyph = (name) => { const i = root.OVGlyphs ? root.OVGlyphs.icon(name) : el('i', null, { 'data-ov-icon': name }); i.setAttribute('aria-hidden', 'true'); return i; };
-    const skip = (n) => doc.documentElement.getAttribute('data-ov-forms') === 'off' || !!n.closest('[data-ov-native], .ov-native, .ov-composer, .ovt-composer, [data-ovt-composer], [contenteditable]');
+    const skip = (n) => doc.documentElement.getAttribute('data-ov-forms') === 'off' || !!n.closest('[data-ov-native], .ov-native, .ov-composer, .ovt-composer, [data-ovt-composer], [contenteditable], textarea[data-ov="write"]');
     const px = (v) => parseFloat(v) || 0;
 
     // ── A frame over the field: its box, on every scroll and resize; pointer-events pass through all but its buttons ──

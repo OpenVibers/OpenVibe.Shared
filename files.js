@@ -100,6 +100,7 @@ const BROWSER = Object.freeze([
     'ov-date.js',           // dates and times of our own: a month, a list of times, typed words (INPUTS_DATE; docs/forms.md); ov-forms.js loads it
     'ov-fields.js',         // passwords (show, caps lock, strength), one-time code cells, growing long texts; ov-forms.js loads it (docs/forms.md)
     'ov-kinds.js',          // money and lengths from a plain input (data-ov="money" | "duration"); ov-forms.js loads it (docs/forms.md)
+    'ov-write.js',          // a writing surface over <textarea data-ov="write">: Markdown as it will look, / for blocks, a bar over a selection; ov-forms.js loads it (docs/write.md)
     'ov-timeline.js',     // the one seek control (4.463.0)
     'ov-stream-player.js', // reusable playback selection and lifecycle (4.468.0); loaded by the calling player
     'ov-player-core.js',   // OVPlayer.create(box, { preset, controls, data }): one player from the parts below, loaded by a page that asks
@@ -191,6 +192,7 @@ const STYLES = Object.freeze([
     'ov-date.css',          // ov-date.js's look: the glyph in the field's ground, the month and the times
     'ov-fields.css',        // ov-fields.js's look
     'ov-kinds.css',         // ov-kinds.js's look
+    'ov-write.css',         // ov-write.js's look: the surface, the bar, the blocks under a /
     'ov-locker.css',        // ov-locker.js's look: the locked card, the locker sheets, the recovery kit (docs/locker.md)
     'ov-wallet.css',
     'ov-payments-note.css', // ov-payments-note.js's look

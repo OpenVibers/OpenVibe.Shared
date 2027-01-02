@@ -35,6 +35,8 @@ file input. It loads them then, or the first time one appears.
 - **Passwords, one-time codes and long texts** are `ov-fields.js`'s (below), loaded the first time a page has one.
 - **Money and lengths** (`data-ov="money"`, `data-ov="duration"`) are `ov-kinds.js`'s (below), loaded the first time a page has one.
 - **A file input's button** is a button.
+- **`<textarea data-ov="write">`** is a writing surface: Markdown as it will look, `/` for blocks, a bar over a selection.
+  `ov-write.js` and `.css` load the first time one is drawn; the textarea keeps the words. See [write.md](write.md).
 
 None of these change a size: every rule is `:where()`, so a site's own rule always wins.
 

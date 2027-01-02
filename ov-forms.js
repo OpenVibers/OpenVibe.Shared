@@ -24,6 +24,7 @@
  * A number field (2027-01-02) has our − and + in the field's own ground: press, hold, tap, Page Up and Down; docs/forms.md.
  * Passwords, one-time codes and long texts are ov-fields.js's, loaded the first time a page has one.
  * An input with a kind of its own (data-ov="money", "duration") is ov-kinds.js's, loaded the first time a page has one.
+ * A <textarea data-ov="write"> is a writing surface (Markdown as it will look): ov-write.js, loaded the first time one is drawn.
  *
  *   OVForms.enhance(root)     every select under root (the navbar calls it once the page settles, and for new markup)
  *   OVForms.refresh(select)   read the select again (its options changed in a way the page did not announce)
@@ -58,7 +59,7 @@
     const me = doc.currentScript || doc.querySelector('script[src*="ov-forms.js"]');
     const mySrc = me && me.src ? me.src : '/shared/ov-forms.js';
     // The kinds loaded from beside this file, by their content (scripts/sibling-revs.js writes the table at a release).
-    const KIT_REV = { 'ov-date.js': '8cfd97263535', 'ov-date.css': 'cc2c211008db', 'ov-fields.js': 'ea1c90d05360', 'ov-fields.css': '85b794a477af', 'ov-kinds.js': 'a30a3ac0eecd', 'ov-kinds.css': '3a0d7f87b442' };
+    const KIT_REV = { 'ov-date.js': '8cfd97263535', 'ov-date.css': 'cc2c211008db', 'ov-fields.js': '27c8ff53ae1d', 'ov-fields.css': '85b794a477af', 'ov-kinds.js': 'a30a3ac0eecd', 'ov-kinds.css': '3a0d7f87b442', 'ov-write.js': 'c34778bc63e5', 'ov-write.css': '364c07758097' };
     const beside = (name) => mySrc.replace(/ov-forms(?:\.[0-9a-f]{6,})?\.js(\?[^#]*)?(#.*)?$/, name + (KIT_REV[name] ? `?v=${KIT_REV[name]}` : ''));
     function stylesheet() {
         const have = doc.querySelector('link[rel="stylesheet"][href*="ov-forms.css"]');
@@ -448,8 +449,9 @@
     const COLOUR_INPUT = 'input[type="color"]:not([data-ovcp-attached], [data-ov-native], [data-ov-native] *)';
     // Dates and times (INPUTS_DATE, 2027-01-02): ov-date.js and .css beside this file, the first time one is drawn.
     const DATES = 'input:is([type="date"], [type="time"], [type="datetime-local"], [type="month"]):not([data-ov-native], [data-ov-native] *)';
-    const FIELD = 'input[type="password"], input[autocomplete="one-time-code"], textarea';
-    const FORM_DESCENDANTS = `select, input[type="range"], input[type="number"], input[data-ov], ${COLOUR_INPUT}, ${DATES}, ${FIELD}`;
+    const FIELD = 'input[type="password"], input[autocomplete="one-time-code"], textarea:not([data-ov="write"])';
+    const WRITE = 'textarea[data-ov="write"]';
+    const FORM_DESCENDANTS = `select, input[type="range"], input[type="number"], input[data-ov], ${COLOUR_INPUT}, ${DATES}, ${FIELD}, ${WRITE}`;
     let dateFile = null, dateSeen = null;
     function dates(base) {
         const all = base.matches && base.matches(DATES) ? [base] : Array.prototype.slice.call(base.querySelectorAll(DATES));
@@ -475,7 +477,7 @@
         const measured = todo.map(measure);
         todo.forEach((s, i) => enhanceOne(s, measured[i]));
         Array.prototype.forEach.call(base.querySelectorAll('input[type="range"]'), fill);
-        if (doc.documentElement.getAttribute('data-ov-forms') !== 'off') { numbersIn(base); squares(base); fields(base); dates(base); kinds(base); }
+        if (doc.documentElement.getAttribute('data-ov-forms') !== 'off') { numbersIn(base); squares(base); fields(base); dates(base); kinds(base); writers(base); }
         // The navbar owns the separate picker script and stylesheet. Opt-outs alone must not load either one.
         if (doc.documentElement.getAttribute('data-ov-forms') !== 'off'
             && ((base.matches && base.matches(COLOUR_INPUT)) || base.querySelector(COLOUR_INPUT))) {
@@ -496,6 +498,20 @@
         const js = () => { if (!doc.getElementById('ov-fields-loader')) doc.head.appendChild(el('script', null, { id: 'ov-fields-loader', src: at('ov-fields.js'), async: '' })); };
         if (doc.querySelector('link[rel="stylesheet"][href*="ov-fields.css"]')) { js(); return; }
         const link = el('link', null, { rel: 'stylesheet', href: at('ov-fields.css') });
+        link.addEventListener('load', js, { once: true }); link.addEventListener('error', js, { once: true });
+        doc.head.appendChild(link);
+    }
+    // A writing surface (WRITE_EDIT): ov-write.js and .css beside this file, the first time a page draws one (its look first, so
+    // nothing is drawn before it). It is handed each new piece of markup after that.
+    let writeAsked = false;
+    function writers(base) {
+        if (root.OVWrite) { root.OVWrite.enhance(base); return; }
+        const ours = (n) => !n.closest('[data-ov-native], .ov-native');
+        if (writeAsked || !((base.matches && base.matches(WRITE) && ours(base)) || Array.prototype.some.call(base.querySelectorAll(WRITE), ours))) return;
+        writeAsked = true;
+        const js = () => { if (!doc.getElementById('ov-write-loader')) doc.head.appendChild(el('script', null, { id: 'ov-write-loader', src: beside('ov-write.js'), async: '' })); };
+        if (doc.querySelector('link[rel="stylesheet"][href*="ov-write.css"]')) { js(); return; }
+        const link = el('link', null, { rel: 'stylesheet', href: beside('ov-write.css') });
         link.addEventListener('load', js, { once: true }); link.addEventListener('error', js, { once: true });
         doc.head.appendChild(link);
     }
