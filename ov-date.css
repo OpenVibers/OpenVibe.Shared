@@ -1,0 +1,97 @@
+/* openvibe-shared/ov-date.css — the look of ov-date.js (docs/forms.md): a date, time, datetime-local or month field keeps
+ * its place and its size; the browser's picker button stays in its place unseen, and our glyph is drawn in the field's own
+ * ground over it, so nothing is added and no layout moves. The panel is the select's menu and sheet (ov-forms.css), with a
+ * month, its days and a list of times inside. Tokens only; motion by html[data-ov-motion]. */
+
+/* ── The field ── */
+input[data-ov-date] {
+    --ovd-ink: var(--text-muted, color-mix(in srgb, CanvasText 55%, Canvas));   /* the select's chevron */
+    font-variant-numeric: tabular-nums;
+    background-repeat: no-repeat !important; background-origin: content-box !important; background-attachment: scroll !important;
+    /* A calendar: its head, its foot, its sides, two rings and a day, in a 16 px square at the end of the words. */
+    background-image: linear-gradient(var(--ovd-ink) 0 0), linear-gradient(var(--ovd-ink) 0 0), linear-gradient(var(--ovd-ink) 0 0), linear-gradient(var(--ovd-ink) 0 0),
+        linear-gradient(var(--ovd-ink) 0 0), linear-gradient(var(--ovd-ink) 0 0), linear-gradient(var(--ovd-ink) 0 0) !important;
+    background-size: 13px 3.5px, 13px 1.5px, 1.5px 11.5px, 1.5px 11.5px, 1.5px 3px, 1.5px 3px, 2.5px 2.5px !important;
+    background-position: right 1.5px top calc(50% - 3.25px), right 1.5px top calc(50% + 5.75px), right 13px top calc(50% + .75px), right 1.5px top calc(50% + .75px),
+        right 10px top calc(50% - 5.5px), right 4.5px top calc(50% - 5.5px), right 4px top calc(50% + 2.25px) !important;
+    transition: border-color .15s ease, outline-color .15s ease, box-shadow .2s ease;
+}
+/* A time: a ring and two hands. */
+input[data-ov-date="time"] {
+    background-image: radial-gradient(circle closest-side, transparent 5.6px, var(--ovd-ink) 6.1px 7px, transparent 7.5px), linear-gradient(var(--ovd-ink) 0 0), linear-gradient(var(--ovd-ink) 0 0) !important;
+    background-size: 16px 16px, 1.5px 4.5px, 3.5px 1.5px !important;
+    background-position: right 0 center, right 7.25px top calc(50% - 2px), right 5.25px top 50% !important;
+}
+/* The browser's button keeps its own width, so the field is as wide as it was; it is unseen and let through, and no taller
+   than a line (Chrome's clock made a time field 3 px taller than a text field beside it, its calendar 0.3 px). */
+input[data-ov-date]::-webkit-calendar-picker-indicator { height: 1em; margin-block: 0; padding-block: 0; opacity: 0; pointer-events: none; }
+input[data-ov-date]::-webkit-datetime-edit, input[data-ov-date]::-webkit-datetime-edit-fields-wrapper { padding: 0; }
+input[data-ov-date]::-webkit-date-and-time-value { text-align: start; }
+input[data-ov-date]::-webkit-datetime-edit-text { color: var(--text-muted, color-mix(in srgb, CanvasText 55%, Canvas)); }
+input[data-ov-date][data-ov-empty]::-webkit-datetime-edit { color: var(--text-muted, color-mix(in srgb, CanvasText 55%, Canvas)); }
+input[data-ov-date]::-webkit-datetime-edit-year-field:focus, input[data-ov-date]::-webkit-datetime-edit-month-field:focus, input[data-ov-date]::-webkit-datetime-edit-day-field:focus,
+input[data-ov-date]::-webkit-datetime-edit-hour-field:focus, input[data-ov-date]::-webkit-datetime-edit-minute-field:focus, input[data-ov-date]::-webkit-datetime-edit-ampm-field:focus {
+    background: color-mix(in srgb, var(--accent, #3b82f6) 28%, transparent); color: var(--text-primary, CanvasText); border-radius: 4px; outline: none;
+}
+input[data-ov-date][data-ov-date-hot] { --ovd-ink: var(--text-primary, CanvasText); cursor: pointer; }
+input[data-ov-date][data-ov-date-open] { --ovd-ink: var(--accent, #3b82f6); border-color: var(--accent, #3b82f6); outline: 3px solid color-mix(in srgb, var(--accent, #3b82f6) 18%, transparent); outline-offset: 0; }
+input[data-ov-date]:disabled { --ovd-ink: color-mix(in srgb, var(--text-secondary, CanvasText) 40%, transparent); }
+
+/* ── The panel: the select's menu or sheet, a box to type in, a month, times ── */
+.ovd { --ovd-cell: 36px; --ovd-gap: 2px; }
+.ov-sel-pop.ovd { width: max-content; padding: 10px; }
+.ov-sel-sheet.ovd { --ovd-cell: 44px; }
+.ovd > :not(.ov-sel-sheet-head) { flex: none; }
+.ov-sel-sheet.ovd > :not(.ov-sel-sheet-head) { margin-inline: 8px; }
+.ovd-type {
+    box-sizing: border-box; width: 100%; min-width: 0; height: 36px; margin: 0; padding: 0 10px;
+    border: 1px solid var(--ov-glass-line, var(--ovf-line)); border-radius: 9px; background: var(--ov-glass-surface, var(--ovf-hover)) var(--ov-glass-sheen, none);
+    color: var(--ovf-text); font: inherit; font-size: 14px; outline: none;
+}
+.ovd-type::placeholder { color: var(--text-muted, var(--ovf-muted)); opacity: 1; }
+.ovd-type:focus { border-color: var(--ovf-accent); outline: 3px solid color-mix(in srgb, var(--ovf-accent) 32%, transparent); outline-offset: 0; }
+.ov-sel-sheet .ovd-type { width: auto; height: 44px; font-size: 16px; border-radius: 12px; }
+.ovd-say { margin: 6px 2px 6px; min-height: 17px; font-size: 12.5px; line-height: 17px; color: var(--ovf-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ovd-say.is-off { color: var(--danger-text, var(--ovf-bad)); }
+.ovd-body { display: flex; gap: 10px; min-height: 0; }
+.ovd-cal { flex: none; }
+.ov-sel-sheet .ovd-body { flex-direction: column; flex: 1 1 auto; }
+.ovd-head { display: flex; align-items: center; justify-content: space-between; gap: 4px; margin-bottom: 4px; }
+.ovd-title { flex: 1; text-align: center; font-weight: 650; font-size: 14px; line-height: 32px; }
+.ov-sel-sheet .ovd-title { font-size: 16px; line-height: 44px; }
+.ovd-step { display: inline-grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--ovf-text); cursor: pointer; }
+.ov-sel-sheet .ovd-step { width: 44px; height: 44px; border-radius: 12px; }
+.ovd-step svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+[dir="rtl"] .ovd-step svg { transform: scaleX(-1); }
+.ovd-grid { display: grid; gap: var(--ovd-gap); touch-action: pan-y; }
+.ovd-row { display: grid; grid-template-columns: repeat(7, var(--ovd-cell)); gap: var(--ovd-gap); }
+.ov-sel-sheet .ovd-row { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.ovd-grid.is-months .ovd-row { grid-template-columns: repeat(3, minmax(0, 1fr)); width: calc(var(--ovd-cell) * 7 + var(--ovd-gap) * 6); }
+.ov-sel-sheet .ovd-grid.is-months .ovd-row { width: auto; }
+.ovd-wd { display: grid; place-items: center; height: 26px; color: var(--ovf-muted); font-size: 11.5px; font-weight: 650; }
+.ovd-cell, .ovd-time, .ovd-now, .ovd-clear {
+    box-sizing: border-box; margin: 0; padding: 0; border: 0; background: none; color: var(--ovf-text); font: inherit; font-variant-numeric: tabular-nums; cursor: pointer;
+    -webkit-tap-highlight-color: transparent; transition: background-color .12s ease, color .12s ease, box-shadow .12s ease;
+}
+.ovd-cell { height: var(--ovd-cell); border-radius: 999px; font-size: 13.5px; line-height: 1; }
+.ov-sel-sheet .ovd-cell { font-size: 16px; }
+.ovd-grid.is-months .ovd-cell { height: 44px; border-radius: 10px; }
+.ovd-cell.is-out { color: var(--ovf-muted); }
+.ovd-cell.is-today { color: var(--ovf-accent); font-weight: 700; box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--ovf-accent) 65%, transparent); }
+.ovd-cell[aria-disabled="true"], .ovd-time[aria-disabled="true"] { color: color-mix(in srgb, var(--ovf-text) 30%, transparent); cursor: default; }
+.ovd-cell:not([aria-disabled="true"]):hover, .ovd-time:not([aria-disabled="true"]):hover, .ovd-step:hover, .ovd-now:hover, .ovd-clear:hover { background: var(--ovf-hover); }
+.ovd-cell[aria-selected="true"], .ovd-time[aria-selected="true"], .ovd-cell[aria-selected="true"]:hover, .ovd-time[aria-selected="true"]:hover { background: var(--ovf-accent); color: var(--on-accent, #fff); font-weight: 700; box-shadow: none; }
+.ovd-cell:focus-visible, .ovd-time:focus-visible, .ovd-step:focus-visible, .ovd-now:focus-visible, .ovd-clear:focus-visible { outline: 2px solid var(--ovf-accent); outline-offset: 1px; }
+.ovd-times { display: flex; flex-direction: column; gap: 2px; width: 92px; max-height: calc(var(--ovd-cell) * 6 + var(--ovd-gap) * 6 + 62px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--ovf-text) 28%, transparent) transparent; }
+.ovd.is-time .ovd-times { width: 100%; min-width: 180px; max-height: 280px; }
+.ovd-time { flex: none; min-height: 32px; border-radius: 8px; font-size: 13.5px; }
+.ovd-time.is-near:not([aria-selected="true"]) { color: var(--ovf-accent); font-weight: 650; }
+.ov-sel-sheet.is-datetime-local .ovd-times { flex-direction: row; width: auto; max-height: none; overflow: auto hidden; scrollbar-width: none; }
+.ov-sel-sheet .ovd-time { min-height: 44px; min-width: 84px; border-radius: 12px; font-size: 16px; }
+.ov-sel-sheet.is-time .ovd-times { max-height: min(52vh, 420px); }
+.ovd-foot { display: flex; justify-content: space-between; gap: 8px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--ov-glass-line, var(--ovf-line)); }
+.ovd-now, .ovd-clear { min-height: 32px; padding: 0 10px; border-radius: 8px; color: var(--ovf-accent); font-size: 13px; font-weight: 650; }
+.ovd-clear { color: var(--ovf-muted); }
+.ov-sel-sheet .ovd-now, .ov-sel-sheet .ovd-clear { min-height: 44px; padding: 0 14px; font-size: 15px; border-radius: 12px; }
+html[data-ov-motion="off"] :is(input[data-ov-date], .ovd-cell, .ovd-time, .ovd-now, .ovd-clear) { transition: none; }
+@media (forced-colors: active) { .ovd-cell[aria-selected="true"], .ovd-time[aria-selected="true"] { outline: 2px solid Highlight; } }

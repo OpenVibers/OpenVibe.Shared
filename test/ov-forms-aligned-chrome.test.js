@@ -5,7 +5,8 @@
 // their controls (their own thumb, a border, a padding, a least height): a switch has one thumb, in the middle of its track
 // and as far from either end; a box and a ring keep their shape, with one mark in the middle and level with their words; a
 // number field has our − and +, answers a press, a hold, a tap and the keys with input and change, never grows, dims the one
-// at its end, and shows a narrow shape when it is narrow. Skipped without Chrome.
+// at its end, and shows a narrow shape when it is narrow. Dates and times (INPUTS_DATE) keep their size and their
+// neighbours' height, with our glyph in the middle of their height and readable in a light and a dark theme. Skipped without Chrome.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -34,11 +35,14 @@ ${BOXES.map((c) => `<div class="${c}"><label><input type="checkbox" data-box="${
 <label>C<input type="number" class="content-box" id="cb" value="4.5" step="0.5" min="0"></label><label>D<input type="number" class="site" id="narrow" style="width:92px" value="8" step="any"></label>
 <label>E<input type="number" class="site" id="tiny" style="width:50px" value="8"></label><label>F<input type="number" class="site" id="off" value="3" disabled></label>
 <span data-ov-native><input type="number" class="site" id="native" value="3"></span>
+<div style="display:flex;gap:6px;align-items:start"><input class="site" id="words" value="Words" style="width:70px"><input type="date" class="site" id="dd" value="2027-01-08" style="width:auto"><input type="time" class="site" id="tt" value="09:30" style="width:auto"></div>
+<div style="display:flex;gap:6px;align-items:start"><input type="datetime-local" class="site" id="ddt" style="width:auto"><input type="month" class="content-box" id="mm" value="2027-03"></div>
+<div style="display:flex;gap:6px;align-items:start"><input id="wplain" value="Words" style="width:60px"><input type="date" id="dplain" value="2027-01-08"><input type="time" id="tplain" value="09:30"></div><span data-ov-native><input type="date" class="site" id="dnative"></span>
 <script>window.said = []; for (const t of ['input', 'change', 'focusin']) document.addEventListener(t, (e) => said.push(t + ':' + e.target.id + ':' + e.target.value));</script>
-<script>window.before = Object.fromEntries([...document.querySelectorAll('input[type=number]')].map((n) => [n.id, n.getBoundingClientRect().width]));</script>
+<script>window.before = Object.fromEntries([...document.querySelectorAll('input[type=number], input[type*=date], input[type=time], input[type=month]')].map((n) => [n.id, n.getBoundingClientRect().width]));</script>
 <script src="/ov-forms.js"></script></body></html>`;
 const server = http.createServer((req, res) => {
-    const f = { '/ov-forms.css': 'text/css', '/ov-forms.js': 'text/javascript' }[req.url.split('?')[0]];
+    const f = { '/ov-forms.css': 'text/css', '/ov-forms.js': 'text/javascript', '/ov-date.css': 'text/css', '/ov-date.js': 'text/javascript' }[req.url.split('?')[0]];
     res.writeHead(200, { 'content-type': f || 'text/html' }); res.end(f ? fs.readFileSync(path.join(root, req.url.split('?')[0].slice(1))) : page());
 });
 const near = (a, b, by, say) => assert.ok(Math.abs(a - b) <= by, `${say}: ${a} and ${b}`);
@@ -76,6 +80,47 @@ const near = (a, b, by, say) => assert.ok(Math.abs(a - b) <= by, `${say}: ${a} a
         for (const [k, n] of Object.entries(nums)) assert.equal(n.grew, 0, `${k}: − and + take no room from the page`);
         assert.deepEqual([nums.end.end, nums.a.end, nums.a.look], ['up', null, 'textfield']);
         assert.notEqual(nums.native.look, 'textfield', 'data-ov-native keeps the browser\'s');
+
+        // Dates and times: ov-date.js came with the form kit; no field grew, each is as tall as the words beside it, and
+        // our glyph stands in the middle of its height, at the end of its words (measured in pixels, drawn at 4x).
+        await h.eventually(async () => assert.equal(await p.evaluate("document.querySelectorAll('[data-ov-date]').length"), 6), { timeout: 8000 });
+        await h.eventually(async () => assert.equal(await p.evaluate("getComputedStyle(document.getElementById('dd')).backgroundOrigin"), 'content-box'));
+        const dates = JSON.parse(await p.evaluate(`JSON.stringify(Object.fromEntries(['dd', 'tt', 'ddt', 'mm', 'dplain', 'tplain', 'dnative'].map((id) => { const n = document.getElementById(id), r = n.getBoundingClientRect(); return [id, { kind: n.getAttribute('data-ov-date'), grew: Math.round((r.width - before[id]) * 10) / 10, h: r.height, top: r.top }]; })))`));
+        assert.deepEqual(Object.fromEntries(Object.entries(dates).map(([k, d]) => [k, d.kind])), { dd: 'date', tt: 'time', ddt: 'datetime-local', mm: 'month', dplain: 'date', tplain: 'time', dnative: null });
+        for (const [k, d] of Object.entries(dates)) assert.equal(d.grew, 0, `${k}: the glyph takes no room from the page`);
+        const words = JSON.parse(await p.evaluate("JSON.stringify(document.getElementById('words').getBoundingClientRect())"));
+        for (const k of ['dd', 'tt']) assert.deepEqual([dates[k].h, dates[k].top], [words.height, words.top], `${k}: as tall as the words beside it, and level with them`);
+        assert.equal(dates.ddt.h, words.height, 'a date and time is as tall too');
+        // A page that gave them no look: the browser's button no longer makes a date or a time taller than a text field.
+        const plain = JSON.parse(await p.evaluate("JSON.stringify(document.getElementById('wplain').getBoundingClientRect())"));
+        for (const k of ['dplain', 'tplain']) assert.deepEqual([dates[k].h, dates[k].top], [plain.height, plain.top], `${k}: as tall as a plain text field beside it`);
+        const glyphAt = async (id) => {
+            const r = JSON.parse(await p.evaluate(`JSON.stringify(document.getElementById(${JSON.stringify(id)}).getBoundingClientRect())`));
+            const clip = { x: r.right - 44, y: r.top + 4, width: 38, height: r.height - 8, scale: 4 };
+            const { data } = await p.send('Page.captureScreenshot', { format: 'png', clip, captureBeyondViewport: true });
+            const box = JSON.parse(await p.evaluate(`new Promise((ok) => { const i = new Image(); i.onload = () => { const c = document.createElement('canvas'); c.width = i.width; c.height = i.height; const g = c.getContext('2d'); g.drawImage(i, 0, 0);
+                const d = g.getImageData(0, 0, c.width, c.height).data, bg = [d[0], d[1], d[2]]; let t = 1e9, b = -1, l = 1e9, rr = -1;
+                for (let y = 0; y < c.height; y++) for (let x = 0; x < c.width; x++) { const k = (y * c.width + x) * 4; if (Math.max(Math.abs(d[k] - bg[0]), Math.abs(d[k + 1] - bg[1]), Math.abs(d[k + 2] - bg[2])) > 60) { t = Math.min(t, y); b = Math.max(b, y); l = Math.min(l, x); rr = Math.max(rr, x); } }
+                ok(JSON.stringify({ t, b, l, r: rr })); }; i.src = 'data:image/png;base64,${data}'; })`));
+            assert.ok(box.b > box.t, `${id}: a glyph is drawn`);
+            return { mid: clip.y + (box.t + box.b + 1) / 8, centre: r.top + r.height / 2, right: r.right - (clip.x + (box.r + 1) / 4), h: (box.b - box.t + 1) / 4 };
+        };
+        for (const id of ['dd', 'tt', 'ddt', 'mm']) {
+            const g = await glyphAt(id);
+            near(g.mid, g.centre, 0.6, `${id}: the glyph is in the middle of the field's height`);
+            assert.ok(g.h >= 12 && g.h <= 16.5, `${id}: a 16 px glyph (${g.h})`);
+            assert.ok(g.right >= 12 && g.right <= 16, `${id}: at the end of the words, inside the field's padding (${g.right} px from its edge)`);
+        }
+        // Readable on a light and a dark theme: the glyph's ink against the field, 3:1 or more (a control's part).
+        const themes = require('../builtin-themes.js').BUILTIN_THEMES;
+        for (const id of ['vibe', 'cloud']) {
+            const vars = themes.find((t) => t.id === id).variables;
+            const ratio = await p.evaluate(`(() => { const html = document.documentElement, set = ${JSON.stringify(vars)}; for (const k in set) html.style.setProperty(k, set[k]);
+                const n = document.getElementById('dplain'), probe = document.createElement('span'); probe.style.color = getComputedStyle(n).getPropertyValue('--ovd-ink'); document.body.append(probe);
+                const rgb = (c) => c.match(/[\\d.]+/g).slice(0, 3).map(Number), lum = (c) => { const [r, g, b] = rgb(c).map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+                const a = lum(getComputedStyle(probe).color), b = lum(getComputedStyle(n).backgroundColor); probe.remove(); for (const k in set) html.style.removeProperty(k); return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05); })()`);
+            assert.ok(ratio >= 3, `${id}: the glyph reads against the field (${ratio.toFixed(2)}:1)`);
+        }
 
         const at = async (id, fromRight, down = 0.5) => JSON.parse(await p.evaluate(`JSON.stringify((() => { const r = document.getElementById(${JSON.stringify(id)}).getBoundingClientRect(); return { x: r.right - ${fromRight}, y: r.top + r.height * ${down} }; })())`));
         const mouse = async (type, pt) => p.send('Input.dispatchMouseEvent', { type, x: pt.x, y: pt.y, button: 'left', clickCount: 1 });
@@ -115,6 +160,6 @@ const near = (a, b, by, say) => assert.ok(Math.abs(a - b) <= by, `${say}: ${a} a
         assert.deepEqual((await state('later')).said, ['input:later:2', 'change:later:2']);
         assert.equal(await p.evaluate('document.documentElement.scrollWidth <= innerWidth'), true, 'nothing sticks out on a phone');
         await p.close();
-        console.log(`ov-forms-aligned-chrome: ${sw.length} switches with one thumb in the middle, ${boxes.length} boxes and rings level with their words, numbers with our − and + by press, hold, tap and keys`);
+        console.log(`ov-forms-aligned-chrome: ${sw.length} switches with one thumb in the middle, ${boxes.length} boxes and rings level with their words, numbers with our − and + by press, hold, tap and keys, dates and times with their glyph in the middle`);
     } finally { await browser.close(); server.close(); fs.rmSync(tmpDir, { recursive: true, force: true }); }
 })().catch((e) => { console.error(e); process.exit(1); });

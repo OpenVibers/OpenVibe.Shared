@@ -173,7 +173,9 @@ const OWN = { 'player.js': { name: 'CREDENTIALS_REV', files: ['credentials.js'] 
     // 01-01: Live mode's mark, and the cover for a page whose loader has not linked it yet.
     'live-mode.js': { name: 'CSS_REV', files: ['live-mode.css', 'theme-loader.css'] },
     // 4.566.0: a page without a navbar gets the player of animated names from items.js.
-    'items.js': { name: 'MOTION_REV', files: ['name-motion.js'] } };
+    'items.js': { name: 'MOTION_REV', files: ['name-motion.js'] },
+    // 01-02 (INPUTS_DATE): the form kit's dates and times, loaded the first time one is drawn.
+    'ov-forms.js': { name: 'DATE_REV', files: ['ov-date.js', 'ov-date.css'] } };
 const table = (name, files) => `    const ${name} = { ${files.map((f) => `'${f}': '${hashAsset(fs.readFileSync(path.join(ROOT, f)))}'`).join(', ')} };`;
 function writeOwn() {
     for (const [file, { name, files }] of Object.entries(OWN)) {

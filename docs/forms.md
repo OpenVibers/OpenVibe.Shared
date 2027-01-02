@@ -26,6 +26,8 @@ file input. It loads them then, or the first time one appears.
   (44 px, no keyboard), the arrow keys and Page Up / Page Down by ten. They are drawn in the field's ground, so nothing is
   added to the page and no layout moves; a narrow field gets a small pair on top of each other, a very narrow one none. The
   one at its `min` or `max` is dim. `input` fires for each step and `change` once at the end, as the browser's own did.
+- **A date, time, datetime-local or month input** keeps its element, its size and its value and gets our glyph and panel
+  (see [Dates and times](#dates-and-times)).
 - **A text field a page gave no look** has ours instead of the browser's grey bevel. Any rule of a page still wins.
 - **A file input's button** is a button.
 
@@ -140,3 +142,39 @@ back), the theme's colours and a palette, your recent colours, and a screen eyed
 - `data-ov-title="…"` names the panel (else the input's label).
 - `data-ov-native` (on it or an ancestor) and `<html data-ov-forms="off">` keep the browser's own.
 - `OpenVibeColorPicker.init(root)` and `.attach(input)` for markup a script draws (the picker also watches for new ones).
+
+## Dates and times
+
+Every `<input type="date">`, `time`, `datetime-local` and `month` is ours (INPUTS_DATE, 2027-01-02): `ov-forms.js` loads
+`ov-date.js` and `ov-date.css` the first time one is drawn (a closed dialog's field waits until it is seen), so a site
+writes a plain input and gets it.
+
+- **The input stays the page's own element, where it was.** `value` is ISO, `valueAsDate` and `valueAsNumber` work, `min`,
+  `max`, `step`, `required`, the form, the label and digits typed into the field keep their meaning. A choice fires `input`
+  and `change` once each, as the browser's own picker did.
+- **Nothing moves.** The browser's picker button keeps its width and is only unseen; our glyph (a calendar, or a clock) is
+  drawn in the field's own ground over it, in the middle of its height. The button is no taller than a line, so a date or
+  a time field is as tall as a text field beside it (`test/ov-forms-aligned-chrome.test.js` measures both in pixels).
+- **Computer:** a press on the glyph, Alt+↓ or F4 opens a panel under the field: a box to type in, the month (the week
+  starts as the person's language has it), and for a time a list of times by the input's `step` (every 30 minutes when the
+  step is small). Keys: ←→ a day, ↑↓ a week, Page Up/Down a month (with Shift a year), Home/End the week's ends, Enter
+  chooses, Escape closes and gives the field its focus back. A datetime keeps its time when a day is chosen, then the times
+  are next.
+- **Phone:** a tap anywhere on the field opens the select's sheet from the bottom, with 44 px days and times; a swipe across
+  the month turns it. The field is never focused, so neither the keyboard nor the browser's own wheel comes up.
+- **Words:** a letter typed in the field opens the box with it; words pasted into the field are read too. English words
+  and the names Intl has for the person's language (the nearest `lang`, else the browser's): "today", "tomorrow", "fri",
+  "next month", "in 2 weeks", "2 days ago", "15" (the next 15th), "31.12.", "12/31" (as the language orders it), "8 jan
+  2028", "fri 8pm", "tomorrow 9:30", "noon", "20:30", "morgen", "vendredi". The box says what it read ("Fri, 8 Jan 2027 ·
+  Enter") or that it cannot be chosen there. A date without a year never falls before `min`: it is next year's.
+  `OVDateWords.parse(text, { kind, locale, now, after, time })` is that reading, a pure function
+  (`test/ov-date-words.test.js`).
+- **min, max and step** dim what cannot be chosen, by the browser's own reading of them (a datetime's days by the day of
+  `min` and `max`, its times on that day by the whole value).
+- 12 or 24 hours as the language has it; the field's words are quiet while it is empty.
+- `data-ov-native` (on it or an ancestor), `<html data-ov-forms="off">`, and a browser without the picker button
+  (Firefox) keep the browser's own.
+- `OVDate.init(root)` for markup a script draws (the form kit calls it for new markup), `OVDate.open(input)` and
+  `OVDate.close()`.
+- Tests: `test/ov-date-words.test.js` (the words), `test/ov-date-chrome.test.js` (mouse, keys, typed and pasted words, a
+  tap and a swipe, min, max and step, on a computer and a phone) and `test/ov-forms-aligned-chrome.test.js` (sizes).

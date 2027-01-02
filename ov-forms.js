@@ -53,12 +53,15 @@
     const LOUPE = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg>';
 
     // ── The look: ov-forms.css beside this file, once (the navbar adds it with its own ?v=; a page may have it already).
+    const me = doc.currentScript || doc.querySelector('script[src*="ov-forms.js"]');
+    const mySrc = me && me.src ? me.src : '/shared/ov-forms.js';
+    // The kinds loaded from beside this file, by their content (scripts/sibling-revs.js writes the table at a release).
+    const DATE_REV = { 'ov-date.js': '8cfd97263535', 'ov-date.css': '6b582d9dc632' };
+    const beside = (name) => mySrc.replace(/ov-forms\.js(\?[^#]*)?(#.*)?$/, name + (DATE_REV[name] ? `?v=${DATE_REV[name]}` : ''));
     function stylesheet() {
         const have = doc.querySelector('link[rel="stylesheet"][href*="ov-forms.css"]');
         if (have) return have;
-        const me = doc.currentScript || doc.querySelector('script[src*="ov-forms.js"]');
-        const src = me && me.src ? me.src : '/shared/ov-forms.js';
-        const link = el('link', null, { rel: 'stylesheet', href: src.replace(/ov-forms\.js(\?[^#]*)?.*$/, 'ov-forms.css$1') });
+        const link = el('link', null, { rel: 'stylesheet', href: mySrc.replace(/ov-forms\.js(\?[^#]*)?.*$/, 'ov-forms.css$1') });
         doc.head.appendChild(link);
         return link;
     }
@@ -385,16 +388,16 @@
     }
 
     /** The menu sits under the button, or over it when there is more room above; never wider than the screen. */
-    function place(st) {
-        const { btn, wrap } = st;
-        if (!wrap || st.sheet) return;
+    function place(st) { if (st.wrap && !st.sheet) under(st.btn, st.wrap); }
+    // ov-date.js places its panel so too, at its own width (own).
+    function under(btn, wrap, own) {
         const r = btn.getBoundingClientRect();
         const vw = root.innerWidth; const vh = root.innerHeight;
         const gap = 6; const edge = 8;
         const below = vh - r.bottom - gap - edge; const above = r.top - gap - edge;
         const up = below < 220 && above > below;
         const room = Math.max(140, Math.min(420, up ? above : below));
-        wrap.style.minWidth = `${Math.min(r.width, vw - 2 * edge)}px`;
+        if (!own) wrap.style.minWidth = `${Math.min(r.width, vw - 2 * edge)}px`;
         wrap.style.maxHeight = `${room}px`;
         const w = Math.min(Math.max(wrap.offsetWidth, r.width), vw - 2 * edge);
         const left = Math.max(edge, Math.min(r.left, vw - edge - w));
@@ -404,11 +407,11 @@
     }
 
     /** The phone sheet follows a finger down from its head, and closes past a third of its height. */
-    function dragToClose(handle, sheet) {
+    function dragToClose(handle, sheet, done = () => close(true)) {
         let y0 = null; let dy = 0;
         handle.addEventListener('pointerdown', (e) => { if (e.target.closest('button')) return; y0 = e.clientY; dy = 0; handle.setPointerCapture && handle.setPointerCapture(e.pointerId); sheet.style.transition = 'none'; });
         handle.addEventListener('pointermove', (e) => { if (y0 == null) return; dy = Math.max(0, e.clientY - y0); sheet.style.transform = `translateY(${dy}px)`; });
-        const end = () => { if (y0 == null) return; y0 = null; sheet.style.transition = ''; sheet.style.transform = ''; if (dy > Math.min(160, sheet.offsetHeight / 3)) close(true); };
+        const end = () => { if (y0 == null) return; y0 = null; sheet.style.transition = ''; sheet.style.transform = ''; if (dy > Math.min(160, sheet.offsetHeight / 3)) done(); };
         handle.addEventListener('pointerup', end);
         handle.addEventListener('pointercancel', end);
     }
@@ -441,7 +444,26 @@
     doc.addEventListener('scroll', (e) => { if (open && !open.sheet && !(open.wrap && open.wrap.contains(e.target))) place(open); }, true);
 
     const COLOUR_INPUT = 'input[type="color"]:not([data-ovcp-attached], [data-ov-native], [data-ov-native] *)';
-    const FORM_DESCENDANTS = `select, input[type="range"], input[type="number"], ${COLOUR_INPUT}`;
+    // Dates and times (INPUTS_DATE, 2027-01-02): ov-date.js and .css beside this file, the first time one is drawn.
+    const DATES = 'input:is([type="date"], [type="time"], [type="datetime-local"], [type="month"]):not([data-ov-native], [data-ov-native] *)';
+    const FORM_DESCENDANTS = `select, input[type="range"], input[type="number"], ${COLOUR_INPUT}, ${DATES}`;
+    let dateFile = null, dateSeen = null;
+    function dates(base) {
+        const all = base.matches && base.matches(DATES) ? [base] : Array.prototype.slice.call(base.querySelectorAll(DATES));
+        if (!all.length) return;
+        if (root.OVDate) { root.OVDate.init(base); return; }
+        if (dateFile) return;
+        const load = () => {
+            if (dateFile) return;
+            dateFile = el('script', null, { src: beside('ov-date.js'), async: '' });
+            if (!doc.querySelector('link[rel="stylesheet"][href*="ov-date.css"]')) doc.head.appendChild(el('link', null, { rel: 'stylesheet', href: beside('ov-date.css') }));
+            doc.head.appendChild(dateFile);
+        };
+        // Drawn: a closed dialog's or a folded box's field waits until it is seen.
+        if (typeof root.IntersectionObserver !== 'function' || all.some((n) => n.offsetWidth)) { load(); return; }
+        dateSeen = dateSeen || new root.IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting || e.boundingClientRect.width)) { dateSeen.disconnect(); load(); } });
+        all.slice(0, 60).forEach((n) => dateSeen.observe(n));
+    }
     function enhance(scope) {
         const base = scope && scope.querySelectorAll ? scope : doc;
         if (base.tagName === 'SELECT') { enhanceOne(base); return; }
@@ -450,7 +472,7 @@
         const measured = todo.map(measure);
         todo.forEach((s, i) => enhanceOne(s, measured[i]));
         Array.prototype.forEach.call(base.querySelectorAll('input[type="range"]'), fill);
-        if (doc.documentElement.getAttribute('data-ov-forms') !== 'off') numbersIn(base);
+        if (doc.documentElement.getAttribute('data-ov-forms') !== 'off') { numbersIn(base); dates(base); }
         // The navbar owns the separate picker script and stylesheet. Opt-outs alone must not load either one.
         if (doc.documentElement.getAttribute('data-ov-forms') !== 'off'
             && ((base.matches && base.matches(COLOUR_INPUT)) || base.querySelector(COLOUR_INPUT))) {
@@ -589,6 +611,8 @@
         refresh: (s) => { if (s && s.type === 'range') { fill(s); return; } const st = done.get(s); if (st) { sync(st); if (open === st) draw(st); } },
         open: (s) => { const st = done.get(s); if (st) show(st); },
         close: () => close(true),
+        // What the select's menu and sheet are made of, for the kinds that load beside it (ov-date.js).
+        parts: { raise, under, drag: dragToClose, phone, reduce },
     };
     const start = () => sheetReady.then((ok) => { if (ok === false) return; enhance(doc); watch(); });
     if (doc.readyState === 'loading') doc.addEventListener('DOMContentLoaded', start, { once: true });
