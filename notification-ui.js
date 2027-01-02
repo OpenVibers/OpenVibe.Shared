@@ -532,6 +532,9 @@
     function onSyncMessage(msg) {
         if (msg.type === 'unread') setBadge(msg.count, { quiet: true });
         else if (msg.type === 'read') { for (const v of _views.values()) applyReadLocally(v, msg.ids || [], msg.all); }
+        // A confirmed Clear all elsewhere: what it read is the server's to say. A notice written after it, already open
+        // here, stays unread; marking every row here read would have hidden it.
+        else if (msg.type === 'refresh') { for (const v of _views.values()) refreshView(v); pollUnread(); loadTabCounts(true); }
     }
     function announceCount() {
         try { document.dispatchEvent(new CustomEvent('openvibe-notifications-count', { detail: { count: _unreadCount } })); } catch { /* */ }
@@ -1621,7 +1624,9 @@
         try {
             const data = await apiJson('/api/notifications/read-all', { method: 'POST', body: {} });
             if (!(await here())) return;
-            broadcast({ type: 'read', all: true });
+            // Peers re-read the server rather than marking every row they hold read: one that arrived there after the
+            // write is still unread on the account.
+            broadcast({ type: 'refresh' });
             // Redraw only rows that were present when we cleared; new arrivals keep their state.
             for (const v of _views.values()) { applyReadLocally(v, [...seen], false); if (v.loading) v.refreshDeferred = true; }
             const newUnread = [..._views.values()].some(v => v.items.some(n => !seen.has(String(n.id)) && !isRead(n)));
