@@ -15,6 +15,7 @@ const list = Object.fromEntries([.../const LATE_LOOKS = ([\s\S]*?);\n/.exec(nav)
 const SEEN = {
     'navbar': 'kept unseen by injectStyles, or the server\'s own bar stays until its look is here (navbar-never-undressed-chrome.test.js)', 'nav-slots': 'inside the bar', 'bottom': 'a class on the bar', 'purse': 'inside the bar',
     'ov-code': 'ov-code.js frames a plain block only once its look is here',
+    'ov-write': 'ov-forms.js loads ov-write.js only once its look is here',
     'ov-mark': 'the mark is drawn by its own attributes', 'ov-glyphs': 'a glyph has its size from where it stands', 'ov-icons': 'as the glyphs', 'items': 'what people wear, over a name that is read either way',
     'ov-fx': 'effects over what is there', 'motion': 'effects over what is there', 'loading': 'the wait itself', 'route-transition': 'the wait itself', 'soft': 'no boxes of its own', 'surfaces': 'no boxes of its own',
     'theme-loader': 'settings on the page, no boxes', 'ov-termcard': 'waits for its own look (watchStyle)', 'ov-captions': 'words over a video: late beats missing', 'ov-float': 'classes on the page\'s own player',

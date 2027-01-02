@@ -144,6 +144,8 @@
     "./ov-code.css": "./ov-code.css",
     "./ov-code-edit": "./ov-code-edit.js",
     "./ov-code-edit.css": "./ov-code-edit.css",
+    "./ov-write": "./ov-write.js",
+    "./ov-write.css": "./ov-write.css",
     "./ov-files": "./ov-files.js",
     "./ov-files.css": "./ov-files.css",
     "./ov-feed": "./ov-feed.js",

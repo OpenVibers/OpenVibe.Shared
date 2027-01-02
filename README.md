@@ -1375,6 +1375,23 @@ OVAudio.create({ src: URL.createObjectURL(file), measure: file });   // a file j
 - Only an http(s), `blob:` or same-site path plays. Any other source keeps the words and says the recording is not
   available.
 
+### Writing (`ov-write.js`, `ov-write.css`)
+
+A writing surface over a plain text area: Markdown looks like what it will be while it is written. The textarea stays in
+the form and holds exactly what was typed; without script it is a text area. The form kit loads it where one is drawn.
+
+```html
+<textarea name="body" data-ov="write" data-blocks="/api/v1/blocks"></textarea>
+```
+
+```js
+OVWrite.use(textarea, { ask: ({ text, how }) => vibe(text, how) });   // "Shorter" and "Correct" on the bar; no function, no button
+```
+
+Headings large, bold bold, links as links, fences in ov-code's colours, `:::blocks` framed, `[[icon:name]]` drawn; the
+caret's line shows its marks. A bar over a selection, `/` for blocks with search, paste of a link or a spreadsheet,
+Enter goes on with a list, one undo history. See [docs/write.md](docs/write.md).
+
 ### Code (`ov-code.js`, `ov-code.css`)
 
 Code in colour on every site, the same function in Node and in a page: 29 languages, a title, lit, added and removed lines,
