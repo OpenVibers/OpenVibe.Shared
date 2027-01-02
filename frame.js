@@ -112,6 +112,22 @@ function finishedNav({ name, service, home = '/', links, navbar = {}, url, base 
     return `${navCss}<div id="navbar-mount">${inlineIcons(printed)}<noscript><style>.openvibe-navbar[data-ov-hydrate]{display:none}</style></noscript>${noscriptNav({ name: name || navbar.brandName, home, links: reachable(source) })}</div>`;
 }
 
+// Hand-written pages may have the same printed footer as shell.page, but not
+// always in the document flow. When the site asks (footerFloor: true), mark only
+// a direct body footer with its printed stylesheet beside it. Parsing the
+// structure, not matching a string in an article or script, also leaves
+// nested/JS-only mounts with their legacy floor.
+function footerFloorDocument(html) {
+    if (!html.includes('id="ovf-css"')) return html;
+    const document = require('htmlparser2').parseDocument(html, { withStartIndices: true });
+    const body = document.children.find(n => n.name === 'html')?.children.find(n => n.name === 'body');
+    if (!body || Object.hasOwn(body.attribs, 'data-ovf-floor')) return html;
+    const children = body.children.filter(n => n.type === 'tag');
+    if (!children.some((n, i) => n.name === 'footer' && (n.attribs.class || '').split(/\s+/).includes('ovf')
+        && i > 0 && children[i - 1].name === 'link' && children[i - 1].attribs.id === 'ovf-css')) return html;
+    return html.slice(0, body.startIndex + 5) + ' data-ovf-floor' + html.slice(body.startIndex + 5);
+}
+
 /** Bring a hand-written document onto the same server bar as shell.page. */
 function finishDocument(html, options) {
     const source = String(html || '');
@@ -119,7 +135,8 @@ function finishDocument(html, options) {
     if (!mount.test(source)) throw new Error('finishDocument requires one navbar-mount');
     const preloaded = source.includes('data-ov-frame-css=') ? source : source.replace(/<\/head>/i, `${preloadTags()}\n</head>`);
     const replaced = preloaded.replace(mount, finishedNav(options));
-    return inlineIcons(replaced);
+    const drawn = inlineIcons(replaced);
+    return options && options.footerFloor === true ? footerFloorDocument(drawn) : drawn;
 }
 
 // 4.480.0: a dropdown's places are links too (OpenVibe.Video's Studio holds Record, Your videos and Playlists): the bar

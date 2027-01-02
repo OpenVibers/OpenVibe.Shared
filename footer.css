@@ -280,3 +280,17 @@ html[data-ov-motion=reduced] .ovf-network-pulse .ovf-who::details-content{transi
 /* 12-31: the measured 1280 desktop footer was 454–515px; centre the first guess, retaining the touch height. */
 @media(min-width:1200px){.ovf[data-ov-fold]{--ov-fold-guess:485px}}
 @media(min-width:1200px) and (pointer:coarse){.ovf[data-ov-fold]{--ov-fold-guess:520px}}
+
+/* The server prints the stylesheet immediately before the footer. On a page
+   that asks for it (footerFloor: true), the stylesheet's otherwise empty box
+   takes the free height above the footer as an auto margin, with the footer's
+   own margin unchanged; no whole-document :has() or late class toggle. An auto
+   margin only gets what a site's own flex items leave (a flex:1 app pane keeps
+   the whole window) and, in a row, stays a zero-width box beside the footer.
+   The floor is the visible window (100dvh, as footer.js measures it), never
+   taller than a site's own 100dvh body. The site's explicit body rules win;
+   nested and legacy mounts keep the measured floor. */
+@media screen{
+  :where(body[data-ovf-floor]:not([hidden])){display:flex;flex-direction:column;min-height:100vh;min-height:100dvh;box-sizing:border-box}
+  :where(body[data-ovf-floor]:not([hidden]) > link#ovf-css){display:block;margin-top:auto}
+}

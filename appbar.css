@@ -3,8 +3,10 @@
 .ovnav-appbar { display: none; }
             @media (max-width: 760px) {
                 html.ov-has-appbar { --ovb-page-clearance: var(--ovb-page-measured, calc(58px + env(safe-area-inset-bottom, 0px))); }
-                /* First paint fallback until bottom.js knows which scrollport holds the page. */
-                html.ov-has-appbar:not(.ovb-page-ready) body { padding-bottom: var(--ovb-page-clearance); }
+                /* First paint fallback until bottom.js knows which scrollport holds the page. The printed footer floor already has
+                   document flow: keep that clearance instead of briefly letting its flexible space reclaim it. */
+                html.ov-has-appbar:not(.ovb-page-ready) body,
+                html.ov-has-appbar body[data-ovf-floor]:not([hidden]) { padding-bottom: var(--ovb-page-clearance); }
                 html.ov-has-appbar:not(.ovb-page-ready) { scroll-padding-bottom: var(--ovb-page-clearance); }
                 .ovnav-appbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: var(--ovb-z-bar, 9990); translate: 0 calc(-1 * var(--ovb-lift, 0px)); display: flex; align-items: stretch; height: calc(58px + env(safe-area-inset-bottom, 0px)); box-sizing: border-box; padding: 0 4px env(safe-area-inset-bottom, 0px);
                     background: color-mix(in srgb, var(--bg-secondary, #121826) 90%, transparent); -webkit-backdrop-filter: saturate(1.5) blur(16px); backdrop-filter: saturate(1.5) blur(16px);

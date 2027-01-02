@@ -97,6 +97,15 @@ stylesheet's margin plus what it added, never undone on screen. The rule for the
   window's end without a bar: a computer, a panel open, the keyboard, a phone turned wider than 760 px);
 - a longer page gets no floor; scrolled to the end, its last line clears the bar, no more.
 
+A site can ask `shell.page` or `frame.finishDocument` for `footerFloor: true` (off by default): the body of a
+standard document with a direct, printed footer is then named before paint, and becomes a flex column at least
+the visible window tall (`100dvh`). The footer's adjacent stylesheet takes the free space above the footer as an
+auto margin, retaining the footer's usual margin; JavaScript does not have to move a short page's footer into
+place. The app bar's existing clearance stays in place through the measured handoff. A site's explicit body
+layout still wins: its own `flex: 1` pane keeps the free height, and in a row body the footer does not move.
+Without the option (the renderer cannot see a site's CSS: a fixed-height app body, a hidden footer), and for
+nested and script-only mounts, the page keeps the measured legacy floor.
+
 The last line is what is shown: what a closed `<details>` holds (the compact footer's "More from OpenVibe") is laid out
 but does not count. Without `bottom.js` (an older copy, or a page without the navbar) `footer.js` keeps its own floor at
 the window's end. `test/short-page-end-chrome.test.js` loads such pages at 390 × 844, 1500 and 2100 with either file
