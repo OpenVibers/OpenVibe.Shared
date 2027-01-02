@@ -1,5 +1,9 @@
 # Changelog
 
+## 4.614.0 — 2027-01-02
+
+- Writing: the preview beside the words, full size, find, an outline, a phone's key row, pictures and HTML pasted (#1618)
+
 ## 4.613.0 — 2027-01-02
 
 - Every piece has class names of its own, and the code editor's second half (#1616)
