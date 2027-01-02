@@ -15,8 +15,8 @@ if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) {
 const root = path.resolve(__dirname, '..');
 const SUBJ = 'usr_0123456789ABCDEFGHJKMNPQRS';
 const THEMES = {
-    light: 'background:#f7f8fa;color:#1d2330;--bg-tertiary:#e3e7ee;--text-muted:#566173;--accent:#2563eb;--on-accent:#ffffff',
-    dark: 'background:#0f131b;color:#e8ecf3;--bg-tertiary:#232b3a;--text-muted:#9aa6b8;--accent:#60a5fa;--on-accent:#0b1220',
+    light: 'background:#f7f8fa;color:#1d2330;--bg-tertiary:#e3e7ee;--text-muted:#566173;--accent:#3b82f6;--on-accent:#ffffff;--accent-strong:#2563eb;--on-accent-strong:#ffffff',
+    dark: 'background:#0f131b;color:#e8ecf3;--bg-tertiary:#232b3a;--text-muted:#9aa6b8;--accent:#3b82f6;--on-accent:#ffffff;--accent-strong:#60a5fa;--on-accent-strong:#0b1220',
 };
 const row = (id, plat, name, words) => `<li class="msg" data-id="${id}"><button type="button" class="nm" data-relay-platform="${plat}"><span>${name}</span></button> <span class="tx">${words}</span></li>`;
 const app = http.createServer((req, res) => {
@@ -63,7 +63,9 @@ function measure() {
         note: q('li[data-id="6"] .ovln-note')?.textContent,
         paidRows: document.querySelectorAll('.ovln-paid').length,
         chipBg: cs(chip).backgroundColor, chipInk: cs(chip).color,
-        accent: (() => { const p = document.createElement('i'); p.style.color = 'var(--accent)'; document.body.append(p); const c = cs(p).color; p.remove(); return c; })(),
+        ...Object.fromEntries([['accent', '--accent'], ['strong', '--accent-strong'], ['onStrong', '--on-accent-strong']].map(([k, v]) => { const p = document.createElement('i'); p.style.color = `var(${v})`; document.body.append(p); const c = cs(p).color; p.remove(); return [k, c]; })),
+        contrast: (() => { const lum = (c) => { const [r, g, b] = c.match(/[\d.]+/g).slice(0, 3).map((n) => { n /= 255; return n <= 0.03928 ? n / 12.92 : ((n + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+            const [x, y] = [lum(cs(chip).color), lum(cs(chip).backgroundColor)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); })(),
         edge: [2, 3, 4, 5].map((id) => cs(q('li[data-id="' + id + '"]')).boxShadow),
         sizes: [1, 2, 3, 4].map((id) => parseFloat(cs(q('li[data-id="' + id + '"] .tx')).fontSize)),
         plainGround: cs(q('li[data-id="1"]')).backgroundColor,
@@ -96,8 +98,9 @@ function measure() {
             assert.deepEqual(m.chips, ['$5.00', '2,500 bits', '€1,250.00', '¥9,007,199,254,740,991'], `${label}: the exact amounts`);
             assert.equal(m.note, 'gifted 5 subs · member for 14 months', `${label}: the quiet note`);
             assert.equal(m.paidRows, 4, `${label}: a note alone is no paid line`);
-            assert.equal(m.chipBg, m.accent, `${label}: the chip is the theme's accent`);
-            assert.notEqual(m.chipInk, m.chipBg, `${label}: the chip's words read on it`);
+            // The readable pair, never --accent itself: the amount stood at 3.67:1 on it (Chat #1354, 2027-01-01).
+            assert.deepEqual([m.chipBg, m.chipInk], [m.strong, m.onStrong], `${label}: the chip is the theme's readable accent pair`);
+            assert.ok(m.contrast >= 4.5, `${label}: the amount reads at ${m.contrast.toFixed(2)}:1`);
             assert.match(m.edge[0], /rgb\(255, 0, 0\).*inset|inset.*rgb\(255, 0, 0\)/, `${label}: YouTube's edge`);
             assert.match(m.edge[1], /rgb\(145, 70, 255\)/, `${label}: Twitch's edge`);
             assert.ok(m.edge[3].includes(m.accent), `${label}: no platform colour: the accent's edge (${m.edge[3]})`);
