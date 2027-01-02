@@ -1,5 +1,12 @@
 # Changelog
 
+## 4.608.0 — 2027-01-02
+
+- One reader for every kind of file: openvibe-shared/files (#1590)
+- Draw every file the same way on every site (ov-files.js) (#1591)
+- Devblog: the part of a cover that matters stays in view wherever it is cropped (#1592)
+- Forms: every switch, box and ring in the middle, and a number field with our own minus and plus (#1593)
+
 ## 4.607.0 — 2027-01-02
 
 - Restore unread rows if Clear all is refused (#1584)
