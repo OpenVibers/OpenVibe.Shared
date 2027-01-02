@@ -1,0 +1,20 @@
+/* openvibe-shared/ov-relay-lines.css — the look ov-relay-lines.js draws, loaded beside it.
+   A paid line: a calm ground and an edge in its platform's colour (the theme's accent without one), the amount as one solid
+   chip in the theme's accent before the words, the words a step larger by tier. The words keep the theme's text colour;
+   nothing moves and nothing is blurred. A gift or a membership's months is a quiet note.
+   A linked person: their name and picture, the platform's mark beside it. */
+.ovln-paid{background:color-mix(in srgb,var(--pc,var(--accent,#3b82f6)) 8%,transparent);box-shadow:inset 3px 0 0 var(--pc,var(--accent,#3b82f6))}
+.ovln-paid:hover{background:color-mix(in srgb,var(--pc,var(--accent,#3b82f6)) 12%,transparent)}
+.ovln-paid--2 .ovln-words{font-size:1.08em}
+.ovln-paid--3 .ovln-words{font-size:1.16em;font-weight:600}
+.ovln-chip{display:inline-block;max-width:100%;margin-right:6px;padding:0 7px;border-radius:6px;font-weight:800;font-variant-numeric:tabular-nums;color:var(--on-accent,#fff);background:var(--accent,#3b82f6);overflow-wrap:anywhere}
+.ovln-note{margin-right:6px;font-size:.85em;color:var(--text-muted,#7d8aa0)}
+.ovln-person{position:relative;display:inline-flex;align-items:center;gap:4px;max-width:100%;min-width:0;vertical-align:bottom;color:inherit;text-decoration:none}
+.ovln-person:hover .ovln-name{text-decoration:underline}
+.ovln-person:focus-visible{outline:2px solid var(--accent,#3b82f6);outline-offset:2px;border-radius:4px}
+.ovln-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ovln-face{flex:none;width:18px;height:18px;border-radius:50%;object-fit:cover;background:var(--bg-tertiary,rgba(148,163,184,.2))}
+.ovln-mark{flex:none;display:inline-grid;place-items:center;width:16px;height:16px;border-radius:4px;font-style:normal;color:var(--pc,var(--text-muted,#7d8aa0));background:color-mix(in srgb,var(--pc,var(--text-muted,#7d8aa0)) 16%,transparent)}
+.ovln-mark svg{width:12px;height:12px;fill:currentColor}
+/* A thumb reaches the name without the line growing: the target is 44 px, the name keeps its size. */
+@media (pointer:coarse){.ovln-person::after{content:"";position:absolute;top:50%;left:50%;width:max(100%,44px);height:44px;transform:translate(-50%,-50%)}}

@@ -227,6 +227,7 @@
     "./messages-server": "./messages-server.js",
     "./chat-ai-mark": "./chat-ai-mark.js",
     "./chat-ai-mark-client": "./chat-ai-mark-client.js",
+    "./ov-relay-lines": "./ov-relay-lines.js",
     "./ov-thread": "./ov-thread.js",
     "./ov-window": "./ov-window.js",
     "./ov-payments-note": "./ov-payments-note.js",
