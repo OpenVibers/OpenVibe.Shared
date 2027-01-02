@@ -164,8 +164,7 @@
             + `<div class="ovfv-tools" data-ovfv-js hidden><label class="ovfv-find">${icon('search')}<span class="ovfv-sr">Search the rows</span><input type="search" class="ovfv-search" placeholder="Search rows" autocomplete="off" spellcheck="false"></label>`
             + `<button type="button" class="ovfv-btn" data-copy="md">${icon('copy')}<span>Markdown</span></button><button type="button" class="ovfv-btn" data-copy="csv">${icon('copy')}<span>CSV</span></button></div>`
             + `<div class="ovfv-filters" data-ovfv-js hidden></div><div class="ovfv-colmenu" hidden></div>`
-            + `<p class="ovfv-count">${words}</p>`
-            + (limit ? `<button type="button" class="ovfv-btn ovfv-all" data-all data-ovfv-js hidden>Show all ${num(fits.length)}</button>` : '')
+            + `<div class="ovfv-countrow"><p class="ovfv-count">${words}</p>${limit ? `<button type="button" class="ovfv-btn ovfv-all" data-all data-ovfv-js hidden>Show all ${num(fits.length)}</button>` : ''}</div>`
             + `<div class="ovfv-scroll" tabindex="0" role="region" aria-label="${esc(label || ctx.name)}"><table class="ovfv-table"><thead><tr><th scope="col" class="ovfv-rn"><span class="ovfv-sr">Row</span></th>${head}</tr></thead><tbody>${body}</tbody></table></div></section>`;
     }
 
@@ -502,6 +501,7 @@
             copyOf.classList.remove('ovfv-card'); copyOf.classList.add('ovfv-open', 'ovfv-infull');
             copyOf.querySelectorAll('[id]').forEach((e) => { e.id = 'full:' + e.id; });
             copyOf.querySelectorAll('[data-far]').forEach((e) => e.removeAttribute('data-far'));
+            copyOf.querySelectorAll('.ovfv-sheet[data-limit]').forEach((e) => { e.dataset.limit = '0'; });   // all of them here
             copyOf.querySelectorAll('a[href^="#"]').forEach((a) => a.setAttribute('href', '#full:' + a.getAttribute('href').slice(1)));
             copyOf.id = ''; copyOf.querySelector('.ovfv-full') && copyOf.querySelector('.ovfv-full').remove();
             box.appendChild(copyOf);
@@ -558,7 +558,7 @@
             const th = st.heads[i]; if (th) th.querySelector('button').focus({ preventScroll: true });
             return;
         }
-        const every = t.closest('[data-all]'); if (every && sec) { sheetState(sec).limit = 0; applySheet(card, sec); const s = sec.querySelector('.ovfv-scroll'); if (s) s.focus({ preventScroll: true }); return; }
+        const every = t.closest('[data-all]'); if (every && sec) { if (card.classList.contains('ovfv-card')) { fullSize(card); return; } sheetState(sec).limit = 0; applySheet(card, sec); const s = sec.querySelector('.ovfv-scroll'); if (s) s.focus({ preventScroll: true }); return; }
         const un = t.closest('[data-unfilter]'); if (un && sec) { sheetState(sec).filters.splice(+un.dataset.unfilter, 1); applySheet(card, sec); return; }
         const cp = t.closest('[data-copy]');
         if (cp) {

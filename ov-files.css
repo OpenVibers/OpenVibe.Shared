@@ -42,6 +42,7 @@ html[data-ov-motion="calm"] .ovfv, html[data-ov-motion="calm"] .ovfv-dialog { --
 .ovfv-body { position: relative; min-width: 0; }
 /* A card shows the useful part, about 320 px of it; the whole of it opens full size. */
 .ovfv-card .ovfv-body { max-height: 340px; overflow: hidden; }
+@media (min-width: 900px) { .ovfv-card .ovfv-body { max-height: 470px; } }
 .ovfv-card .ovfv-body:has(.ovfv-scroll, .ovfv-tree, .ovfv-code, .ovfv-md, .ovfv-diff, .ovfv-cues, .ovfv-events, .ovfv-cells)::after { content: ""; position: absolute; inset: auto 0 0 0; height: 48px; pointer-events: none;
   background: linear-gradient(to bottom, transparent, var(--ovfv-bg)); }
 .ovfv-card[data-kind="image"] .ovfv-body, .ovfv-card[data-kind="video"] .ovfv-body, .ovfv-card[data-kind="audio"] .ovfv-body, .ovfv-card[data-kind="pdf"] .ovfv-body { max-height: none; }
@@ -79,8 +80,7 @@ html[data-ov-motion="calm"] .ovfv, html[data-ov-motion="calm"] .ovfv-dialog { --
 /* ── Tables ───────────────────────────────────────────────────────────────────────────────────────── */
 .ovfv-sheet + .ovfv-sheet { margin-top: 18px; }
 .ovfv-sheetname { margin: 0 0 8px; font-size: 13px; }
-.ovfv-count { margin-bottom: 6px; }
-.ovfv-all { margin-bottom: 8px; }
+.ovfv-countrow { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-bottom: 6px; }
 .ovfv-scroll { overflow: auto; border: 1px solid var(--ovfv-line); border-radius: 12px; overscroll-behavior: contain; }
 .ovfv-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13px; font-variant-numeric: tabular-nums; }
 .ovfv-table th, .ovfv-table td { padding: 8px 10px; border-bottom: 1px solid var(--ovfv-line); text-align: left; vertical-align: top; }

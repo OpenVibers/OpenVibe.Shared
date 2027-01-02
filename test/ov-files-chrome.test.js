@@ -142,6 +142,13 @@ const READ = `(() => {
             await p.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
             await closed('Esc');
             await h.eventually(async () => assert.ok(!(await p.evaluate('history.state && history.state.ovfvFull')), `${at}: Esc gives Back its page again`));
+            // A card that shows the first rows says of how many, and "Show all" opens the large view with every one.
+            const some = await p.evaluate(`(() => { const rows = Array.from({ length: 30 }, (x, i) => ['v' + i, i % 2 ? 'affected' : 'fine']);
+              const box = document.createElement('div'); box.innerHTML = OVFiles.draw({ v: 1, kind: 'table', name: 'few.csv', table: { sheets: [{ total: 30, columns: [{ name: 'name' }, { name: 'status' }], rows }] } }, { where: 'status=affected', rows: 4, anchor: 'few' });
+              document.querySelector('main, body').appendChild(box); OVFiles.enhance(box); const out = { count: box.querySelector('p.ovfv-count').textContent, all: box.querySelector('[data-all]').textContent };
+              box.querySelector('[data-all]').click(); const d = document.querySelector('dialog.ovfv-dialog'); out.full = d.querySelectorAll('tbody tr:not([hidden])').length; out.button = d.querySelector('[data-all]').hidden; d.querySelector('[data-close]').click(); return out; })()`);
+            assert.deepStrictEqual(some, { count: '4 of 15 rows', all: 'Show all 15', full: 15, button: true }, at);
+            await closed('its button');
             if (width > 560) {
                 await openFull();
                 for (const type of ['mousePressed', 'mouseReleased']) await p.send('Input.dispatchMouseEvent', { type, x: 4, y: 4, button: 'left', clickCount: 1 });
