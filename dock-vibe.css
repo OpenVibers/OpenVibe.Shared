@@ -55,6 +55,7 @@
             .ovdk-send.ovdk-send--two { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; padding: 6px 6px 6px 8px; border-radius: 20px; }
             .ovdk-send--two textarea { padding: 8px 6px 4px; min-height: 40px; font-size: 15.5px; }
             .ovdk-send-tools { display: flex; align-items: center; gap: 2px; min-width: 0; }
+            .ovdk-send-tools .ovdk-attach { margin-left: 0; }   /* dock.css pulls a channel's attach in 8 px; here it slid under Add */
             .ovdk-send-tools .ovdk-attach, .ovdk-send-tools .ovdk-mic { width: 40px; height: 40px; border-radius: 12px; color: var(--accent-light, var(--accent, #60a5fa)); }
             .ovdk-send-tools .ovdk-attach:hover, .ovdk-send-tools .ovdk-mic:hover { background: color-mix(in srgb, var(--accent, #3b82f6) 12%, transparent); }
             .ovdk-send-tools .ovdk-attach svg, .ovdk-send-tools .ovdk-mic svg { width: 20px; height: 20px; }
@@ -88,7 +89,6 @@
             @media (pointer: coarse) {
                 .ovdk-vibe-h .ovdk-vibe-back, .ovdk-vibe-h .ovdk-ib { width: 44px; height: 44px; min-width: 44px; min-height: 44px; }
                 .ovdk-send-tools .ovdk-attach, .ovdk-send-tools .ovdk-mic, .ovdk-send-tools .ovdk-go { width: 44px; height: 44px; }
-                .ovdk-send-tools .ovdk-attach { margin-left: 0; }   /* dock.css pulls a channel's attach in 8 px; here it slid under Add */
                 .ovdk-res-a button, .ovdk-res-a a { min-width: 44px; min-height: 44px; justify-content: center; }
             }
             /* Plan 58: a question's model answers, one card each, side by side when the Dock is wide enough, stacked on a phone. */
