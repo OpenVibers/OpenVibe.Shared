@@ -3,7 +3,16 @@
 const { num, clip } = require('../util');
 const { words } = require('./text');
 
-const slug = (s) => s.toLowerCase().replace(/<[^>]*>/g, '').replace(/[^\p{L}\p{N}\s-]/gu, '').trim().replace(/\s+/g, '-').slice(0, 80);
+// "## Words ##" as [line, '##', 'Words'], in one pass however long the line is.
+function heading(line) {
+    const h = /^\s{0,3}(#{1,6})\s+/.exec(line);
+    if (!h) return null;
+    const words = line.slice(h[0].length).trimEnd();
+    let end = words.length;
+    while (end > 0 && words[end - 1] === '#') end--;
+    return [line, h[1], words.slice(0, end).trimEnd()];
+}
+const slug = (s) => s.toLowerCase().replace(/<[^<>]*>/g, '').replace(/[^\p{L}\p{N}\s-]/gu, '').trim().replace(/\s+/g, '-').slice(0, 80);
 function headings(t) {
     const out = [], seen = new Map();
     let fence = null, prev = '';
@@ -11,7 +20,7 @@ function headings(t) {
         const f = /^\s{0,3}(`{3,}|~{3,})/.exec(line);
         if (f) { fence = fence ? (line.trim().startsWith(fence) ? null : fence) : f[1]; prev = ''; continue; }
         if (fence) continue;
-        let m = /^\s{0,3}(#{1,6})\s+(.*?)\s*#*\s*$/.exec(line), level = 0, text = '';
+        let m = heading(line), level = 0, text = '';
         if (m) { level = m[1].length; text = m[2]; }
         else if (prev.trim() && /^\s{0,3}(=+|-+)\s*$/.test(line) && !/^\s*[-*+]\s/.test(prev)) { level = line.trim()[0] === '=' ? 1 : 2; text = prev.trim(); out.length && out[out.length - 1].text === text && out.pop(); }
         prev = line;

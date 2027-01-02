@@ -24,7 +24,7 @@ module.exports = {
             const i = rows.findIndex((r) => TIME.test(r));
             if (i < 0) continue;
             const m = TIME.exec(rows[i]);
-            const text = rows.slice(i + 1).join('\n').replace(/<[^>\n]{0,200}>/g, '').trim();
+            const text = rows.slice(i + 1).join('\n').replace(/<[^<>\n]{0,200}>/g, '').trim();
             total++;
             last = at(m[5], m[6], m[7], m[8]);
             if (lines.length < 1000) lines.push({ at: at(m[1], m[2], m[3], m[4]), text: clip(text, 500) });

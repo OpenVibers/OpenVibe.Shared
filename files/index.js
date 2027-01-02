@@ -130,6 +130,7 @@ function fit(m, max) {
 
 // The same file with its personal data covered: { bytes, covered: [{ what, count }], problem }.
 // Tables (CSV, TSV, JSON Lines), JSON, Markdown, logs, code and plain text are covered; other kinds are refused in words.
+const plain = (all, hex) => { const c = hex ? String.fromCharCode(parseInt(hex, 16)) : ''; return c && c !== '"' && c !== '\\' && c !== '\x7f' ? c : all; };
 const COVERS = new Set(['table', 'tree', 'markdown', 'log', 'code', 'text', 'diff']);
 function cover(bytes, opts) {
     opts = opts && typeof opts === 'object' ? opts : {};
@@ -142,9 +143,14 @@ function cover(bytes, opts) {
     const d = decode(buf);
     if (model.kind === 'table' && !looksText(d.text)) return refuse('A covered copy can be made of CSV, TSV and JSON Lines tables, not of a spreadsheet.');
     if (model.kind === 'tree' && !/^\s*[[{]/.test(d.text.slice(0, 256))) return refuse('A covered copy can be made of JSON, not yet of YAML, TOML or XML.');
-    const out = findings.coverText(d.text, what);
+    // JSON may write any letter as \\u0040: plain letters first, so nothing hides behind its spelling.
+    const text = /^\s*[[{]/.test(d.text.slice(0, 256)) ? d.text.replace(/\\(?:u00([2-7][0-9a-fA-F])|[\s\S])/g, plain) : d.text;
+    const out = findings.coverText(text, what);
     const bom = buf[0] === 0xef && buf[1] === 0xbb && buf[2] === 0xbf ? '\ufeff' : '';
     return { bytes: Buffer.from(bom + out.text, 'utf8'), covered: out.covered, problem: null };
 }
 
-module.exports = { read, cover, KINDS, LIMITS, WHAT: findings.WHAT };
+// readSafe() and coverSafe() are the same two in a thread of their own with a hard stop: what a service uses for a file
+// somebody sent (files/safe.js).
+module.exports = { read, cover, KINDS, LIMITS, WHAT: findings.WHAT,
+    readSafe: (bytes, opts) => require('./safe').readSafe(bytes, opts), coverSafe: (bytes, opts) => require('./safe').coverSafe(bytes, opts) };

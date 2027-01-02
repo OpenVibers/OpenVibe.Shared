@@ -6,7 +6,6 @@
 const WHAT = ['email', 'ip', 'phone', 'card', 'key'];
 
 const KEY = new RegExp([
-    '-----BEGIN (?:[A-Z]{1,12} )?PRIVATE KEY-----[\\s\\S]{0,12000}?-----END (?:[A-Z]{1,12} )?PRIVATE KEY-----',
     '\\bAKIA[0-9A-Z]{16}\\b',
     '\\bgh[pousr]_[A-Za-z0-9]{36,80}\\b',
     '\\bgithub_pat_[A-Za-z0-9_]{22,120}\\b',
@@ -20,7 +19,23 @@ const KEY = new RegExp([
 ].join('|'), 'g');
 // password=…, "api_key": "…": only the value (group 1) is the finding.
 const NAMED = /\b(?:api[_-]?key|apikey|secret|token|passw(?:or)?d|client[_-]?secret|access[_-]?key)["']?\s{0,3}[:=]\s{0,3}["']?([^\s"',;]{8,200})/gid;
+// A private key from its BEGIN line to its END line, at most 12,000 characters; one cut short is covered to where the text ends.
+const PEM = /-----BEGIN (?:[A-Z]{1,12} )?PRIVATE KEY-----/g;
+function* pems(s) {
+    PEM.lastIndex = 0;
+    let m, end = -2;
+    while ((m = PEM.exec(s))) {
+        const from = m.index + m[0].length;
+        if (end !== -1 && end < from) end = s.indexOf('-----END ', from);
+        const close = end < 0 ? -1 : s.indexOf('-----', end + 9);
+        const last = end >= 0 && close >= 0 && close - end < 60 && close + 5 - m.index <= 12100 ? close + 5 : -1;
+        if (last < 0) continue;
+        yield [m.index, last];
+        PEM.lastIndex = last;
+    }
+}
 const PATTERNS = [
+    { what: 'key', each: pems },
     { what: 'key', re: KEY },
     { what: 'key', re: NAMED, group: 1 },
     { what: 'email', each: emails },
@@ -115,21 +130,27 @@ function* ip6(s) {
         at = s.indexOf(':', b);
     }
 }
-// E-mail addresses found from each @ outwards: linear on any input.
+// E-mail addresses found from each @ outwards, also where the @ is written as %40 (a link), &#64; (HTML) or \\u0040 (JSON):
+// linear on any input.
 const LOCAL = /[A-Za-z0-9._%+-]/;
 const DOMAIN = /[A-Za-z0-9-]{1,63}(?:\.[A-Za-z0-9-]{1,63}){0,8}\.[A-Za-z]{2,24}\b/y;
+const AT = /@|%40|&#0{0,4}64;|&#x0{0,4}40;|&commat;|\\u0040/gi;
 function* emails(s) {
-    let last = 0;
-    for (let at = s.indexOf('@'); at !== -1; at = s.indexOf('@', at + 1)) {
+    let last = 0, m;
+    AT.lastIndex = 0;
+    while ((m = AT.exec(s))) {
+        const at = m.index, next = at + m[0].length;
         let a = at;
         while (a > Math.max(last, at - 64) && LOCAL.test(s[a - 1])) a--;
-        if (a === at) continue;
-        DOMAIN.lastIndex = at + 1;
-        const m = DOMAIN.exec(s);
-        if (!m) continue;
+        // the letters of an escape (\\n, \\u00e4) belong to the text around the address, not to it
+        if (a > 0 && s[a - 1] === '\\') a += /^u[0-9a-f]{4}/i.test(s.slice(a, a + 5)) ? 5 : 1;
+        if (a >= at) continue;
+        DOMAIN.lastIndex = next;
+        const d = DOMAIN.exec(s);
+        if (!d) continue;
         last = DOMAIN.lastIndex;
         yield [a, last];
-        at = last - 1;
+        AT.lastIndex = last;
     }
 }
 // Sorted, non-overlapping [start, end] pairs: does one overlap [start, end)?
@@ -186,7 +207,9 @@ function inText(text, late) {
 // The covered look of one value: a•••@g•••.com, 203.0.•.•, •••• •••• •••• 4242, +•• ••• ••• ••12, ghp_•••.
 function mask(what, v) {
     if (what === 'email') {
-        const [local, domain] = [v.slice(0, v.lastIndexOf('@')), v.slice(v.lastIndexOf('@') + 1)];
+        AT.lastIndex = 0;
+        const at = AT.exec(v);
+        const [local, domain] = [v.slice(0, at.index), v.slice(at.index + at[0].length)];
         const tld = domain.slice(domain.lastIndexOf('.'));
         return `${local[0]}•••@${domain[0]}•••${tld}`;
     }

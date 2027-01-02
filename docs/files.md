@@ -35,6 +35,14 @@ reader loads only when `read` or `cover` is first called. The reader lives in `f
   with the column (`"email"`, `"People: mail"`), the lines (`"L12-40"`) or the JSON path (`"/users/*/email"`) they stand
   in. No value goes into the findings, a problem, a log or an error.
 
+## A file somebody sent
+
+`await readSafe(bytes, opts)` and `await coverSafe(bytes, opts)` are the same two in a worker thread with a hard stop
+(8 seconds, `stopAfterMs` lowers it; 512 MB; two files at once in a process, the others wait). A service uses these for
+every file a person sends: whatever is in it, the other requests go on. `readSafe` always answers with a model; a copy
+`coverSafe` could not finish is `null`, never half covered. `test/files-hostile.test.js` holds files made to be slow: a
+new kind adds its own.
+
 ## Kinds
 
 | Kind | Reads | The model's part | Facts |

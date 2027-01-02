@@ -47,7 +47,7 @@ function cut(v, depth, items, chars) {
         if (!x || typeof x !== 'object') { kept++; return typeof x === 'string' ? clip(x, chars) : x; }
         if (d >= depth) return '…';
         if (Array.isArray(x)) { const out = x.slice(0, items).map((y) => walk(y, d + 1)); if (x.length > items) out.push(`… ${num(x.length - items)} more`); return out; }
-        const out = {};
+        const out = Object.create(null);   // a member called __proto__ is a member like any other
         const ks = Object.keys(x);
         for (const k of ks.slice(0, items)) out[k] = walk(x[k], d + 1);
         if (ks.length > items) out['…'] = `${num(ks.length - items)} more`;
@@ -70,7 +70,7 @@ function shape(v, L, late) {
 
 function fromXml(src, L, late) {
     const state = {};
-    const root = {};
+    const root = Object.create(null);
     const stack = [{ node: root, name: null }];
     let skipped = 0, n = 0;
     const put = (obj, key, val) => { if (!(key in obj)) obj[key] = val; else if (Array.isArray(obj[key]) && obj[key].__many) obj[key].push(val); else { const a = [obj[key], val]; Object.defineProperty(a, '__many', { value: true }); obj[key] = a; } };
@@ -79,7 +79,7 @@ function fromXml(src, L, late) {
         const top = stack[stack.length - 1];
         if (t.open !== undefined) {
             if (stack.length > L.depth) { skipped++; if (!t.self) stack.push({ node: null, name: t.open }); continue; }
-            const el = {};
+            const el = Object.create(null);
             for (const [k, v] of Object.entries(t.attrs)) el[`@${k}`] = v;
             if (top.node) put(top.node, t.open, el);
             if (!t.self) stack.push({ node: el, name: t.open, parent: top.node });
@@ -135,7 +135,7 @@ module.exports = {
             cut: s.kept < s.m.values ? { shown: s.kept, total: s.m.values, of: 'values' } : null,
             findings: findings.inText(t, ctx.late),
             facts: [{ label: 'Format', value: 'XML' }, { label: 'Depth', value: num(s.m.depth) }, { label: 'Keys', value: num(s.m.keys) }, { label: 'Size', value: size(p.size) }],
-            text: clip(t.replace(/<[^>]{0,2000}>/g, ' ').replace(/\s+/g, ' ').trim(), L.text),
+            text: clip(t.slice(0, 256 * 1024).replace(/<[^<>]{0,2000}>/g, ' ').replace(/\s+/g, ' ').trim(), L.text),
             problem: [entities ? 'This file declares its own entities; they were not expanded.' : null, x.skipped ? `Parts deeper than ${L.depth} levels are not shown.` : null].filter(Boolean).join(' ') || null };
     },
 };

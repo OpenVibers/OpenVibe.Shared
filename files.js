@@ -12,6 +12,7 @@
 // The same subpath reads files a person attached (files/, docs/files.md), loaded only when first used:
 //   const model = require('openvibe-shared/files').read(bytes, { name: 'report.csv' });   // file-view@1
 //   const copy = require('openvibe-shared/files').cover(bytes, { name: 'report.csv' });   // personal data covered
+//   await require('openvibe-shared/files').readSafe(bytes, { name });   // the same in a thread with a hard stop: for a file somebody sent
 // ═══════════════════════════════════════════════════════════════
 
 const path = require('path');
@@ -312,6 +313,8 @@ const reader = () => require('./files/index.js');
 module.exports = {
     read: (bytes, opts) => reader().read(bytes, opts),
     cover: (bytes, opts) => reader().cover(bytes, opts),
+    readSafe: (bytes, opts) => reader().readSafe(bytes, opts),
+    coverSafe: (bytes, opts) => reader().coverSafe(bytes, opts),
     dir: __dirname,
     BROWSER,
     STYLES,

@@ -10,12 +10,28 @@ function unescape(s) {
         return n > 0 && n <= 0x10ffff && !(n >= 0xd800 && n <= 0xdfff) ? String.fromCodePoint(n) : '';
     });
 }
-const ATTR = /([^\s=/>]+)\s*=\s*("([^"]*)"|'([^']*)')/g;
+// name="value" pairs, read once from left to right: a tag of any length costs its length, never its square.
+const END = /[\s=/>]/, SPACE = /\s/;
 function attrs(s) {
-    const out = {};
-    ATTR.lastIndex = 0;
-    let m;
-    while ((m = ATTR.exec(s))) out[m[1]] = unescape(m[3] !== undefined ? m[3] : m[4]);
+    const out = Object.create(null);
+    const n = s.length;
+    let i = 0;
+    while (i < n) {
+        while (i < n && END.test(s[i])) i++;
+        const from = i;
+        while (i < n && !END.test(s[i])) i++;
+        const name = s.slice(from, i);
+        while (i < n && SPACE.test(s[i])) i++;
+        if (!name || s[i] !== '=') continue;
+        i++;
+        while (i < n && SPACE.test(s[i])) i++;
+        const q = s[i];
+        if (q !== '"' && q !== "'") continue;
+        const end = s.indexOf(q, i + 1);
+        if (end < 0) break;
+        out[name] = unescape(s.slice(i + 1, end));
+        i = end + 1;
+    }
     return out;
 }
 // Yields { open: name, attrs, self } | { close: name } | { text }. `doctype` is set on the state when one was stepped over.
