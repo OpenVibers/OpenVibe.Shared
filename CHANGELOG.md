@@ -1,5 +1,11 @@
 # Changelog
 
+## 4.607.0 — 2027-01-02
+
+- Restore unread rows if Clear all is refused (#1584)
+- Keep Vibe attachment tools inside their row with a mouse (#1570)
+- Swap thread examples without blanking the placeholder (#1588)
+
 ## 4.606.0 — 2027-01-02
 
 - Wake idle marks for their brief seasonal flourish (#1576)
