@@ -555,7 +555,7 @@
         if (ed.outline) { shut(ed); return; }
         if (ed.bar) ed.bar.hidden = true;
         const L = ed.text.split('\n'), list = [];
-        Array.prototype.forEach.call(ed.surf.children, (l, i) => { const m = /\bovw-h([1-6])\b/.exec(l.className); if (m) list.push([+m[1], i, L[i].replace(/^#+\s+/, '').replace(/[*_~=`]+|\]\([^)]*\)|\[/g, '').trim() || 'A heading with no words']); });
+        Array.prototype.forEach.call(ed.surf.children, (l, i) => { const m = /\bovwr-h([1-6])\b/.exec(l.className); if (m) list.push([+m[1], i, L[i].replace(/^#+\s+/, '').replace(/[*_~=`]+|\]\([^)]*\)|\[/g, '').trim() || 'A heading with no words']); });
         const o = ed.outline = Object.assign(doc.createElement('div'), { className: 'ovwr-menu ovwr-outline' });
         o.setAttribute('role', 'dialog'); o.setAttribute('aria-label', 'Outline');
         o.innerHTML = list.length ? list.map(([lv, i, w]) => `<button type="button" class="ovwr-opt ovwr-oh is-l${lv}" data-line="${i}"><span class="ovwr-ot">${esc(w)}</span></button>`).join('')

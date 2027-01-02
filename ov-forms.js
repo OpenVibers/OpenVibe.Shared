@@ -59,7 +59,7 @@
     const me = doc.currentScript || doc.querySelector('script[src*="ov-forms.js"]');
     const mySrc = me && me.src ? me.src : '/shared/ov-forms.js';
     // The kinds loaded from beside this file, by their content (scripts/sibling-revs.js writes the table at a release).
-    const KIT_REV = { 'ov-date.js': '8cfd97263535', 'ov-date.css': 'cc2c211008db', 'ov-fields.js': '812b99ee26a7', 'ov-fields.css': '26e14bfea44d', 'ov-kinds.js': 'a30a3ac0eecd', 'ov-kinds.css': 'a9fa9372105c', 'ov-code-edit.js': '7095f3723953', 'ov-write.js': '21aef8714cdc', 'ov-write.css': 'c8ca01d176f5' };
+    const KIT_REV = { 'ov-date.js': '8cfd97263535', 'ov-date.css': 'cc2c211008db', 'ov-fields.js': '812b99ee26a7', 'ov-fields.css': '26e14bfea44d', 'ov-kinds.js': 'a30a3ac0eecd', 'ov-kinds.css': 'a9fa9372105c', 'ov-code-edit.js': '7095f3723953', 'ov-write.js': '5ab8ab852af9', 'ov-write.css': 'f5b127842e48' };
     const beside = (name) => mySrc.replace(/ov-forms(?:\.[0-9a-f]{6,})?\.js(\?[^#]*)?(#.*)?$/, name + (KIT_REV[name] ? `?v=${KIT_REV[name]}` : ''));
     function stylesheet() {
         const have = doc.querySelector('link[rel="stylesheet"][href*="ov-forms.css"]');

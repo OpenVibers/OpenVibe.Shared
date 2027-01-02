@@ -132,15 +132,15 @@
 .ovwr-vnote:empty { display: none; }
 .ovwr-view.is-stale .ovwr-vnote { margin-bottom: 10px; }
 .ovwr-vbody > :first-child { margin-top: 0; }
-.ovwr-vbody :is(h1, h2, h3, h4) { margin: 1.1em 0 .4em; line-height: 1.3; letter-spacing: -.01em; }
+.ovwr-vbody h1, .ovwr-vbody h2, .ovwr-vbody h3, .ovwr-vbody h4 { margin: 1.1em 0 .4em; line-height: 1.3; letter-spacing: -.01em; }
 .ovwr-vbody h1 { font-size: 1.85em; } .ovwr-vbody h2 { font-size: 1.45em; } .ovwr-vbody h3 { font-size: 1.2em; }
-.ovwr-vbody :is(p, ul, ol, blockquote, pre, table, figure) { margin: 0 0 .9em; }
-.ovwr-vbody :is(img, video, iframe) { max-width: 100%; height: auto; border-radius: 10px; }
+.ovwr-vbody p, .ovwr-vbody ul, .ovwr-vbody ol, .ovwr-vbody blockquote, .ovwr-vbody pre, .ovwr-vbody table, .ovwr-vbody figure { margin: 0 0 .9em; }
+.ovwr-vbody img, .ovwr-vbody video, .ovwr-vbody iframe { max-width: 100%; height: auto; border-radius: 10px; }
 .ovwr-vbody a { color: var(--ovwr-link); }
 .ovwr-vbody blockquote { padding-left: 14px; border-left: 3px solid color-mix(in srgb, var(--ovwr-accent) 55%, transparent); color: var(--text-secondary, inherit); }
 .ovwr-vbody pre { overflow-x: auto; }
 .ovwr-vbody table { display: block; max-width: 100%; overflow-x: auto; border-collapse: collapse; }
-.ovwr-vbody :is(th, td) { padding: 4px 10px; border: 1px solid var(--ovwr-line); }
+.ovwr-vbody th, .ovwr-vbody td { padding: 4px 10px; border: 1px solid var(--ovwr-line); }
 .ovwr-view[aria-busy="true"] { background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--ovwr-accent) 60%, transparent), transparent) 0 0 / 40% 2px no-repeat; animation: ovwr-busy 1.1s linear infinite; }
 @keyframes ovwr-busy { from { background-position: -40% 0; } to { background-position: 140% 0; } }
 
@@ -204,5 +204,5 @@ html.ovwr-lock { overflow: hidden; }
 @keyframes ovwr-in { from { opacity: 0; transform: translateY(4px); } }
 @media (pointer: coarse) { .ovwr-btn { width: 44px; height: 44px; } .ovwr-opt { min-height: 52px; } .ovwr-mode { min-height: 44px; } .ovwr-findbar { --ovwr-b: 44px; } .ovwr-in { font-size: 16px; } .ovwr-findbar .ovwr-txt { padding: 0; } .ovwr-oh { min-height: 48px; } .ovwr-head { padding-block: 2px; } }
 @media (max-width: 600px) { .ovwr-surf { padding: 12px 14px 14px; font-size: 16px; } .ovwr.is-empty .ovwr-surf[data-ph]::before { top: 12px; left: 14px; } .ovwr .ovwr-fence.ovcd-in { font-size: 13.5px; padding-inline: 12px; } }
-html[data-ov-motion="off"] :is(.ovwr, .ovwr-bar, .ovwr-menu, .ovwr-btn, .ovwr-mode, .ovwr-a.is-up, .ovwr-view), html[data-ov-motion="off"] .ovwr-task::before { transition: none; animation: none; }
+html[data-ov-motion="off"] .ovwr, html[data-ov-motion="off"] .ovwr-bar, html[data-ov-motion="off"] .ovwr-menu, html[data-ov-motion="off"] .ovwr-btn, html[data-ov-motion="off"] .ovwr-mode, html[data-ov-motion="off"] .ovwr-a.is-up, html[data-ov-motion="off"] .ovwr-view, html[data-ov-motion="off"] .ovwr-task::before { transition: none; animation: none; }
 html[data-ov-motion="reduced"] .ovwr-view[aria-busy="true"] { animation-duration: 3s; }
