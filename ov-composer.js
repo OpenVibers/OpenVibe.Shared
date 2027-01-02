@@ -1348,14 +1348,8 @@
                     // 4.286.0: one turn of words at a time: while the shared suggestion line owns the box, it turns, not these.
                     if (text.hasAttribute('data-ovt-on')) return;
                     k = (k + 1) % ex.length;
-                    text.classList.add('ovc-ph-swap');
-                    setTimeout(() => {
-                        text.classList.remove('ovc-ph-swap');
-                        // The turn was decided a beat ago: if the person arrived meanwhile, their box is theirs.
-                        if (motion() === 'off' || text.value || document.activeElement === text || !form.isConnected) return;
-                        text.placeholder = String(ex[k]).slice(0, 80);
-                        text.classList.add('ovc-ph-in'); setTimeout(() => text.classList.remove('ovc-ph-in'), 420);
-                    }, motion() === 'reduced' ? 120 : 260);
+                    // Replace the example outright, as the search box does; no blank interval or late timer.
+                    text.placeholder = String(ex[k]).slice(0, 80);
                 }, motion() === 'reduced' ? 8000 : 4200);
             }
         }

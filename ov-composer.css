@@ -474,7 +474,7 @@ html[data-ov-motion=off] .ovc-tools-switch, html[data-ov-motion=off] .ovc-tools-
 @media (max-width: 480px) { .ovc-v2.ovt-composer { padding: 12px 12px 8px; } .ovc-v2 .ovt-send { padding: 0 16px; } }
 html[data-ov-motion=off] .ovc-emoji { animation: none; }
 
-/* 4.223.0: the + sheet, the mic first, the examples' fade, the round send. */
+/* 4.223.0: the + sheet, the mic first, the round send. */
 .ovc-v2, form.ovc[data-ovc-contain] { container: ovc / inline-size; }
 .ovc-more[aria-expanded="true"] { background: color-mix(in srgb, var(--ovt-accent, var(--accent, #3b82f6)) 18%, transparent); }
 /* 4.242.0, the + (plan §Z.1.6): a bold rounded plus in a lit disc; arms reach and petals peek under the pointer; it
@@ -611,11 +611,6 @@ html[data-ov-motion=off] :is(.ovc-add-tile),html[data-ov-motion=off] :is(.ovc-ad
 html[data-ov-motion=reduced] .ovc-tray { animation-name: ovc-fade-calm; }
 @keyframes ovc-fade-calm { from { opacity: 0; } }
 html[data-ov-motion=off] .ovc-tray { animation: none; transition: none; }
-.ovc textarea::placeholder, .ovt-composer textarea::placeholder { transition: opacity .25s ease; }
-.ovc textarea.ovc-ph-swap::placeholder, .ovt-composer textarea.ovc-ph-swap::placeholder { opacity: 0; }
-/* 4.249.0: a new example rises into place. */
-.ovc textarea.ovc-ph-in::placeholder, .ovt-composer textarea.ovc-ph-in::placeholder { animation: ovc-ph-rise .38s cubic-bezier(.2, .8, .2, 1); }
-@keyframes ovc-ph-rise { from { opacity: 0; transform: translateY(6px); filter: blur(2px); } }
 html[data-ov-motion=off] .ovt-composer textarea::placeholder { animation: none; transition: none; }
 /* 4.249.0 (the owner: "the inner text field doesn't need to be highlighted … the double outlines"): the box takes the
    focus ring; the words inside it never draw their own (ov-forms gives every textarea one). */
