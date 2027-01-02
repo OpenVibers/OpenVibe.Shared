@@ -18,7 +18,8 @@
  *   OVDevblog.CSS                                                 the styles (devblog.css is the same text)
  *
  * post: { title, url, summary?, date?, site?, category?: { name, url? }, image?, art?: { style?, hue?, kicker?, scene?, words? },
- *         author?: { name, avatar?, url? } }
+ *         author?: { name, avatar?, url? }, image_at?, image_fit? }
+ * image_at: what stays visible where the picture is cropped ('left bottom', '30% 80%'); image_fit 'whole' shows all of it.
  * section: { heading, html, author?, image?, id? }   (html is the site's own rendered, trusted body)
  *
  * The art needs no picture and no image model: the title is drawn in the brand face (OV Brand, which every page with
@@ -186,7 +187,9 @@
         const u = safeUrl(a.url);
         return u ? `<a class="ovdb-author" href="${esc(u)}">${face}<span>${esc(a.name)}</span></a>` : `<span class="ovdb-author">${face}<span>${esc(a.name)}</span></span>`;
     }
-    const vars = (post, extra) => `--ovdb-h:${hueOf(post)};${extra || ''}`;
+    const AT = /^(?:left|center|right|top|bottom)(?: (?:left|center|right|top|bottom))?$|^(?:100|\d{1,2})%(?: (?:100|\d{1,2})%)?$/;
+    const frameOf = (post) => (AT.test(post.image_at || '') ? `--ovdb-at:${post.image_at};` : '') + (post.image_fit === 'whole' ? '--ovdb-fit:contain;' : '');
+    const vars = (post, extra) => `--ovdb-h:${hueOf(post)};${frameOf(post)}${extra || ''}`;
     // The soft backdrop. A picture on OpenVibe.Media comes 64 px wide: under 1 KB where the cover is 150 KB or more, for something
     // nobody sees sharp (2027-01-01). Shown this large it is soft by itself, and a smaller blur takes the last edges off.
     const bgOf = (u) => {
@@ -351,7 +354,7 @@ a.ovdb-tag:hover{background:hsl(var(--ovdb-th) 85% 22%)}
 .ovdb-card:hover .ovdb-card-art{transform:scale(1.045)}
 .has-cover>.ovdb-hero-bg{background:linear-gradient(rgb(10 12 16 / .28),rgb(10 12 16 / .7)),var(--ovdb-bg) center/cover no-repeat;filter:var(--ovdb-soft,blur(26px)) saturate(1.35)}
 .ovdb-cover{display:block;width:min(100%,920px);aspect-ratio:16/9;margin:4px auto 0;border-radius:14px;overflow:hidden;background:#0c0e12;box-shadow:0 30px 60px -24px rgb(0 0 0 / .8),0 0 0 1px rgb(255 255 255 / .09);animation:ovdb-in .8s .08s cubic-bezier(.2,.8,.2,1) both}
-.ovdb-cover img{display:block;width:100%;height:100%;object-fit:cover}
+.ovdb-cover img{display:block;width:100%;height:100%;object-fit:var(--ovdb-fit,cover);object-position:var(--ovdb-at,50% 50%)}
 .ovdb-cover-link{display:block;width:100%;border-radius:14px;outline-offset:4px}
 .has-cover .ovdb-head-art,.has-cover .ovdb-hero-art{width:min(100%,700px)}
 .ovdb-card-art.is-cover{padding:0;background:#0c0e12}
@@ -360,7 +363,7 @@ a.ovdb-tag:hover{background:hsl(var(--ovdb-th) 85% 22%)}
 .ovdb-card-art.is-hand{padding:12px 14px 0;background:radial-gradient(70% 60% at 55% 12%,hsl(var(--ovdb-h) 60% 20%),transparent),repeating-linear-gradient(-45deg,#0d0d10 0 14px,#111116 14px 16px)}
 .ovdb-card-art.is-hand .ovth{height:100%;overflow:hidden}
 .ovdb-grid:has(.is-hand) .ovdb-card-art{aspect-ratio:4/3}
-.ovdb-card-art.is-cover img{display:block;width:100%;height:100%;object-fit:cover}
+.ovdb-card-art.is-cover img{display:block;width:100%;height:100%;object-fit:var(--ovdb-fit,cover);object-position:var(--ovdb-at,50% 50%)}
 .ovdb-card-meta{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:4px 0 0}
 .ovdb-card-t{margin:0;color:var(--text-primary,var(--ovdb-ink));font:900 clamp(20px,2.4vw,26px)/1.15 var(--ovdb-face);letter-spacing:.01em;text-transform:uppercase;text-wrap:balance}
 .ovdb-card-t a{color:inherit;text-decoration:none}
