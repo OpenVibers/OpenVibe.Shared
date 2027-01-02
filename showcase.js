@@ -722,15 +722,18 @@ function appRow({ service, frame, extras = [], order = [] } = {}) {
     const ordered = spaceAccents(apps.filter((app) => !tailIds.has(app.id)), apps.filter((app) => tailIds.has(app.id)));
     const byId = new Map(ordered.map((app) => [app.id, app]));
     const sequence = [...new Set([...order, ...byId.keys()])].map((id) => byId.get(id)).filter(Boolean);
-    const tile = (app) => `<a class="ov-row-app" href="${esc(app.href || app.url)}" draggable="false" data-desc="${esc(app.pitch)}" style="--row-color:${app.color};--row-ink:${app.ink}"><span class="ov-row-tile" aria-hidden="true"><span class="ov-row-mark">${app.glyphHtml}</span></span><span class="ov-row-name">${esc(app.short)}</span></a>`;
+    // 15 apps or more fill both sides of the first one (on a row up to 1488 px wide), so ov-app-row.css draws the row's first
+    // pose before the script (data-pose): the first app in the middle, lit by its own colour, and the last 7 on its left, each
+    // marked with its place (data-left="1" is next to the first). The marks, not :nth-last-child, place them: a browser can draw
+    // a frame before the row has all its links (01-01), and what is last then is not what is last at the end.
+    const pose = sequence.length >= 15 ? ' data-pose' : '';
+    const left = (i) => (pose && i >= sequence.length - 7 ? ` data-left="${sequence.length - i}"` : '');
+    const tile = (app, i) => `<a class="ov-row-app" href="${esc(app.href || app.url)}" draggable="false" data-desc="${esc(app.pitch)}"${left(i)} style="--row-color:${app.color};--row-ink:${app.ink}"><span class="ov-row-tile" aria-hidden="true"><span class="ov-row-mark">${app.glyphHtml}</span></span><span class="ov-row-name">${esc(app.short)}</span></a>`;
     const caption = (app, current) => `<span class="ov-row-copy"${current ? ' data-current' : ' aria-hidden="true"'}><b aria-hidden="true">${esc(app?.short || '')}</b><span>${esc(app?.pitch || '')}</span></span>`;
     // Shown once the script runs: without it the row is a plain scroller and its links need no buttons.
     const button = (act, label, glyph) => `<button type="button" class="ov-row-button" data-row="${act}" aria-label="${label}">${glyph}</button>`;
     const controls = `<div class="ov-row-controls">${button('back', 'Previous app', glyphs.svg('arrow-left'))}`
         + `${button('next', 'Next app', glyphs.svg('arrow-right'))}${button('pause', 'Pause the apps', glyphs.svg('pause') + glyphs.svg('play'))}</div>`;
-    // 15 apps or more fill both sides of the first one (on a row up to 1488 px wide), so ov-app-row.css draws the row's first
-    // pose before the script (data-pose): the first app in the middle, lit by its own colour.
-    const pose = sequence.length >= 15 ? ' data-pose' : '';
     const glow = sequence[0] ? ` style="--row-color:${sequence[0].color}"` : '';
     return `<nav class="ov-app-row" aria-label="OpenVibe apps"${pose} style="--row-light:${light};--row-deep:${deep}"><div class="ov-row-halo" aria-hidden="true"${glow}></div><div class="ov-row-halo" aria-hidden="true"></div><div class="ov-row-view"><div class="ov-row-track">${sequence.map(tile).join('')}</div></div><p class="ov-row-description">${caption(sequence[0], true)}${caption(null, false)}</p>${controls}</nav>`;
 }
