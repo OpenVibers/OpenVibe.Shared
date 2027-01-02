@@ -1369,6 +1369,30 @@ OVAudio.create({ src: URL.createObjectURL(file), measure: file });   // a file j
 - Only an http(s), `blob:` or same-site path plays. Any other source keeps the words and says the recording is not
   available.
 
+### Files (`ov-files.js`)
+
+Every file anywhere on OpenVibe is drawn the same way: a `file-view@1` model (the reader's output, ask 166) becomes a
+chip, a line, a card or the whole view. The same `draw()` runs on a server and in a page, so the markup is complete
+without script; `ov-files.js` in the page adds sort, search, column menus (press a bar or a top value to filter), copy
+as Markdown or CSV, folds and search in trees, log levels, wrapping, subtitle lines that play from there, and a full size
+view (Esc, a press outside or Back closes it). Link `ov-files.css` beside it.
+
+```js
+const OVFiles = require('openvibe-shared/ov-files');          // in a page: /shared/ov-files.js → window.OVFiles
+const html = OVFiles.draw(model, { size: 'card', href: '/f/med_1', view: '/view/med_1', at: 'R12',
+    where: 'status=affected', sort: '-amount', columns: 'name,status', rows: 10,
+    markdown: require('openvibe-sdk/markdown').renderMarkdown, actions: openWith });
+OVFiles.enhance(root);                                          // markup added after the page loaded
+```
+
+- Sizes: `chip` (in a sentence), `line` (a shelf), `card` (default; the useful part, about 320 px), `open`.
+- Each row and line has an address, `#<anchor>:R12` / `#<anchor>:L40-52`; opening it lights the place. `at` lights
+  it in the markup itself.
+- Markdown goes only through the renderer given as `markdown`; without one the source is shown as text.
+- Cells that start with `=`, `+`, `-` or `@` are shown as they are and copied with a leading quote (a plain number
+  stays a number). Links and pictures must be https or a path on the site. A PDF's frame is made only on a press.
+- The demo of every kind: `docs/files-demo.html` (made by `node scripts/build-files-demo.js`).
+
 ## Development
 
 ```bash

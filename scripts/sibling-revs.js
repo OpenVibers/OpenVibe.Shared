@@ -161,6 +161,8 @@ const OWN = { 'player.js': { name: 'CREDENTIALS_REV', files: ['credentials.js'] 
     'web-runtime.js': { name: 'CSS_REV', files: ['web-runtime.css'] },
     'ov-captions.js': { name: 'CSS_REV', files: ['ov-captions.css'] },
     'ov-audio.js': { name: 'CSS_REV', files: ['ov-audio.css'] },
+    // ask 166: the files view's look, and the one sound player and video player it hands a file's sound and picture to.
+    'ov-files.js': { name: 'SIBLING_REV', files: ['ov-files.css', 'ov-audio.js', 'player.js', 'player.css'] },
     'ov-timeline.js': { name: 'CSS_REV', files: ['ov-timeline.css'] },
     // plan-one-player: the parts OVPlayer.create loads beside itself, only those its preset needs.
     'ov-player-core.js': { name: 'PARTS_REV', files: ['player.js', 'player.css', 'player-prefs.js', 'ov-captions.js', 'ov-timeline.js', 'ov-seek-preview.js', 'ov-float.js', 'ov-player-canvas.js', 'ov-player-row.css', 'ov-player-row.js'] },
