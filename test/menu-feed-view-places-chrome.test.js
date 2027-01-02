@@ -118,6 +118,11 @@ const places = `[...document.querySelectorAll('.ovs.is-open .ovfd-list > [data-o
                 let rows = await p.evaluate(places);
                 assert.deepEqual(rows.map(r=>r.ref),['media:vod:sample-one','media:clip:sample-two','media:object:sample-three',null,'feed:group:sample-group'],'known counts use the Network item ref, not a child or unknown count');
                 assert.ok(await until(p,`!!window.OpenVibeViews && ${places}.filter(r=>r.text!==null).length===4`),'the shared count helper paints all known places');
+                // One look for every card's count (2027-01-01, the owner: "this view count style doesn't match"): the eye and the number in
+                // the row's own quiet colour. ov-small-actions.css puts a plate on .ov-view-count, and only some cards had it.
+                await p.evaluate(`new Promise(ok=>{const l=document.createElement('link');l.rel='stylesheet';l.href='/ov-small-actions.css';l.onload=()=>ok(true);l.onerror=()=>ok(false);document.head.append(l);})`);
+                const looks = await p.evaluate(`[...document.querySelectorAll('.ovs.is-open .ovfd-list .ovfd-view-place')].map(n=>{const g=getComputedStyle(n),q=getComputedStyle(n.parentElement);return [g.borderTopWidth,g.backgroundColor,g.paddingLeft,g.color===q.color,g.fontSize===q.fontSize].join(' ')})`);
+                assert.ok(looks.length >= 4); assert.deepEqual([...new Set(looks)],['0px rgba(0, 0, 0, 0) 0px true true'],'no plate, no line, the colour of its row');
                 // The existing Feed impression updates the known number (never a second tracker).
                 await p.evaluate(`document.querySelector('[data-ovfd-id="f:live:clip:sample-two"]').scrollIntoView({block:'center'}),true`);
                 assert.ok(await until(p,`${places}[1].n==='1' && ${places}[1].number==='1' && ${places}[1].text==='1'`),'known zero becomes one in the same count place');
