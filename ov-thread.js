@@ -515,7 +515,7 @@
                     if (b.__ovtStarter) return; b.__ovtStarter = true;
                     b.addEventListener('click', function () { if (!text) return; text.value = b.getAttribute('data-ovt-starter'); if (form.__ovc && form.__ovc.ctx) form.__ovc.ctx.set(text.value); grow(); syncSend(); text.focus(); });
                 });
-                // The examples: while the box is empty and not being typed in, its placeholder walks through them (a fade).
+                // The examples: swap words immediately while the box is empty and not being typed in.
                 if (text && text.getAttribute('data-ovt-examples') && !text.__ovtEx) {
                     text.__ovtEx = true;
                     var exI = 0;
@@ -524,8 +524,7 @@
                         var list; try { list = JSON.parse(text.getAttribute('data-ovt-examples') || '[]'); } catch (e) { list = []; }
                         if (!list.length || text.value || document.activeElement === text || document.hidden) return;
                         exI = (exI + 1) % list.length;
-                        text.classList.add('is-ph-out');
-                        setTimeout(function () { text.placeholder = list[exI]; text.classList.remove('is-ph-out'); }, 220);
+                        text.placeholder = list[exI];
                     }, 3600);
                 }
                 f.__ovtWired = true;

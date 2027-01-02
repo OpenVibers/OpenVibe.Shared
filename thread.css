@@ -300,10 +300,6 @@ html.ovt-sheet-open, html.ovt-sheet-open body { overflow: hidden; }
 @keyframes ovt-sheet-up { from { transform: translateY(100%); } }
 @keyframes ovt-fade { from { opacity: 0; } }
 
-/* The examples walk through the placeholder with a fade. */
-.ovt-composer textarea::placeholder { transition: opacity .22s ease; }
-.ovt-composer textarea.is-ph-out::placeholder { opacity: 0; }
-
 /* The keyboard (navbar.js sets html.ov-kb-open and --ov-kb): a start page folds what it marks data-ovt-fold, so the box
    and what you type stay on the screen above the keyboard. */
 :where([data-ovt-fold]) { transition: opacity .2s ease, max-height .28s cubic-bezier(.2, .9, .3, 1), margin .28s ease; max-height: 240px; }
