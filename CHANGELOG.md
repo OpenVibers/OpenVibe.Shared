@@ -1,5 +1,14 @@
 # Changelog
 
+## 4.606.0 — 2027-01-02
+
+- Wake idle marks for their brief seasonal flourish (#1576)
+- Keep author initials readable on every post hue (#1569)
+- Add the boarding pass scene to title-hand.js (#1579)
+- Give the Vibe header 44px touch targets (#1577)
+- Explain every folded-footer height guess next to its rules (#1571)
+- Swap composer examples without a blank frame (#1586)
+
 ## 4.605.0 — 2027-01-02
 
 - Retire the old row when replacing a single picked file (#1565)
