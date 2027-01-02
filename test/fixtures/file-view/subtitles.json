@@ -1,0 +1,40 @@
+{
+  "v": 1,
+  "reader": 1,
+  "kind": "subtitles",
+  "id": "med_sample_subtitles",
+  "name": "talk.srt",
+  "mime": "application/x-subrip",
+  "bytes": 105,
+  "title": null,
+  "facts": [
+    {
+      "label": "Lines",
+      "value": "2"
+    },
+    {
+      "label": "Until",
+      "value": "00:00:06"
+    },
+    {
+      "label": "Format",
+      "value": "SRT"
+    }
+  ],
+  "text": "Hello and welcome.\nToday: files.",
+  "cut": null,
+  "findings": [],
+  "problem": null,
+  "subtitles": {
+    "lines": [
+      {
+        "at": "00:00:01.000",
+        "text": "Hello and welcome."
+      },
+      {
+        "at": "00:00:04.000",
+        "text": "Today: files."
+      }
+    ]
+  }
+}

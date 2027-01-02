@@ -1,0 +1,36 @@
+{
+  "v": 1,
+  "reader": 1,
+  "kind": "image",
+  "id": "med_sample_image",
+  "name": "shot.png",
+  "mime": "image/png",
+  "bytes": 45,
+  "title": null,
+  "facts": [
+    {
+      "label": "Format",
+      "value": "PNG"
+    },
+    {
+      "label": "Size",
+      "value": "800 × 600"
+    },
+    {
+      "label": "File",
+      "value": "45 bytes"
+    }
+  ],
+  "text": "Picture: PNG, 800 × 600.",
+  "cut": null,
+  "findings": [],
+  "problem": null,
+  "media": {
+    "url": null,
+    "poster": null,
+    "width": 800,
+    "height": 600,
+    "seconds": null,
+    "playable": true
+  }
+}

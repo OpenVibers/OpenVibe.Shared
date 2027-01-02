@@ -8,6 +8,10 @@
 //   const shared = require('openvibe-shared/files');
 //   app.get('/shared/:file', (req, res, next) => shared.isBrowserFile(req.params.file)
 //       ? res.sendFile(shared.path(req.params.file)) : next());
+//
+// The same subpath reads files a person attached (files/, docs/files.md), loaded only when first used:
+//   const model = require('openvibe-shared/files').read(bytes, { name: 'report.csv' });   // file-view@1
+//   const copy = require('openvibe-shared/files').cover(bytes, { name: 'report.csv' });   // personal data covered
 // ═══════════════════════════════════════════════════════════════
 
 const path = require('path');
@@ -304,7 +308,10 @@ const IMAGES = Object.freeze([
 ]);
 const served = (name) => BROWSER.includes(String(name)) || STYLES.includes(String(name)) || FONTS.includes(String(name)) || IMAGES.includes(String(name));
 
+const reader = () => require('./files/index.js');
 module.exports = {
+    read: (bytes, opts) => reader().read(bytes, opts),
+    cover: (bytes, opts) => reader().cover(bytes, opts),
     dir: __dirname,
     BROWSER,
     STYLES,

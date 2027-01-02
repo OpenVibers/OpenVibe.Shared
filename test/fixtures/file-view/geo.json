@@ -1,0 +1,41 @@
+{
+  "v": 1,
+  "reader": 1,
+  "kind": "geo",
+  "id": "med_sample_geo",
+  "name": "stops.geojson",
+  "mime": "application/geo+json",
+  "bytes": 266,
+  "title": null,
+  "facts": [
+    {
+      "label": "Features",
+      "value": "2"
+    },
+    {
+      "label": "Points",
+      "value": "3"
+    },
+    {
+      "label": "Shapes",
+      "value": "1 LineString, 1 Point"
+    },
+    {
+      "label": "Area",
+      "value": "13.3, 52.5, 13.5, 52.6"
+    }
+  ],
+  "text": "Map data: 2 features, 3 points (1 LineString, 1 Point).",
+  "cut": null,
+  "findings": [],
+  "problem": null,
+  "geo": {
+    "points": 3,
+    "bounds": [
+      13.3,
+      52.5,
+      13.5,
+      52.6
+    ]
+  }
+}
