@@ -21,6 +21,8 @@
  *     data-ov-select="bare"   no box of its own and no chevron: a select inside a chip or a toolbar keeps that look,
  *                             and only its list is OpenVibe's (4.109.1)
  *
+ * A number field (2027-01-02) has our − and + in the field's own ground: press, hold, tap, Page Up and Down; docs/forms.md.
+ *
  *   OVForms.enhance(root)     every select under root (the navbar calls it once the page settles, and for new markup)
  *   OVForms.refresh(select)   read the select again (its options changed in a way the page did not announce)
  *   OVForms.open(select)      open its list
@@ -439,7 +441,7 @@
     doc.addEventListener('scroll', (e) => { if (open && !open.sheet && !(open.wrap && open.wrap.contains(e.target))) place(open); }, true);
 
     const COLOUR_INPUT = 'input[type="color"]:not([data-ovcp-attached], [data-ov-native], [data-ov-native] *)';
-    const FORM_DESCENDANTS = `select, input[type="range"], ${COLOUR_INPUT}`;
+    const FORM_DESCENDANTS = `select, input[type="range"], input[type="number"], ${COLOUR_INPUT}`;
     function enhance(scope) {
         const base = scope && scope.querySelectorAll ? scope : doc;
         if (base.tagName === 'SELECT') { enhanceOne(base); return; }
@@ -448,12 +450,29 @@
         const measured = todo.map(measure);
         todo.forEach((s, i) => enhanceOne(s, measured[i]));
         Array.prototype.forEach.call(base.querySelectorAll('input[type="range"]'), fill);
+        if (doc.documentElement.getAttribute('data-ov-forms') !== 'off') { numbersIn(base); squares(base); }
         // The navbar owns the separate picker script and stylesheet. Opt-outs alone must not load either one.
         if (doc.documentElement.getAttribute('data-ov-forms') !== 'off'
             && ((base.matches && base.matches(COLOUR_INPUT)) || base.querySelector(COLOUR_INPUT))) {
             if (root.OpenVibeColorPicker) root.OpenVibeColorPicker.init(base);
             else if (root.OpenVibeNavbar && typeof root.OpenVibeNavbar.loadColourPicker === 'function') root.OpenVibeNavbar.loadColourPicker();
         }
+    }
+    /** A page's rule for every input (width: 100%, a height) stretches a box or a ring out of its square: it is told to keep
+     *  it. One with a track's shape (44 by 26, a switch a page drew itself and did not name) is named a switch, and gets its
+     *  thumb. One a page hides on purpose (a clear one over a card, one off the page) is left as it is. */
+    const seenBoxes = new WeakSet();
+    function squares(base) {
+        const bad = [];
+        for (const n of base.querySelectorAll('input[type="checkbox"]:not([role="switch"]), input[type="radio"]')) {
+            if (seenBoxes.has(n)) continue;
+            const w = n.offsetWidth, h = n.offsetHeight;
+            if (!w && !h) continue;   // not drawn yet: looked at again with the next markup
+            seenBoxes.add(n);
+            if (Math.abs(w - h) > 1 || w > 34) bad.push([n, n.type === 'checkbox' && h >= 16 && h <= 40 && w / h >= 1.4 && w / h <= 2.3]);
+        }
+        const plain = bad.filter(([n]) => { const c = root.getComputedStyle(n); return c.position !== 'absolute' && c.position !== 'fixed' && c.opacity !== '0' && !n.closest('[data-ov-native]'); });
+        plain.forEach(([n, track]) => (track ? n.setAttribute('role', 'switch') : n.setAttribute('data-ov-square', '')));
     }
     /** A slider's track is filled up to its thumb (4.259.0): --ov-fill, 0 to 1, which ov-forms.css reads. */
     function fill(r) {
@@ -465,6 +484,107 @@
     doc.addEventListener('input', (e) => { if (e.target && e.target.type === 'range') fill(e.target); }, true);
     doc.addEventListener('change', (e) => { if (e.target && e.target.type === 'range') fill(e.target); }, true);
     doc.addEventListener('reset', (e) => { const f = e.target; if (f && f.querySelectorAll) setTimeout(() => Array.prototype.forEach.call(f.querySelectorAll('input[type="range"]'), fill), 0); }, true);
+
+    // ── A number: − and + of our own in the field itself (ov-forms.css draws them in its ground, nothing is added) ──
+    const NUMBER = 'input[type="number"]';
+    const numbers = new WeakSet();
+    const shapeOf = (w) => (w >= 148 ? 'pair' : w >= 62 ? 'stack' : '');
+    const set = (n, k, v) => { if (v) { if (n.getAttribute(k) !== v) n.setAttribute(k, v); } else if (n.hasAttribute(k)) n.removeAttribute(k); };
+    const sizes = typeof root.ResizeObserver === 'function' ? new root.ResizeObserver((es) => {
+        for (const e of es) {
+            const box = e.borderBoxSize && (e.borderBoxSize[0] || e.borderBoxSize);
+            const w = box ? box.inlineSize : e.contentRect.width;
+            if (!w) continue;   // not drawn now: it keeps its shape for when it is
+            const shape = e.target.disabled || e.target.readOnly ? '' : shapeOf(w);
+            if (shape && !e.target.hasAttribute('data-ov-num')) keepWidth(e.target, w);
+            set(e.target, 'data-ov-num', shape);
+            ends(e.target);
+        }
+    }) : null;
+    // The room for − and + comes out of the field, never on top of it: one measured without its padding is told its whole width.
+    function keepWidth(n, w) {
+        const c = root.getComputedStyle(n);
+        if (c.boxSizing === 'border-box') return;
+        n.style.boxSizing = 'border-box'; n.style.width = Math.round(w) + 'px'; n.style.maxWidth = '100%';
+        if (c.height !== 'auto') n.style.height = n.offsetHeight + 'px';
+    }
+    function numbersIn(scope) {
+        if (!sizes) return;
+        const all = scope.matches && scope.matches(NUMBER) ? [scope] : scope.querySelectorAll ? scope.querySelectorAll(NUMBER) : [];
+        for (const n of all) {
+            if (numbers.has(n) || n.closest('[data-ov-native], .ov-native') || n.type !== 'number') continue;
+            numbers.add(n); sizes.observe(n);
+            n.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse' && !held) set(n, 'data-ov-num-hot', zoneAt(n, e)); });
+            n.addEventListener('pointerleave', () => set(n, 'data-ov-num-hot', ''));
+            n.addEventListener('pointerenter', () => ends(n));
+            n.addEventListener('input', () => ends(n));
+            n.addEventListener('focus', () => ends(n));
+        }
+    }
+    // The one at its end is dim: at max there is nothing above.
+    function ends(n) {
+        const v = n.valueAsNumber;
+        const at = [n.max !== '' && v >= +n.max ? 'up' : '', n.min !== '' && v <= +n.min ? 'down' : ''].filter(Boolean).join(' ');
+        set(n, 'data-ov-num-end', at);
+    }
+    function zoneAt(n, e) {
+        const shape = n.getAttribute('data-ov-num');
+        if (!shape || n.disabled || n.readOnly) return '';
+        const r = n.getBoundingClientRect(), c = root.getComputedStyle(n), w = parseFloat(c.getPropertyValue('--ov-num-w')) || 38;
+        const x = r.right - (parseFloat(c.borderRightWidth) || 0) - e.clientX;
+        if (x < -2 || e.clientY < r.top || e.clientY > r.bottom) return '';
+        if (shape === 'stack') return x > w ? '' : e.clientY < r.top + r.height / 2 ? 'up' : 'down';
+        return x <= w ? 'up' : x <= w * 2 ? 'down' : '';
+    }
+    function stepBy(n, dir, times) {
+        const was = n.value;
+        try { if (dir === 'up') n.stepUp(times); else n.stepDown(times); } catch (e) {   // step="any" has no step of its own
+            const to = (n.valueAsNumber || 0) + (dir === 'up' ? times : -times);
+            n.value = String(Math.min(n.max === '' ? Infinity : +n.max, Math.max(n.min === '' ? -Infinity : +n.min, +to.toFixed(10))));
+        }
+        if (n.value === was) { ends(n); return false; }
+        n.dispatchEvent(new root.Event('input', { bubbles: true }));
+        return true;
+    }
+    let held = null;      // { n, dir, moved, timer, id, touch, at }
+    function letGo(say) {
+        if (!held) return;
+        const h = held; held = null;
+        clearTimeout(h.timer);
+        set(h.n, 'data-ov-num-on', '');
+        if (say && h.touch && !h.count && stepBy(h.n, h.dir, 1)) h.moved = true;   // a tap on a phone counts when it ends, so a scroll never does
+        if (h.moved) h.n.dispatchEvent(new root.Event('change', { bubbles: true }));
+    }
+    // Held, it runs: slowly at first, then faster, then in tens.
+    function run() {
+        const h = held; if (!h || !h.n.isConnected) { letGo(false); return; }
+        h.count += 1;
+        if (stepBy(h.n, h.dir, h.count > 60 ? 10 : 1)) h.moved = true; else { letGo(false); return; }
+        h.timer = setTimeout(run, Math.max(28, 120 - h.count * 4));
+    }
+    doc.addEventListener('pointerdown', (e) => {
+        const n = e.target;
+        if (!n || n.tagName !== 'INPUT' || !n.hasAttribute('data-ov-num') || (e.pointerType === 'mouse' && e.button)) return;
+        const dir = zoneAt(n, e); if (!dir) return;
+        const touch = e.pointerType !== 'mouse';
+        held = { n, dir, moved: false, count: 0, touch, id: e.pointerId };
+        set(n, 'data-ov-num-on', dir);
+        if (!touch) { e.preventDefault(); held.count = 1; held.moved = stepBy(n, dir, 1); }
+        held.timer = setTimeout(run, touch ? 420 : 380);
+    }, true);
+    // A press on − or + is not a press on the words: no cursor in the field, no keyboard over the page.
+    doc.addEventListener('mousedown', (e) => { if (held && e.target === held.n) e.preventDefault(); }, true);
+    doc.addEventListener('touchend', (e) => { if (held && e.target === held.n) { if (e.cancelable) e.preventDefault(); letGo(true); } }, { capture: true, passive: false });
+    doc.addEventListener('pointerup', (e) => { if (held && e.pointerId === held.id && !held.touch) letGo(true); }, true);
+    doc.addEventListener('pointercancel', (e) => { if (held && e.pointerId === held.id) letGo(false); }, true);
+    doc.addEventListener('contextmenu', (e) => { if (held && e.target === held.n) e.preventDefault(); }, true);
+    root.addEventListener('blur', () => letGo(false));
+    doc.addEventListener('keydown', (e) => {
+        const n = e.target;
+        if (!n || n.tagName !== 'INPUT' || !n.hasAttribute('data-ov-num') || !/^Page(Up|Down)$/.test(e.key) || e.altKey || e.ctrlKey || e.metaKey) return;
+        e.preventDefault();
+        if (stepBy(n, e.key === 'PageUp' ? 'up' : 'down', 10)) n.dispatchEvent(new root.Event('change', { bubbles: true }));
+    });
 
     // New markup (a boosted page move, a dialog, a list a script drew): looked at once the page is quiet again.
     let soon = 0;
