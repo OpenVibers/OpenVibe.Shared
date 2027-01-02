@@ -1,5 +1,9 @@
 # Changelog
 
+## 4.612.0 — 2027-01-02
+
+- A card's date is the reader's own day (#1612)
+
 ## 4.611.0 — 2027-01-02
 
 - Save is one of the buttons it stands beside (#1607)
