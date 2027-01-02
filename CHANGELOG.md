@@ -1,5 +1,12 @@
 # Changelog
 
+## 4.604.0 — 2027-01-01
+
+- Place the printed footer at the page floor before paint (#1488)
+- A saved default theme is the default theme: its colours are not written a second time (#1561)
+- The classic person card shows the "Checked" badges too, from one source (#1562)
+- A line from Twitch, Kick, YouTube and the others looks the same in every chat (#1564)
+
 ## 4.603.0 — 2027-01-01
 
 - Show Quest badge view count places in the shared profile panel (#1544)

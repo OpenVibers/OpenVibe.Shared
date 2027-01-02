@@ -71,7 +71,7 @@
     }
 
     const NETWORK = 'https://openvibe.network';
-    const USER_REV = { 'ov-window.js': '2bdef0b671fe', 'ov-user.css': 'fc51c0ae713a' };
+    const USER_REV = { 'ov-window.js': '2bdef0b671fe', 'ov-user.css': 'ed52f3569456' };
     const selfSrc = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function styles(doc) { cssLink('ovu-styles', 'ov-user.css', USER_REV['ov-user.css'], doc); }
     // The banner's hue: from the name, so a person's card always wears the same colour.
