@@ -63,6 +63,7 @@ const server = http.createServer((req, res) => {
         await glyph('d');
         let pn = await open();
         assert.equal(pn.sheet, false, 'a menu under the field on a computer');
+        assert.equal(await js("const w = document.querySelector('.ovd'); return w.scrollHeight - w.clientHeight"), 0, 'the whole month and its foot show: nothing is cut');
         await h.eventually(async () => { const q = await panel(); assert.ok(Math.abs(q.top - (before.bottom + 6)) <= 0.6 && Math.abs(q.left - before.x) <= 0.6, `6 px under the field, at its start: ${q.top}, ${q.left}`); });
         assert.equal(pn.title, 'January 2027');
         assert.equal(pn.chosen, '2027-01-08');

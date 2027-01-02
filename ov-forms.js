@@ -396,8 +396,8 @@
         const vw = root.innerWidth; const vh = root.innerHeight;
         const gap = 6; const edge = 8;
         const below = vh - r.bottom - gap - edge; const above = r.top - gap - edge;
-        const up = below < 220 && above > below;
-        const room = Math.max(140, Math.min(420, up ? above : below));
+        const up = below < (own ? 440 : 220) && above > below;   // a month is taller than a list, and is never cut for one
+        const room = Math.max(140, Math.min(own ? 560 : 420, up ? above : below));
         if (!own) wrap.style.minWidth = `${Math.min(r.width, vw - 2 * edge)}px`;
         wrap.style.maxHeight = `${room}px`;
         const w = Math.min(Math.max(wrap.offsetWidth, r.width), vw - 2 * edge);
