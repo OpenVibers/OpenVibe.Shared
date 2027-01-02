@@ -36,19 +36,40 @@ function html(theme, height, withBar, entry) {
     if (entry === 'shell') {
         // Render the real shell, but do not boot its network-capable features in
         // this fixture. Only the local footer and bottom layout scripts run.
-        printed = shell.page({ name: 'OpenVibe.Tools', service: 'tools', head, body, footer: CFG, fold: false, firstPaint: true })
+        printed = shell.page({ name: 'OpenVibe.Tools', service: 'tools', head, body, footer: CFG, fold: false, firstPaint: true, footerFloor: true })
             .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '');
     } else {
         printed = frame.finishDocument('<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
-            + head + '</head><body><div id="navbar-mount"></div>' + body + footer.ssr(CFG) + '</body></html>', { name: 'OpenVibe.Tools', service: 'tools', links: [] });
+            + head + '</head><body><div id="navbar-mount"></div>' + body + footer.ssr(CFG) + '</body></html>', { name: 'OpenVibe.Tools', service: 'tools', links: [], footerFloor: true });
     }
-    return printed
+    return offline(printed)
         .replace(/<html\b[^>]*>/i, '<html data-ov-motion="off" data-theme-mode="' + theme + '"' + (withBar ? ' class="ov-has-appbar"' : '') + '>')
-        .replace(/href="[^"]+footer\.css\?v=[^"]+"/, 'href="data:text/css;base64,' + Buffer.from(CSS).toString('base64') + '"')
         .replace('</head>', '<script>window.OV_LOCAL_QUIET=true;window.fetch=()=>{throw Error("Unexpected request in offline fixture")};window.shifts=[];'
             + 'new PerformanceObserver(list=>list.getEntries().forEach(e=>{if(!e.hadRecentInput)shifts.push(e.value)})).observe({type:"layout-shift",buffered:true});</script></head>')
         .replace('</body>', bar + '</body>');
 }
+function offline(printed) {
+    return printed.replace(/href="[^"]+footer\.css\?v=[^"]+"/, 'href="data:text/css;base64,' + Buffer.from(CSS).toString('base64') + '"');
+}
+// A site that owns its body's layout, asking for the floor: Exchange's chat (a 100dvh column, the chat pane flex:1,
+// the footer hidden), and a row body (a 200 px side column beside the footer). Each is drawn with and without it.
+const CSP = '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\' data:; script-src \'unsafe-inline\'; img-src data:">';
+function owned(kind, floor) {
+    if (kind === 'app') {
+        const head = CSP + '<style>body{margin:0}body.app{display:flex;flex-direction:column;height:100dvh;overflow:hidden}'
+            + 'body.app #navbar-mount{display:none}body.app>main{flex:1;min-height:0;display:flex}body.app .ovf{display:none}</style>';
+        return offline(shell.page({ name: 'OpenVibe.Exchange', service: 'exchange', head, bodyClass: 'app', body: '<main><p>Chat</p></main>', footer: CFG, fold: false, firstPaint: true, footerFloor: floor })
+            .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, ''));
+    }
+    return offline(frame.finishDocument('<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' + CSP
+        + '<style>body{margin:0;display:flex;flex-direction:row}#navbar-mount{display:none}aside{flex:none;width:200px}</style></head>'
+        + '<body><div id="navbar-mount"></div><aside>Side</aside>' + footer.ssr(CFG) + '</body></html>', { name: 'OpenVibe.Tools', service: 'tools', links: [], footerFloor: floor }));
+}
+const ownedState = `(() => {
+    const m=document.querySelector('main'), f=document.getElementById('ov-footer'), r=m&&m.getBoundingClientRect(), fr=f.getBoundingClientRect();
+    return {marked:document.body.hasAttribute('data-ovf-floor'), mainTop:r&&r.top, mainHeight:r&&r.height, footerX:fr.x, footerWidth:fr.width,
+        bodyHeight:document.body.getBoundingClientRect().height, scroll:document.documentElement.scrollHeight-innerHeight, inner:innerHeight};
+})()`;
 const frames = 'new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>setTimeout(r,70))))';
 const state = `(() => {
     const f=document.getElementById('ov-footer'), m=document.querySelector('main'), r=f.getBoundingClientRect(), main=m.getBoundingClientRect();
@@ -131,6 +152,34 @@ function same(ok, msg) { if (!ok) failures.push(msg); }
             }
         }
     } finally { await browser.close(); fs.rmSync(tmpDir,{recursive:true,force:true}); }
+    // The site's own layout is unchanged by asking for the floor: the chat pane keeps the whole window (not about half
+    // of it above an empty band) and the page does not outgrow it; the row body's footer keeps its place and width.
+    const ownedDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ovf-owned-'));
+    const browser2 = await h.launch({ tmpDir: ownedDir, args: ['--no-proxy-server','--host-resolver-rules=MAP * ~NOTFOUND'] });
+    try {
+        for (const [kind, width] of [['app',390],['app',1280],['row',1280]]) {
+            const seen = {};
+            for (const floor of [false, true]) {
+                const ctx=await browser2.newContext(), page=await h.openPage(browser2,ctx,{width,height:844});
+                try {
+                    await page.goto('data:text/html,'+encodeURIComponent(owned(kind, floor)),{maxMs:8000});
+                    await h.eventually(async()=>assert.ok(await page.evaluate('!!document.getElementById("ovf-css").sheet')));
+                    await page.evaluate(frames);
+                    seen[floor] = await page.evaluate(ownedState);
+                } finally { await page.close(); await ctx.dispose(); }
+            }
+            const [off, on] = [seen[false], seen[true]], label = kind + ' ' + width + ': ';
+            same(!off.marked && on.marked, label + 'marked only when asked ' + JSON.stringify({off, on}));
+            if (kind === 'app') {
+                same(Math.abs(on.mainTop) <= 1 && Math.abs(on.mainHeight - on.inner) <= 1, label + 'the chat pane fills the window ' + JSON.stringify(on));
+                same(Math.abs(on.bodyHeight - on.inner) <= 1 && on.scroll <= 0, label + 'the 100dvh body is not outgrown ' + JSON.stringify(on));
+            } else {
+                same(Math.abs(off.footerX - 200) <= 1 && Math.abs(on.footerX - off.footerX) <= 1 && Math.abs(on.footerWidth - off.footerWidth) <= 1,
+                    label + 'the footer keeps its place beside the side column ' + JSON.stringify({off, on}));
+            }
+            console.log(label + JSON.stringify({off, on}));
+        }
+    } finally { await browser2.close(); fs.rmSync(ownedDir,{recursive:true,force:true}); }
     assert.equal(cells,24);
     if(failures.length) console.error(failures.join('\n'));
     assert.equal(failures.length,0,'every first-paint and settled check');

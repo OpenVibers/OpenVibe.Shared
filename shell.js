@@ -110,7 +110,8 @@ function scripts(o = {}) {
  *                       SVG, added unless `head` already has a rel=icon link; `false` opts out (4.157.0)
  *   body                the page's main content (trusted markup — the caller escaped it)
  *   bodyAttributes      attributes for <body>, escaped; bodyClass is shorthand for `class`
- *   footerFloor         false leaves a site-owned page layout with the measured footer floor
+ *   footerFloor         true places the printed footer at the window's end before paint (the body becomes a flex
+ *                       column); off by default: a site's own body layout and a hidden footer keep the measured floor
  *   navLinks, home      the `frame.noscriptNav` no-JavaScript navigation
  *   footer              `frame.footer` config; defaults to { service: name, variant: 'compact' }
  *   navbar, features, routes, versions   the runtime boot (see `scripts`)
@@ -203,10 +204,10 @@ function page(o = {}) {
     let head = tags({});
     const inHead = namesBoth(head);
     if (!inHead) head = tags({ siteNodes: false });
-    // A printed, direct footer has its place before the first paint. A site with a
-    // different page layout may leave the old measured floor in place.
+    // The printed footer can have its place before the first paint, when the site asks: the page cannot see the
+    // site's CSS (a fixed-height app body, a row body, a hidden footer), so every other page keeps the measured floor.
     const bodyAttributes = { ...(o.bodyClass ? { class: o.bodyClass } : {}), ...(o.bodyAttributes || {}) };
-    if (o.footerFloor !== false && bodyAttributes['data-ovf-floor'] === undefined) bodyAttributes['data-ovf-floor'] = true;
+    if (o.footerFloor === true && bodyAttributes['data-ovf-floor'] === undefined) bodyAttributes['data-ovf-floor'] = true;
     return [
         '<!doctype html>',
         // data-ov-service: which site this is, so theme-loader.js can ask for the person's theme for this site (4.43.0).

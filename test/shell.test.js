@@ -82,7 +82,7 @@ assert.ok(evil.includes('\\u003c/script>'), 'the boot escapes <');
 
 // ── Body attributes are escaped ───────────────────────────────────────────────────────────────────
 const attrs = shell.page({ name: 'x', bodyClass: 'a" onload="b', bodyAttributes: { 'data-x': '" y="', hidden: true, skip: null } });
-assert.ok(attrs.includes('<body class="a&quot; onload=&quot;b" data-x="&quot; y=&quot;" hidden data-ovf-floor>'), 'body attributes escaped, bare flag kept, null dropped');
+assert.ok(attrs.includes('<body class="a&quot; onload=&quot;b" data-x="&quot; y=&quot;" hidden>'), 'body attributes escaped, bare flag kept, null dropped');
 
 // Server navigation uses the exact configured links sent to OpenVibeNavbar.init, in the mount
 // that the client replaces atomically after hydration.

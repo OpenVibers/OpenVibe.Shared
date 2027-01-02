@@ -113,9 +113,10 @@ function finishedNav({ name, service, home = '/', links, navbar = {}, url, base 
 }
 
 // Hand-written pages may have the same printed footer as shell.page, but not
-// always in the document flow. Mark only a direct body footer with its printed
-// stylesheet beside it. Parsing the structure, not matching a string in an
-// article or script, also leaves nested/JS-only mounts with their legacy floor.
+// always in the document flow. When the site asks (footerFloor: true), mark only
+// a direct body footer with its printed stylesheet beside it. Parsing the
+// structure, not matching a string in an article or script, also leaves
+// nested/JS-only mounts with their legacy floor.
 function footerFloorDocument(html) {
     if (!html.includes('id="ovf-css"')) return html;
     const document = require('htmlparser2').parseDocument(html, { withStartIndices: true });
@@ -135,7 +136,7 @@ function finishDocument(html, options) {
     const preloaded = source.includes('data-ov-frame-css=') ? source : source.replace(/<\/head>/i, `${preloadTags()}\n</head>`);
     const replaced = preloaded.replace(mount, finishedNav(options));
     const drawn = inlineIcons(replaced);
-    return options && options.footerFloor === false ? drawn : footerFloorDocument(drawn);
+    return options && options.footerFloor === true ? footerFloorDocument(drawn) : drawn;
 }
 
 // 4.480.0: a dropdown's places are links too (OpenVibe.Video's Studio holds Record, Your videos and Playlists): the bar
