@@ -68,7 +68,7 @@
     }
     function ovFetch(...args) { return ovNetworkFetch((...xs) => fetch(...xs), ...args); }
     // END network origin policy
-    const CSS_REV = { 'shipped.css': 'fd4372ec15db', 'devblog.js': '0297b9faa9d2', 'devblog.css': '5db871682e13' };
+    const CSS_REV = { 'shipped.css': 'fd4372ec15db', 'devblog.js': '122d24ee655b', 'devblog.css': '41f19cd220aa' };
     // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function cssLink(id, file, rev, d) {
