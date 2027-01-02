@@ -77,7 +77,6 @@ const OWN = { 'player.js': { name: 'CREDENTIALS_REV', files: ['credentials.js'] 
     'notification-ui.js': { name: 'NOTIFY_REV', files: ['notification-live.js', 'notification-ui.css'] },
     'ov-feed.js': { name: 'FEED_REV', files: ['ov-feed.css'] },
     // 2027-01-02: passwords, codes and long texts, loaded by the form kit the first time a page has one.
-    'ov-forms.js': { name: 'FIELDS_REV', files: ['ov-fields.js', 'ov-fields.css'] },
     'ov-arrange.js': { name: 'ARRANGE_CORE_REV', files: ['ov-arrange-core.js', 'ov-arrange.css'] },
     'ov-payments-note.js': { name: 'NOTE_REV', files: ['ov-payments-note.css'] },
     'footer.js': { name: 'FOOTER_REV', files: ['shipped.js', 'footer.css'] }, 'ov-thread.js': { name: 'THREAD_REV', files: ['ov-composer.js', 'ov-combo.js', 'player.js', 'player.css'] }, 'ov-searchbox.js': { name: 'SEARCHBOX_REV', files: ['ov-combo.js', 'ov-searchbox.css'] }, 'ov-composer.js': { name: 'COMPOSER_REV', files: ['ov-window.js', 'ov-capture.js', 'ov-picker.js', 'ov-emotes.js', 'ov-composer.css'] }, 'ov-user.js': { name: 'USER_REV', files: ['ov-window.js', 'ov-user.css'] }, 'ov-wallet.js': { name: 'WALLET_REV', files: ['ov-window.js', 'ov-payments-note.js'] }, 'ov-window.js': { name: 'WINDOW_REV', files: ['ov-float.js', 'ov-window.css'] }, 'dock-vibe.js': { name: 'VIBE_REV', files: ['ov-composer.js', 'dock-vibe.css'] }, 'boost.js': { name: 'BOOST_REV', files: ['route-transition.js'] }, 'dock-actor.js': { name: 'ACTOR_REV', files: ['ov-window.js', 'agent-sheet.js', 'dock-actor.css'] },
@@ -179,7 +178,7 @@ const OWN = { 'player.js': { name: 'CREDENTIALS_REV', files: ['credentials.js'] 
     // 4.566.0: a page without a navbar gets the player of animated names from items.js.
     'items.js': { name: 'MOTION_REV', files: ['name-motion.js'] },
     // 01-02 (INPUTS_DATE): the form kit's dates and times, loaded the first time one is drawn.
-    'ov-forms.js': { name: 'DATE_REV', files: ['ov-date.js', 'ov-date.css'] } };
+    'ov-forms.js': { name: 'KIT_REV', files: ['ov-date.js', 'ov-date.css', 'ov-fields.js', 'ov-fields.css'] } };
 const table = (name, files) => `    const ${name} = { ${files.map((f) => `'${f}': '${hashAsset(fs.readFileSync(path.join(ROOT, f)))}'`).join(', ')} };`;
 function writeOwn() {
     for (const [file, { name, files }] of Object.entries(OWN)) {

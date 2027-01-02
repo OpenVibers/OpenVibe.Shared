@@ -93,5 +93,5 @@ input[data-ov-date]:disabled { --ovd-ink: color-mix(in srgb, var(--text-secondar
 .ovd-now, .ovd-clear { min-height: 32px; padding: 0 10px; border-radius: 8px; color: var(--ovf-accent); font-size: 13px; font-weight: 650; }
 .ovd-clear { color: var(--ovf-muted); }
 .ov-sel-sheet .ovd-now, .ov-sel-sheet .ovd-clear { min-height: 44px; padding: 0 14px; font-size: 15px; border-radius: 12px; }
-html[data-ov-motion="off"] :is(input[data-ov-date], .ovd-cell, .ovd-time, .ovd-now, .ovd-clear) { transition: none; }
+html[data-ov-motion="off"] input[data-ov-date], html[data-ov-motion="off"] .ovd-cell, html[data-ov-motion="off"] .ovd-time, html[data-ov-motion="off"] .ovd-now, html[data-ov-motion="off"] .ovd-clear { transition: none; }
 @media (forced-colors: active) { .ovd-cell[aria-selected="true"], .ovd-time[aria-selected="true"] { outline: 2px solid Highlight; } }

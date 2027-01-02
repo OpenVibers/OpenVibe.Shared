@@ -57,8 +57,8 @@
     const me = doc.currentScript || doc.querySelector('script[src*="ov-forms.js"]');
     const mySrc = me && me.src ? me.src : '/shared/ov-forms.js';
     // The kinds loaded from beside this file, by their content (scripts/sibling-revs.js writes the table at a release).
-    const DATE_REV = { 'ov-date.js': '8cfd97263535', 'ov-date.css': '6b582d9dc632' };
-    const beside = (name) => mySrc.replace(/ov-forms\.js(\?[^#]*)?(#.*)?$/, name + (DATE_REV[name] ? `?v=${DATE_REV[name]}` : ''));
+    const KIT_REV = { 'ov-date.js': '8cfd97263535', 'ov-date.css': 'cc2c211008db', 'ov-fields.js': 'ea1c90d05360', 'ov-fields.css': '85b794a477af' };
+    const beside = (name) => mySrc.replace(/ov-forms(?:\.[0-9a-f]{6,})?\.js(\?[^#]*)?(#.*)?$/, name + (KIT_REV[name] ? `?v=${KIT_REV[name]}` : ''));
     function stylesheet() {
         const have = doc.querySelector('link[rel="stylesheet"][href*="ov-forms.css"]');
         if (have) return have;
@@ -485,15 +485,13 @@
     // Passwords, codes and long texts: ov-fields.js and .css beside this file, the first time a page has one (its look
     // first, so nothing is drawn before it). It is handed each new piece of markup after that.
     // By content hash (scripts/sibling-revs.js writes this line at each release), from where this file came.
-    const FIELDS_REV = { 'ov-fields.js': '741ab6d1cfb1', 'ov-fields.css': '85b794a477af' };
-    const HOME = ((doc.currentScript || doc.querySelector('script[src*="ov-forms.js"]') || {}).src || '/shared/ov-forms.js').replace(/ov-forms(?:\.[0-9a-f]{6,})?\.js([?#].*)?$/, '');
     let fieldsAsked = false;
     function fields(base) {
         if (root.OVFields) { root.OVFields.enhance(base); return; }
         const ours = (n) => !n.closest('[data-ov-native], .ov-native, .ov-composer, .ovt-composer, [data-ovt-composer], [contenteditable]');
         if (fieldsAsked || !((base.matches && base.matches(FIELD) && ours(base)) || Array.prototype.some.call(base.querySelectorAll(FIELD), ours))) return;
         fieldsAsked = true;
-        const at = (name) => `${HOME}${name}${FIELDS_REV[name] ? `?v=${FIELDS_REV[name]}` : ''}`;
+        const at = beside;
         const js = () => { if (!doc.getElementById('ov-fields-loader')) doc.head.appendChild(el('script', null, { id: 'ov-fields-loader', src: at('ov-fields.js'), async: '' })); };
         if (doc.querySelector('link[rel="stylesheet"][href*="ov-fields.css"]')) { js(); return; }
         const link = el('link', null, { rel: 'stylesheet', href: at('ov-fields.css') });
