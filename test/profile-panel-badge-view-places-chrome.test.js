@@ -14,11 +14,19 @@ if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) {
 }
 
 const source = name => fs.readFileSync(path.join(__dirname, '..', name), 'utf8');
+// Quest app badges are app.<project key>.<slug of up to 48>: 80 characters, differing here only in the last one.
+const longA = 'app.p' + '01jab'.padEnd(26, '0') + '.' + 'a'.repeat(47) + '1';
+const longB = longA.slice(0, -1) + '2';
+assert.equal(longA.length, 80);
+// What a Network that cuts ids to 64 sends for both: one shared key, so no number may be drawn for it.
+const cut = longA.slice(0, 64);
 const profile = {
     username: 'ana', display_name: 'Ana', profile_url: 'https://openvibe.network/@ana',
     badges: [{ id: 'first-follow', name: 'First Follow' },
         { id: 'app.sample', name: 'A long badge name for ordinary wrapping' },
-        { name: 'Old badge' }, { id: '', name: 'Unidentified badge' }],
+        { name: 'Old badge' }, { id: '', name: 'Unidentified badge' },
+        { id: longA, name: 'App badge one' }, { id: longB, name: 'App badge two' },
+        { id: cut, name: 'Cut badge one' }, { id: cut, name: 'Cut badge two' }],
 };
 const html = `<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"><style>
 ${source('profile-panel.css')}
@@ -56,8 +64,10 @@ html[data-theme-mode=dark] {color-scheme:dark}
                 const counts = slots.map(s=>({text:s.textContent,inside:rect(s).right<=rect(s.closest('li')).right&&rect(s).bottom<=rect(s.closest('li')).bottom,border:getComputedStyle(s).borderTopWidth,tabIndex:s.tabIndex}));
                 return {before,counts,wide:document.documentElement.scrollWidth,labels:[...target.querySelectorAll('.ovpp-badge')].map(s=>s.textContent),views:target.querySelectorAll('[data-ov-view]').length};
             })()`);
-            assert.deepStrictEqual(result.before, [['quest:badge:first-follow','',false],['quest:badge:app.sample','',false]], 'one count place for each identified badge, no invented number');
-            assert.deepStrictEqual(result.counts.map(c=>c.text), ['0','1,234,567'], 'zero and large number keep their own places');
+            assert.deepStrictEqual(result.before, [['quest:badge:first-follow','',false],['quest:badge:app.sample','',false],
+                ['quest:badge:'+longA,'',false],['quest:badge:'+longB,'',false]], 'one count place for each identified badge, full 80-character ids kept distinct, none for an id that may be cut to 64');
+            assert.deepStrictEqual(result.counts.map(c=>c.text), ['0','1,234,567','1,234,567','1,234,567'], 'zero and large number keep their own places');
+            assert.ok(['Cut badge one','Cut badge two'].every(n=>result.labels.some(x=>x.includes(n))), 'a badge whose id may be cut keeps its name');
             assert.ok(result.counts.every(c=>c.inside && c.border==='0px' && c.tabIndex===-1), 'counts fit the chip, no nested border, no new keyboard stop: '+JSON.stringify(result.counts));
             assert.ok(result.labels.some(x=>x.includes('Old badge')) && result.labels.some(x=>x.includes('Unidentified badge')), 'badge names stay visible if no id was supplied');
             assert.equal(result.views,0,'display count does not introduce impression tracking');
