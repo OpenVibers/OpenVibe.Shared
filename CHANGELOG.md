@@ -1,5 +1,12 @@
 # Changelog
 
+## 4.611.0 — 2027-01-02
+
+- Save is one of the buttons it stands beside (#1607)
+- A code editor of our own on a plain text area: colours while typing, numbers, brackets, keys, mistakes said (#1608)
+- Files: YAML and TOML open as trees, and a covered copy can be made of them (#1594)
+- Writing: a surface of our own over a plain text area, Markdown as it will look (#1610)
+
 ## 4.610.0 — 2027-01-02
 
 - A terminal's answers are plain words, only its commands are coloured (#1603)
