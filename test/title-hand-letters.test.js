@@ -24,6 +24,11 @@ const old = {
         "15e906897ed9bff25c958f7f98140f08376720641e8c6af4fb5941d640a0561f",
         "e9ff9737d189e926fc9a9345359e06c57d71cd219be9b0c4a2efbb5edc92e90f"
     ],
+    // The new boarding scene has its own baseline; existing snapshots remain unchanged.
+    "boarding": [
+        "db614c6ec394e39823b160a824fb77f42a26f4f5c2a088470a0aa904805152b7",
+        "715366bf0e84f23d753b55256c1592b8531ab3cfde8b0a7f80f583d68bfff430"
+    ],
     "receipt": [
         "4d1aa950922e424a47cbad72390f97385592a7117edc7cc8842e00080de2482e",
         "d3780401d744e0c99b918306f93fd416dc446768bb6189d8e24038575d16d547"
@@ -65,7 +70,7 @@ for (const [i, name] of names.entries()) {
     assert.ok(H.writable(name), name + ': can be written by hand');
     for (const [scene, sc] of Object.entries(H.SCENES)) {
         const needed = Object.keys(sc.slots).find(k => sc.slots[k].needed);
-        const words = { [needed]: name };
+        const words = Object.fromEntries(Object.entries(sc.slots).filter(([,v]) => v.needed).map(([k]) => [k, name]));
         if (sc.slots.aside) words.aside = name;
         if (sc.slots.name) words.name = name;
         const svg = H.art({ scene, words, title: 'Name', image: '/m/1.png' });
@@ -104,4 +109,4 @@ const hw = H.art({ scene: 'homework', words: { text, wrong: bad }, title: 'Name'
 const circle = /<path d="M([\d.]+) [^"]+" fill="none" stroke="#d3271b" stroke-width="3"/.exec(hw);
 assert.ok(circle, 'the teacher can circle an accented word');
 assert.equal(+circle[1], +(64 + inkW(bad, b.cap) + 5).toFixed(2), 'the circle encloses the actual accented word width');
-console.log('title-hand-letters: 16 old SVG hashes unchanged; 56 scenes/names, accent/ligature widths, live and teacher circle passed');
+console.log(`title-hand-letters: ${Object.keys(old).length * 2} SVG hashes; ${Object.keys(H.SCENES).length * names.length} scenes/names, accent/ligature widths, live and teacher circle passed`);

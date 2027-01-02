@@ -349,6 +349,38 @@
         return [s + label(w, f, r, 12, 5, true), H + 30];
     } };
 
+    /** A boarding pass: a route and a name in ink on a torn ticket, not a usable travel document. */
+    S.boarding = { about: 'a boarding pass: a new destination, a journey or a departure, in handwriting on a torn stub', slots: {
+        passenger: { max: 30, needed: true, about: 'the passenger name or a short title' },
+        from: { max: 14, needed: true, about: 'where the journey starts' },
+        to: { max: 14, needed: true, about: 'where the journey goes' },
+        gate: { max: 8, about: 'the gate, when given' },
+        seat: { max: 8, about: 'the seat, when given' } },
+    draw(w, r, f) {
+        const blue = '#23407f', black = '#25242e', paper = '#f9f3df', stub = '#ece4cc';
+        // A notched edge and dashed tear line distinguish the paper stub. No real carrier, flight or encoded data.
+        let edge = ''; for (let y = 28; y < 220; y += 12) edge += ` L${n(389 - (y % 24 ? 5 : 0))} ${y}`;
+        let s = `<g filter="url(#${f}sh)"><path d="M12 14 L389 14${edge} L389 228 L12 228 Q7 220 12 212 L12 132 Q22 121 12 109 Z" fill="${paper}"/><path d="M275 14 H389${edge} L389 228 H275 Z" fill="${stub}"/></g>`;
+        s += `<path d="M12 14 H389 L386 48 H12 Z" fill="${blue}"/><path d="M275 15 V228" stroke="#837d70" stroke-width="1.5" stroke-dasharray="4 4"/><circle cx="275" cy="14" r="6" fill="#fff"/><circle cx="275" cy="228" r="6" fill="#fff"/>`;
+        s += ink('Boarding pass', 27, 38, 16, { c: '#f9f3df', r, wild: 3 });
+        s += ink('Stub', 292, 36, 12, { c: '#f9f3df', r, wild: 3 });
+        const caption = (text, x, y) => `<text x="${x}" y="${y}" font-size="10" font-family="monospace" font-weight="700" fill="${black}">${text}</text>`;
+        const written = (slot, x, y, width, cap) => w[slot] ? `<g data-ovth-slot="${slot}">${ink(w[slot], x, y, fit(w[slot], width, cap), { c: blue, r, wild: 3 })}</g>` : '';
+        s += caption('PASSENGER', 27, 65) + written('passenger', 27, 93, 230, 22);
+        s += `<path d="M27 103 H253" stroke="#a29a88" stroke-width="1"/>`;
+        s += caption('FROM', 27, 123) + written('from', 27, 151, 95, 23);
+        s += caption('TO', 162, 123) + written('to', 162, 151, 95, 23);
+        s += pen('M130 137 Q141 134 151 137 M145 131 L151 137 L145 143', blue, 2, `${f}mk`);
+        s += caption('GATE', 292, 66) + written('gate', 292, 92, 77, 20);
+        s += caption('SEAT', 292, 111) + written('seat', 292, 137, 77, 20);
+        // A decorative barcode, made only of seeded strokes, explicitly marked as illustration.
+        let bars = '', x = 292;
+        while (x < 372) { const bw = Math.min(372 - x, 1 + Math.floor(r() * 3)); bars += `<rect x="${x}" y="160" width="${bw}" height="28" fill="${black}"/>`; x += bw + 1 + Math.floor(r() * 3); }
+        s += lands(`<g data-ovth-decoration="barcode" aria-hidden="true">${bars}</g>`, .28, .12, 2);
+        s += caption('ILLUSTRATION - NOT VALID', 27, 207);
+        return [s, 244];
+    } };
+
     /** A till receipt: a list of changes and what they cost (nothing). */
     S.receipt = { about: 'a till receipt: a list of changes, each with its price, usually nothing', slots: { text: { max: 34, needed: true, about: 'the shop name on top' }, items: { max: 150, about: 'up to five things, separated by |, a price after = if any' }, total: { max: 16, about: 'the total, "$0.00"' }, aside: { max: 26, about: 'in pen across it' }, when: { max: 22, about: 'date and time' }, label: { max: 30, about: 'the label strip' } },
     draw(w, r, f) {
@@ -410,7 +442,10 @@
         const sc = S[scene]; if (!sc || !words || typeof words !== 'object' || Array.isArray(words)) return null;
         const out = {};
         for (const [k, rule] of Object.entries(sc.slots)) {
-            const v = composeLetters(words[k] == null ? '' : words[k]).replace(/\s+/g, ' ').trim().slice(0, rule.max).trim();
+            // Boarding pass fields are single-line labels, not forced line breaks.
+            const raw = composeLetters(words[k] == null ? '' : words[k]);
+            const v = (scene === 'boarding' ? raw.replace(/\|/g, ' ') : raw).replace(/\s+/g, ' ').trim().slice(0, rule.max).trim();
+            if (scene === 'boarding' && v && !writable(v)) { if (rule.needed) return null; else continue; }
             if (v && (k !== 'doodle' || DOODLES[v])) out[k] = v;
             // A | is only a line break: a needed line of nothing but breaks has no words to draw (the ransom note had no rows).
             if (rule.needed && (!out[k] || !/[^\s|]/.test(out[k]) || !writable(out[k]))) return null;
