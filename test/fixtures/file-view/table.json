@@ -1,0 +1,169 @@
+{
+  "v": 1,
+  "reader": 1,
+  "kind": "table",
+  "id": "med_sample_table",
+  "name": "signups.csv",
+  "mime": "text/csv",
+  "bytes": 187,
+  "title": null,
+  "facts": [
+    {
+      "label": "Rows",
+      "value": "4"
+    },
+    {
+      "label": "Columns",
+      "value": "5"
+    },
+    {
+      "label": "Format",
+      "value": "CSV"
+    },
+    {
+      "label": "Separator",
+      "value": "Comma"
+    },
+    {
+      "label": "Size",
+      "value": "187 bytes"
+    }
+  ],
+  "text": "CSV table, 4 rows. Columns: name, email, plan, amount, joined.\nAnn Lee\tann@example.com\tpro\t12.50\t2027-01-02\nBo Kim\tbo@example.org\tfree\t0\t2027-01-03\nCy Ray\t\tpro\t12.50\t2027-01-05\nDee Fox\tdee@example.net\tteam\t40\t2027-01-09",
+  "cut": null,
+  "findings": [
+    {
+      "what": "email",
+      "count": 3,
+      "where": [
+        "email"
+      ]
+    }
+  ],
+  "problem": null,
+  "table": {
+    "sheets": [
+      {
+        "name": "Sheet 1",
+        "total": 4,
+        "columns": [
+          {
+            "name": "name",
+            "type": "text",
+            "empty": 0,
+            "distinct": 4,
+            "min": null,
+            "max": null,
+            "bins": null,
+            "top": null
+          },
+          {
+            "name": "email",
+            "type": "text",
+            "empty": 1,
+            "distinct": 3,
+            "min": null,
+            "max": null,
+            "bins": null,
+            "top": null
+          },
+          {
+            "name": "plan",
+            "type": "text",
+            "empty": 0,
+            "distinct": 3,
+            "min": null,
+            "max": null,
+            "bins": null,
+            "top": [
+              [
+                "pro",
+                2
+              ],
+              [
+                "free",
+                1
+              ],
+              [
+                "team",
+                1
+              ]
+            ]
+          },
+          {
+            "name": "amount",
+            "type": "number",
+            "empty": 0,
+            "distinct": 3,
+            "min": "0",
+            "max": "40",
+            "bins": [
+              1,
+              0,
+              0,
+              2,
+              0,
+              0,
+              0,
+              0,
+              0,
+              1
+            ],
+            "top": null
+          },
+          {
+            "name": "joined",
+            "type": "date",
+            "empty": 0,
+            "distinct": 4,
+            "min": "2027-01-02",
+            "max": "2027-01-09",
+            "bins": [
+              1,
+              1,
+              0,
+              0,
+              1,
+              0,
+              0,
+              0,
+              0,
+              1
+            ],
+            "top": null
+          }
+        ],
+        "rows": [
+          [
+            "Ann Lee",
+            "ann@example.com",
+            "pro",
+            "12.50",
+            "2027-01-02"
+          ],
+          [
+            "Bo Kim",
+            "bo@example.org",
+            "free",
+            "0",
+            "2027-01-03"
+          ],
+          [
+            "Cy Ray",
+            "",
+            "pro",
+            "12.50",
+            "2027-01-05"
+          ],
+          [
+            "Dee Fox",
+            "dee@example.net",
+            "team",
+            "40",
+            "2027-01-09"
+          ]
+        ]
+      }
+    ]
+  }
+}

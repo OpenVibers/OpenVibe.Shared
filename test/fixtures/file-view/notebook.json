@@ -1,0 +1,51 @@
+{
+  "v": 1,
+  "reader": 1,
+  "kind": "notebook",
+  "id": "med_sample_notebook",
+  "name": "analysis.ipynb",
+  "mime": "application/x-ipynb+json",
+  "bytes": 304,
+  "title": "Sign-ups",
+  "facts": [
+    {
+      "label": "Cells",
+      "value": "2"
+    },
+    {
+      "label": "Code",
+      "value": "1"
+    },
+    {
+      "label": "Text",
+      "value": "1"
+    },
+    {
+      "label": "Language",
+      "value": "python"
+    }
+  ],
+  "text": "# Sign-ups\nCounted by day.\n\nrows = 4\nprint(rows)",
+  "cut": null,
+  "findings": [],
+  "problem": null,
+  "notebook": {
+    "cells": [
+      {
+        "type": "markdown",
+        "source": "# Sign-ups\nCounted by day.",
+        "image": null
+      },
+      {
+        "type": "code",
+        "source": "rows = 4\nprint(rows)",
+        "image": null
+      },
+      {
+        "type": "output",
+        "source": "4\n",
+        "image": null
+      }
+    ]
+  }
+}

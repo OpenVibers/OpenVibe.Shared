@@ -1,0 +1,33 @@
+{
+  "v": 1,
+  "reader": 1,
+  "kind": "code",
+  "id": "med_sample_code",
+  "name": "hello.py",
+  "mime": "text/plain",
+  "bytes": 144,
+  "title": null,
+  "facts": [
+    {
+      "label": "Language",
+      "value": "Python"
+    },
+    {
+      "label": "Lines",
+      "value": "8"
+    },
+    {
+      "label": "Size",
+      "value": "144 bytes"
+    }
+  ],
+  "text": "#!/usr/bin/env python3\n\"\"\"Say hello.\"\"\"\n\ndef hello(name):\n    return f\"Hello, {name}!\"\n\nif __name__ == \"__main__\":\n    print(hello(\"OpenVibe\"))\n",
+  "cut": null,
+  "findings": [],
+  "problem": null,
+  "code": {
+    "lang": "python",
+    "lines": 8,
+    "source": "#!/usr/bin/env python3\n\"\"\"Say hello.\"\"\"\n\ndef hello(name):\n    return f\"Hello, {name}!\"\n\nif __name__ == \"__main__\":\n    print(hello(\"OpenVibe\"))\n"
+  }
+}

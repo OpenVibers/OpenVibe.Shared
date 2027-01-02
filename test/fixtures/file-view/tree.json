@@ -1,0 +1,49 @@
+{
+  "v": 1,
+  "reader": 1,
+  "kind": "tree",
+  "id": "med_sample_tree",
+  "name": "settings.json",
+  "mime": "application/json",
+  "bytes": 220,
+  "title": null,
+  "facts": [
+    {
+      "label": "Format",
+      "value": "JSON"
+    },
+    {
+      "label": "Depth",
+      "value": "3"
+    },
+    {
+      "label": "Keys",
+      "value": "9"
+    },
+    {
+      "label": "Values",
+      "value": "7"
+    },
+    {
+      "label": "Size",
+      "value": "220 bytes"
+    }
+  ],
+  "text": "{\n  \"site\": \"OpenVibe.Blog\",\n  \"theme\": {\n    \"mode\": \"dark\",\n    \"accent\": 210\n  },\n  \"owners\": [\n    {\n      \"name\": \"Ann\",\n      \"contact\": \"ann@example.com\"\n    },\n    {\n      \"name\": \"Bo\"\n    }\n  ],\n  \"beta\": true\n}",
+  "cut": null,
+  "findings": [
+    {
+      "what": "email",
+      "count": 1,
+      "where": [
+        "/owners/*/contact"
+      ]
+    }
+  ],
+  "problem": null,
+  "tree": {
+    "json": "{\n  \"site\": \"OpenVibe.Blog\",\n  \"theme\": {\n    \"mode\": \"dark\",\n    \"accent\": 210\n  },\n  \"owners\": [\n    {\n      \"name\": \"Ann\",\n      \"contact\": \"ann@example.com\"\n    },\n    {\n      \"name\": \"Bo\"\n    }\n  ],\n  \"beta\": true\n}",
+    "depth": 3,
+    "keys": 9
+  }
+}

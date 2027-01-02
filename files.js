@@ -8,6 +8,11 @@
 //   const shared = require('openvibe-shared/files');
 //   app.get('/shared/:file', (req, res, next) => shared.isBrowserFile(req.params.file)
 //       ? res.sendFile(shared.path(req.params.file)) : next());
+//
+// The same subpath reads files a person attached (files/, docs/files.md), loaded only when first used:
+//   const model = require('openvibe-shared/files').read(bytes, { name: 'report.csv' });   // file-view@1
+//   const copy = require('openvibe-shared/files').cover(bytes, { name: 'report.csv' });   // personal data covered
+//   await require('openvibe-shared/files').readSafe(bytes, { name });   // the same in a thread with a hard stop: for a file somebody sent
 // ═══════════════════════════════════════════════════════════════
 
 const path = require('path');
@@ -61,6 +66,7 @@ const BROWSER = Object.freeze([
     'ov-views.js',          // the two view counts (12-16): impressions, opens, previews, player heartbeats, counts and the real-numbers sheet; navbar.js loads it where a page has [data-ov-view]
     'player-prefs.js',      // the one set of player choices (M25): captions, volume, speed, quality… local + account-synced (OVPlayerPrefs); players load it before their first frame
     'ov-audio.js',          // the one sound player (OVAudio): a 48 px play button, the drawn wave, the words, a line plays from there; the same player as a Publishing audio block
+    'ov-files.js',          // every file drawn the same way (ask 166): OVFiles.draw(file-view@1 model, options) → HTML in Node and here; enhance() adds sort, search, filters, copy, full size
     'ov-captions.js',       // captions drawn the same way in every player (M25): two-line rolling cards, speaker colours, sound descriptions, the CC language menu (OVCaptions)
     'ov-labels.js',         // content labels (L1): each viewer's show / blur / hide; navbar.js loads it when a page has [data-ov-labels]
     'ov-related.js',        // an item's relatives on the other OpenVibe sites (4.419.0, plan 10r c); navbar.js loads it when a page has [data-ov-related]
@@ -188,6 +194,7 @@ const STYLES = Object.freeze([
     'ov-ai-choice.css',     // the model chip and its choice sheet (ov-ai-choice.js)
     'ov-connectors.css',    // ov-connectors.js's look: the cards, the switch, the ⋯ menu, the add tile
     'ov-flow.css',          // ov-flow.js's look: the lines, the places, the limit bar
+    'ov-files.css',         // ov-files.js's look: chip, line, card and open, the tables, trees, lines and the full size view
     'ov-linkcard.css',      // 4.321.0: OVLinkCard's look, for a page that draws link cards on the server (OVLinkCard.html)
     'ov-preview.css',       // OvPreview cards and rich tooltip
     'ov-card-preview.css',  // the card preview's video, still, strip, progress line and hold (ov-card-preview.js links it)
@@ -308,7 +315,12 @@ const IMAGES = Object.freeze([
 ]);
 const served = (name) => BROWSER.includes(String(name)) || STYLES.includes(String(name)) || FONTS.includes(String(name)) || IMAGES.includes(String(name));
 
+const reader = () => require('./files/index.js');
 module.exports = {
+    read: (bytes, opts) => reader().read(bytes, opts),
+    cover: (bytes, opts) => reader().cover(bytes, opts),
+    readSafe: (bytes, opts) => reader().readSafe(bytes, opts),
+    coverSafe: (bytes, opts) => reader().coverSafe(bytes, opts),
     dir: __dirname,
     BROWSER,
     STYLES,

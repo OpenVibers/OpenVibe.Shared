@@ -1,0 +1,32 @@
+{
+  "v": 1,
+  "reader": 1,
+  "kind": "font",
+  "id": "med_sample_font",
+  "name": "face.ttf",
+  "mime": "font/ttf",
+  "bytes": 188,
+  "title": "OpenVibe Sample",
+  "facts": [
+    {
+      "label": "Name",
+      "value": "OpenVibe Sample"
+    },
+    {
+      "label": "Format",
+      "value": "TrueType"
+    },
+    {
+      "label": "Glyphs",
+      "value": "321"
+    },
+    {
+      "label": "Size",
+      "value": "188 bytes"
+    }
+  ],
+  "text": "Font: OpenVibe Sample, 321 glyphs.",
+  "cut": null,
+  "findings": [],
+  "problem": null
+}

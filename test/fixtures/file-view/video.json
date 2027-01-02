@@ -1,0 +1,40 @@
+{
+  "v": 1,
+  "reader": 1,
+  "kind": "video",
+  "id": "med_sample_video",
+  "name": "clip.mp4",
+  "mime": "video/mp4",
+  "bytes": 288,
+  "title": null,
+  "facts": [
+    {
+      "label": "Format",
+      "value": "MP4"
+    },
+    {
+      "label": "Length",
+      "value": "1:24"
+    },
+    {
+      "label": "Size",
+      "value": "1,280 × 720"
+    },
+    {
+      "label": "File",
+      "value": "288 bytes"
+    }
+  ],
+  "text": "Video: MP4, 1:24, 1280 × 720.",
+  "cut": null,
+  "findings": [],
+  "problem": null,
+  "media": {
+    "url": null,
+    "poster": null,
+    "width": 1280,
+    "height": 720,
+    "seconds": 83.5,
+    "playable": true
+  }
+}

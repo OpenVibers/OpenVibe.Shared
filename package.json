@@ -1,6 +1,6 @@
 {
   "name": "openvibe-shared",
-  "version": "4.606.0",
+  "version": "4.608.0",
   "description": "Shared navbar, footer, themes, icons, legal pages, SEO, auth and analytics for every OpenVibe site",
   "main": "index.js",
   "bin": {
@@ -49,6 +49,7 @@
     "./egress": "./egress.js",
     "./endless-animations": "./endless-animations.js",
     "./files": "./files.js",
+    "./files/open-with": "./files/open-with.js",
     "./footer": "./footer-server.js",
     "./frame": "./frame.js",
     "./network-origin": "./network-origin.js",
@@ -139,6 +140,8 @@
     "./player-prefs": "./player-prefs.js",
     "./ov-captions": "./ov-captions.js",
     "./ov-audio": "./ov-audio.js",
+    "./ov-files": "./ov-files.js",
+    "./ov-files.css": "./ov-files.css",
     "./ov-feed": "./ov-feed.js",
     "./ov-labels": "./ov-labels.js",
     "./ov-related": "./ov-related.js",
@@ -279,6 +282,7 @@
     "glyph-fonts/",
     "OFL-Nunito.txt",
     "analytics/",
+    "files/",
     "docs/schemas/",
     "scripts/",
     "icons/",
