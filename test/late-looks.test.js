@@ -18,6 +18,7 @@ const SEEN = {
     'ov-fx': 'effects over what is there', 'motion': 'effects over what is there', 'loading': 'the wait itself', 'route-transition': 'the wait itself', 'soft': 'no boxes of its own', 'surfaces': 'no boxes of its own',
     'theme-loader': 'settings on the page, no boxes', 'ov-termcard': 'waits for its own look (watchStyle)', 'ov-captions': 'words over a video: late beats missing', 'ov-float': 'classes on the page\'s own player',
     'ov-gate': 'covers what must not be seen', 'ov-labels': 'covers what must not be seen', 'ov-scroll': 'classes on the page\'s own lists', 'ov-tv': 'a mode of the whole page', 'kit': 'the page\'s own first styles', 'devblog': 'a page\'s own first styles', 'showcase': 'a page\'s own first styles', 'ov-parts': 'a page\'s own first styles', 'web-runtime': 'the wait itself', 'ov-float-ui': 'the player\'s own buttons', 'ov-card-preview': 'starts nothing until its look is here (look.sheet)', 'name-cards': 'deals nothing and stays hidden until its look is here (look.sheet)',
+    'ov-kinds': 'ov-forms.js starts its script only once its look is here',
     'ov-small-actions': 'colours only, on buttons of ov-save, ov-share, ov-views, ov-home, ov-user and user-card, which wait for their own look',
 };
 

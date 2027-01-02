@@ -30,6 +30,7 @@ file input. It loads them then, or the first time one appears.
   added to the page and no layout moves; a narrow field gets a small pair on top of each other, a very narrow one none. The
   one at its `min` or `max` is dim. `input` fires for each step and `change` once at the end, as the browser's own did.
 - **A text field a page gave no look** has ours instead of the browser's grey bevel. Any rule of a page still wins.
+- **Money and lengths** (`data-ov="money"`, `data-ov="duration"`) are `ov-kinds.js`'s (below), loaded the first time a page has one.
 - **A file input's button** is a button.
 
 None of these change a size: every rule is `:where()`, so a site's own rule always wins.
@@ -143,3 +144,37 @@ back), the theme's colours and a palette, your recent colours, and a screen eyed
 - `data-ov-title="…"` names the panel (else the input's label).
 - `data-ov-native` (on it or an ancestor) and `<html data-ov-forms="off">` keep the browser's own.
 - `OpenVibeColorPicker.init(root)` and `.attach(input)` for markup a script draws (the picker also watches for new ones).
+
+## Money and lengths
+
+`ov-kinds.js` and `ov-kinds.css` (2027-01-02): `ov-forms.js` loads them, the stylesheet first, the first time a page has one
+of these. A page writes a plain input and says its kind:
+
+```html
+<input name="price" data-ov="money" data-ov-currency="EUR" value="1234.5">
+<input name="length" data-ov="duration" value="90">
+```
+
+- **The page's own input stays** where it was and is typed into: no element is added, nothing on the page moves, and its
+  label, id, classes and rules are what they were. Only the words the person sees are dressed. What a script reads
+  (`input.value`, `valueAsNumber`, `input` and `change`) and what the form sends (a plain submit and `new FormData(form)`)
+  stay a plain number: a dot, no grouping, whatever the person's language shows. `input.value = "12.5"` is drawn. Without
+  script it is the plain field with its plain number.
+- **Money** shows its sign and its grouping as the person's language writes them (`$1,234.50`, `1.234,50 €`), grouped
+  while it is typed, with the caret kept after the digit just typed. `data-ov-currency` is the ISO code; without it the
+  number is grouped with no sign, and `step` says how many decimals it takes. The decimal mark is the language's, and a dot
+  where the dot does not group; a second one does nothing, and a currency without cents (¥, ₩) takes none. A paste reads
+  `1.234,56` and `1,234.56` alike. At rest the cents are all there. Amounts are kept as text, so no digit of a large one is
+  lost. `<input type="number" data-ov="money">` works without script as a number field; with it, it becomes a text field of
+  the same width with the keyboard for numbers.
+- **A length** (`data-ov-unit="min"` by default, or `s` or `h`, the unit of its value) shows `1h 30m` in the person's
+  language. It is read as typed, and left as typed until the field is left: `1h 30`, `90`, `90 min`, `1:30`, `1.5h`,
+  `2 hours and 15 minutes`. ↑ and ↓ add and take its `step` (one unit). Words it cannot read say "Write it like 1h 30".
+- `min` and `max` are said as the field's own message in its own words ("At least €1.00").
+- Kept as they are: `data-ov-native` (on it or an ancestor) and `<html data-ov-forms="off">`.
+- `OVKinds.enhance(root)` is what `ov-forms.js` calls for new markup.
+
+`test/ov-forms-aligned-chrome.test.js` measures them at 390 and 1280 px: the words and the plain value of each, what
+`FormData` sends, no field grown or moved, the caret after typing in the middle and after Backspace on a group mark, no
+cents beyond the currency's, a yen amount that takes no decimal mark, a 17-digit amount kept whole, a script's value drawn,
+`min` said in money, a length typed, refused and stepped, and a German page writing `1.234,50 $` and reading `9876,5`.

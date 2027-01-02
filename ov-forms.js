@@ -22,6 +22,7 @@
  *                             and only its list is OpenVibe's (4.109.1)
  *
  * A number field (2027-01-02) has our − and + in the field's own ground: press, hold, tap, Page Up and Down; docs/forms.md.
+ * An input with a kind of its own (data-ov="money", "duration") is ov-kinds.js's, loaded the first time a page has one.
  *
  *   OVForms.enhance(root)     every select under root (the navbar calls it once the page settles, and for new markup)
  *   OVForms.refresh(select)   read the select again (its options changed in a way the page did not announce)
@@ -441,7 +442,7 @@
     doc.addEventListener('scroll', (e) => { if (open && !open.sheet && !(open.wrap && open.wrap.contains(e.target))) place(open); }, true);
 
     const COLOUR_INPUT = 'input[type="color"]:not([data-ovcp-attached], [data-ov-native], [data-ov-native] *)';
-    const FORM_DESCENDANTS = `select, input[type="range"], input[type="number"], ${COLOUR_INPUT}`;
+    const FORM_DESCENDANTS = `select, input[type="range"], input[type="number"], input[data-ov], ${COLOUR_INPUT}`;
     function enhance(scope) {
         const base = scope && scope.querySelectorAll ? scope : doc;
         if (base.tagName === 'SELECT') { enhanceOne(base); return; }
@@ -450,13 +451,32 @@
         const measured = todo.map(measure);
         todo.forEach((s, i) => enhanceOne(s, measured[i]));
         Array.prototype.forEach.call(base.querySelectorAll('input[type="range"]'), fill);
-        if (doc.documentElement.getAttribute('data-ov-forms') !== 'off') { numbersIn(base); squares(base); }
+        if (doc.documentElement.getAttribute('data-ov-forms') !== 'off') { numbersIn(base); squares(base); kinds(base); }
         // The navbar owns the separate picker script and stylesheet. Opt-outs alone must not load either one.
         if (doc.documentElement.getAttribute('data-ov-forms') !== 'off'
             && ((base.matches && base.matches(COLOUR_INPUT)) || base.querySelector(COLOUR_INPUT))) {
             if (root.OpenVibeColorPicker) root.OpenVibeColorPicker.init(base);
             else if (root.OpenVibeNavbar && typeof root.OpenVibeNavbar.loadColourPicker === 'function') root.OpenVibeNavbar.loadColourPicker();
         }
+    }
+    // A kind of its own (data-ov="money" …): ov-kinds.js and .css beside this file, the first time a page has one (its look
+    // first, so nothing is drawn before it). It is handed each new piece of markup after that.
+    // By content hash (scripts/sibling-revs.js writes this line at each release), from where this file came.
+    const KINDS_REV = { 'ov-kinds.js': 'a30a3ac0eecd', 'ov-kinds.css': '3a0d7f87b442' };
+    const HOME = ((doc.currentScript || doc.querySelector('script[src*="ov-forms.js"]') || {}).src || '/shared/ov-forms.js').replace(/ov-forms(?:\.[0-9a-f]{6,})?\.js([?#].*)?$/, '');
+    const KIND = 'input[data-ov="money"], input[data-ov="duration"]';
+    let kindsAsked = false;
+    function kinds(base) {
+        if (root.OVKinds) { root.OVKinds.enhance(base); return; }
+        const ours = (n) => !n.closest('[data-ov-native], .ov-native');
+        if (kindsAsked || !((base.matches && base.matches(KIND) && ours(base)) || Array.prototype.some.call(base.querySelectorAll(KIND), ours))) return;
+        kindsAsked = true;
+        const at = (name) => `${HOME}${name}?v=${KINDS_REV[name]}`;
+        const js = () => { if (!doc.getElementById('ov-kinds-loader')) doc.head.appendChild(el('script', null, { id: 'ov-kinds-loader', src: at('ov-kinds.js'), async: '' })); };
+        if (doc.querySelector('link[rel="stylesheet"][href*="ov-kinds.css"]')) { js(); return; }
+        const link = el('link', null, { rel: 'stylesheet', href: at('ov-kinds.css') });
+        link.addEventListener('load', js, { once: true }); link.addEventListener('error', js, { once: true });
+        doc.head.appendChild(link);
     }
     /** A page's rule for every input (width: 100%, a height) stretches a box or a ring out of its square: it is told to keep
      *  it. One with a track's shape (44 by 26, a switch a page drew itself and did not name) is named a switch, and gets its
@@ -512,7 +532,7 @@
         if (!sizes) return;
         const all = scope.matches && scope.matches(NUMBER) ? [scope] : scope.querySelectorAll ? scope.querySelectorAll(NUMBER) : [];
         for (const n of all) {
-            if (numbers.has(n) || n.closest('[data-ov-native], .ov-native') || n.type !== 'number') continue;
+            if (numbers.has(n) || n.closest('[data-ov-native], .ov-native') || n.type !== 'number' || n.matches(KIND)) continue;   // money and lengths are ov-kinds.js's
             numbers.add(n); sizes.observe(n);
             n.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse' && !held) set(n, 'data-ov-num-hot', zoneAt(n, e)); });
             n.addEventListener('pointerleave', () => set(n, 'data-ov-num-hot', ''));

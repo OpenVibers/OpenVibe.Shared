@@ -1295,14 +1295,15 @@ to OpenVibe's own https hosts, pictures only from openvibe.media and openvibe.ne
 and picture; no answer leaves the fallback link. `window.OpenVibeProfilePanelConfig = { api }` points it at another
 Network (development).
 
-### Forms (`ov-forms.js`, `ov-forms.css`)
+### Forms (`ov-forms.js`, `ov-forms.css`, `ov-kinds.js`, `ov-kinds.css`)
 
 OpenVibe's own select and form controls on every site: the navbar loads them on a page with a form control. Every
 `<select>` becomes a button that opens a menu on a computer and a sheet on a phone. The hidden select keeps the value,
 so forms, `select.value` and `change` listeners work as before. An option can say more: `data-desc`, `data-badge`,
 `data-state` and a `data-href` setup link. Checkboxes, radios and sliders take the site's accent; `role="switch"` is a
-switch; `.ov-field`, `.ov-input` and `.ov-choice` are the full field look. Turn it off with `data-ov-native` or
-`<html data-ov-forms="off">`. See [docs/forms.md](docs/forms.md).
+switch; `.ov-field`, `.ov-input` and `.ov-choice` are the full field look. `ov-kinds.js` and `ov-kinds.css`, loaded the
+first time one is on a page, show `data-ov="money"` with its sign and grouping and `data-ov="duration"` as "1h 30m", while
+the value stays a plain number. Turn it off with `data-ov-native` or `<html data-ov-forms="off">`. See [docs/forms.md](docs/forms.md).
 
 ### Locker (`ov-locker.js`, `ov-locker.css`, `ov-locker-core.js`)
 

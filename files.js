@@ -90,6 +90,7 @@ const BROWSER = Object.freeze([
     'ov-thread.js',         // one conversation UI (L55 C4): the drawer, search, composer, copy, streaming turns; markup from openvibe-shared/thread, drawn with thread.css
     'ov-composer.js',       // shared composer
     'ov-color-picker.js',   // one colour picker for every site (S6; docs/forms.md)
+    'ov-kinds.js',          // money and lengths from a plain input (data-ov="money" | "duration"); ov-forms.js loads it (docs/forms.md)
     'ov-timeline.js',     // the one seek control (4.463.0)
     'ov-stream-player.js', // reusable playback selection and lifecycle (4.468.0); loaded by the calling player
     'ov-player-core.js',   // OVPlayer.create(box, { preset, controls, data }): one player from the parts below, loaded by a page that asks
@@ -178,6 +179,7 @@ const STYLES = Object.freeze([
     'kit.css',              // the OpenVibe Kit's look (kit.js / openvibe-shared/kit build the markup; docs/kit.md)
     'ov-forms.css',         // the look of ov-forms.js's select, the site-coloured checkboxes, switches and sliders, .ov-field (docs/forms.md)
     'ov-color-picker.css',  // the colour picker's look (ov-color-picker.js)
+    'ov-kinds.css',         // ov-kinds.js's look
     'ov-locker.css',        // ov-locker.js's look: the locked card, the locker sheets, the recovery kit (docs/locker.md)
     'ov-wallet.css',
     'ov-payments-note.css', // ov-payments-note.js's look
