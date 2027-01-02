@@ -21,7 +21,7 @@
  */
 (function (root) {
     'use strict';
-    const SIBLING_REV = { 'ov-files.css': '2fea91a70533', 'ov-audio.js': 'ae0da63bd870', 'player.js': '2f8f3b8b1913', 'player.css': 'b12d6609aa8b' };
+    const SIBLING_REV = { 'ov-files.css': 'be1727ebc405', 'ov-audio.js': 'ae0da63bd870', 'player.js': '2f8f3b8b1913', 'player.css': 'b12d6609aa8b' };
     const doc = typeof document !== 'undefined' ? document : null;
     const SELF = (doc && doc.currentScript && doc.currentScript.src) || '';
     const sibling = (file) => { const at = /^(https?:\/\/[^?#]*\/)/.exec(SELF); return (at ? at[1] : '/shared/') + file + (SIBLING_REV[file] ? '?v=' + SIBLING_REV[file] : ''); };
