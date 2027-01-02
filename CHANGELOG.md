@@ -1,5 +1,12 @@
 # Changelog
 
+## 4.603.0 — 2027-01-01
+
+- Show Quest badge view count places in the shared profile panel (#1544)
+- The person card shows the profiles a person proved with a code (#1555)
+- The blog's soft backdrop is a 64 px picture (#1556)
+- The row of apps stands still when the page comes in parts (#1557)
+
 ## 4.602.0 — 2027-01-01
 
 - Main is red: the icon check measures the open menu's close mark at rest (#1548)
