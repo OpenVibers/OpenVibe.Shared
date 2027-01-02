@@ -182,6 +182,10 @@
         return m === 'reduced' || (!m && rm && rm.matches) ? 'calm' : 'full';
     }
     const off = (el) => motion(el) === 'off';
+    function stopFlourish(el, st) {
+        clearTimeout(st.flourishTimer); st.flourishTimer = 0;
+        el.removeAttribute('data-ovm-flourish');
+    }
     function update(el) {
         const st = state.get(el); if (!st) return;
         const svgEl = el.querySelector('svg');
@@ -202,7 +206,10 @@
         const showing = (s && s !== 'idle') || el.hasAttribute('data-nav') || el.hasAttribute('data-progress');
         const intro = now < st.introEnd;
         // Calm plays the intro and answers a hover or focus, and rests as soon as that ends (no linger).
-        const run = may && (showing || (!off(el) && (intro || st.hover || st.focus || (motion(el) === 'full' && now < st.lingerEnd))));
+        // The seasonal flourish is another short reason to wake a resting mark, but not to keep one
+        // moving when it leaves the screen, turns static or the person turns motion or the season off.
+        if (el.hasAttribute('data-ovm-flourish') && (!may || off(el) || !season())) stopFlourish(el, st);
+        const run = may && (showing || (!off(el) && (intro || st.hover || st.focus || el.hasAttribute('data-ovm-flourish') || (motion(el) === 'full' && now < st.lingerEnd))));
         if (run !== el.hasAttribute('data-ovm-run')) { if (run) el.setAttribute('data-ovm-run', ''); else el.removeAttribute('data-ovm-run'); }
         // The intro's pop and growth are on only inside the intro (paused with the rest while the mark cannot move).
         if ((may && intro) !== el.hasAttribute('data-ovm-intro') && (may || !intro)) { if (may && intro) el.setAttribute('data-ovm-intro', ''); else el.removeAttribute('data-ovm-intro'); }
@@ -216,7 +223,7 @@
     // mount() picks it up again if it comes back.
     function forget(el) {
         const st = state.get(el); if (!st) return;
-        clearTimeout(st.timer); state.delete(el);
+        clearTimeout(st.timer); stopFlourish(el, st); state.delete(el);
         if (io) try { io.unobserve(el); } catch { /* */ }
         el.removeAttribute('data-ovm-run');
         try { el.querySelector('svg').pauseAnimations(); } catch { /* */ }
@@ -232,8 +239,14 @@
         flourishTimer = setTimeout(() => {
             if (season() && !off() && !document.hidden) {
                 document.querySelectorAll('.ov-mark[data-ov]:not([data-static])').forEach((el) => {
-                    const st = state.get(el); if (!st || st.onScreen === false) return;
-                    el.setAttribute('data-ovm-flourish', ''); setTimeout(() => el.removeAttribute('data-ovm-flourish'), 1700);
+                    const st = state.get(el); if (!st || st.onScreen !== true || off(el)) return;
+                    clearTimeout(st.flourishTimer);
+                    el.setAttribute('data-ovm-flourish', '');
+                    st.flourishTimer = setTimeout(() => {
+                        if (state.get(el) !== st) return;
+                        stopFlourish(el, st); update(el);
+                    }, 1700);
+                    update(el);
                 });
             }
             scheduleFlourish();
