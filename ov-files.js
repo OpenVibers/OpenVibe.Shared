@@ -219,12 +219,13 @@
 
     function drawArchive(m) {
         const a = obj(m.archive) || {};
-        const top = { dirs: {}, files: [], bytes: 0, count: 0 };
+        const folder = () => ({ dirs: Object.create(null), files: [], bytes: 0, count: 0 });   // a folder may be called __proto__
+        const top = folder();
         for (const e of arr(a.entries).filter(obj).slice(0, 2000)) {
             const parts = str(e.path).split('/').filter(Boolean); if (!parts.length) continue;
             const b = int(e.bytes) || 0; let at = top; top.bytes += b; top.count++;
             const dir = str(e.path).endsWith('/');
-            for (const p of parts.slice(0, dir ? parts.length : -1)) { at = at.dirs[p] = at.dirs[p] || { dirs: {}, files: [], bytes: 0, count: 0 }; at.bytes += b; at.count++; }
+            for (const p of parts.slice(0, dir ? parts.length : -1)) { at = at.dirs[p] = at.dirs[p] || folder(); at.bytes += b; at.count++; }
             if (!dir) at.files.push([parts[parts.length - 1], b]);
         }
         const list = (d, depth) => Object.keys(d.dirs).sort().map((k) => { const x = d.dirs[k]; return `<li><details class="ovfv-node"${depth < 1 ? ' open' : ''}><summary>${icon('folder')}<span class="ovfv-key">${esc(k)}</span><span class="ovfv-count">${plural(x.count, 'file', 'files')} · ${size(x.bytes)}</span></summary><ul>${list(x, depth + 1)}</ul></details></li>`; }).join('')
@@ -379,6 +380,7 @@
         if (nav && nav.clipboard && nav.clipboard.writeText) nav.clipboard.writeText(text).then(done, () => say(card, 'Copying is not allowed here.'));
         else say(card, 'Copying is not allowed here.');
     };
+    const hashNow = () => { const h = (root.location.hash || '').slice(1); try { return decodeURIComponent(h); } catch (e) { return h; } };   // a % alone is no reason to stop
     const anchorOf = (card) => card.getAttribute('data-anchor') || '';
     const lightOnly = (card, els) => { card.querySelectorAll('[data-lit]').forEach((e) => e.removeAttribute('data-lit')); els.forEach((e) => e.setAttribute('data-lit', '')); if (els[0]) els[0].scrollIntoView({ block: 'nearest' }); };
     function goTo(card, at) {
@@ -594,7 +596,7 @@
             card.querySelectorAll('[data-ovfv-js]').forEach((el) => { if (!el.classList.contains('ovfv-filters')) el.hidden = false; });
             card.addEventListener('click', onClick); card.addEventListener('input', onInput); card.addEventListener('keydown', onKey);
             card.querySelectorAll('.ovfv-sheet').forEach((sec) => { if (sec.dataset.where || sec.dataset.sort) applySheet(card, sec); });
-            const hash = decodeURIComponent((root.location.hash || '').slice(1));
+            const hash = hashNow();
             if (hash.startsWith(anchorOf(card) + ':')) goTo(card, hash.slice(anchorOf(card).length + 1));
             follow(card);
             // Wrapping is on by default on a phone (and wherever the card is narrow), off elsewhere; the button says which.
@@ -622,7 +624,7 @@
     }
     api.enhance = enhance;
     root.addEventListener('hashchange', () => {
-        const hash = decodeURIComponent(root.location.hash.slice(1)); const i = hash.indexOf(':');
+        const hash = hashNow(); const i = hash.indexOf(':');
         const card = i > 0 && doc.getElementById(hash.slice(0, i));
         if (card && card.hasAttribute('data-ovfv')) goTo(card, hash.slice(i + 1));
     });

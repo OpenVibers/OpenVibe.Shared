@@ -142,6 +142,13 @@ assert.strictEqual(OVFiles.parseAt('nope'), null);
     assert.ok(heading.querySelector('h2.ovfv-name'));
 }
 
+// A folder in an archive may be called anything: it is drawn by its name and reaches nothing outside the tree.
+for (const p of ['__proto__/a.txt', 'constructor/a.txt', 'a/__proto__/b/c.txt']) {
+    const d = dom(OVFiles.draw({ v: 1, kind: 'archive', name: 'x.zip', archive: { entries: [{ path: p, bytes: 5 }] } }, { size: 'open' }));
+    assert.deepStrictEqual([...d.querySelectorAll('.ovfv-archive .ovfv-key')].map((e) => e.textContent), p.split('/'), p);
+    assert.strictEqual({}.bytes, undefined, `${p}: no object elsewhere changed`);
+}
+
 // Served, exported and listed like the other shared files; the demo is what the builder makes today.
 const files = require('../files');
 assert.ok(files.BROWSER.includes('ov-files.js') && files.STYLES.includes('ov-files.css'), 'served at /shared');
