@@ -59,7 +59,8 @@ assert.strictEqual(read('[1,2,3]', { name: 'x.json' }).kind, 'tree', 'a JSON arr
 assert.strictEqual(read('<feed><entry><title>A</title></entry><entry><title>B</title></entry></feed>', { name: 'feed.xml' }).kind, 'tree');
 assert.strictEqual(read('#!/bin/sh\necho hi\n').code.lang, 'shell', 'the language from a #! line');
 assert.strictEqual(read('<?php echo 1;').code.lang, 'php');
-assert.strictEqual(read('key: value\nlist:\n  - a\n', { name: 'ci.yml' }).code.lang, 'yaml');
+assert.deepStrictEqual(JSON.parse(read('key: value\nlist:\n  - a\n', { name: 'ci.yml' }).tree.json), { key: 'value', list: ['a'] }, 'YAML is a tree');
+assert.strictEqual(read('[a]\nb = 1\n', { name: 'x.toml' }).kind, 'tree', 'so is TOML');
 
 // The table: shapes of the columns, header found, numbers and dates as written.
 {

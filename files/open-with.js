@@ -7,7 +7,7 @@
 const ALL = null;   // every kind
 const lower = (f) => String(f && f.name || '').toLowerCase();
 const isJson = (f) => f && f.kind === 'tree' && (f.mime === 'application/json' || /\.json$/.test(lower(f)));
-const isYaml = (f) => /\.ya?ml$/.test(lower(f)) || (f && f.code && f.code.lang === 'yaml');
+const isYaml = (f) => /\.ya?ml$/.test(lower(f)) || (f && (f.mime === 'application/yaml' || (f.code && f.code.lang === 'yaml')));
 const isDelimited = (f) => f && f.kind === 'table' && /^text\//.test(f.mime || '');
 
 const ACTIONS = Object.freeze([
