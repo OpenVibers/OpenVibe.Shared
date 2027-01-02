@@ -42,7 +42,9 @@ const old = {
     ]
 };
 const LINE = 'Clips: “really”… — 4 of 4';
-for (const [scene, sc] of Object.entries(H.SCENES)) {
+for (const scene of Object.keys(old)) {
+    const sc = H.SCENES[scene];
+    assert.ok(sc, scene + ': old scene stays registered');
     const words = Object.fromEntries(Object.entries(sc.slots).map(([k,v]) => [k, k === 'doodle' ? 'chart' : k === 'items' ? 'Clips=GONE|Faster replays' : LINE.slice(0,v.max)]));
     for (const [i, live] of [false,true].entries()) {
         const svg = H.art({ scene, words, title: 'T', image: '/m/1.png', live });
@@ -104,4 +106,4 @@ const hw = H.art({ scene: 'homework', words: { text, wrong: bad }, title: 'Name'
 const circle = /<path d="M([\d.]+) [^"]+" fill="none" stroke="#d3271b" stroke-width="3"/.exec(hw);
 assert.ok(circle, 'the teacher can circle an accented word');
 assert.equal(+circle[1], +(64 + inkW(bad, b.cap) + 5).toFixed(2), 'the circle encloses the actual accented word width');
-console.log('title-hand-letters: 16 old SVG hashes unchanged; 56 scenes/names, accent/ligature widths, live and teacher circle passed');
+console.log(`title-hand-letters: ${Object.keys(old).length * 2} old SVG hashes unchanged; ${Object.keys(H.SCENES).length * names.length} scenes/names, accent/ligature widths, live and teacher circle passed`);

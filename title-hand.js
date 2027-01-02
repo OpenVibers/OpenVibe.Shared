@@ -404,6 +404,40 @@
         return [s + label(w, f, r, 12, 4), y + (w.doodle ? 66 : w.aside ? 46 : 14)];
     } };
 
+    /** An inked comic panel, with the words in a balloon and the sound effect landing last. */
+    S.comic = { about: 'an inked comic panel: a speech balloon in marker, a caption box and a final sound-effect burst', slots: {
+        text: { max: 48, needed: true, about: 'the words in the speech balloon' },
+        caption: { max: 38, about: 'the small caption in the box' },
+        sfx: { max: 12, about: 'the sound in the burst, like POP!' } },
+    draw(w, r, f) {
+        const black = '#211e27', paper = '#fffaf0', accent = ['#417f91', '#ba5c58', '#655aa2'][Math.floor(r() * 3)];
+        const words = (v, fallback) => v && writable(v) && /[^\s|]/.test(v) ? v.replace(/\s*\|\s*/g, ' ') : fallback;
+        const lettering = (value, width, rows, max) => {
+            let b = block(value, width, rows, max, 9), all = wrap(value, width, b.cap);
+            // A crowded set of explicit breaks can always be read as one sentence instead.
+            if (all.length > rows) { value = value.replace(/\s*\|\s*/g, ' '); b = block(value, width, rows, max, 9); all = wrap(value, width, b.cap); }
+            return { lines: all, cap: Math.min(b.cap, ...all.map(line => fit(line, width, b.cap))) };
+        };
+        const b = lettering(w.text, 304, 3, 30), caption = lettering(words(w.caption, 'NEXT PANEL'), 172, 2, 16);
+        let s = '<g data-ovth-comic="frame">' + pen('M9 14 Q200 10 391 14 L393 285 Q197 289 8 285 Z', black, 3.5, '', paper) + '</g>';
+        // Printed colour, halftone dots and a few speed strokes around the speech; all kept inside the frame.
+        s += `<path d="M15 200 Q104 170 154 184 L237 276 H15 Z" fill="${accent}" opacity=".22"/><path d="M385 17 H320 L385 91 Z" fill="${accent}" opacity=".32"/><g fill="${accent}" opacity=".45">`;
+        for (let y = 22; y <= 52; y += 7) for (let x = 18; x < 82 - (y - 22); x += 7) s += `<circle cx="${x}" cy="${y}" r="${n(1.1 + r() * .7)}"/>`;
+        s += '</g>' + pen('M23 185 l28 -8 M22 195 l35 -8 M371 175 l-15 12', accent, 2.8);
+        s += '<g data-ovth-comic="speech">' + pen('M63 30 Q198 16 337 31 Q373 37 373 85 L373 132 Q368 174 325 177 H143 L88 207 L105 177 H71 Q28 174 27 133 L26 78 Q27 44 63 30 Z', black, 3.2, '', '#fff');
+        b.lines.forEach((line, i) => { const y = 106 + b.cap / 2 + (i - (b.lines.length - 1) / 2) * b.cap * 1.38; s += ink(line, 200 - inkW(line, b.cap) / 2, y, b.cap, { c: black, r, wild: 5, w: b.cap * .15 }); });
+        s += '</g><g data-ovth-comic="caption">' + pen('M24 219 L219 215 L221 273 L23 274 Z', black, 2.8, '', '#ffdf83');
+        caption.lines.forEach((line, i) => { const y = 245 + caption.cap / 2 + (i - (caption.lines.length - 1) / 2) * caption.cap * 1.3; s += ink(line, 122 - inkW(line, caption.cap) / 2, y, caption.cap, { c: black, r, wild: 4 }); });
+        s += '</g>';
+        const effect = words(w.sfx, 'POP!'), cap = fit(effect, 95, 29);
+        const burst = '<g data-ovth-comic="burst">' + still(() =>
+            pen('M302 181 L322 194 L346 186 L350 207 L379 214 L364 232 L378 252 L350 255 L344 278 L319 268 L298 279 L287 261 L256 266 L261 246 L239 234 L260 217 L253 199 L282 202 Z', black, 3, '', '#ffce49')
+            + ink(effect, 309 - inkW(effect, cap) / 2, 235 + cap / 2, cap, { c: black, r, wild: 8, w: cap * .2 })) + '</g>';
+        // Wait for every pen stroke to finish; landing the already-lettered burst is the final cue.
+        if (L) L.main.t = Math.max(L.main.t, ...L.cues.map(c => c.t + c.l));
+        return [s + lands(burst, .34, .34, -8), 298];
+    } };
+
     const SCENES = Object.fromEntries(Object.entries(S).map(([k, v]) => [k, { about: v.about, slots: v.slots, ...(v.picture ? { picture: true } : {}) }]));
     /** Only the scene's own slots, one line each, cut to their length; null when a needed one is missing or cannot be written. */
     function clean(scene, words) {
