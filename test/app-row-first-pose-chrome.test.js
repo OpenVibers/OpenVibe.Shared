@@ -5,6 +5,7 @@
 // 1280 and 1440 px (mouse), dark and light, with Auto, Calm and Off: before ov-app-row.js, a row the server marks data-pose
 // already shows what the script then draws (every tile and name that can be seen in the same place, size and opacity, the
 // first app's words and colour, the buttons), and when the script mounts it the browser counts no layout shift in the row.
+// The page comes in two parts, so a frame is drawn before the row has all its links: the row stands from that frame on.
 // Without scripting it stays a plain scroller (ov-app-row-chrome). Skipped (exit 0) without Chrome or with OV_SKIP_BROWSER=1.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -19,6 +20,9 @@ const long = appRow({ service: 'live', extras: Array.from({ length: 8 }, (_, i) 
 assert.match(long, /<nav class="ov-app-row" aria-label="OpenVibe apps" data-pose /);
 assert.match(long, /<div class="ov-row-halo" aria-hidden="true" style="--row-color:#[0-9a-f]{6}">/);
 assert.doesNotMatch(appRow({ service: 'live' }), /data-pose/);
+// The last 7 are marked with their place left of the first app (7 is the farthest), so no selector waits for the row's end.
+assert.deepEqual((long.match(/<a class="ov-row-app"[^>]*>/g)).map((a) => (a.match(/ data-left="(\d)"/) || [])[1] || '').slice(-8), ['', '7', '6', '5', '4', '3', '2', '1']);
+assert.doesNotMatch(appRow({ service: 'live' }), /data-left/);
 
 if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('app-row-first-pose-chrome: skipped (no Chrome; set CHROME_BIN)'); process.exit(0); }
 
@@ -64,8 +68,16 @@ const pixels = (apps) => apps.map((a) => [a[1], a[3]]), opacities = (apps) => ap
                         document.documentElement.dataset.ovMotion = 'off'; o.disconnect(); }).observe(document, { childList: true })` });
                     await p.send('Page.addScriptToEvaluateOnNewDocument', { source: `window.__shift = 0; new PerformanceObserver((l) => { for (const e of l.getEntries())
                         if (e.sources.some((s) => s.node && s.node.closest && s.node.closest('.ov-app-row'))) window.__shift += e.value; }).observe({ type: 'layout-shift' });` });
-                    await p.goto(base + look);
+                    // The bad order, every time (01-01: red about every second run on a busy computer, 0.062 at 1280 light
+                    // Calm): the browser draws a frame while the row has only part of its links, and then the rest comes.
+                    // The page asks for the rest once that frame is drawn.
+                    await p.send('Page.addScriptToEvaluateOnNewDocument', { source: `window.__part = 0; (function f() {
+                        const n = document.querySelectorAll('.ov-row-app').length;
+                        if (n && !window.__part) { window.__part = n; requestAnimationFrame(() => fetch('/split-go')); } else requestAnimationFrame(f); })();` });
+                    await p.goto(base + look + '?split');
                     await p.evaluate('document.fonts.ready.then(() => true)');
+                    const part = await p.evaluate("[window.__part, document.querySelectorAll('.ov-row-app').length]");
+                    assert.ok(part[0] > 0 && part[0] < part[1], label + ': a frame was drawn with ' + part[0] + ' of the row\'s ' + part[1] + ' apps');
                     // The motion asked for is the one the page has, before anything is sampled.
                     assert.deepEqual(await p.evaluate("[document.documentElement.dataset.ovMotion || 'auto', matchMedia('(prefers-reduced-motion: reduce)').matches]"),
                         [motion === 'off' ? 'off' : 'auto', motion === 'calm'], label + ': the motion it is sampled in');

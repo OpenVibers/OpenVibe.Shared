@@ -1485,9 +1485,10 @@ scroll, wheel or key in the last 8 seconds. Then it finishes its step and rests 
 running; the next sign of a person starts it again at once. Off the screen and in a background tab it does nothing.
 
 Include `ov-icons.css` and `ov-app-row.css` in the head and defer `ov-app-row.js`, using `serve.url()` for
-each asset. The script mounts server-rendered rows automatically. A row of 15 apps or more is marked `data-pose`: from
-the first frame the stylesheet shows it as the script will draw it (the first app in the middle and larger, its name and
-the buttons), so nothing moves when the script mounts it; without scripting it stays a plain scroller, and a row its script has
+each asset. The script mounts server-rendered rows automatically. A row of 15 apps or more is marked `data-pose`, and its
+last 7 apps `data-left`: from the first frame, even one drawn before all its links have come, the stylesheet shows it as
+the script will draw it (the first app in the middle and larger, its name and the buttons), so nothing moves when the rest
+of the page comes or the script mounts it; without scripting it stays a plain scroller, and a row its script has
 not mounted 8 seconds after it appeared becomes one too. Before the script, its buttons are out of the Tab order (where the
 browser cannot do that they appear with the script), and a key that focuses one of its apps makes it a plain scroller while
 the focus is there, so the browser brings that app into view; mounted, the focused app moves to the middle. For a row inserted later,

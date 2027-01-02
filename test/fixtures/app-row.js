@@ -25,13 +25,28 @@ h1{font:800 clamp(24px,3vw,36px)/1.2 OV,system-ui,sans-serif;letter-spacing:-.03
 
 module.exports = function demoServer() {
     const shared = handler();
+    const held = new Set();
     return http.createServer((req, res) => {
-        const path = new URL(req.url, 'http://localhost').pathname;
+        const address = new URL(req.url, 'http://localhost'), path = address.pathname;
+        if (path === '/split-go') {
+            held.forEach((go) => go());
+            held.clear();
+            return res.end();
+        }
         if (path.startsWith('/shared/')) {
             req.path = path.slice('/shared'.length);
             return shared(req, res, () => { res.writeHead(404); res.end(); });
         }
         res.setHeader('Content-Type', 'text/html; charset=utf-8');
-        res.end(path === '/studio' ? '<title>Studio</title>' : demo(BUILTIN_THEMES.find((t) => t.id === (path === '/paper' ? 'paper' : 'vibe'))));
+        const page = path === '/studio' ? '<title>Studio</title>' : demo(BUILTIN_THEMES.find((t) => t.id === (path === '/paper' ? 'paper' : 'vibe')));
+        // ?split: the page comes in two parts, cut after the row's ninth link, as on a slow network or a busy computer where
+        // the browser draws a frame before the row has all its links. The rest waits for /split-go (the page asks once it
+        // has drawn the first part), or 10 s at most.
+        if (!address.searchParams.has('split')) return res.end(page);
+        const cut = page.split('<a class="ov-row-app"', 10).join('<a class="ov-row-app"').length;
+        res.write(page.slice(0, cut));
+        const go = () => { clearTimeout(timer); held.delete(go); res.end(page.slice(cut)); };
+        const timer = setTimeout(go, 10000);
+        held.add(go);
     });
 };

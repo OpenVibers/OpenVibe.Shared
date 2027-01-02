@@ -198,7 +198,9 @@
 /* The first pose, before the script (12-30): a row the server marks data-pose (15 apps or more) stands from the first frame as
    ov-app-row.js will draw it: the first app in the middle and larger, the last --row-k on its left (the script copies as
    many), the name and the buttons on their line. When the script mounts it nothing moves. Without scripting it stays a
-   plain scroller. A row wider than 1488 px needs more apps on the left than 15 can give, and moves at its far ends.
+   plain scroller. The last 7 stand in the places the server marks (data-left): a frame drawn before all the links came
+   already shows the row as it ends (01-01: :nth-last-child moved them once the rest came). A row wider than 1488 px
+   needs more apps on the left than 15 can give, and moves at its far ends.
    The pose is held by --row-pose for 8 s at most: a script that never comes (blocked, 5xx, a page that does not load it)
    gives back the plain scroller then, not a clipped row whose buttons do nothing and whose other apps cannot be reached.
    A key that focuses one of its apps gives it back too, while the focus is there: the view clips, so the browser could not
@@ -220,24 +222,28 @@
                 currentColor calc(100% - clamp(36px, 10vw, 105px)), transparent);
         }
         .ov-app-row[data-pose]:not([data-mounted]) .ov-row-track { left: calc(50% - (var(--row-k) + .5) * var(--row-step)); will-change: transform }
-        .ov-app-row[data-pose]:not([data-mounted]) .ov-row-app:nth-last-child(-n + 6) { order: -1 }
-        .ov-app-row[data-pose]:not([data-mounted]) .ov-row-app:nth-last-child(4) { --pose-w: 0; --pose-a: -.00884 }
-        .ov-app-row[data-pose]:not([data-mounted]) .ov-row-app:nth-last-child(3) { --pose-w: 0; --pose-a: -.05911 }
-        .ov-app-row[data-pose]:not([data-mounted]) .ov-row-app:nth-last-child(2) { --pose-w: .00248; --pose-a: -.18799 }
-        .ov-app-row[data-pose]:not([data-mounted]) .ov-row-app:nth-last-child(1) { --pose-w: .22313; --pose-a: -.24003 }
+        .ov-app-row[data-pose]:not([data-mounted]) .ov-row-app:first-child { margin-left: calc(var(--row-k) * var(--row-step)) }
+        .ov-app-row[data-pose]:not([data-mounted]) .ov-row-app[data-left] { position: absolute; left: calc((var(--row-k) - var(--pose-at)) * var(--row-step)) }
+        .ov-app-row[data-pose]:not([data-mounted]) .ov-row-app[data-left="1"] { --pose-at: 1; --pose-w: .22313; --pose-a: -.24003 }
+        .ov-app-row[data-pose]:not([data-mounted]) .ov-row-app[data-left="2"] { --pose-at: 2; --pose-w: .00248; --pose-a: -.18799 }
+        .ov-app-row[data-pose]:not([data-mounted]) .ov-row-app[data-left="3"] { --pose-at: 3; --pose-w: 0; --pose-a: -.05911 }
+        .ov-app-row[data-pose]:not([data-mounted]) .ov-row-app[data-left="4"] { --pose-at: 4; --pose-w: 0; --pose-a: -.00884 }
+        .ov-app-row[data-pose]:not([data-mounted]) .ov-row-app[data-left="5"] { --pose-at: 5 }
+        .ov-app-row[data-pose]:not([data-mounted]) .ov-row-app[data-left="6"] { --pose-at: 6 }
+        .ov-app-row[data-pose]:not([data-mounted]) .ov-row-app[data-left="7"] { --pose-at: 7 }
         .ov-app-row[data-pose]:not([data-mounted]) .ov-row-app:first-child { --pose-w: 1; --pose-a: 0 }
         .ov-app-row[data-pose]:not([data-mounted]) .ov-row-app:nth-child(2) { --pose-w: .22313; --pose-a: .24003 }
         .ov-app-row[data-pose]:not([data-mounted]) .ov-row-app:nth-child(3) { --pose-w: .00248; --pose-a: .18799 }
         .ov-app-row[data-pose]:not([data-mounted]) .ov-row-app:nth-child(4) { --pose-w: 0; --pose-a: .05911 }
         .ov-app-row[data-pose]:not([data-mounted]) .ov-row-app:nth-child(5) { --pose-w: 0; --pose-a: .00884 }
         .ov-app-row[data-pose]:not([data-mounted]) .ov-row-tile { transform: scale(.9); opacity: .72 }
-        .ov-app-row[data-pose]:not([data-mounted]) .ov-row-app:is(:nth-child(-n + 5), :nth-last-child(-n + 4)) .ov-row-tile {
+        .ov-app-row[data-pose]:not([data-mounted]) .ov-row-app:is(:nth-child(-n + 5), [data-left="1"], [data-left="2"], [data-left="3"], [data-left="4"]) .ov-row-tile {
             will-change: transform, opacity;
             transform: translate(calc(var(--row-step) * var(--pose-a)), calc(var(--pose-w) * -8px)) perspective(400px)
                 translateZ(calc(400px - 400px / (.9 + var(--pose-w) * var(--row-grow))));
             opacity: calc(.72 + .28 * var(--pose-w));
         }
-        .ov-app-row[data-pose]:not([data-mounted]) .ov-row-app:is(:nth-child(-n + 5), :nth-last-child(-n + 4)) .ov-row-name {
+        .ov-app-row[data-pose]:not([data-mounted]) .ov-row-app:is(:nth-child(-n + 5), [data-left="1"], [data-left="2"], [data-left="3"], [data-left="4"]) .ov-row-name {
             will-change: transform, opacity;
             transform: translateX(calc(var(--row-step) * var(--pose-a)));
         }
@@ -256,5 +262,4 @@
 }
 @media (scripting: enabled) and (min-width: 700px) {
     .ov-app-row[data-pose] { --row-k: 7 }
-    @container style(--row-pose: 1) { .ov-app-row[data-pose]:not([data-mounted]) .ov-row-app:nth-last-child(-n + 7) { order: -1 } }
 }
