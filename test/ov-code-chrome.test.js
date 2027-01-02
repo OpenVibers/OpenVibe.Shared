@@ -50,6 +50,13 @@ const READ = `JSON.stringify((() => {
             await h.eventually(async () => assert.equal(await q.evaluate(`document.querySelectorAll('#later .ovc .tk-k').length + ',' + document.querySelectorAll('#later > pre').length`), '1,1'));
             await q.close();
         }
+        // A page with rules for every button, pre, code, figure and span keeps the frame as it is: the title, the buttons and their words on one
+        // line (they stood 6 px lower on OpenVibe.Blog, whose buttons have a margin), the same height, the same words' size.
+        const sizes = `JSON.stringify((() => { const mid = (e) => { const r = e.getBoundingClientRect(); return r.top + r.height / 2; }; const f = document.querySelector('.ovc'), hd = f.querySelector('.ovc-head'); f.querySelector('.ovc-more'); return { off: [...f.querySelectorAll('.ovc-title b, .ovc-btn, .ovc-btn > *')].map((e) => Math.round((mid(e) - mid(hd)) * 10) / 10), head: hd.offsetHeight, btn: [...f.querySelectorAll('.ovc-btn, .ovc-more')].map((b) => [b.offsetHeight, getComputedStyle(b).fontSize].join()), line: f.querySelector('.ovc-l').getBoundingClientRect().height, code: getComputedStyle(f.querySelector('.ovc-pre > code')).fontSize, h: f.offsetHeight }; })())`;
+        await p.goto(base, { maxMs: 8000 }); const own = JSON.parse(await p.evaluate(sizes));
+        assert.ok(own.off.every((x) => Math.abs(x) <= 1), 'one line: ' + own.off);
+        await p.evaluate(`document.head.insertAdjacentHTML('beforeend', '<style>button, .button { display: inline-block; margin-top: 10px; font: inherit; font-size: 18px; font-weight: 600; background: #1d4ed8; color: #fff; border: 2px solid red; border-radius: 8px; padding: 12px 20px; min-height: 52px; min-width: 90px; text-transform: uppercase; letter-spacing: 2px; box-shadow: 0 2px 9px #000; } pre { margin: 20px; padding: 20px; background: #333; border: 3px solid red; border-radius: 9px; font-size: 20px; } code { background: #444; padding: 4px 8px; border-radius: 4px; font-size: 20px; } pre code { font-size: 19px; line-height: 2; } figure { margin: 30px; } figcaption { text-align: center; }</style>'); 1`);
+        const there = JSON.parse(await p.evaluate(sizes)); assert.deepEqual(there, own, 'a page\'s own rules change nothing in the frame');
         await p.close();
         console.log(`ov-code-chrome: every colour reads in ${BUILTIN_THEMES.length} themes (lowest ${low}:1), nothing sticks out at 390 and 1280, Copy is clean, lines have addresses, later code is coloured`);
     } finally { await browser.close(); server.close(); fs.rmSync(tmpDir, { recursive: true, force: true }); }
