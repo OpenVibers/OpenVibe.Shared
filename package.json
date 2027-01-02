@@ -206,6 +206,7 @@
     "./crawler-readability": "./scripts/crawler-readability.js",
     "./ui": "./ui.js",
     "./url-resolver": "./url-resolver.js",
+    "./proof-badges": "./proof-badges.js",
     "./usernames": "./usernames.js",
     "./names": "./names.js",
     "./name-art": "./name-art.js",

@@ -22,6 +22,7 @@ service: it owns no database, port or process, and nothing is deployed from this
 - **Build helpers:** `scripts/build-styles.js` (CSS bundles), `scripts/build-theme-loader.js`
   (generated theme block), `scripts/build-icons.js`, `scripts/build-glyphs.js` (`ov-glyphs.js` and the sprite),
   `scripts/build-navbar-icons.js` (the bar's set and the ring icons' solids, from `glyphs.js`),
+  `scripts/build-proof-badges.js` (the "Checked" badges of `proof-badges.js` into both person cards and their CSS),
   `scripts/fa-to-ov.js` (a repository's Font Awesome markup into `data-ov-icon`), `scripts/create-site.js` (a new
   site scaffold), `scripts/size-report.js`.
 

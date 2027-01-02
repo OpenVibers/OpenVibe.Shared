@@ -322,8 +322,6 @@
 .fa-pen-nib::before{content:"\e065"}
 .fa-pen-to-square::before{content:"\e065"}
 .fa-pencil::before{content:"\e065"}
-.fa-mobile-screen::before{content:"\e066"}
-.fa-mobile-screen-button::before{content:"\e066"}
 .fa-phone::before{content:"\e066"}
 .fa-phone-slash::before{content:"\e0f1"}
 .fa-piggy-bank::before{content:"\e0f2"}
@@ -397,6 +395,10 @@
 .fa-slash::before{content:"\e0ff"}
 .fa-sliders::before{content:"\e079"}
 .fa-sliders-h::before{content:"\e079"}
+.fa-mobile::before{content:"\e121"}
+.fa-mobile-alt::before{content:"\e121"}
+.fa-mobile-screen::before{content:"\e121"}
+.fa-mobile-screen-button::before{content:"\e121"}
 .fa-face-grin-stars::before{content:"\e07a"}
 .fa-face-smile::before{content:"\e07a"}
 .fa-icicles::before{content:"\e07b"}
@@ -742,8 +744,6 @@
 .fa-duotone.fa-pen-to-square::after{content:"\e065";position:absolute;font-family:"OV Glyphs Solid";opacity:.2}
 .fa-duotone.fa-file-pen::after{content:"\e065";position:absolute;font-family:"OV Glyphs Solid";opacity:.2}
 .fa-duotone.fa-phone::after{content:"\e066";position:absolute;font-family:"OV Glyphs Solid";opacity:.2}
-.fa-duotone.fa-mobile-screen::after{content:"\e066";position:absolute;font-family:"OV Glyphs Solid";opacity:.2}
-.fa-duotone.fa-mobile-screen-button::after{content:"\e066";position:absolute;font-family:"OV Glyphs Solid";opacity:.2}
 .fa-duotone.fa-piggy-bank::after{content:"\e0f2";position:absolute;font-family:"OV Glyphs Solid";opacity:.2}
 .fa-duotone.fa-map-pin::after{content:"\e067";position:absolute;font-family:"OV Glyphs Solid";opacity:.2}
 .fa-duotone.fa-location-dot::after{content:"\e067";position:absolute;font-family:"OV Glyphs Solid";opacity:.2}

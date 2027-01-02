@@ -166,6 +166,9 @@
         at: '<circle cx="12" cy="12" r="3.4"/><path d="M15.4 12v1.3a2.5 2.5 0 0 0 4.9 0V12a8.3 8.3 0 1 0-3.2 6.5"/>',
         box: '<path d="M3.6 7.9L11.9 3.9l8.4 3.9v8.4L11.9 20.1l-8.4-3.9Z"/><path d="M3.6 7.9L11.9 11.8l8.4-3.9M11.9 11.8v8.4M7.8 5.9l8.4 3.9"/>',
         bug: '<rect x="7.2" y="6.2" width="9.6" height="13.3" rx="4.8"/><path d="M9.3 6.5a2.7 2.7 0 0 1 5.3 0M12 10.9v8.5M7.2 12H3.5M20.5 12h-3.7M7.6 8.3L4.6 5.6M16.4 8.3L19.4 5.6M7.6 16.3L4.6 18.9M16.4 16.3L19.4 18.9"/>',
+        // 01-01 (Network's /my, whose sessions and "Sign in on another device" drew their own): a smartphone, not the
+        // handset `phone` is; its long side on the set's 0.79, centred.
+        smartphone: '<rect x="7" y="3.5" width="10" height="17" rx="2.4"/><path d="M10.8 17.3h2.4"/>',
         megaphone: '<path d="M3.6 9.5v4a1 1 0 0 0 1 1H7.1l9 4.5v-15L7.1 8.5H4.5a1 1 0 0 0-1 1Z"/><path d="M7.1 14.5l1.3 5h2.4L10.1 15.1M19.1 9a3.2 3.2 0 0 1 0 5"/>',
         burst: '<path d="M11.9 3.7L13.6 7.8L17.8 6.2L16.2 10.4L20.3 12.1L16.2 13.8L17.8 18L13.6 16.4L11.9 20.4L10.2 16.4L6 18L7.6 13.8L3.6 12.1L7.6 10.4L6 6.2L10.2 7.8Z"/>',
         'camera-flip': '<path d="M3.5 8h3.4l1.8-2.8h6.6L17.1 8h3.4v11.5h-17Z"/><path d="M15 12.6a3.1 3.1 0 0 0-5.6-1.2M9 14.4a3.1 3.1 0 0 0 5.6 1.2M9.3 9.5v2h2M14.7 17.5v-2h-2"/>',
@@ -530,7 +533,7 @@
         gift: 'gift', lightbulb: 'idea', 'cart-shopping': 'cart', cart: 'cart', bullseye: 'target', trophy: 'trophy', tag: 'tag', tags: 'tag', shirt: 'shirt', reply: 'reply',
         'face-smile': 'smile', 'box-archive': 'archive', ticket: 'ticket', thumbtack: 'tack', store: 'store', keyboard: 'keyboard', gavel: 'gavel', droplet: 'drop',
         'calendar-check': 'calendar', 'cloud-arrow-down': 'download', 'magnifying-glass-chart': 'chart', 'magnifying-glass-dollar': 'search', 'plug-circle-plus': 'plug', 'power-off': 'stop', receipt: 'ticket', 'shoe-prints': 'walk', broadcast: 'live', clip: 'scissors',
-        flag: 'flag', calendar: 'calendar', 'calendar-days': 'calendar', phone: 'phone', 'mobile-screen': 'phone', 'hand': 'hand', 'hand-pointer': 'hand', grid: 'grid',
+        flag: 'flag', calendar: 'calendar', 'calendar-days': 'calendar', phone: 'phone', 'mobile-screen': 'smartphone', mobile: 'smartphone', 'mobile-alt': 'smartphone', 'hand': 'hand', 'hand-pointer': 'hand', grid: 'grid',
         'table-cells': 'grid', 'chart-simple': 'chart', 'chart-bar': 'chart', 'filter': 'filter', 'ellipsis': 'more', 'ellipsis-vertical': 'more', 'share-nodes': 'nodes',
         // 4.63.0
         restroom: 'restroom', 'person-shelter': 'shelter', 'hot-tub-person': 'hot-tub', 'hot-tub': 'hot-tub', umbrella: 'umbrella', 'umbrella-beach': 'umbrella',
@@ -570,7 +573,7 @@
         'cart-plus': 'cart', 'calendar-day': 'calendar', 'chart-area': 'chart', 'chart-column': 'chart', 'camera-retro': 'camera',
         'camera-cctv': 'camera', 'caret-down': 'down', clone: 'copy', 'cloud-moon': 'cloud', smog: 'cloud', 'file-pen': 'pencil',
         'gauge-simple-high': 'gauge', 'gauge-simple-low': 'gauge', 'gauge-simple': 'gauge', 'hand-point-right': 'hand', 'house-signal': 'home',
-        icicles: 'snow', 'map-location-dot': 'map', 'map-marker-alt': 'pin', 'mobile-screen-button': 'phone', 'plug-circle-bolt': 'plug',
+        icicles: 'snow', 'map-location-dot': 'map', 'map-marker-alt': 'pin', 'mobile-screen-button': 'smartphone', 'plug-circle-bolt': 'plug',
         'plug-circle-check': 'plug', 'puzzle-piece': 'puzzle', puzzle: 'puzzle', 'puzzle-piece-simple': 'puzzle', 'plug-circle-xmark': 'plug', save: 'save', th: 'grid', 'down-left-and-up-right-to-center': 'compress',
         paintbrush: 'palette', 'paint-brush': 'palette',
     });
@@ -589,6 +592,7 @@
         'layers-plus': 'add stack new level create',
         broadcast: 'live stream radio signal',
         clip: 'cut attach scissors',
+        smartphone: 'mobile phone cell device handheld screen',
     };
     const META = Object.freeze(Object.fromEntries(NAMES.map((n) => {
         const aliases = Object.entries(FA).filter(([, g]) => g === n).map(([fa]) => fa.replace(/-/g, ' '));
@@ -622,7 +626,7 @@
     const EMOJI = Object.freeze({
         '👤': 'user', '👥': 'group', '💬': 'chat', '🗨️': 'chat', '➕': 'plus', '＋': 'plus', '+': 'plus', '⚠️': 'alert', '⚠': 'alert',
         '🔇': 'mute', '🔊': 'volume', '🚫': 'slash', '⛔': 'slash', '⚙️': 'gear', '⚙': 'gear', '🔄': 'swap', '🔁': 'retry',
-        '🔔': 'bell', '⭐': 'star', '🌟': 'star', '★': 'star', '🔒': 'lock', '🔑': 'key', '📞': 'phone', '🎤': 'mic', '🎙️': 'mic',
+        '🔔': 'bell', '⭐': 'star', '🌟': 'star', '★': 'star', '🔒': 'lock', '🔑': 'key', '📞': 'phone', '📱': 'smartphone', '🎤': 'mic', '🎙️': 'mic',
         '🎵': 'music', '♪': 'music', '🔥': 'fire', '✨': 'spark', '🚀': 'rocket', '🤖': 'robot', '🏆': 'trophy', '👑': 'crown',
         '⚡': 'zap', '❤️': 'heart', '♥': 'heart', '👍': 'thumbs-up', '👀': 'eye', '🧠': 'brain', '📋': 'clipboard', '📌': 'pin',
         '🛡️': 'shield', '🗺️': 'map', '🎁': 'gift', '💡': 'idea', '🔍': 'search', '🔎': 'search', '🏠': 'home', '📷': 'camera',

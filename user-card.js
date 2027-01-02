@@ -112,6 +112,55 @@
     // Every name under the scope wears its effect, hat and badge (items.js; items.css). Never throws: a name stays plain.
     const wearNames = (scope) => { try { const OV = root.OV || (root.window && root.window.OV); if (OV && typeof OV.names === 'function') OV.names(scope); } catch { /* names stay plain */ } };
 
+    // 01-01: the profiles a person proved with a code, the "Checked" badges /@name shows: the same source, look and rules
+    // as the one card's (proof-badges.js), drawn from the card read's user.linked_services entries marked proof 'code'.
+    // BEGIN proof badges (scripts/build-proof-badges.js)
+    function ovProofsOf(person) {
+        // A place Shared knows wears Shared's mark; an unknown one keeps a valid mark Network sent, else the link glyph.
+        const PLACES = { gitlab: ['GitLab', 'brand', 'gitlab'], forgejo: ['', 'icon', 'branch'], mastodon: ['Mastodon', 'brand', 'mastodon'],
+            bluesky: ['Bluesky', 'brand', 'bluesky'], lichess: ['Lichess', 'icon', 'game'], website: ['', 'icon', 'globe'], lemmy: ['Lemmy', 'icon', 'group'],
+            peertube: ['PeerTube', 'brand', 'peertube'], huggingface: ['Hugging Face', 'icon', 'robot'], nostr: ['Nostr', 'icon', 'key'] };
+        const SLUG = /^[a-z][a-z0-9-]{1,40}$/;
+        const clip = (v, n) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, n) : '');
+        const https = (v) => { try { const u = new URL(v); return u.protocol === 'https:' && !u.username && !u.password ? u : null; } catch { return null; } };
+        const out = [], seen = new Set(), p = person && typeof person === 'object' ? person : {};
+        for (const l of [...(Array.isArray(p.code_links) ? p.code_links : []), ...(Array.isArray(p.linked_services) ? p.linked_services : [])]) {
+            if (!l || l.proof !== 'code' || out.length >= 12) continue;
+            const url = https(l.url), place = String(l.place || l.service || '').toLowerCase().replace(/^code:/, '');
+            if (!url || !SLUG.test(place) || seen.has(place)) continue;
+            seen.add(place);
+            const known = PLACES[place], name = clip(l.service_username, 80).replace(/^@/, '');
+            const handle = typeof l.handle === 'string' ? clip(l.handle, 80) : !name || place === 'website' ? ''
+                : ['mastodon', 'lemmy', 'peertube'].includes(place) ? `@${name}@${url.hostname}` : place === 'nostr' ? name : `@${name}`;
+            const m = l.mark && typeof l.mark === 'object' ? l.mark : {};
+            const carried = SLUG.test(m.brand || '') ? ['brand', m.brand] : SLUG.test(m.icon || '') ? ['icon', m.icon] : null;
+            out.push({ label: clip(l.label, 60) || (known && known[0]) || url.hostname, handle, url: url.href, mark: known ? known.slice(1) : carried || ['icon', 'link'] });
+        }
+        return out;
+    }
+    function ovProofsRow(doc, person) {
+        const proofs = ovProofsOf(person);
+        if (!proofs.length) return null;
+        const el = (tag, cls, text) => { const e = doc.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+        const nav = el('nav', 'ovu-proofs');
+        nav.setAttribute('aria-label', `@${String(person.username || '')} elsewhere`);
+        const list = el('ul');
+        for (const p of proofs) {
+            const a = el('a'); a.href = p.url; a.rel = 'ugc nofollow noopener noreferrer';
+            a.title = 'Linked with a code put on this profile';
+            const m = el('span', 'ovu-proof-i'); m.setAttribute('aria-hidden', 'true');
+            const i = el('i'); i.setAttribute(p.mark[0] === 'brand' ? 'data-ov-brand' : 'data-ov-icon', p.mark[1]);
+            i.setAttribute('data-fb', p.label.charAt(0).toUpperCase()); m.appendChild(i);
+            const t = el('span', 'ovu-proof-t', p.label);
+            if (p.handle) { t.append(' '); t.appendChild(el('small', '', p.handle)); }
+            a.append(m, t, ' ', el('span', 'ovu-proof-ok', 'Checked'));
+            const li = el('li'); li.appendChild(a); list.appendChild(li);
+        }
+        nav.appendChild(list);
+        return nav;
+    }
+    // END proof badges
+
     function injectStyles() { cssLink('openvibe-usercard-styles', 'user-card.css', CSS_REV['user-card.css']); }
 
     // ── The one person card ──────────────────────────────────
@@ -287,6 +336,8 @@
                 <div class="openvibe-usercard-actions">${actions}</div>
             </div>
         `;
+        const proofs = ovProofsRow(document, user);
+        if (proofs) card.querySelector('.openvibe-usercard-body').insertBefore(proofs, card.querySelector('.openvibe-usercard-divider'));
 
         // Position
         // Review 6 of #904: the classic card (only when the one card cannot load) fits the window it is in, a 260 px chat
