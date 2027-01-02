@@ -83,6 +83,13 @@
             .ovdk-res-a button:disabled { opacity: .55; cursor: default; }
             .ovdk-res-c.is-stopped { border-color: var(--border, rgba(255,255,255,.12)); background: transparent; }
             .ovdk-res-c.is-stopped .ovdk-i, .ovdk-res-c.is-stopped .ovdk-res-t { color: var(--text-muted, #8b8b96); }
+            /* Plan 131: a finger's target on a touch screen. The composer's mic, picture, Code and send (40 px with a mouse)
+               and the Undo / Open chips under what Vibe did (30 px) are 44 px there. */
+            @media (pointer: coarse) {
+                .ovdk-send-tools .ovdk-attach, .ovdk-send-tools .ovdk-mic, .ovdk-send-tools .ovdk-go { width: 44px; height: 44px; }
+                .ovdk-send-tools .ovdk-attach { margin-left: 0; }   /* dock.css pulls a channel's attach in 8 px; here it slid under Add */
+                .ovdk-res-a button, .ovdk-res-a a { min-width: 44px; min-height: 44px; justify-content: center; }
+            }
             /* Plan 58: a question's model answers, one card each, side by side when the Dock is wide enough, stacked on a phone. */
             .ovdk-cmp { list-style: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 6px; margin-top: 8px; min-width: 0; }
             .ovdk-cmp-a { min-width: 0; display: grid; align-content: start; gap: 4px; padding: 8px 10px; border-radius: 14px;

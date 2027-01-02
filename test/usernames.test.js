@@ -41,7 +41,10 @@ assert.strictEqual(U.ovNewSpelling(SUBJECT, 1, { subject_id: SUBJECT, username: 
 assert.strictEqual(U.ovNewSpelling(SUBJECT, 1, { subject_id: SUBJECT, username: 'ada', display_name: 'Ada Lovelace', identity_version: 2 }), null, 'mismatched label ignored');
 assert.strictEqual(U.ovNewSpelling('not-a-subject', 1, { subject_id: 'not-a-subject', username: 'ada', display_name: 'Ada', identity_version: 2 }), null, 'invalid subject ignored');
 
-// Mentions: only trusted structured refs supplied at creation become links, by username, to the subject URL.
+// Mentions: only trusted structured refs supplied at creation become mentions, and none gets an address from the words.
+// The handle written in a message is what the person was called then: after a rename and a reassignment /@<that handle>
+// is someone else, and /u/<subject> answers only for a public profile. A mention carries its subject; items.js gives it
+// /@<current handle> (test/message-row.test.js, reassigned handle).
 {
     const { document } = parseHTML('<!doctype html><html><body><p id="t"></p></body></html>');
     const node = document.getElementById('t');
@@ -49,9 +52,10 @@ assert.strictEqual(U.ovNewSpelling('not-a-subject', 1, { subject_id: 'not-a-subj
     U.ovMentionText(node, 'Hi @Ada and @bob; mail me@ada or see https://x.test/@ada', refs);
     assert.strictEqual(node.textContent, 'Hi @Ada and @bob; mail me@ada or see https://x.test/@ada', 'text is kept as written');
     const links = [...node.querySelectorAll('a')];
-    assert.deepStrictEqual(links.map((a) => [a.textContent, a.getAttribute('href')]),
-        [['@Ada', 'https://openvibe.network/u/' + SUBJECT], ['@bob', 'https://openvibe.network/u/' + OTHER]],
-        'a complete handle links to its subject; emails and URL fragments stay text');
+    assert.deepStrictEqual(links.map((a) => [a.textContent, a.getAttribute('data-ov-mention'), a.getAttribute('href')]),
+        [['@Ada', SUBJECT, null], ['@bob', OTHER, null]],
+        'a complete handle with a trusted subject is a mention of that subject, with no address yet; emails and URL fragments stay text');
+    assert.ok(!/href|\/u\/|openvibe\.network/.test(node.innerHTML), 'never the written handle\'s address, never the public-only subject route');
     const unknown = document.createElement('p');
     U.ovMentionText(unknown, 'Hi @nobody', refs);
     assert.strictEqual(unknown.querySelectorAll('a').length, 0, 'references without a trusted subject become no link');
@@ -72,4 +76,4 @@ assert.strictEqual(U.ovNewSpelling('not-a-subject', 1, { subject_id: 'not-a-subj
     const src = fs.readFileSync(path.join(__dirname, '..', 'usernames.js'), 'utf8');
     assert.match(src, /root\.OVUsernames = api/, 'classic script exposes OVUsernames');
 }
-console.log('usernames: normalisation, casing, new spellings, trusted mention links and embedded helper sync ok');
+console.log('usernames: normalisation, casing, new spellings, trusted mentions and embedded helper sync ok');

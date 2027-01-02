@@ -1,5 +1,15 @@
 # Changelog
 
+## 4.601.0 — 2027-01-01
+
+- Main is red: the bar's face no longer measures itself while the page starts (#1537)
+- Use the canonical terms path in the shared footer (#1542)
+- In OpenVibe.Shared shipped.js, make renderLatest hide the card when every fetched entry (#1541)
+- The balances in the bar have no box: a gem or coin and its number (#1549)
+- Vibe on a touch screen: the mic, the composer's tools and the Undo / Open chips are 44 px targets (#1538)
+- Profile and mention links open /@handle, not the public-only subject route (#1543)
+- Reserve the printed footer mark width before drawing (#1546)
+
 ## 4.600.0 — 2027-01-01
 
 - First paint: the person's theme also where the browser refuses cookies (#1535)

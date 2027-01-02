@@ -72,7 +72,10 @@ assert.ok(row(23).classList.contains('is-deleted'));
 assert.deepStrictEqual([...row(24).querySelectorAll('.ovm-bar')].map((b) => b.textContent), ['██████', '██████'], 'covered words as given');
 assert.strictEqual(row(24).querySelector('.ovm-room-text').textContent, 'my address is ██████ and my name ██████, ok');
 assert.strictEqual(row(22).querySelector('.ovm-room-text').nextElementSibling.className, 'ovm-edited');
-assert.strictEqual(row(28).querySelector('.ovm-room-text a').getAttribute('href'), 'https://openvibe.network/u/usr_01JF0000000000000000000000');
+// A mention is its ref's subject, never the handle in its words: a server's line gives it no address (see reassigned-handle).
+assert.strictEqual(row(28).querySelector('.ovm-room-text a').getAttribute('data-ov-mention'), 'usr_01JF0000000000000000000000', 'a mention carries its subject');
+assert.strictEqual(row(28).querySelector('.ovm-room-text a').getAttribute('href'), null, 'and no address from the handle it was written with');
+assert.doesNotMatch(row(28).outerHTML, /openvibe\.network\/(?:@|u\/)/, 'neither /@maple nor the public-only /u/<subject>');
 assert.strictEqual(row(30).querySelector('time').textContent, '18:30');
 
 // 3. Hostile markup in every field stays text: only these elements, no handler, every address https or same-site.
@@ -252,7 +255,137 @@ for (const sel of ['.ovm-from', '.ovm-rank', '.ovm-bar', '.ovm-deleted', '.ovm-r
 // bytes and messages.css 1 552; the row for the server adds about 1.8 KB together, under the 3 KB this was allowed.
 const zlib = require('zlib'), { minifyFile } = require('../minify');
 const sent = async (f) => zlib.brotliCompressSync(Buffer.from(String(await minifyFile(f, require('fs').readFileSync(require('path').join(__dirname, '..', f))))), { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 11 } }).length;
+// reassigned-handle: row 28 keeps the words it was written with, "@maple", and its ref's subject (A). A renames to cedar;
+// with name reuse on, once maple's reservation runs out B takes maple. /@maple then opens B. The mention opens A's
+// handle today, which items.js reads with what A wears (Network's equipped relay names every subject's current handle,
+// public or private); with no such answer it stays words. Never B, never /u/<subject> (a 404 for a private profile).
+async function reassignedHandle() {
+    const A = 'usr_01JF0000000000000000000000', realFetch = global.fetch;
+    let answer = null;
+    const asked = [];
+    global.fetch = async (url) => {
+        asked.push(String(url));
+        if (answer === 'down') throw new Error('offline');
+        const subjects = decodeURIComponent(String(url).split('subjects=')[1] || '').split(',');
+        return { ok: true, json: async () => ({ equipped: subjects.map((s) => ({ subject: s, slots: {}, ...(s === A && answer ? { username: answer } : {}) })) }) };
+    };
+    require('../items.js');
+    const Items = window.OpenVibeItems;
+    const mention = async (now) => {
+        Items._cache.clear();
+        answer = now;
+        const box = document.createElement('div');
+        box.innerHTML = server.rowHtml(messages[27], { emotes });
+        await Items.decorate(box);
+        const a = box.querySelector('.ovm-room-text a');
+        assert.strictEqual(a.textContent, '@maple', 'the words stay as written');
+        return a.getAttribute('href');
+    };
+    // Private A, never renamed: maple is still A's, /@maple is A's short profile (/u/<subject> would be a 404).
+    assert.strictEqual(await mention('maple'), 'https://openvibe.network/@maple', 'unchanged private maple: A\'s /@maple');
+    // A renamed to cedar, maple reserved (it would redirect to cedar) or already reassigned to B: A's current handle.
+    assert.strictEqual(await mention('cedar'), 'https://openvibe.network/@cedar', 'renamed A: /@cedar, never /@maple (B)');
+    assert.strictEqual(await mention('Cedar'), 'https://openvibe.network/@cedar', 'a handle is lower-cased');
+    // Unresolved: no handle for A (banned, deleted, merged away), a failed read, a handle of another shape: words.
+    for (const now of [null, 'down', 'x', 'ce/dar', '../maple']) assert.strictEqual(await mention(now), null, `unresolved (${now}): no address`);
+    assert.ok(asked.every((u) => u.startsWith('https://openvibe.network/api/frame/items/equipped?subjects=' + A)), 'asked by subject, never by the written handle');
+    global.fetch = realFetch;
+}
+// retained-mention: the row stays on the page. Row 28 is decorated while A is maple, and kept. A renames to cedar and,
+// with name reuse on, B takes maple. A new row is drawn once the read has aged (+60 001 ms): both rows, the kept one
+// too, point at A's cedar (or stay words), never the kept /@maple that now opens B; and a kept mention followed after
+// its read has aged is read again first. Never by the written handle, never /u/<subject>.
+async function retainedMention() {
+    const A = 'usr_01JF0000000000000000000000', realFetch = global.fetch, realNow = Date.now;
+    let answer = 'maple', now = 1_800_000_000_000;
+    const asked = [], went = [];
+    Date.now = () => now;
+    global.fetch = async (url) => {
+        asked.push(String(url));
+        if (answer === 'down') throw new Error('offline');
+        const subjects = decodeURIComponent(String(url).split('subjects=')[1] || '').split(',');
+        return { ok: true, json: async () => ({ equipped: subjects.map((s) => ({ subject: s, slots: {}, ...(s === A && answer ? { username: answer } : {}) })) }) };
+    };
+    const realLocation = Object.getOwnPropertyDescriptor(window, 'location');
+    Object.defineProperty(window, 'location', { configurable: true, value: { assign: (u) => went.push(u) } });
+    const Items = window.OpenVibeItems;
+    Items._cache.clear();
+    const draw = () => {
+        const box = document.createElement('div');
+        box.innerHTML = server.rowHtml(messages[27], { emotes });
+        document.body.appendChild(box);
+        return box;
+    };
+    const href = (box) => box.querySelector('.ovm-room-text a').getAttribute('href');
+    const follow = async (box, type = 'click') => {
+        const e = new window.Event(type, { bubbles: true, cancelable: true });
+        box.querySelector('.ovm-room-text a').dispatchEvent(e);
+        await new Promise(setImmediate);   // the fake relay answers at once; this lets its promise chain finish
+        return e.defaultPrevented;
+    };
+    try {
+        const kept = draw();
+        await Items.decorate(kept);
+        assert.strictEqual(href(kept), 'https://openvibe.network/@maple', 'A is maple: /@maple');
+        // Unchanged maple stays maple, with no new read while it is fresh.
+        now += 1; const before = asked.length;
+        await Items.decorate(kept);
+        assert.strictEqual(href(kept), 'https://openvibe.network/@maple', 'unchanged maple → maple');
+        assert.strictEqual(asked.length, before, 'a fresh read is not asked again');
+        assert.strictEqual(await follow(kept), false, 'a fresh mention is followed as drawn');
+        assert.deepStrictEqual(went, [], 'by the browser itself');
+
+        // A → cedar, B takes maple; a new row at +60 001 ms. Decorating only the new row points the kept one too.
+        answer = 'cedar'; now += 60_000;
+        const fresh = draw();
+        await Items.decorate(fresh);
+        assert.strictEqual(href(fresh), 'https://openvibe.network/@cedar', 'new row: A\'s cedar');
+        assert.strictEqual(href(kept), 'https://openvibe.network/@cedar', 'kept row: A\'s cedar too, never /@maple (B)');
+        // And decorating both again (re-entry) keeps them on A.
+        await Items.decorate(document.body);
+        assert.deepStrictEqual([href(kept), href(fresh)], ['https://openvibe.network/@cedar', 'https://openvibe.network/@cedar'], 'both rows: A');
+        assert.strictEqual(kept.querySelector('.ovm-room-text a').textContent, '@maple', 'the words stay as written');
+
+        // Re-entry once A has no handle (banned, deleted, merged): the kept address is cleared, both rows are words.
+        answer = null; now += 60_001;
+        await Items.decorate(document.body);
+        assert.deepStrictEqual([href(kept), href(fresh)], [null, null], 'unresolved: no address left on either row');
+
+        // Before navigation: kept at /@cedar, the read ages, A is maple again... or anyone: it is read again first.
+        answer = 'cedar'; now += 60_001;
+        await Items.decorate(document.body);
+        answer = 'Birch'; now += 60_001;
+        assert.strictEqual(await follow(kept), true, 'an aged mention is not followed as drawn');
+        assert.deepStrictEqual(went, ['https://openvibe.network/@birch'], 'it opens where A is now');
+        assert.strictEqual(href(fresh), 'https://openvibe.network/@birch', 'and the other row of A is pointed too');
+        // A middle click on an aged mention: read again, no window opened, the new address ready for the next press.
+        answer = 'cedar'; now += 60_001;
+        assert.strictEqual(await follow(kept, 'auxclick'), true, 'an aged middle click waits for the read');
+        assert.strictEqual(href(kept), 'https://openvibe.network/@cedar', 'and gets A\'s current handle');
+        assert.strictEqual(went.length, 1, 'nothing opened on its own');
+        // Aged and unresolved (a failed read): no address, nowhere to go.
+        answer = 'down'; now += 60_001;
+        assert.strictEqual(await follow(kept), true, 'an aged mention with a failed read is not followed');
+        assert.strictEqual(href(kept), null, 'its stale address is cleared');
+        assert.strictEqual(went.length, 1, 'and it goes nowhere');
+
+        // A mention a page drew with an address of its own is not ours: left alone.
+        const own = document.createElement('a');
+        own.setAttribute('data-ov-mention', A); own.setAttribute('href', '/people/a');
+        document.body.appendChild(own);
+        await Items.decorate(document.body);
+        assert.strictEqual(own.getAttribute('href'), '/people/a', 'a page\'s own href is kept');
+        own.remove();
+        assert.ok(asked.every((u) => u.startsWith('https://openvibe.network/api/frame/items/equipped?subjects=' + A)), 'asked by subject, never by the written handle');
+        kept.remove(); fresh.remove();
+    } finally {
+        global.fetch = realFetch; Date.now = realNow;
+        if (realLocation) Object.defineProperty(window, 'location', realLocation); else delete window.location;
+    }
+}
 (async () => {
+    await reassignedHandle();
+    await retainedMention();
     const js = await sent('messages.js'), styles = await sent('messages.css');
     assert.ok(js + styles <= 3668 + 1552 + 2 * 1024, `messages.js ${js} + messages.css ${styles} bytes sent: at most 2 KB more than before`);
     console.log('message-row: 30 lines, server HTML = browser HTML; names, ranks, badges, times, replies, cards, emotes, bars, deleted; hostile fields escaped; adopt() keeps every line; ' + `${js} + ${styles} bytes sent`);

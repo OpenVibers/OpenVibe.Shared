@@ -208,7 +208,7 @@
     }));
     const sameUrl = (u) => String(u || '').replace(/\/+$/, '');
     const siteKey = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9-]/g, '');
-    const mark = (id, size = 18) => `<span class="ov-mark" data-size="${size}" data-wide data-variant="${esc(siteKey(id))}" data-static="1" aria-hidden="true"></span>`;
+    const mark = (id, size = 18) => `<span class="ov-mark" data-size="${size}" style="width:${size}px" data-wide data-variant="${esc(siteKey(id))}" data-static="1" aria-hidden="true"></span>`;
     // The footer owns the 18px slot; the menu owns the artwork, not this element.
     // On a server footer-server.js hands over the stylesheet's text (for CSS, below): this file is a browser's and reads no other file.
     let onServer = null;
@@ -235,7 +235,7 @@
     // How OpenVibe works, plainly (4.414.0): one page for the whole network, on openvibe.network.
     const HOW = '<a href="https://openvibe.network/how-it-works">How OpenVibe works</a>';
     const LEGAL = [
-        { key: 'terms', name: 'Terms of Service', path: '/tos', fallback: 'https://openvibe.live/tos' },
+        { key: 'terms', name: 'Terms of Service', path: '/terms', fallback: 'https://openvibe.live/terms' },
         { key: 'privacy', name: 'Privacy Policy', path: '/privacy', fallback: 'https://openvibe.live/privacy' },
         { key: 'dmca', name: 'DMCA', path: '/dmca', fallback: 'https://openvibe.live/dmca' },
     ];
@@ -296,7 +296,7 @@
         fullOn: ['/'],               // with variant 'auto': the paths that get the full footer
         mount: '#ov-footer',
         links: [],                   // [{ heading, items: [{ name, url, onclick? }] }]
-        legalBase: null,             // origin that hosts /tos, /privacy, /dmca for this site
+        legalBase: null,             // origin that hosts /terms, /privacy, /dmca for this site
         apiBase: NETWORK_URL,
         user: null,
         showNetwork: true,
