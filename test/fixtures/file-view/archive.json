@@ -1,0 +1,49 @@
+{
+  "v": 1,
+  "reader": 1,
+  "kind": "archive",
+  "id": "med_sample_archive",
+  "name": "site.zip",
+  "mime": "application/zip",
+  "bytes": 337,
+  "title": null,
+  "facts": [
+    {
+      "label": "Files",
+      "value": "3"
+    },
+    {
+      "label": "Unpacked",
+      "value": "25 bytes"
+    },
+    {
+      "label": "Format",
+      "value": "Zip"
+    },
+    {
+      "label": "Size",
+      "value": "337 bytes"
+    }
+  ],
+  "text": "Zip archive with 3 files:\nindex.html\ncss/site.css\nimg/",
+  "cut": null,
+  "findings": [],
+  "problem": null,
+  "archive": {
+    "entries": [
+      {
+        "path": "index.html",
+        "bytes": 11
+      },
+      {
+        "path": "css/site.css",
+        "bytes": 14
+      },
+      {
+        "path": "img/",
+        "bytes": 0
+      }
+    ],
+    "total": 3
+  }
+}

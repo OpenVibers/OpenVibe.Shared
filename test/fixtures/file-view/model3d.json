@@ -1,0 +1,28 @@
+{
+  "v": 1,
+  "reader": 1,
+  "kind": "model3d",
+  "id": "med_sample_model3d",
+  "name": "cube.stl",
+  "mime": "model/stl",
+  "bytes": 684,
+  "title": null,
+  "facts": [
+    {
+      "label": "Format",
+      "value": "STL"
+    },
+    {
+      "label": "Triangles",
+      "value": "12"
+    },
+    {
+      "label": "Size",
+      "value": "684 bytes"
+    }
+  ],
+  "text": "3D model: STL, 12 triangles.",
+  "cut": null,
+  "findings": [],
+  "problem": null
+}

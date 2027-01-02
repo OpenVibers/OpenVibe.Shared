@@ -1,0 +1,50 @@
+{
+  "v": 1,
+  "reader": 1,
+  "kind": "markdown",
+  "id": "med_sample_markdown",
+  "name": "guide.md",
+  "mime": "text/markdown",
+  "bytes": 187,
+  "title": "Start here",
+  "facts": [
+    {
+      "label": "Words",
+      "value": "33"
+    },
+    {
+      "label": "Reading",
+      "value": "1 min"
+    },
+    {
+      "label": "Headings",
+      "value": "3"
+    }
+  ],
+  "text": "# Start here\n\nA short guide to the **files** on OpenVibe.\n\n## Drop a file\n\n- It reads what is inside.\n- It shows the useful part.\n\n## Cite one row\n\nWrite `[[file:med_1#R12|row twelve]]`.\n",
+  "cut": null,
+  "findings": [],
+  "problem": null,
+  "markdown": {
+    "source": "# Start here\n\nA short guide to the **files** on OpenVibe.\n\n## Drop a file\n\n- It reads what is inside.\n- It shows the useful part.\n\n## Cite one row\n\nWrite `[[file:med_1#R12|row twelve]]`.\n",
+    "headings": [
+      {
+        "level": 1,
+        "text": "Start here",
+        "id": "start-here"
+      },
+      {
+        "level": 2,
+        "text": "Drop a file",
+        "id": "drop-a-file"
+      },
+      {
+        "level": 2,
+        "text": "Cite one row",
+        "id": "cite-one-row"
+      }
+    ],
+    "words": 33,
+    "minutes": 1
+  }
+}

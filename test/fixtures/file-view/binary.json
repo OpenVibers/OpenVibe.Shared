@@ -1,0 +1,20 @@
+{
+  "v": 1,
+  "reader": 1,
+  "kind": "binary",
+  "id": "med_sample_binary",
+  "name": "blob.bin",
+  "mime": "application/octet-stream",
+  "bytes": 12,
+  "title": null,
+  "facts": [
+    {
+      "label": "Size",
+      "value": "12 bytes"
+    }
+  ],
+  "text": "File, 12 bytes.",
+  "cut": null,
+  "findings": [],
+  "problem": "What is inside this file cannot be shown."
+}

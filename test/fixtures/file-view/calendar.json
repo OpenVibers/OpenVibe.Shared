@@ -1,0 +1,44 @@
+{
+  "v": 1,
+  "reader": 1,
+  "kind": "calendar",
+  "id": "med_sample_calendar",
+  "name": "meetups.ics",
+  "mime": "text/calendar",
+  "bytes": 265,
+  "title": "Meetups",
+  "facts": [
+    {
+      "label": "Events",
+      "value": "2"
+    },
+    {
+      "label": "First",
+      "value": "2027-01-15"
+    },
+    {
+      "label": "Last",
+      "value": "2027-02-01"
+    }
+  ],
+  "text": "Calendar Meetups: 2 events.\n2027-01-15T18:00:00Z Files night (Room 2, upstairs)\n2027-02-01 Open day",
+  "cut": null,
+  "findings": [],
+  "problem": null,
+  "calendar": {
+    "events": [
+      {
+        "at": "2027-01-15T18:00:00Z",
+        "end": "2027-01-15T20:00:00Z",
+        "title": "Files night",
+        "place": "Room 2, upstairs"
+      },
+      {
+        "at": "2027-02-01",
+        "end": null,
+        "title": "Open day",
+        "place": null
+      }
+    ]
+  }
+}
