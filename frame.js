@@ -42,7 +42,7 @@ const NAMES = Object.freeze({
 
 const SITES = [['Live', 'https://openvibe.live/'], ['Tools', 'https://openvibe.tools/'], ['Community', 'https://openvibe.community/'], ['Games', 'https://openvibe.games/'], ['Media', 'https://openvibe.media/'], ['Network', 'https://openvibe.network/']];
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const FRAME_CSS_REV = { 'navbar.css': '87f9eef2aa83', 'ov-mark.css': 'f241bdaf828e', 'ov-glyphs.css': 'a9de4fdc9431', 'bottom.css': '3f34bff93cec', 'appbar.css': '33c84a15bcd4' };
+const FRAME_CSS_REV = { 'navbar.css': '87f9eef2aa83', 'ov-mark.css': 'f241bdaf828e', 'ov-glyphs.css': 'a9de4fdc9431', 'bottom.css': '3f34bff93cec', 'appbar.css': '72d258902aba' };
 
 function preloadTags({ base = '/shared' } = {}) {
     const dir = esc(String(base).replace(/\/+$/, ''));

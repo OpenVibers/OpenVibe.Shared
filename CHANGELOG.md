@@ -1,5 +1,9 @@
 # Changelog
 
+## 4.604.0 — 2027-01-01
+
+- Place the printed footer at the page floor before paint (#1488)
+
 ## 4.603.0 — 2027-01-01
 
 - Show Quest badge view count places in the shared profile panel (#1544)
