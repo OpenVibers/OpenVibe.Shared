@@ -2,7 +2,7 @@
 // ov-code-edit in a real Chrome (ask 170, CODE_EDIT). The form kit loads it for a textarea[data-ov="code"]; the textarea stays in
 // the form and holds the value. The coloured lines lie under the text area's own clear ink: from two pictures of the same code
 // (one of the text area's ink alone, one of the lines' alone) the ink of every line has its middle within 0.5 px of the other,
-// at 390 and 1280, scrolled or not. The keys do what docs/code.md says, undo takes each back, mistakes are marked, said and
+// at 390 and 1280, scrolled or not, wrapped or not (and then each number stands on its line's first row). The keys do what docs/code.md says, undo takes each back, mistakes are marked, said and
 // listed, JSON is formatted without touching its numbers, lines read again one at a time come out as a whole reading gives them,
 // and a key at 2,000 lines takes under 16 ms. Skipped without Chrome.
 const assert = require('node:assert/strict');
@@ -78,21 +78,23 @@ const set = (p, v, at) => p.evaluate(`(() => { const t = document.getElementById
             await h.eventually(async () => assert.equal(await p.evaluate(`document.querySelectorAll('.ovce').length`), 2, 'the form kit drew both editors, not the one kept native'));
             const shape = JSON.parse(await p.evaluate(`JSON.stringify((() => { const a = document.getElementById('a'), box = a.closest('.ovce'); return { inForm: a.form && a.form.id, data: [...new FormData(a.form)].map((x) => x[0]).join(), own: !document.getElementById('own').closest('.ovce'),
                 wide: document.documentElement.scrollWidth, lines: box.querySelectorAll('.ovce-l').length, nums: box.querySelector('.ovce-nums').textContent.trim().split('\\n').length, coarse: matchMedia('(pointer: coarse)').matches,
-                small: [...document.querySelectorAll('.ovce .ovc-btn:not([hidden]), .ovce-list button')].filter((b) => b.getBoundingClientRect().height < 44).length }; })())`));
+                small: [...document.querySelectorAll('.ovce .ovcd-btn:not([hidden]), .ovce-list button')].filter((b) => b.getClientRects().length && b.getBoundingClientRect().height < 44).length }; })())`));
             assert.deepEqual([shape.inForm, shape.data, shape.own, shape.wide <= width, shape.lines, shape.nums], ['f', 'code,j', true, true, 12, 12], `${width}: ${JSON.stringify(shape)}`);
             if (shape.coarse) assert.equal(shape.small, 0, `${width}: every button is 44 px on touch`);
 
             // Pixel for pixel: the text area's ink and the coloured lines' ink, line by line, plain and scrolled.
-            for (const [sx, sy] of [[0, 0], [53, 37]]) {
-                const geo = JSON.parse(await p.evaluate(`JSON.stringify((() => { const a = document.getElementById('a'); a.blur(); a.setSelectionRange(0, 0); const box = a.closest('.ovce'), body = box.querySelector('.ovce-body'); body.scrollLeft = ${sx}; body.scrollTop = ${sy};
+            // Wrapped too: both layers break at the same places, and each number stands on the first row of its line.
+            for (const [sx, sy, wrap] of [[0, 0, false], [53, 37, false], [0, 37, true]]) {
+                const geo = JSON.parse(await p.evaluate(`JSON.stringify((() => { const a = document.getElementById('a'); a.blur(); a.setSelectionRange(0, 0); const box = a.closest('.ovce'), body = box.querySelector('.ovce-body'), w = box.querySelector('[data-ovce-wrap]');
+                    if ((w.getAttribute('aria-pressed') === 'true') !== ${wrap}) w.click(); body.scrollLeft = ${sx}; body.scrollTop = ${sy};
                     const b = body.getBoundingClientRect(), g = box.querySelector('.ovce-gut').getBoundingClientRect(), l = box.querySelector('.ovce-lines'), cs = getComputedStyle(l);
                     return { x: Math.ceil(g.right), y: Math.ceil(b.top), w: Math.floor(b.left + body.clientWidth - Math.ceil(g.right)), h: Math.floor(body.clientHeight), top: l.getBoundingClientRect().top + parseFloat(cs.paddingTop) - Math.ceil(b.top), lh: parseFloat(cs.lineHeight) }; })())`));
                 const shot = async (css) => {
-                    await p.evaluate(`(() => { let s = document.getElementById('t'); if (!s) { s = document.createElement('style'); s.id = 't'; document.head.appendChild(s); } s.textContent = ${JSON.stringify('.ovc.ovce{--ovc-bg:#000!important}.ovce-l::before,.ovce-cur,.ovce-gcur{display:none!important}' + css)}; return new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(1)))); })()`);
+                    await p.evaluate(`(() => { let s = document.getElementById('t'); if (!s) { s = document.createElement('style'); s.id = 't'; document.head.appendChild(s); } s.textContent = ${JSON.stringify('.ovcd.ovce{--ovcd-bg:#000!important}.ovce-l::before,.ovce-cur,.ovce-gcur{display:none!important}' + css)}; return new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(1)))); })()`);
                     return png(Buffer.from((await p.send('Page.captureScreenshot', { format: 'png', clip: { x: geo.x, y: geo.y, width: geo.w, height: geo.h, scale: 1 } })).data, 'base64'));
                 };
                 const under = inkRows(await shot('.ovce-lines,.ovce-lines *{color:#fff!important}'), geo.top, geo.lh, Math.floor(geo.h / geo.lh));
-                const over = inkRows(await shot('.ovce-lines{visibility:hidden!important}.ovc.ovce textarea.ovce-ta{-webkit-text-fill-color:#fff!important}'), geo.top, geo.lh, Math.floor(geo.h / geo.lh));
+                const over = inkRows(await shot('.ovce-lines{visibility:hidden!important}.ovcd.ovce textarea.ovce-ta{-webkit-text-fill-color:#fff!important}'), geo.top, geo.lh, Math.floor(geo.h / geo.lh));
                 await p.evaluate(`document.getElementById('t').remove(), 1`);
                 let worst = 0, rows = 0;
                 under.forEach((u, i) => {
@@ -102,7 +104,14 @@ const set = (p, v, at) => p.evaluate(`(() => { const t = document.getElementById
                     assert.ok(Math.abs(u.ink - o.ink) / o.ink < 0.04, `${width} line ${i}: the same ink (${Math.round(u.ink)} and ${Math.round(o.ink)})`);
                 });
                 assert.ok(rows >= 6, `${width}: ${rows} lines measured`);
-                measured.push(`${width}${sx ? ' scrolled' : ''}: ${rows} lines within ${worst.toFixed(2)} px`);
+                measured.push(`${width}${sx ? ' scrolled' : ''}${wrap ? ' wrapped' : ''}: ${rows} rows within ${worst.toFixed(2)} px`);
+                if (!wrap) continue;
+                const nums = JSON.parse(await p.evaluate(`JSON.stringify((() => { const box = document.getElementById('a').closest('.ovce'), els = box.querySelectorAll('.ovce-l'), out = { wrapped: 0, off: 0, n: 0 };
+                    for (const block of box.querySelectorAll('.ovce-nums > div')) { const t = block.firstChild, rows = t.data.split('\\n'); let at = 0;
+                        for (const row of rows) { if (/^\\d+$/.test(row)) { const r = document.createRange(); r.setStart(t, at); r.setEnd(t, at + row.length); const l = els[+row - 1]; out.off = Math.max(out.off, Math.abs(r.getBoundingClientRect().top - l.getBoundingClientRect().top) - (parseFloat(getComputedStyle(l).lineHeight) - r.getBoundingClientRect().height) / 2); out.n++; if (l.offsetHeight > parseFloat(getComputedStyle(l).lineHeight) * 1.5) out.wrapped++; } at += row.length + 1; } }
+                    return out; })())`));
+                assert.ok(nums.wrapped >= 1 && nums.n === 12 && nums.off <= 0.5, `${width} wrapped: every number on its line's first row (${JSON.stringify(nums)})`);
+                await p.evaluate(`document.getElementById('a').closest('.ovce').querySelector('[data-ovce-wrap]').click(), 1`);
             }
             if (width === 390) { await p.close(); continue; }
 
@@ -144,7 +153,7 @@ const set = (p, v, at) => p.evaluate(`(() => { const t = document.getElementById
                 return i < 0 && one.length === whole.length && a.closest('.ovce').querySelector('.ovce-lines').textContent === a.value.replace(/\\n/g, '') ? 'same' : \`line \${i}: \${one[i]} | \${whole[i]}\`; })()`);
             assert.equal(same, 'same', 'lines coloured one at a time match the whole text coloured at once');
             // Mistakes: marked, said, listed, an event; Format waits until nothing is broken, then keeps numbers as written.
-            const j = JSON.parse(await p.evaluate(`JSON.stringify((() => { const b = document.getElementById('j').closest('.ovce'); return { sq: b.querySelectorAll('.ovc-sq').length, list: [...b.querySelectorAll('.ovce-list li')].map((l) => l.textContent), off: b.querySelector('[data-ovce-format]').disabled, heard: said.includes('ov-code-lint:j'), api: OVCodeEdit.of(document.getElementById('j')).format() }; })())`));
+            const j = JSON.parse(await p.evaluate(`JSON.stringify((() => { const b = document.getElementById('j').closest('.ovce'); return { sq: b.querySelectorAll('.ovcd-sq').length, list: [...b.querySelectorAll('.ovce-list li')].map((l) => l.textContent), off: b.querySelector('[data-ovce-format]').disabled, heard: said.includes('ov-code-lint:j'), api: OVCodeEdit.of(document.getElementById('j')).format() }; })())`));
             assert.deepEqual(j, { sq: 1, list: ['Line 1No comma after the last one'], off: true, heard: true, api: false });
             await p.evaluate(`(() => { const j = document.getElementById('j'); j.focus(); j.setSelectionRange(11, 12); document.execCommand('delete'); return 1; })()`);
             await h.eventually(async () => assert.equal(await p.evaluate(`document.getElementById('j').closest('.ovce').querySelector('[data-ovce-format]').disabled`), false));
@@ -156,14 +165,14 @@ const set = (p, v, at) => p.evaluate(`(() => { const t = document.getElementById
             // 2,000 lines: each key is drawn in under 16 ms (the middle of 25). 5,000 lines: blocks off screen are not drawn at all.
             const speed = JSON.parse(await p.evaluate(`(async () => { const a = document.getElementById('a'), unit = ${JSON.stringify(SAMPLE)}; let v = ''; while (v.split('\\n').length < 2000) v += unit; a.value = v; a.focus();
                 const l = a.closest('.ovce').querySelector('.ovce-lines'), keys = (n) => { const times = []; const m = a.value.length / 2; for (let i = 0; i < n; i++) { a.setSelectionRange(m + i * 7, m + i * 7); const t0 = performance.now(); document.execCommand('insertText', false, i % 5 ? 'x' : '\\n'); void l.offsetHeight; void a.scrollWidth; times.push(performance.now() - t0); } return times.sort((x, y) => x - y)[n >> 1]; };
-                const two = keys(25); let w = ''; while (w.split('\\n').length < 5000) w += unit; a.value = w; a.setSelectionRange(0, 0); a.closest('.ovce').querySelector('.ovce-body').scrollTop = 0;
+                const two = keys(25), wb = a.closest('.ovce').querySelector('[data-ovce-wrap]'); wb.click(); await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); const wrapped = keys(25); wb.click(); let w = ''; while (w.split('\\n').length < 5000) w += unit; a.value = w; a.setSelectionRange(0, 0); a.closest('.ovce').querySelector('.ovce-body').scrollTop = 0;
                 await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); const blocks = l.children.length, far = l.querySelectorAll('.ovce-k.is-far').length;
                 const five = keys(9), bare = document.createElement('textarea'); bare.style.cssText = 'width:600px;height:300px;font:14px/22px monospace;white-space:pre'; document.body.appendChild(bare); bare.value = w; bare.focus();
                 const alone = []; for (let i = 0; i < 9; i++) { bare.setSelectionRange(w.length / 2 + i * 7, w.length / 2 + i * 7); const t0 = performance.now(); document.execCommand('insertText', false, i % 5 ? 'x' : '\\n'); void bare.offsetHeight; void bare.scrollWidth; alone.push(performance.now() - t0); } bare.remove();
-                return JSON.stringify({ two, five, bare: alone.sort((x, y) => x - y)[4], blocks, far, lines: l.querySelectorAll('.ovce-l').length }); })()`));
-            assert.ok(speed.two < 16, `a key at 2,000 lines takes ${speed.two.toFixed(1)} ms`);
+                return JSON.stringify({ two, wrapped, five, bare: alone.sort((x, y) => x - y)[4], blocks, far, lines: l.querySelectorAll('.ovce-l').length }); })()`));
+            assert.ok(speed.two < 16 && speed.wrapped < 16, `a key at 2,000 lines takes ${speed.two.toFixed(1)} ms, wrapped ${speed.wrapped.toFixed(1)} ms`);
             assert.ok(speed.lines >= 5000 && speed.blocks >= 78 && speed.far >= speed.blocks - 8, `5,000 lines: ${speed.far} of ${speed.blocks} blocks off screen are skipped`);
-            measured.push(`a key at 2,000 lines: ${speed.two.toFixed(1)} ms, at 5,000: ${speed.five.toFixed(1)} ms, a bare text area ${speed.bare.toFixed(1)} ms (${speed.far} of ${speed.blocks} blocks skipped off screen)`);
+            measured.push(`a key at 2,000 lines: ${speed.two.toFixed(1)} ms (wrapped ${speed.wrapped.toFixed(1)} ms), at 5,000: ${speed.five.toFixed(1)} ms, a bare text area ${speed.bare.toFixed(1)} ms (${speed.far} of ${speed.blocks} blocks skipped off screen)`);
             await p.close();
         }
         console.log(`ov-code-edit-chrome: ${measured.join('; ')}; keys, undo, leaving, mistakes, format and the form kit's load all as said`);

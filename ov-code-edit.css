@@ -1,65 +1,114 @@
 /* openvibe-shared/ov-code-edit.css — ov-code-edit.js's look (ask 170, CODE_EDIT): the editor wears ov-code.css's frame and colours.
    The text area lies on the coloured lines: both take one font, size, line height, padding and tab size from the variables
    below, and test/ov-code-edit-chrome.test.js holds every line within 0.5 px of the other. Phone first: 16 px text on touch. */
-.ovc.ovce {
+.ovcd.ovce, .ovcd.ovce-keys { --ovce-mono: ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, Consolas, 'DejaVu Sans Mono', monospace; }
+.ovcd.ovce {
     --ovce-fs: 14px; --ovce-lh: 22px; --ovce-pt: 10px; --ovce-pl: 14px; --ovce-pr: 20px;
-    --ovce-mono: ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, Consolas, 'DejaVu Sans Mono', monospace;
-    --ovce-guide: color-mix(in srgb, var(--ovc-muted) 22%, transparent);
+    --ovce-guide: color-mix(in srgb, var(--ovcd-muted) 22%, transparent);
     display: flex; flex-direction: column; box-sizing: border-box; max-width: 100%; min-width: 0; margin: 0; font-size: 14px;
     transition: border-color .15s ease, box-shadow .2s ease;
 }
-@media (pointer: coarse) { .ovc.ovce { --ovce-fs: 16px; --ovce-lh: 24px; --ovce-pl: 12px; --ovce-pr: 16px; } }
-.ovc.ovce:focus-within { border-color: var(--accent, #3b82f6); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent, #3b82f6) 32%, transparent); }
-.ovce > .ovc-head { flex: none; gap: 8px; }
-.ovce-pos { flex: none; color: var(--ovc-muted); font: 500 12px/1 var(--ovce-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+@media (pointer: coarse) { .ovcd.ovce { --ovce-fs: 16px; --ovce-lh: 24px; --ovce-pl: 12px; --ovce-pr: 16px; } }
+.ovcd.ovce:focus-within { border-color: var(--accent, #3b82f6); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent, #3b82f6) 32%, transparent); }
+.ovce > .ovcd-head { flex: none; gap: 8px; }
+.ovce-pos { flex: none; color: var(--ovcd-muted); font: 500 12px/1 var(--ovce-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .ovce:not(:focus-within) .ovce-pos { visibility: hidden; }
-.ovce-bad { color: var(--ovc-warn); } .ovce-bad.is-error { color: var(--ovc-bad); }
-.ovce-bad:hover { color: var(--ovc-text); }
-.ovc-btn:disabled { opacity: .45; cursor: default; }
-.ovce-body { position: relative; flex: 1 1 auto; overflow: auto; overscroll-behavior-x: contain; scrollbar-width: thin; scrollbar-color: var(--ovc-line) transparent; }
+.ovce-bad { color: var(--ovcd-warn); } .ovce-bad.is-error { color: var(--ovcd-bad); }
+.ovce-bad:hover { color: var(--ovcd-text); }
+.ovcd-btn:disabled { opacity: .45; cursor: default; }
+.ovce-main { display: flex; flex: 1 1 auto; min-height: 0; }
+.ovce-body { position: relative; flex: 1 1 auto; min-width: 0; overflow: auto; overscroll-behavior-x: contain; scrollbar-width: thin; scrollbar-color: var(--ovcd-line) transparent; }
 @media (pointer: fine) { .ovce-body { resize: vertical; } }
 .ovce-in { display: grid; grid-template-columns: auto 1fr; width: max-content; min-width: 100%; min-height: 100%; }
 /* The numbers: the same size and line height as the code, so each stands on its line's own baseline. */
-.ovce-gut { position: sticky; left: 0; z-index: 2; padding: var(--ovce-pt) 10px var(--ovce-pt) 12px; border-right: 1px solid var(--ovc-line); background: var(--ovc-bg); color: color-mix(in srgb, var(--ovc-muted) 80%, transparent); font: 400 var(--ovce-fs)/var(--ovce-lh) var(--ovce-mono); text-align: right; white-space: pre; user-select: none; -webkit-user-select: none; cursor: default; }
-.ovce-gcur { position: absolute; left: 0; right: 0; top: calc(var(--ovce-pt) + var(--ovce-cl, 0) * var(--ovce-lh)); height: var(--ovce-lh); padding: 0 10px 0 12px; box-sizing: border-box; background: color-mix(in srgb, var(--ovc-text) 6%, var(--ovc-bg)); color: var(--ovc-text); }
+.ovce-gut { position: sticky; left: 0; z-index: 2; padding: var(--ovce-pt) 10px var(--ovce-pt) 12px; border-right: 1px solid var(--ovcd-line); background: var(--ovcd-bg); color: color-mix(in srgb, var(--ovcd-muted) 80%, transparent); font: 400 var(--ovce-fs)/var(--ovce-lh) var(--ovce-mono); text-align: right; white-space: pre; user-select: none; -webkit-user-select: none; cursor: default; }
+.ovce-gcur { position: absolute; left: 0; right: 0; top: calc(var(--ovce-pt) + var(--ovce-cl, 0) * var(--ovce-lh)); height: var(--ovce-lh); padding: 0 10px 0 12px; box-sizing: border-box; background: color-mix(in srgb, var(--ovcd-text) 6%, var(--ovcd-bg)); color: var(--ovcd-text); }
 .ovce-code { position: relative; min-width: 0; }
-.ovce-lines, .ovc.ovce textarea.ovce-ta { font: 400 var(--ovce-fs)/var(--ovce-lh) var(--ovce-mono) !important; letter-spacing: 0 !important; word-spacing: 0 !important; font-variant-ligatures: none !important; font-kerning: none; tab-size: 4 !important; -moz-tab-size: 4; text-indent: 0 !important; text-transform: none !important; text-align: left !important; direction: ltr; white-space: pre !important; overflow-wrap: normal !important; }
+.ovce-lines, .ovcd.ovce textarea.ovce-ta { font: 400 var(--ovce-fs)/var(--ovce-lh) var(--ovce-mono) !important; letter-spacing: 0 !important; word-spacing: 0 !important; font-variant-ligatures: none !important; font-kerning: none; tab-size: 4 !important; -moz-tab-size: 4; text-indent: 0 !important; text-transform: none !important; text-align: left !important; direction: ltr; white-space: pre !important; overflow-wrap: normal !important; }
 /* Room after the longest line and under the last one, so a key typed there never scrolls the text area inside itself. */
-.ovce-lines { padding: var(--ovce-pt) calc(var(--ovce-pr) + 2ch) calc(var(--ovce-pt) + var(--ovce-lh)) var(--ovce-pl); color: var(--ovc-text); }
+.ovce-lines { padding: var(--ovce-pt) calc(var(--ovce-pr) + 2ch) calc(var(--ovce-pt) + var(--ovce-lh)) var(--ovce-pl); color: var(--ovcd-text); }
 .ovce-lines { min-width: calc(var(--ovce-cols, 0) * 1ch); }
 .ovce-k.is-far { content-visibility: hidden; contain-intrinsic-block-size: auto calc(var(--ovce-n, 64) * var(--ovce-lh)); contain-intrinsic-inline-size: 0px; }
 .ovce-l { position: relative; min-height: var(--ovce-lh); }
 .ovce-lines [class*="tk-"] { font-style: normal; font-weight: inherit; }
 /* Indent guides: a hair at each step of the room a line's indent takes. */
 .ovce-l[style*="--ovce-lead"]::before { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: calc(var(--ovce-lead) * 1ch); background: linear-gradient(to right, var(--ovce-guide) 0 1px, transparent 1px) 0 0 / calc(var(--ovce-step, 4) * 1ch) 100% repeat-x; pointer-events: none; }
-.ovce-cur { position: absolute; left: 0; right: 0; top: calc(var(--ovce-pt) + var(--ovce-cl, 0) * var(--ovce-lh)); height: var(--ovce-lh); background: color-mix(in srgb, var(--ovc-text) 5%, transparent); pointer-events: none; }
+.ovce-cur { position: absolute; left: 0; right: 0; top: calc(var(--ovce-pt) + var(--ovce-cl, 0) * var(--ovce-lh)); height: var(--ovce-lh); background: color-mix(in srgb, var(--ovcd-text) 5%, transparent); pointer-events: none; }
 .ovce:not(:focus-within) .ovce-cur, .ovce:not(:focus-within) .ovce-gcur { visibility: hidden; }
 .ovce:not(:focus-within) .ovce-br { background: none; box-shadow: none; }
 .ovce-br { border-radius: 3px; background: color-mix(in srgb, var(--accent, #3b82f6) 24%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent, #3b82f6) 60%, transparent); }
-.ovc.ovce textarea.ovce-ta {
+.ovcd.ovce textarea.ovce-ta {
     position: absolute !important; inset: 0 !important; z-index: 1; display: block !important; box-sizing: border-box !important; width: 100% !important; height: 100% !important; min-width: 0 !important; min-height: 0 !important; max-width: none !important; max-height: none !important;
     margin: 0 !important; padding: var(--ovce-pt) var(--ovce-pr) var(--ovce-pt) var(--ovce-pl) !important; border: 0 !important; border-radius: 0 !important; outline: 0 !important; box-shadow: none !important;
-    background: transparent !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; color: transparent !important; -webkit-text-fill-color: transparent; caret-color: var(--ovc-text) !important;
+    background: transparent !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; color: transparent !important; -webkit-text-fill-color: transparent; caret-color: var(--ovcd-text) !important;
     overflow: hidden !important; resize: none !important; transition: none !important; field-sizing: fixed; scale: none !important; filter: none !important; opacity: 1 !important;
 }
-.ovc.ovce textarea.ovce-ta::selection { background: color-mix(in srgb, var(--accent, #3b82f6) 34%, transparent); color: transparent; -webkit-text-fill-color: transparent; }
-.ovc.ovce textarea.ovce-ta::placeholder { color: var(--ovc-muted); -webkit-text-fill-color: var(--ovc-muted); opacity: 1; }
-.ovc.ovce textarea.ovce-ta:disabled, .ovc.ovce textarea.ovce-ta[readonly] { cursor: default; }
+.ovcd.ovce textarea.ovce-ta::selection { background: color-mix(in srgb, var(--accent, #3b82f6) 34%, transparent); color: transparent; -webkit-text-fill-color: transparent; }
+.ovcd.ovce textarea.ovce-ta::placeholder { color: var(--ovcd-muted); -webkit-text-fill-color: var(--ovcd-muted); opacity: 1; }
+.ovcd.ovce textarea.ovce-ta:disabled, .ovcd.ovce textarea.ovce-ta[readonly] { cursor: default; }
 .ovce:has(textarea:disabled) { opacity: .6; }
 /* What a mistake is, under its wavy line, on hover and while the caret stands on it. */
-.ovce-tip { position: absolute; z-index: 3; box-sizing: border-box; max-width: min(46ch, calc(100vw - 40px)); padding: 6px 10px; border-radius: 4px 10px 10px 10px; background: color-mix(in srgb, var(--ovce-tone) 14%, var(--ovc-bg)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ovce-tone) 42%, transparent), 0 8px 22px rgba(0, 0, 0, .28); color: var(--ovc-text); font: 500 13px/1.45 var(--font-sans, system-ui, sans-serif); white-space: normal; pointer-events: none; --ovce-tone: var(--ovc-warn); }
-.ovce-tip.is-error { --ovce-tone: var(--ovc-bad); } .ovce-tip.is-above { border-radius: 10px 10px 10px 4px; }
+.ovce-tip { position: absolute; z-index: 3; box-sizing: border-box; max-width: min(46ch, calc(100vw - 40px)); padding: 6px 10px; border-radius: 4px 10px 10px 10px; background: color-mix(in srgb, var(--ovce-tone) 14%, var(--ovcd-bg)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ovce-tone) 42%, transparent), 0 8px 22px rgba(0, 0, 0, .28); color: var(--ovcd-text); font: 500 13px/1.45 var(--font-sans, system-ui, sans-serif); white-space: normal; pointer-events: none; --ovce-tone: var(--ovcd-warn); }
+.ovce-tip.is-error { --ovce-tone: var(--ovcd-bad); } .ovce-tip.is-info { --ovce-tone: var(--ovcd-info); } .ovce-tip.is-above { border-radius: 10px 10px 10px 4px; }
 /* A mistake one sign long is more than a tick under it: its ground is tinted too (no box, so nothing moves). */
-.ovce-lines .ovc-sq { border-radius: 2px; background: color-mix(in srgb, var(--ovc-warn) 16%, transparent); } .ovce-lines .ovc-sq.is-error { background: color-mix(in srgb, var(--ovc-bad) 18%, transparent); }
+.ovce-lines .ovcd-sq { border-radius: 2px; background: color-mix(in srgb, var(--ovcd-warn) 16%, transparent); } .ovce-lines .ovcd-sq.is-error { background: color-mix(in srgb, var(--ovcd-bad) 18%, transparent); }
 .ovce-tip[hidden] { display: none; }
-.ovce-list { flex: none; max-height: 9.6em; margin: 0; padding: 4px; overflow: auto; border-top: 1px solid var(--ovc-line); list-style: none; }
+.ovce-list { flex: none; max-height: 9.6em; margin: 0; padding: 4px; overflow: auto; border-top: 1px solid var(--ovcd-line); list-style: none; }
 .ovce-list[hidden] { display: none; }
-.ovce-list button { display: flex; align-items: center; gap: 10px; box-sizing: border-box; width: 100%; min-height: 36px; padding: 6px 10px; border: 0; border-radius: 9px; background: none; color: var(--ovc-text); font: 500 13.5px/1.4 var(--font-sans, system-ui, sans-serif); text-align: left; cursor: pointer; }
-.ovce-list button:hover { background: color-mix(in srgb, var(--ovc-text) 8%, transparent); }
+.ovce-list button { display: flex; align-items: center; gap: 10px; box-sizing: border-box; width: 100%; min-height: 36px; padding: 6px 10px; border: 0; border-radius: 9px; background: none; color: var(--ovcd-text); font: 500 13.5px/1.4 var(--font-sans, system-ui, sans-serif); text-align: left; cursor: pointer; }
+.ovce-list button:hover { background: color-mix(in srgb, var(--ovcd-text) 8%, transparent); }
 .ovce-list button:focus-visible { outline: 2px solid var(--accent, #3b82f6); outline-offset: -2px; }
-.ovce-list i { flex: none; color: var(--ovc-warn); } .ovce-list .is-error i { color: var(--ovc-bad); }
-.ovce-list b { flex: none; color: var(--ovc-muted); font: 600 12px/1 var(--ovce-mono); }
+.ovce-list i { flex: none; color: var(--ovcd-warn); } .ovce-list .is-error i { color: var(--ovcd-bad); }
+.ovce-list b { flex: none; color: var(--ovcd-muted); font: 600 12px/1 var(--ovce-mono); }
 .ovce-list span { min-width: 0; overflow-wrap: anywhere; }
 @media (pointer: coarse) { .ovce-list button { min-height: 44px; } }
-@media (max-width: 600px) { .ovce-pos { display: none; } .ovce-gut { padding-left: 8px; padding-right: 8px; } .ovce-gcur { padding: 0 8px; } }
-html[data-ov-motion="off"] .ovc.ovce { transition: none; }
+@media (max-width: 600px) { .ovce-pos, .ovce [data-ovce-format] > span { display: none; } .ovce-gut { padding-left: 8px; padding-right: 8px; } .ovce-gcur { padding: 0 8px; } }
+html[data-ov-motion="off"] .ovcd.ovce { transition: none; }
+
+/* Wrapped: both layers break at the same place (one width, one rule), every block is laid out, and the current line's bands
+   take the measured top and height of its line (ov-code-edit.js measure()). */
+.ovce.is-wrap .ovce-in { width: auto; }
+.ovcd.ovce.is-wrap .ovce-lines, .ovcd.ovce.is-wrap textarea.ovce-ta { white-space: pre-wrap !important; overflow-wrap: break-word !important; word-break: normal !important; }
+.ovce.is-wrap .ovce-lines { min-width: 0; padding-right: var(--ovce-pr); }
+.ovce.is-wrap .ovce-k.is-far { content-visibility: visible; }
+.ovce.is-wrap .ovce-cur, .ovce.is-wrap .ovce-gcur { top: var(--ovce-y, var(--ovce-pt)); height: var(--ovce-h, var(--ovce-lh)); }
+/* Full size: the whole window; what stood under it keeps its place (a spacer as tall). */
+.ovcd.ovce.is-full { position: fixed; inset: 0; z-index: 10030; width: auto !important; max-width: none; margin: 0 !important; border: 0; border-radius: 0; }
+.ovce.is-full .ovce-main { flex: 1 1 0; }
+.ovce.is-full .ovce-body { height: auto !important; resize: none; }
+html.ovce-lock, html.ovce-lock body { overflow: hidden; }
+/* Find and replace, under the head. */
+.ovce-find { flex: none; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 6px 2px; padding: 6px 6px 6px 12px; border-bottom: 1px solid var(--ovcd-line); background: color-mix(in srgb, var(--ovcd-text) 3%, transparent); }
+.ovce-find[hidden] { display: none; }
+.ovce-frow { display: contents; }
+.ovce-fbtn { display: flex; align-items: center; justify-content: flex-end; gap: 2px; }
+.ovce-frow > i { flex: none; width: 20px; color: var(--ovcd-muted); font-size: 14px; }
+.ovcd .ovce-frow input { width: 100%; min-width: 0; box-sizing: border-box; height: 36px; margin: 0 4px 0 0; padding: 0 10px; border: 1px solid var(--ovcd-line); border-radius: 9px; background: var(--ovcd-bg); box-shadow: none; outline: 0; color: var(--ovcd-text); font: 400 14px/1 var(--ovce-mono); }
+.ovcd .ovce-frow input::placeholder { color: var(--ovcd-muted); opacity: 1; }
+.ovcd .ovce-frow input:focus { border-color: var(--accent, #3b82f6); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent, #3b82f6) 28%, transparent); }
+.ovcd .ovce-frow input.is-bad { border-color: var(--ovcd-bad); }
+.ovce-count { flex: 1 1 auto; min-width: 4ch; padding: 0 6px; color: var(--ovcd-muted); font: 500 12px/1 var(--ovce-mono); font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+.ovcd .ovce-tog { font: 700 13px/1 var(--ovce-mono); }
+.ovcd .ovce-find .ovcd-btn:not(.ovce-tog):not([data-ovce-prev]):not([data-ovce-next]):not([data-ovce-shut]) { color: var(--ovcd-text); }
+.ovce-lines .ovce-hit { border-radius: 2px; background: color-mix(in srgb, var(--ovcd-warn) 24%, transparent); }
+.ovce-lines .ovce-hit.is-now { background: color-mix(in srgb, var(--ovcd-warn) 46%, transparent); box-shadow: 0 0 0 1px color-mix(in srgb, var(--ovcd-warn) 80%, transparent); }
+/* Words while typing: under the word (over it near the bottom). */
+.ovce-hint { position: absolute; z-index: 4; box-sizing: border-box; min-width: 14ch; max-width: min(44ch, 80vw); max-height: 252px; margin: 0; padding: 4px; overflow: auto; list-style: none; border-radius: 10px; background: var(--ovcd-bg); box-shadow: inset 0 0 0 1px var(--ovcd-line), 0 10px 26px rgba(0, 0, 0, .3); font: 400 var(--ovce-fs)/1 var(--ovce-mono); }
+.ovce-hint[hidden] { display: none; }
+.ovce-hint li { display: flex; align-items: center; min-height: 30px; padding: 0 10px; border-radius: 7px; color: var(--ovcd-text); white-space: pre; cursor: pointer; }
+.ovce-hint li b { color: var(--ovcd-f); font-weight: 700; }
+.ovce-hint li[aria-selected="true"] { background: color-mix(in srgb, var(--accent, #3b82f6) 24%, transparent); }
+/* The map from 1100 px. */
+.ovce-map { position: relative; flex: none; width: 84px; border-left: 1px solid var(--ovcd-line); cursor: pointer; touch-action: none; }
+.ovce-map[hidden] { display: none; }
+.ovce-map canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.ovce-view { position: absolute; left: 0; right: 0; top: 0; background: color-mix(in srgb, var(--ovcd-text) 9%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ovcd-text) 16%, transparent); pointer-events: none; }
+.ovce-ink { color: var(--ovcd-text); }
+/* A phone's row of keys, over its keyboard (placed by ov-code-edit.js on visualViewport). */
+.ovcd.ovce-keys { position: fixed; left: 0; top: 0; z-index: 10031; display: flex; gap: 4px; box-sizing: border-box; margin: 0; padding: 5px 6px; border: 0; border-top: 1px solid var(--ovcd-line); border-radius: 0; overflow-x: auto; overscroll-behavior: contain; scrollbar-width: none; transform-origin: 0 0; background: var(--ovcd-bg); box-shadow: 0 -6px 18px rgba(0, 0, 0, .16); }
+.ovcd.ovce-keys[hidden] { display: none; }
+.ovcd.ovce-keys::-webkit-scrollbar { display: none; }
+.ovce-keys button { appearance: none; flex: none; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; min-width: 44px; height: 44px; margin: 0; padding: 0 8px; border: 0; border-radius: 10px; background: color-mix(in srgb, var(--ovcd-text) 8%, transparent); box-shadow: none; color: var(--ovcd-text); font: 600 18px/1 var(--ovce-mono); touch-action: manipulation; -webkit-tap-highlight-color: transparent; cursor: pointer; }
+.ovce-keys button.is-word { padding: 0 14px; font: 600 14px/1 var(--font-sans, system-ui, sans-serif); }
+.ovce-keys button:active { background: color-mix(in srgb, var(--accent, #3b82f6) 30%, transparent); }
+@media (pointer: coarse) { .ovcd .ovce-frow input { height: 44px; font-size: 16px; } .ovce-hint li { min-height: 44px; } }
