@@ -122,6 +122,8 @@ const READ = `JSON.stringify((() => {
         await caretEnd(p); await paste('name\tcount\nbread\t2\n');
         assert.ok((await val(p)).endsWith('Mine\n:::\n\n| name | count |\n| --- | --- |\n| bread | 2 |\n'), JSON.stringify((await val(p)).slice(-60)));
         // The host sets the words: they are drawn, and the form sends them.
+        // A block that opens and closes on its own line is a whole frame; what follows stands outside it.
+        assert.equal(await p.evaluate(`(() => { const t = document.getElementById('body'), was = t.value; t.value = ':::divider{look="dots"}:::\\nAfter it.'; const got = [...document.querySelectorAll('.ovwr-surf > .ovwr-l')].map((l) => l.className.replace('ovwr-l ', '').replace(' is-here', '')).join('|'); t.value = was; return got; })()`), 'ovwr-blk is-start is-one|ovwr-p');
         assert.equal(await p.evaluate(`(() => { const t = document.getElementById('body'); t.value = '## New'; return document.querySelector('.ovwr-surf').firstElementChild.className.includes('ovwr-h2') && new FormData(document.getElementById('f')).get('body'); })()`), '## New');
         await key(p, 'z', 'KeyZ', 90, 2);
         assert.ok((await val(p)).endsWith('| bread | 2 |\n'), 'a host\'s change is a step of the same history');
@@ -157,7 +159,7 @@ const READ = `JSON.stringify((() => {
             await r.evaluate(`(() => { const s = document.querySelector('.ovwr-surf'); const w = document.createTreeWalker(s.querySelector('.ovwr-q'), 4); let t = w.nextNode(); while (t && !t.data.includes('Said')) t = w.nextNode(); getSelection().setBaseAndExtent(t, 0, t, t.data.length); return 1; })()`);
             await h.eventually(async () => assert.ok(await r.evaluate(`!!document.querySelector('.ovwr-bar:not([hidden])')`)));
             await shot(r, `write-bar-${width}-${theme}`);
-            const got = JSON.parse(await r.evaluate(`JSON.stringify((() => { const b = document.querySelector('.ovwr-bar').getBoundingClientRect(), btn = [...document.querySelectorAll('.ovwr-btn')].map((x) => x.getBoundingClientRect());
+            const got = JSON.parse(await r.evaluate(`JSON.stringify((() => { const b = document.querySelector('.ovwr-bar').getBoundingClientRect(), btn = [...document.querySelectorAll('.ovwr-btn')].filter((x) => x.getClientRects().length).map((x) => x.getBoundingClientRect());
                 return { wide: document.documentElement.scrollWidth, bar: [b.left >= 0, b.right <= innerWidth, b.top >= 0], btn: Math.min(...btn.map((x) => Math.min(x.width, x.height))), coarse: matchMedia('(pointer: coarse)').matches }; })())`));
             assert.ok(got.wide <= width, `${width} ${theme}: ${got.wide} wide`);
             assert.deepEqual(got.bar, [true, true, true], `${width}: the bar is in the window`);

@@ -127,6 +127,7 @@
 .ovi-handshake::before{content:"\e0e5"}
 .ovi-hash::before{content:"\e040"}
 .ovi-heading::before{content:"\e0a7"}
+.ovi-heading-small::before{content:"\e122"}
 .ovi-headphones::before{content:"\e0a8"}
 .ovi-heart::before{content:"\e041"}
 .ovi-heart-broken::before{content:"\e0e6"}

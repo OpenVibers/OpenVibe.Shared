@@ -1381,16 +1381,20 @@ A writing surface over a plain text area: Markdown looks like what it will be wh
 the form and holds exactly what was typed; without script it is a text area. The form kit loads it where one is drawn.
 
 ```html
-<textarea name="body" data-ov="write" data-blocks="/api/v1/blocks"></textarea>
+<textarea name="body" data-ov="write" data-blocks="/api/v1/blocks" data-preview="/api/preview"></textarea>
 ```
 
 ```js
-OVWrite.use(textarea, { ask: ({ text, how }) => vibe(text, how) });   // "Shorter" and "Correct" on the bar; no function, no button
+OVWrite.use(textarea, {
+    ask: ({ text, how }) => vibe(text, how),          // "Shorter" and "Correct" on the bar; no function, no button
+    upload: (file, { onProgress }) => send(file),     // pasted or dropped pictures and files, progress in place → { url }
+});
 ```
 
 Headings large, bold bold, links as links, fences in ov-code's colours, `:::blocks` framed, `[[icon:name]]` drawn; the
-caret's line shows its marks. A bar over a selection, `/` for blocks with search, paste of a link or a spreadsheet,
-Enter goes on with a list, one undo history. See [docs/write.md](docs/write.md).
+caret's line shows its marks. A bar over a selection, `/` for blocks with search, paste of a link, a spreadsheet, HTML,
+a picture or a file, Enter goes on with a list, one undo history. The real preview beside it from 1000 px (one at a time
+on a phone), full size, an outline, find and replace, and a key row over a phone's keyboard. See [docs/write.md](docs/write.md).
 
 ### Code (`ov-code.js`, `ov-code.css`)
 

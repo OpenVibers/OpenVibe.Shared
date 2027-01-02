@@ -11,9 +11,16 @@
  * opens the blocks (the basic ones, and data-blocks' registry: openvibe-publishing describe()), paste puts a link over selected
  * words and a spreadsheet's cells as a table, Enter goes on with a list or a quote, and undo is one history for all of it.
  *
+ * Its tools: the real preview (data-preview, a same-site address that answers { html }) beside it from 1000 px and one at a time on
+ * a phone, full size with nothing else on the screen, an outline of the headings, find and replace; on a touch screen a key row
+ * stands over the keyboard (visualViewport). Pasted HTML becomes Markdown; a pasted or dropped picture or file goes through the
+ * host's upload with its progress in place.
+ *
  *   OVWrite.enhance(root)              every textarea[data-ov="write"] under root
- *   OVWrite.use(textarea, { ask })     what the host can do: ask({ text, how: 'shorter' | 'correct' }) → Promise<string> puts
- *                                      "Shorter" and "Correct" on the bar. No function, no button.
+ *   OVWrite.use(textarea, { ask, upload, preview })   what the host can do: ask({ text, how: 'shorter' | 'correct' }) →
+ *                                      Promise<string> puts "Shorter" and "Correct" on the bar; upload(file, { onProgress }) →
+ *                                      Promise<{ url } | string> takes pictures and files; preview(markdown) → Promise<{ html }>
+ *                                      stands for data-preview. No function, no button.
  *   the textarea's 'ov-write-ready' event (detail: the editor) says when it is drawn.
  */
 (function (root) {
@@ -48,7 +55,8 @@
             else if (m[8] != null) out += mk('~~') + `<s>${inline(m[8], depth + 1)}</s>` + mk('~~');
             else if (m[10] != null) out += mk('==' + (m[9] || '')) + `<mark class="ovwr-hl">${inline(m[10], depth + 1)}</mark>` + mk('==');
             else if (m[12] != null) {
-                out += `<span class="ovwr-a${m[11] ? ' is-pic' : ''}">` + (m[11] ? icon('image') : '') + mk(m[11] + '[') + `<span class="ovwr-at">${inline(m[12], depth + 1)}</span>`
+                const up = /^uploading:(\d+)$/.exec(m[13]);
+                out += `<span class="ovwr-a${m[11] ? ' is-pic' : ''}${up ? `" data-up="${up[1]}` : ''}">` + (m[11] || up ? icon(up ? 'upload' : 'image') : '') + mk(m[11] + '[') + `<span class="ovwr-at">${inline(m[12], depth + 1)}</span>`
                     + mk('](') + `<span class="ovwr-url ovwr-mk">${esc(m[13] + m[14])}</span>` + mk(')') + '</span>';
             } else if (m[15]) {
                 const words = m[17] ? m[17].slice(1) : '';
@@ -96,6 +104,9 @@
             let m;
             if ((m = /^(\s*:::+)([\w-]*)(.*)$/.exec(s))) {
                 if (!m[2] && !m[3].trim()) { depth = Math.max(0, depth - 1); out.push(['ovwr-blk is-end' + (depth ? ' is-in' : ''), mk(s)]); continue; }
+                // One that opens and closes on its own line (":::divider{look=\"dots\"}:::") is a whole frame, and what follows stands outside it.
+                const one = /^(.*?)(:::+\s*)$/.exec(m[3]);
+                if (one) { out.push(['ovwr-blk is-start is-one' + inside, mk(m[1]) + `<b class="ovwr-bname">${esc(m[2])}</b><span class="ovwr-info">${esc(one[1])}</span>` + mk(one[2])]); continue; }
                 out.push(['ovwr-blk is-start' + inside, mk(m[1]) + `<b class="ovwr-bname">${esc(m[2])}</b><span class="ovwr-info">${esc(m[3])}</span>`]); depth += 1; continue;
             }
             if ((m = /^(#{1,6})(\s+)(.*)$/.exec(s))) { out.push([`ovwr-h${m[1].length}${inside}`, mk(m[1] + m[2]) + inline(m[3], 0)]); continue; }
@@ -136,6 +147,8 @@
         ed.box.classList.toggle('is-empty', ed.text === '');
         here(ed, true);
         count(ed);
+        if (ed.ups.size) lit(ed);
+        finds(ed); preview(ed);
     }
     const textOf = (n) => (n.nodeType === 3 ? n.data : n.nodeType !== 1 || n.contentEditable === 'false' || n.tagName === 'BR' ? '' : Array.prototype.map.call(n.childNodes, textOf).join(''));
     const readDom = (ed) => Array.prototype.map.call(ed.surf.childNodes, textOf).join('\n');
@@ -198,9 +211,10 @@
     }
     function commit(ed, a, b) {
         ed.writing = true; ed.value.set.call(ed.ta, ed.text); ed.writing = false;
-        draw(ed); setSel(ed, a, b == null ? a : b);
+        draw(ed);
+        if (doc.activeElement === ed.surf) setSel(ed, a, b == null ? a : b); else ed.sel = [a, b == null ? a : b];   // the find field, or another one, keeps its caret
         ed.ta.dispatchEvent(new root.Event('input', { bubbles: true }));
-        slash(ed);
+        slash(ed); clear(ed);
     }
     function apply(ed, a, b, ins, kind, selA, selB) {
         record(ed, kind || 'edit');
@@ -222,6 +236,7 @@
         while (b > a && /\s/.test(t[b - 1])) b -= 1;
         const one = m.length > 1 || (t[a - 2] !== m && t[b + 1] !== m);
         if (t.slice(a - m.length, a) === m && t.slice(b, b + m.length) === m && one) { record(ed, 'edit'); ed.text = t.slice(0, a - m.length) + t.slice(a, b) + t.slice(b + m.length); commit(ed, a - m.length, b - m.length); return; }
+        if (a === b) { apply(ed, a, a, m + m, 'edit', a + m.length); return; }   // nothing chosen: the marks, the caret between them
         const part = t.slice(a, b).split('\n').map((x) => (x.trim() ? m + x + m : x)).join('\n');
         apply(ed, a, b, part, 'edit', a + m.length, a + part.length - m.length);
     }
@@ -253,11 +268,10 @@
         apply(ed, a, b, '\n', 'line');
     }
 
-    // ── Paste: a link over selected words, a spreadsheet's cells as a table, else the words as they are ─────────────────────────
+    // ── Paste: a link over selected words, a spreadsheet's cells as a table, pictures and files through the host, HTML as Markdown ─
     function pasted(ed, data) {
         const text = (data.getData('text/plain') || '').replace(/\r\n?/g, '\n');
         const [a, b] = getSel(ed), over = ed.text.slice(a, b);
-        if (!text) return;
         if (over && !over.includes('\n') && /^https?:\/\/[^\s]+$/.test(text.trim())) { apply(ed, a, b, `[${over}](${text.trim()})`, 'paste'); return; }
         const rows = text.replace(/\n$/, '').split('\n');
         if (rows.length > 1 && rows.every((r) => r.includes('\t')) && new Set(rows.map((r) => r.split('\t').length)).size === 1) {
@@ -267,13 +281,111 @@
             const s = lineStart(ed.text, a), pre = a > s ? '\n\n' : '';
             apply(ed, a, b, pre + md.join('\n') + '\n', 'paste'); return;
         }
-        apply(ed, a, b, text, 'paste');
+        if (send(ed, Array.from(data.files || []))) return;
+        const html = data.getData('text/html'), md = html && html.length < 5e5 ? htmlToMd(html) : null;
+        if (md) { apply(ed, a, b, md, 'paste'); return; }
+        if (text) apply(ed, a, b, text, 'paste');
+    }
+    /** Each file stands where it goes at once, as Markdown whose address says it is on its way; the host's answer takes its place. */
+    let upN = 0;
+    function send(ed, files) {
+        if (typeof ed.host.upload !== 'function' || !files.length || ed.ro) return false;
+        const [a, b] = getSel(ed);
+        const jobs = files.slice(0, 20).map((f) => {
+            const pic = /^image\//.test(f.type || ''), name = String(f.name || (pic ? 'Picture' : 'File')).replace(/[[\]\\\n]+/g, ' ').slice(0, 120);
+            return { id: ++upN, f, pic, name };
+        });
+        apply(ed, a, b, jobs.map((j) => `${j.pic ? '!' : ''}[${j.name}](uploading:${j.id})`).join('\n'), 'paste');
+        jobs.forEach((j) => {
+            ed.ups.set(j.id, 0); waiting(ed);
+            const seen = (v) => {
+                const n = typeof v === 'number' ? (v > 1 ? v / (j.f.size || 1) : v) : v && (v.uploadedBytes != null || v.done != null) ? (v.uploadedBytes != null ? v.uploadedBytes : v.done) / (j.f.size || 1) : v && v.total ? v.loaded / v.total : 0;
+                ed.ups.set(j.id, Math.max(0, Math.min(1, n || 0))); lit(ed); say(ed, `Sending ${j.name}: ${Math.round(ed.ups.get(j.id) * 100)} %`);
+            };
+            Promise.resolve().then(() => ed.host.upload(j.f, { onProgress: seen })).then((r) => {
+                const url = String(typeof r === 'string' ? r : (r && (r.url || r.href)) || '').replace(/[\s()<>]/g, encodeURIComponent);
+                if (!url) throw new Error('no address');
+                arrived(ed, j.id, (words) => `${j.pic ? '!' : ''}[${words}](${url})`); say(ed, '');
+            }).catch(() => { arrived(ed, j.id, () => ''); say(ed, `${j.name} could not be sent`, true); })
+                .finally(() => { ed.ups.delete(j.id); waiting(ed); });
+        });
+        return true;
+    }
+    function arrived(ed, id, to) {
+        const m = new RegExp(`!?\\[([^\\]\\n]*)\\]\\(uploading:${id}\\)`).exec(ed.text);
+        if (!m) return;   // written over while it was on its way: nothing to put back
+        const ins = to(m[1]), s = m.index, e = s + m[0].length, d = ins.length - m[0].length, at = (p) => (p <= s ? p : p >= e ? p + d : s + ins.length);
+        apply(ed, s, e, ins, 'upload', at(ed.sel[0]), at(ed.sel[1]));
+    }
+    /** The form is not sent while a file is on its way: the words would hold where it is going, not where it is. */
+    function waiting(ed) { ed.ta.setCustomValidity(ed.ups.size ? 'A file is still being sent: wait a moment' : ''); }
+    function lit(ed) { ed.surf.querySelectorAll('[data-up]').forEach((x) => { const v = ed.ups.get(+x.dataset.up); x.style.setProperty('--p', v == null ? 0 : v); x.classList.toggle('is-up', v != null); }); }
+    function say(ed, words, bad) {
+        clearTimeout(ed.saying); ed.hint.textContent = words || ed.hintWords; ed.hint.classList.toggle('is-bad', !!bad);
+        if (bad) ed.saying = setTimeout(() => say(ed, ''), 6000);
+    }
+
+    /** Pasted HTML (a page, a document, the preview itself) as the Markdown that writes it; null when it is only words. */
+    const BLOCK = /^(P|DIV|H[1-6]|UL|OL|LI|BLOCKQUOTE|PRE|TABLE|HR|SECTION|ARTICLE|HEADER|FOOTER|MAIN|ASIDE|NAV|FIGURE|FIGCAPTION|DL|DT|DD)$/;
+    function htmlToMd(html) {
+        const body = new root.DOMParser().parseFromString(html, 'text/html').body;
+        body.querySelectorAll('script, style, template, noscript, title, meta, link').forEach((x) => x.remove());
+        if (!body.querySelector('h1, h2, h3, h4, h5, h6, a[href], b, strong, i, em, code, pre, li, blockquote, table, img, hr, s, del, mark, span[style]')) return null;
+        const isBlock = (n) => n.nodeType === 1 && (BLOCK.test(n.tagName) || Array.prototype.some.call(n.childNodes, isBlock));
+        const url = (u) => (/^(https?:|mailto:|\/|#)/i.test(u || '') ? u.replace(/[\s()<>]/g, encodeURIComponent) : '');
+        function inl(n) {
+            if (n.nodeType === 3) return n.data.replace(/[ \t\r\n\u00a0]+/g, ' ').replace(/([\\`*[\]])/g, '\\$1');
+            if (n.nodeType !== 1) return '';
+            const t = n.tagName, st = n.style;
+            if (t === 'BR') return '\n';
+            if (t === 'INPUT') return n.type === 'checkbox' ? (n.checked ? '[x] ' : '[ ] ') : '';
+            if (t === 'IMG') return url(n.getAttribute('src')) ? `![${(n.getAttribute('alt') || '').replace(/[[\]\n]/g, '')}](${url(n.getAttribute('src'))})` : '';
+            if (t === 'CODE' || t === 'KBD' || t === 'SAMP') { const c = n.textContent.replace(/\n/g, ' '), f = c.includes('`') ? '``' : '`'; return c ? f + (f.length > 1 ? ` ${c} ` : c) + f : ''; }
+            let x = Array.prototype.map.call(n.childNodes, inl).join('');
+            if (!x.trim()) return x;
+            const around = (m) => { const lead = /^\s*/.exec(x)[0], tail = /\s*$/.exec(x)[0]; x = lead + m + x.trim() + m + tail; };
+            if (t === 'A' && url(n.getAttribute('href'))) return `[${x.trim()}](${url(n.getAttribute('href'))})`;
+            if (((t === 'B' || t === 'STRONG') && !/^(normal|[1-5]00)$/.test(st.fontWeight)) || /^(bold|[6-9]00)$/.test(st.fontWeight)) around('**');
+            if (t === 'EM' || t === 'I' || st.fontStyle === 'italic') around('*');
+            if (t === 'S' || t === 'DEL' || t === 'STRIKE' || /line-through/.test(st.textDecoration)) around('~~');
+            if (t === 'MARK') around('==');
+            return x;
+        }
+        const words = (n) => Array.prototype.map.call(n.childNodes, inl).join('').split('\n').map((l) => l.trim()).join('\n').trim();
+        function blocks(n, out) {
+            let run = [];
+            const flush = () => { const x = run.map(inl).join('').split('\n').map((l) => l.trim()).join('\n').trim(); if (x) out.push(x); run = []; };
+            for (const c of n.childNodes) if (isBlock(c)) { flush(); one(c, out); } else run.push(c);
+            flush(); return out;
+        }
+        function one(c, out) {
+            const t = c.tagName;
+            if (/^H[1-6]$/.test(t)) { const w = words(c).replace(/\n/g, ' '); if (w) out.push(`${'#'.repeat(+t[1])} ${w}`); }
+            else if (t === 'HR') out.push('---');
+            else if (t === 'PRE') {
+                const code = c.textContent.replace(/\n$/, ''), f = code.includes('```') ? '~~~' : '```';
+                out.push(f + ((/(?:language|lang)-([\w+#-]+)/.exec((c.querySelector('code') || c).className) || [])[1] || '') + '\n' + code + '\n' + f);
+            } else if (t === 'UL' || t === 'OL') {
+                let k = +(c.getAttribute('start') || 1) || 1;
+                out.push(Array.prototype.filter.call(c.children, (li) => li.tagName === 'LI').map((li) => {
+                    const mark = t === 'OL' ? `${k++}. ` : '- ', parts = blocks(li, []), pad = ' '.repeat(mark.length);
+                    return [mark + (parts.shift() || '').replace(/\n/g, '\n' + pad), ...parts.map((x) => x.replace(/^/gm, pad))].join('\n');
+                }).join('\n'));
+            } else if (t === 'BLOCKQUOTE') out.push(blocks(c, []).join('\n\n').replace(/^/gm, '> ').replace(/^> $/gm, '>'));
+            else if (t === 'TABLE') {
+                const rows = Array.from(c.rows).map((r) => Array.from(r.cells).map((x) => words(x).replace(/\n/g, ' ').replace(/\|/g, '\\|')));
+                const n = Math.max(0, ...rows.map((r) => r.length)), line = (r) => `| ${Array.from({ length: n }, (_, i) => r[i] || '').join(' | ')} |`;
+                if (n) out.push([line(rows[0]), line(Array(n).fill('---')), ...rows.slice(1).map(line)].join('\n'));
+            } else blocks(c, out);
+        }
+        const md = blocks(body, []).join('\n\n').replace(/\n{3,}/g, '\n\n');
+        return md || null;
     }
 
     // ── / : the blocks, with search ─────────────────────────────────────────────────────────────────────────────────────────────
     const BASIC = [
-        ['h2', 'Heading', 'heading', 'A large title', '## \x01'], ['h3', 'Small heading', 'heading', 'A title inside a part', '### \x01'],
-        ['list', 'List', 'list', 'Points, one a line', '- \x01'], ['numbers', 'Numbered list', 'list', 'Steps in order', '1. \x01'],
+        ['h2', 'Heading', 'heading', 'A large title', '## \x01'], ['h3', 'Small heading', 'heading-small', 'A title inside a part', '### \x01'],
+        ['list', 'List', 'list', 'Points, one a line', '- \x01'], ['numbers', 'Numbered list', 'list-ordered', 'Steps in order', '1. \x01'],
         ['tasks', 'Tasks', 'check', 'Boxes to tick', '- [ ] \x01'], ['quote', 'Quote', 'quote', 'Words someone said', '> \x01'],
         ['code', 'Code', 'code', 'In colour, with its language', '```js\n\x01\n```'], ['table', 'Table', 'table', 'Rows and columns', '| \x01 |  |\n| --- | --- |\n|  |  |'],
         ['line', 'Line', 'minus', 'A quiet break', '---\n\x01'],
@@ -338,7 +450,8 @@
         const range = s.getRangeAt(0), list = range.getClientRects();
         let r = over ? range.getBoundingClientRect() : list[list.length - 1] || range.getBoundingClientRect();
         if (!r.height) { const l = ed.surf.children[ed.text.slice(0, ed.sel[0]).split('\n').length - 1]; if (l) r = l.getBoundingClientRect(); }
-        const vv = root.visualViewport, top = vv ? vv.offsetTop : 0, bottom = vv ? vv.offsetTop + vv.height : root.innerHeight, vw = doc.documentElement.clientWidth;
+        const vv = root.visualViewport, top = vv ? vv.offsetTop : 0, vw = doc.documentElement.clientWidth;
+        const bottom = (vv ? vv.offsetTop + vv.height : root.innerHeight) - (ed.keys && !ed.keys.hidden ? ed.keys.offsetHeight : 0);   // over the key row, too
         const w = box.offsetWidth, h = box.offsetHeight, gap = 8;
         const touch = root.matchMedia && root.matchMedia('(pointer: coarse)').matches;
         let y = over && !touch ? r.top - h - gap : r.bottom + gap;   // on a phone the bar goes under the words: the phone's own menu is over them
@@ -379,6 +492,175 @@
         } catch { if (btn) btn.classList.add('is-bad'); } finally { if (btn) btn.removeAttribute('aria-busy'); }
     }
 
+    // ── The tools: the real preview beside it (or one at a time), full size, the outline, find and replace ────────────────────────
+    const wide = () => !root.matchMedia || root.matchMedia('(min-width: 1000px)').matches;
+    const touch = () => !!(root.matchMedia && root.matchMedia('(pointer: coarse)').matches);
+    function viewAs(ed, m) {
+        if (m === 'both' && !wide()) m = 'write';
+        ed.mode = m; ed.box.dataset.mode = m;
+        ed.head.querySelectorAll('[data-mode]').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.mode === m)));
+        ed.view.hidden = m === 'write';
+        if (m === 'view') { closeMenu(ed); if (ed.bar) ed.bar.hidden = true; closeFind(ed); }
+        if (m !== 'write') preview(ed, true);
+        keys(ed);
+    }
+    function preview(ed, now) {
+        if (!ed.canView || ed.mode === 'write') return;
+        clearTimeout(ed.viewSoon);
+        if (!now) { ed.viewSoon = setTimeout(() => preview(ed, true), 350); return; }
+        if (ed.viewed === ed.text) return;
+        const text = ed.text, n = ++ed.viewN;
+        if (ed.viewStop) ed.viewStop.abort();
+        const stop = ed.viewStop = root.AbortController ? new root.AbortController() : null;
+        ed.view.setAttribute('aria-busy', 'true');
+        const got = typeof ed.host.preview === 'function' ? Promise.resolve().then(() => ed.host.preview(text))
+            : root.fetch(ed.ta.dataset.preview, { method: 'POST', credentials: 'same-origin', signal: stop && stop.signal,
+                headers: { 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify({ markdown: text }) })
+                .then((r) => { if (!r.ok) throw new Error(String(r.status)); return r.json(); });
+        got.then((j) => {
+            if (n !== ed.viewN) return;
+            const html = typeof j === 'string' ? j : j && typeof j.html === 'string' ? j.html : null;
+            if (html == null) throw new Error('no html');
+            ed.viewed = text; drawView(ed, html);
+        }).catch((e) => { if (n === ed.viewN && !(e && e.name === 'AbortError')) { ed.viewNote.textContent = 'The preview could not be drawn just now: this is the last one.'; ed.view.classList.add('is-stale'); } })
+            .finally(() => { if (n === ed.viewN) ed.view.removeAttribute('aria-busy'); });
+    }
+    /** The host's HTML, without what could run or leave: scripts, handlers, javascript: addresses; a link opens beside the draft. */
+    function drawView(ed, html) {
+        const t = doc.createElement('template'); t.innerHTML = html;
+        t.content.querySelectorAll('script, style, base, meta, link, object, embed, form, template, set, animate, animateMotion, animateTransform').forEach((x) => x.remove());
+        t.content.querySelectorAll('*').forEach((x) => {
+            for (const a of Array.from(x.attributes)) {   // a browser skips tabs and line ends inside an address: so does this check
+                if (/^on|^srcdoc$|^formaction$/i.test(a.name) || (/^(href|src|action|xlink:href)$/i.test(a.name) && /^(javascript|vbscript|data:text\/html)/i.test(a.value.replace(/[\s\u0000-\u001f]+/g, '')))) x.removeAttribute(a.name);
+            }
+            if (x.tagName === 'A') { x.target = '_blank'; x.rel = 'noopener'; }
+        });
+        ed.viewBody.replaceChildren(t.content);
+        ed.view.classList.toggle('is-nothing', !ed.text.trim());
+        ed.view.classList.remove('is-stale'); ed.viewNote.textContent = ed.text.trim() ? '' : 'Nothing to see yet';
+        if (root.OVGlyphs && root.OVGlyphs.swap) root.OVGlyphs.swap(ed.viewBody);
+    }
+    function full(ed, on) {
+        if (on === ed.full) return;
+        if (on) ed.scrollWas = root.scrollY;
+        ed.full = on; ed.box.classList.toggle('is-full', on);
+        doc.documentElement.classList.toggle('ovwr-lock', !!doc.querySelector('.ovwr.is-full'));
+        const b = ed.head.querySelector('[data-tool="full"]');
+        b.setAttribute('aria-pressed', String(on)); b.setAttribute('aria-label', on ? 'Leave full size' : 'Full size'); b.title = b.getAttribute('aria-label');
+        b.innerHTML = icon(on ? 'compress' : 'expand'); if (root.OVGlyphs && root.OVGlyphs.swap) root.OVGlyphs.swap(b);
+        if (!on) root.scrollTo(0, ed.scrollWas || 0);
+        if (ed.mode !== 'view') ed.surf.focus({ preventScroll: true });
+    }
+    function outline(ed) {
+        if (ed.outline) { shut(ed); return; }
+        if (ed.bar) ed.bar.hidden = true;
+        const L = ed.text.split('\n'), list = [];
+        Array.prototype.forEach.call(ed.surf.children, (l, i) => { const m = /\bovwr-h([1-6])\b/.exec(l.className); if (m) list.push([+m[1], i, L[i].replace(/^#+\s+/, '').replace(/[*_~=`]+|\]\([^)]*\)|\[/g, '').trim() || 'A heading with no words']); });
+        const o = ed.outline = Object.assign(doc.createElement('div'), { className: 'ovwr-menu ovwr-outline' });
+        o.setAttribute('role', 'dialog'); o.setAttribute('aria-label', 'Outline');
+        o.innerHTML = list.length ? list.map(([lv, i, w]) => `<button type="button" class="ovwr-opt ovwr-oh is-l${lv}" data-line="${i}"><span class="ovwr-ot">${esc(w)}</span></button>`).join('')
+            : '<p class="ovwr-none">No headings yet: a line that starts with # is one.</p>';
+        o.addEventListener('pointerdown', (e) => e.preventDefault());
+        o.addEventListener('click', (e) => {
+            const x = e.target.closest('[data-line]'); if (!x) return;
+            const i = +x.dataset.line, start = L.slice(0, i).join('\n').length + (i ? 1 : 0), p = start + (/^#+\s+/.exec(L[i]) || [''])[0].length;
+            shut(ed); if (ed.mode === 'view') viewAs(ed, 'write');
+            ed.surf.focus({ preventScroll: true }); setSel(ed, p, p); ed.surf.children[i].scrollIntoView({ block: 'center' });
+        });
+        doc.body.appendChild(o);
+        const btn = ed.head.querySelector('[data-tool="outline"]'), r = btn.getBoundingClientRect(), vw = doc.documentElement.clientWidth;
+        btn.setAttribute('aria-expanded', 'true');
+        o.style.left = `${Math.round(Math.max(8, Math.min(vw - o.offsetWidth - 8, r.right - o.offsetWidth)))}px`; o.style.top = `${Math.round(r.bottom + 6)}px`;
+    }
+    function shut(ed) { if (!ed.outline) return; ed.outline.remove(); ed.outline = null; ed.head.querySelector('[data-tool="outline"]').setAttribute('aria-expanded', 'false'); }
+
+    function openFind(ed) {
+        if (ed.mode === 'view') viewAs(ed, 'write');
+        const [a, b] = ed.sel, w = ed.text.slice(a, b);
+        if (w && !w.includes('\n') && w.length < 100) ed.q.value = w;
+        ed.findbar.hidden = false; ed.head.querySelector('[data-tool="find"]').setAttribute('aria-pressed', 'true');
+        ed.q.focus(); ed.q.select(); finds(ed, a);
+    }
+    function closeFind(ed, back) {
+        if (!ed.findbar || ed.findbar.hidden) return;
+        ed.findbar.hidden = true; ed.head.querySelector('[data-tool="find"]').setAttribute('aria-pressed', 'false'); light(ed);
+        if (back) { const x = ed.hits[ed.hit]; ed.surf.focus({ preventScroll: true }); if (x != null) setSel(ed, x, x + ed.q.value.length); }
+    }
+    /** Every place the words stand (letters of any case), lit in place by the page's highlights: the text is not touched. */
+    function finds(ed, from) {
+        if (!ed.findbar || ed.findbar.hidden) return;
+        const q = ed.q.value, low = ed.text.toLowerCase(), same = low.length === ed.text.length, t = same ? low : ed.text, w = same ? q.toLowerCase() : q, hits = [];
+        if (w) for (let i = t.indexOf(w); i >= 0 && hits.length < 5000; i = t.indexOf(w, i + w.length)) hits.push(i);
+        ed.hits = hits;
+        if (from != null) ed.hit = Math.max(0, hits.findIndex((x) => x >= from));
+        ed.hit = Math.max(0, Math.min(ed.hit || 0, hits.length - 1));
+        ed.findN.textContent = !q ? '' : hits.length ? `${ed.hit + 1} of ${hits.length}` : 'None';
+        ed.findbar.classList.toggle('is-none', !!q && !hits.length);
+        light(ed);
+    }
+    let HL = null;
+    function light(ed) {
+        if (!HL) { if (!(root.CSS && root.CSS.highlights && root.Highlight)) return; HL = [new root.Highlight(), new root.Highlight()]; root.CSS.highlights.set('ovwr-find', HL[0]); root.CSS.highlights.set('ovwr-find-now', HL[1]); }
+        (ed.lit || []).forEach((r) => { HL[0].delete(r); HL[1].delete(r); });
+        ed.lit = [];
+        if (ed.findbar.hidden || !ed.q.value) return;
+        ed.hits.slice(0, 1000).forEach((x, i) => {
+            const r = doc.createRange(), p = pointAt(ed, x), q = pointAt(ed, x + ed.q.value.length);
+            try { r.setStart(p[0], p[1]); r.setEnd(q[0], q[1]); } catch { return; }
+            (i === ed.hit ? HL[1] : HL[0]).add(r); ed.lit.push(r);
+            if (i === ed.hit && ed.findMoved) { ed.findMoved = false; const b = r.getBoundingClientRect(), vv = root.visualViewport, h = vv ? vv.height : root.innerHeight; if (b.top < 60 || b.bottom > h - 60) r.startContainer.parentElement.scrollIntoView({ block: 'center' }); }
+        });
+    }
+    function findStep(ed, d) { if (!ed.hits.length) return; ed.hit = (ed.hit + d + ed.hits.length) % ed.hits.length; ed.findMoved = true; finds(ed); }
+    function replace(ed, every) {
+        const q = ed.q.value, w = ed.r.value; if (!q || !ed.hits.length || ed.ro) return;
+        if (!every) { const x = ed.hits[ed.hit]; apply(ed, x, x + q.length, w, 'edit'); ed.findMoved = true; finds(ed, x + w.length); return; }
+        let t = ed.text; for (let i = ed.hits.length - 1; i >= 0; i -= 1) t = t.slice(0, ed.hits[i]) + w + t.slice(ed.hits[i] + q.length);
+        record(ed, 'edit'); ed.text = t; commit(ed, ed.sel[0]); finds(ed, 0);
+    }
+
+    // ── A key row over the phone's keyboard: the marks a phone's keys make hard, where the keyboard's top is ─────────────────────────
+    const bar1 = (n) => BAR.find((x) => x[0] === n)[3];
+    const KEYS = [['slash', '<b class="ovwr-glyph">/</b>', 'Blocks', (ed) => { const [a] = getSel(ed), t = ed.text, s = lineStart(t, a), e = lineEnd(t, a); if (t.slice(s, e).trim()) apply(ed, e, e, '\n/', 'type'); else apply(ed, s, e, '/', 'type'); }],
+        ['heading', icon('heading'), 'Heading', bar1('heading')], ['bold', '<b class="ovwr-glyph">B</b>', 'Bold', bar1('bold')], ['italic', '<i class="ovwr-glyph ovwr-it">I</i>', 'Italic', bar1('italic')],
+        ['link', icon('link'), 'Link', link], ['list', icon('list'), 'List', bar1('list')], ['tasks', icon('check'), 'Tasks', (ed) => lines(ed, '- [ ] ')], ['code', icon('code'), 'Code', bar1('code')],
+        ['in', icon('arrow-right'), 'Move in', (ed) => indent(ed, false)], ['out', icon('arrow-left'), 'Move out', (ed) => indent(ed, true)], ['undo', icon('undo'), 'Undo', (ed) => step(ed, true)], ['redo', `<span class="ovwr-flip">${icon('undo')}</span>`, 'Redo', (ed) => step(ed, false)],
+        ['done', icon('keyboard'), 'Hide the keyboard', (ed) => ed.surf.blur()]];
+    function keys(ed) {
+        const on = !ed.ro && ed.mode !== 'view' && doc.activeElement === ed.surf && touch();
+        if (!on) { if (ed.keys) ed.keys.hidden = true; return; }
+        if (!ed.keys) {
+            const k = ed.keys = Object.assign(doc.createElement('div'), { className: 'ovwr-keys' });
+            k.setAttribute('role', 'toolbar'); k.setAttribute('aria-label', 'Keys');
+            k.innerHTML = KEYS.map((x) => `<button type="button" class="ovwr-btn" data-key="${x[0]}" aria-label="${esc(x[2])}" title="${esc(x[2])}">${x[1]}</button>`).join('');
+            k.addEventListener('pointerdown', (e) => e.preventDefault()); k.addEventListener('mousedown', (e) => e.preventDefault());
+            k.addEventListener('click', (e) => { const b = e.target.closest('[data-key]'); if (!b) return; const x = KEYS.find((y) => y[0] === b.dataset.key); if (x[0] !== 'done') { ed.surf.focus({ preventScroll: true }); setSel(ed, ed.sel[0], ed.sel[1]); } x[3](ed); });
+            doc.body.appendChild(k); if (root.OVGlyphs && root.OVGlyphs.swap) root.OVGlyphs.swap(k);
+        }
+        const k = ed.keys, vv = root.visualViewport;
+        k.hidden = false;
+        k.style.left = `${Math.round(vv ? vv.offsetLeft : 0)}px`; k.style.width = `${Math.round(vv ? vv.width : doc.documentElement.clientWidth)}px`;
+        k.style.top = `${Math.round((vv ? vv.offsetTop + vv.height : root.innerHeight) - k.offsetHeight)}px`;
+        clear(ed);
+    }
+    /** The caret stays over the key row: the page (or the full size surface) moves up by what the row would cover. */
+    function clear(ed) {
+        if (!ed.keys || ed.keys.hidden) return;
+        const s = root.getSelection(); if (!s.rangeCount || !ed.surf.contains(s.anchorNode)) return;
+        let r = s.getRangeAt(0).getBoundingClientRect();
+        if (!r.height) { const l = ed.surf.children[ed.text.slice(0, ed.sel[0]).split('\n').length - 1]; if (!l) return; r = l.getBoundingClientRect(); }
+        const d = r.bottom + 12 - ed.keys.getBoundingClientRect().top;
+        if (d > 0) { if (ed.full) ed.surf.scrollTop += d; else root.scrollBy(0, d); }
+    }
+    function indent(ed, back) {
+        const [a, b] = getSel(ed), t = ed.text, s = lineStart(t, a);
+        if (!ITEM.test(t.slice(s, lineEnd(t, a)))) return false;
+        const rows = t.slice(s, lineEnd(t, b)).split('\n'), out = rows.map((x) => (back ? x.replace(/^ {1,2}/, '') : '  ' + x)).join('\n');
+        const d = out.split('\n')[0].length - rows[0].length;
+        apply(ed, s, lineEnd(t, b), out, 'edit', Math.max(s, a + d), b + out.length - (lineEnd(t, b) - s));
+        return true;
+    }
+
     // ── Words and reading time ──────────────────────────────────────────────────────────────────────────────────────────────────
     function count(ed) {
         const t = ed.text.replace(/^\s{0,3}(`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:\n\s{0,3}\1[^\n]*|(?![\s\S]))/gm, ' ').replace(/\]\([^)]*\)|\[\[[^\]]*\]\]|^\s*:::[^\n]*/gm, ' ').replace(/https?:\/\/\S+/g, ' ');
@@ -394,12 +676,25 @@
         const box = Object.assign(doc.createElement('div'), { className: 'ovwr' });
         for (const p of KEEP) { const v = cs.getPropertyValue(p); if (v && v !== 'auto' && v !== 'none' && v !== '0px' && v !== 'normal') box.style.setProperty(p, v); }
         box.style.setProperty('--ovwr-h', `${Math.max(120, ta.offsetHeight || 0)}px`);
-        box.innerHTML = '<div class="ovwr-surf" role="textbox" aria-multiline="true" spellcheck="true"></div><div class="ovwr-foot"><span class="ovwr-hint">Type / for blocks</span><span class="ovwr-count"></span></div>';
-        const surf = box.firstChild;
-        const ed = { ta, box, surf, id, count: box.querySelector('.ovwr-count'), text: ta.value, sel: [0, 0], drawn: [], undo: [], redo: [], kind: '', at: 0, host: {}, menu: null, bar: null, noSlash: -1,
+        const canView = !!ta.dataset.preview && sameSite(ta.dataset.preview), ro = ta.disabled || ta.readOnly;
+        const tool = (n, ic, words, more) => `<button type="button" class="ovwr-btn" data-tool="${n}" aria-label="${words}" title="${words}"${more || ''}>${icon(ic)}</button>`;
+        box.innerHTML = '<div class="ovwr-head" role="toolbar" aria-label="Writing tools">'
+            + (canView ? '<span class="ovwr-modes" role="group" aria-label="See"><button type="button" class="ovwr-mode" data-mode="write" aria-pressed="true">Write</button>'
+                + '<button type="button" class="ovwr-mode" data-mode="both" aria-pressed="false">Side by side</button><button type="button" class="ovwr-mode" data-mode="view" aria-pressed="false">Preview</button></span>' : '')
+            + '<span class="ovwr-grow"></span>' + tool('outline', 'list', 'Outline', ' aria-expanded="false" aria-haspopup="dialog"') + tool('find', 'search', 'Find and replace', ' aria-pressed="false"')
+            + tool('full', 'expand', 'Full size', ' aria-pressed="false"') + '</div>'
+            + `<div class="ovwr-findbar" data-ov-native hidden><span class="ovwr-qw"><input type="text" class="ovwr-in ovwr-q" role="searchbox" aria-label="Find" placeholder="Find" enterkeyhint="search" autocomplete="off" spellcheck="false"><span class="ovwr-fn" aria-live="polite"></span></span>`
+            + `${tool('prev', 'arrow-up', 'The one before')}${tool('next', 'arrow-down', 'The next one')}${tool('close', 'close', 'Close find')}`
+            + (ro ? '' : `<input type="text" class="ovwr-in ovwr-r" aria-label="Replace with" placeholder="Replace with" enterkeyhint="done" autocomplete="off"><button type="button" class="ovwr-txt" data-tool="one">Replace</button><button type="button" class="ovwr-txt" data-tool="every">All</button>`) + '</div>'
+            + '<div class="ovwr-panes"><div class="ovwr-surf" role="textbox" aria-multiline="true" spellcheck="true"></div>'
+            + (canView ? '<div class="ovwr-view" role="region" aria-label="Preview" tabindex="-1" hidden><p class="ovwr-vnote" aria-live="polite"></p><div class="ovwr-vbody"></div></div>' : '') + '</div>'
+            + '<div class="ovwr-foot"><span class="ovwr-hint" aria-live="polite">Type / for blocks</span><span class="ovwr-count"></span></div>';
+        const surf = box.querySelector('.ovwr-surf'), q = (c) => box.querySelector(c), ins = box.querySelectorAll('.ovwr-in');
+        const ed = { ta, box, surf, id, ro, canView, count: q('.ovwr-count'), hint: q('.ovwr-hint'), hintWords: 'Type / for blocks', head: q('.ovwr-head'), panes: q('.ovwr-panes'), findbar: q('.ovwr-findbar'), q: ins[0], r: ins[1] || { value: '' },
+            findN: q('.ovwr-fn'), hits: [], hit: 0, view: q('.ovwr-view'), viewBody: q('.ovwr-vbody'), viewNote: q('.ovwr-vnote'), viewN: 0, viewed: null, mode: 'write', full: false, ups: new Map(),
+            text: ta.value, sel: [0, 0], drawn: [], undo: [], redo: [], kind: '', at: 0, host: {}, menu: null, bar: null, noSlash: -1,
             value: Object.getOwnPropertyDescriptor(root.HTMLTextAreaElement.prototype, 'value') };
         editors.set(ta, ed); all.add(ed);
-        const ro = ta.disabled || ta.readOnly;
         try { surf.contentEditable = ro ? 'false' : 'plaintext-only'; } catch { surf.contentEditable = ro ? 'false' : 'true'; }
         if (!ro && surf.contentEditable !== 'plaintext-only') surf.contentEditable = 'true';
         surf.id = id; surf.tabIndex = ro && ta.disabled ? -1 : 0;
@@ -417,10 +712,10 @@
         ta.addEventListener('invalid', () => { box.classList.add('is-invalid'); surf.focus(); });
         if (ta.form) ta.form.addEventListener('reset', () => setTimeout(() => { record(ed, 'set'); ed.text = ed.value.get.call(ta); draw(ed); }, 0));
         let was = ed.text;
-        surf.addEventListener('focus', () => { was = ed.text; here(ed, true); });
+        surf.addEventListener('focus', () => { was = ed.text; here(ed, true); keys(ed); });
         surf.addEventListener('blur', () => {
             if (ed.hereEl) { ed.hereEl.classList.remove('is-here'); ed.hereEl = null; }
-            closeMenu(ed); if (ed.bar) ed.bar.hidden = true;
+            closeMenu(ed); if (ed.bar) ed.bar.hidden = true; keys(ed);
             if (ed.text !== was) { was = ed.text; ta.dispatchEvent(new root.Event('change', { bubbles: true })); }
         });
         surf.addEventListener('beforeinput', (e) => {
@@ -457,11 +752,42 @@
             record(ed, 'type'); ed.text = t;
             ed.writing = true; ed.value.set.call(ta, t); ed.writing = false;
             ta.dispatchEvent(new root.Event('input', { bubbles: true }));
-            if (!ed.composing) { draw(ed); setSel(ed, s[0], s[1]); slash(ed); }
+            if (!ed.composing) { draw(ed); setSel(ed, s[0], s[1]); slash(ed); clear(ed); }
         });
         surf.addEventListener('compositionstart', () => { ed.composing = true; });
         surf.addEventListener('compositionend', () => { ed.composing = false; const s = getSel(ed); draw(ed); setSel(ed, s[0], s[1]); slash(ed); });
         surf.addEventListener('paste', (e) => { if (!e.clipboardData) return; e.preventDefault(); pasted(ed, e.clipboardData); });
+        surf.addEventListener('dragover', (e) => { if (e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files') && typeof ed.host.upload === 'function') e.preventDefault(); });
+        surf.addEventListener('drop', (e) => {
+            const files = Array.from((e.dataTransfer && e.dataTransfer.files) || []);
+            if (!files.length || typeof ed.host.upload !== 'function' || ro) return;
+            e.preventDefault();
+            const c = doc.caretRangeFromPoint ? doc.caretRangeFromPoint(e.clientX, e.clientY) : null, p = c && offsetAt(ed, c.startContainer, c.startOffset);
+            surf.focus({ preventScroll: true }); if (p != null) setSel(ed, p, p);
+            send(ed, files);
+        });
+        box.querySelector('.ovwr-head').addEventListener('click', (e) => {
+            const m = e.target.closest('.ovwr-mode'), t = e.target.closest('[data-tool]');
+            if (m) viewAs(ed, m.dataset.mode);
+            else if (t && t.dataset.tool === 'full') full(ed, !ed.full);
+            else if (t && t.dataset.tool === 'find') { if (ed.findbar.hidden) openFind(ed); else closeFind(ed, true); }
+            else if (t && t.dataset.tool === 'outline') outline(ed);
+        });
+        ed.findbar.addEventListener('click', (e) => {
+            const t = e.target.closest('[data-tool]'); if (!t) return;
+            ({ prev: () => findStep(ed, -1), next: () => findStep(ed, 1), close: () => closeFind(ed, true), one: () => replace(ed, false), every: () => replace(ed, true) })[t.dataset.tool]();
+        });
+        ed.q.addEventListener('input', (e) => { e.stopPropagation(); ed.findMoved = true; finds(ed, ed.sel[0]); });
+        ed.findbar.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') { e.preventDefault(); if (e.target === ed.q) findStep(ed, e.shiftKey ? -1 : 1); else replace(ed, false); }
+            if (e.key === 'Escape') { e.preventDefault(); closeFind(ed, true); }
+            if ((e.ctrlKey || e.metaKey) && (e.key || '').toLowerCase() === 'f') { e.preventDefault(); ed.q.focus(); ed.q.select(); }
+        });
+        ed.findbar.addEventListener('change', (e) => e.stopPropagation());
+        if (ed.r.addEventListener) ed.r.addEventListener('input', (e) => e.stopPropagation());
+        if (canView && root.matchMedia) root.matchMedia('(min-width: 1000px)').addEventListener('change', () => { if (ed.mode === 'both') viewAs(ed, 'write'); });
+        if (root.visualViewport) ['resize', 'scroll'].forEach((t) => root.visualViewport.addEventListener(t, () => { if (ed.keys && !ed.keys.hidden) keys(ed); }));
+        doc.addEventListener('pointerdown', (e) => { if (ed.outline && !ed.outline.contains(e.target) && !e.target.closest('[data-tool="outline"]')) shut(ed); });
         surf.addEventListener('cut', (e) => { const [a, b] = getSel(ed); if (a === b || !e.clipboardData) return; e.preventDefault(); e.clipboardData.setData('text/plain', ed.text.slice(a, b)); apply(ed, a, b, '', 'del'); });
         surf.addEventListener('copy', (e) => { const [a, b] = getSel(ed); if (a === b || !e.clipboardData) return; e.preventDefault(); e.clipboardData.setData('text/plain', ed.text.slice(a, b)); });
         surf.addEventListener('keydown', (e) => {
@@ -472,16 +798,13 @@
                 if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); choose(ed, ed.pick); return; }
             }
             if (ed.menu && e.key === 'Escape') { e.preventDefault(); ed.noSlash = ed.from; closeMenu(ed); return; }
+            if (e.key === 'Escape' && ed.outline) { e.preventDefault(); shut(ed); return; }
+            if (e.key === 'Escape' && !ed.findbar.hidden) { e.preventDefault(); closeFind(ed, true); return; }
+            if (e.key === 'Escape' && ed.full) { e.preventDefault(); full(ed, false); return; }
+            if (mod && !e.altKey && !e.shiftKey && k === 'f') { e.preventDefault(); openFind(ed); return; }
             if (mod && !e.altKey && (k === 'z' || k === 'y')) { e.preventDefault(); step(ed, k === 'z' && !e.shiftKey); return; }
             if (mod && !e.altKey && !e.shiftKey && 'bike'.includes(k) && k.length === 1) { e.preventDefault(); if (k === 'k') link(ed); else wrap(ed, { b: '**', i: '*', e: '`' }[k]); return; }
-            if (e.key === 'Tab' && !mod && !e.altKey) {
-                const [a, b] = getSel(ed), t = ed.text, s = lineStart(t, a);
-                if (!ITEM.test(t.slice(s, lineEnd(t, a)))) return;
-                e.preventDefault();
-                const rows = t.slice(s, lineEnd(t, b)).split('\n'), out = rows.map((x) => (e.shiftKey ? x.replace(/^ {1,2}/, '') : '  ' + x)).join('\n');
-                const d = out.split('\n')[0].length - rows[0].length;
-                apply(ed, s, lineEnd(t, b), out, 'edit', Math.max(s, a + d), b + out.length - (lineEnd(t, b) - s));
-            }
+            if (e.key === 'Tab' && !mod && !e.altKey && indent(ed, e.shiftKey)) e.preventDefault();
         });
         surf.addEventListener('pointerdown', (e) => {
             const box2 = e.target.closest && e.target.closest('.ovwr-task');
@@ -501,6 +824,7 @@
         ta.dispatchEvent(new root.CustomEvent('ov-write-ready', { detail: api(ed) }));
         return ed;
     }
+    const sameSite = (u) => { try { return new URL(u, root.location.href).origin === root.location.origin; } catch { return false; } };
     let seg = null;
     function grapheme(s, last) {
         if (!s) return 0;
