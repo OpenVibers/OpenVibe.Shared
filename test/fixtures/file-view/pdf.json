@@ -1,0 +1,31 @@
+{
+  "v": 1,
+  "reader": 1,
+  "kind": "pdf",
+  "id": "med_sample_pdf",
+  "name": "report.pdf",
+  "mime": "application/pdf",
+  "bytes": 317,
+  "title": "Incident report (January)",
+  "facts": [
+    {
+      "label": "Pages",
+      "value": "2"
+    },
+    {
+      "label": "Format",
+      "value": "PDF 1.7"
+    },
+    {
+      "label": "Size",
+      "value": "317 bytes"
+    }
+  ],
+  "text": "PDF \"Incident report (January)\", 2 pages.",
+  "cut": null,
+  "findings": [],
+  "problem": null,
+  "pages": {
+    "count": 2
+  }
+}

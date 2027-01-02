@@ -1,0 +1,50 @@
+{
+  "v": 1,
+  "reader": 1,
+  "kind": "log",
+  "id": "med_sample_log",
+  "name": "server.log",
+  "mime": "text/plain",
+  "bytes": 196,
+  "title": null,
+  "facts": [
+    {
+      "label": "Lines",
+      "value": "4"
+    },
+    {
+      "label": "Errors",
+      "value": "1"
+    },
+    {
+      "label": "Warnings",
+      "value": "1"
+    },
+    {
+      "label": "Size",
+      "value": "196 bytes"
+    }
+  ],
+  "text": "2027-01-02T10:00:00Z INFO started on port 8080\n2027-01-02T10:00:04Z WARN slow answer from db (812 ms)\n2027-01-02T10:00:09Z ERROR request failed from 203.0.113.7\n2027-01-02T10:00:10Z INFO retry ok\n",
+  "cut": null,
+  "findings": [
+    {
+      "what": "ip",
+      "count": 1,
+      "where": [
+        "L3"
+      ]
+    }
+  ],
+  "problem": null,
+  "code": {
+    "lang": "log",
+    "lines": 4,
+    "source": "2027-01-02T10:00:00Z INFO started on port 8080\n2027-01-02T10:00:04Z WARN slow answer from db (812 ms)\n2027-01-02T10:00:09Z ERROR request failed from 203.0.113.7\n2027-01-02T10:00:10Z INFO retry ok\n",
+    "levels": {
+      "error": 1,
+      "warn": 1,
+      "info": 2
+    }
+  }
+}

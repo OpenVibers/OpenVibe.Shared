@@ -1,0 +1,33 @@
+{
+  "v": 1,
+  "reader": 1,
+  "kind": "text",
+  "id": "med_sample_text",
+  "name": "notes.txt",
+  "mime": "text/plain",
+  "bytes": 88,
+  "title": null,
+  "facts": [
+    {
+      "label": "Lines",
+      "value": "4"
+    },
+    {
+      "label": "Words",
+      "value": "16"
+    },
+    {
+      "label": "Size",
+      "value": "88 bytes"
+    }
+  ],
+  "text": "Things to bring\n\nA charger, the blue notebook and two pens.\nCall the venue before noon.\n",
+  "cut": null,
+  "findings": [],
+  "problem": null,
+  "code": {
+    "lang": null,
+    "lines": 4,
+    "source": "Things to bring\n\nA charger, the blue notebook and two pens.\nCall the venue before noon.\n"
+  }
+}
