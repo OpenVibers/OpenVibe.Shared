@@ -450,13 +450,28 @@
         const measured = todo.map(measure);
         todo.forEach((s, i) => enhanceOne(s, measured[i]));
         Array.prototype.forEach.call(base.querySelectorAll('input[type="range"]'), fill);
-        if (doc.documentElement.getAttribute('data-ov-forms') !== 'off') numbersIn(base);
+        if (doc.documentElement.getAttribute('data-ov-forms') !== 'off') { numbersIn(base); squares(base); }
         // The navbar owns the separate picker script and stylesheet. Opt-outs alone must not load either one.
         if (doc.documentElement.getAttribute('data-ov-forms') !== 'off'
             && ((base.matches && base.matches(COLOUR_INPUT)) || base.querySelector(COLOUR_INPUT))) {
             if (root.OpenVibeColorPicker) root.OpenVibeColorPicker.init(base);
             else if (root.OpenVibeNavbar && typeof root.OpenVibeNavbar.loadColourPicker === 'function') root.OpenVibeNavbar.loadColourPicker();
         }
+    }
+    /** A page's rule for every input (width: 100%, a height) stretches a box or a ring out of its square: it is told to keep
+     *  it. One a page hides on purpose (a clear one over a card, one off the page) is left as it is. */
+    const seenBoxes = new WeakSet();
+    function squares(base) {
+        const bad = [];
+        for (const n of base.querySelectorAll('input[type="checkbox"]:not([role="switch"]), input[type="radio"]')) {
+            if (seenBoxes.has(n)) continue;
+            const w = n.offsetWidth, h = n.offsetHeight;
+            if (!w && !h) continue;   // not drawn yet: looked at again with the next markup
+            seenBoxes.add(n);
+            if (Math.abs(w - h) > 1 || w > 34) bad.push(n);
+        }
+        const plain = bad.filter((n) => { const c = root.getComputedStyle(n); return c.position !== 'absolute' && c.position !== 'fixed' && c.opacity !== '0' && !n.closest('[data-ov-native]'); });
+        plain.forEach((n) => n.setAttribute('data-ov-square', ''));
     }
     /** A slider's track is filled up to its thumb (4.259.0): --ov-fill, 0 to 1, which ov-forms.css reads. */
     function fill(r) {

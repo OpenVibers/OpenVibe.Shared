@@ -14,8 +14,8 @@ const http = require('node:http');
 const h = require('../browser-harness');
 if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('ov-forms-aligned-chrome: skipped (no Chrome; set CHROME_BIN)'); process.exit(0); }
 const root = path.join(__dirname, '..');
-const TRACKS = ['plain', 'own-after', 'own-before', 'bordered', 'tall', 'small'];
-const BOXES = ['plain', 'pad', 'least', 'own-tick'];
+const TRACKS = ['plain', 'own-after', 'own-before', 'bordered', 'tall', 'small', 'field'];
+const BOXES = ['plain', 'pad', 'least', 'own-tick', 'field'];
 const page = () => `<!doctype html><html lang="en" data-ov-motion="off"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/ov-forms.css"><style>
 body { font: 16px/24px sans-serif; margin: 10px; } label { display: flex; align-items: center; gap: 8px; }
 .own-after input { appearance: none; position: relative; width: 42px; height: 24px; margin: 0; border: 1px solid #333; border-radius: 99px; }
@@ -25,6 +25,8 @@ body { font: 16px/24px sans-serif; margin: 10px; } label { display: flex; align-
 .own-before input:checked::before { transform: translateX(18px); }
 .bordered input { border: 3px solid #333; width: 56px; height: 32px; max-height: none; } .tall input { min-height: 44px; max-height: none; width: 70px; } .small input { width: 34px; min-width: 0; height: 20px; min-height: 0; }
 .pad input { padding: 6px 10px; } .least input { min-height: 44px; } .own-tick input:checked::after { content: "x"; }
+/* What 346 rules on 52 sites do: every input is a text field. */
+.field input { width: 100%; min-height: 44px; height: 44px; margin: 3px; padding: 10px 12px; border: 1px solid #333; border-radius: 10px; background: #111; color: #fff; }
 .site { box-sizing: border-box; width: 180px; min-height: 44px; padding: 10px 12px; border: 1px solid #333; border-radius: 10px; background: #111; color: #fff; }
 .content-box { width: 150px; padding: 0 14px; border: 1px solid #333; height: 38px; }
 </style></head><body>
@@ -50,13 +52,16 @@ const near = (a, b, by, say) => assert.ok(Math.abs(a - b) <= by, `${say}: ${a} a
         const p = await h.openPage(browser, await browser.newContext(), { width: 390, height: 1400 });
         await p.goto(`http://127.0.0.1:${server.address().port}/`, { maxMs: 8000 });
         await h.eventually(async () => assert.equal(await p.evaluate("document.getElementById('a').getAttribute('data-ov-num')"), 'pair'));
+        await p.evaluate("new Promise((r) => setTimeout(r, 60))");
 
         // Switches: the room around the thumb, from the track's own inside edges.
         const sw = JSON.parse(await p.evaluate(`JSON.stringify([...document.querySelectorAll('[data-sw]')].map((e) => { const b = getComputedStyle(e, '::before'), m = new DOMMatrix(b.transform), w = parseFloat(b.width), t = parseFloat(b.height);
-            const left = parseFloat(b.left) + m.e, top = parseFloat(b.top) + m.f; return { at: e.dataset.sw + (e.checked ? ' on' : ' off'), on: e.checked, after: getComputedStyle(e, '::after').content, w, t, left, right: e.clientWidth - left - w, top, bottom: e.clientHeight - top - t }; }))`));
+            const left = parseFloat(b.left) + m.e, top = parseFloat(b.top) + m.f; return { at: e.dataset.sw + (e.checked ? ' on' : ' off'), on: e.checked, after: getComputedStyle(e, '::after').content, size: e.offsetWidth + 'x' + e.offsetHeight, look: getComputedStyle(e).borderTopLeftRadius + ' ' + getComputedStyle(e).borderTopWidth, ground: getComputedStyle(e).backgroundImage, w, t, left, right: e.clientWidth - left - w, top, bottom: e.clientHeight - top - t }; }))`));
         assert.equal(sw.length, TRACKS.length * 2);
+        assert.notEqual(sw[0].ground, sw[1].ground, 'on is told from off by its colour');
         for (const s of sw) {
             assert.equal(s.after, 'none', `${s.at}: one thumb`);
+            assert.deepEqual([s.size, s.look, s.ground], ['46x26', '999px 0px', sw[s.on ? 0 : 1].ground], `${s.at}: the same switch whatever the page says to its inputs`);
             near(s.w, s.t, 0.6, `${s.at}: the thumb is round`);
             near(s.top, s.bottom, 0.6, `${s.at}: as much room above as below`);
             near(s.on ? s.right : s.left, s.top, 0.6, `${s.at}: as much room at its end as above`);
