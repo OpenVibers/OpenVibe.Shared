@@ -20,6 +20,13 @@ file input. It loads them then, or the first time one appears.
   - With no script, the page has its plain select.
 - **Checkboxes, radios, sliders and progress bars** take the site's accent.
 - **`<input type="checkbox" role="switch">`** is a switch.
+- **A switch has one thumb, in the middle of its track**, whatever size, border or second thumb a page gives it; a box and a
+  ring stay square with one mark, level with their words (`test/ov-forms-aligned-chrome.test.js` measures it).
+- **`<input type="number">`** has our own − and + in the field itself: a press, a hold that runs faster, a tap on a phone
+  (44 px, no keyboard), the arrow keys and Page Up / Page Down by ten. They are drawn in the field's ground, so nothing is
+  added to the page and no layout moves; a narrow field gets a small pair on top of each other, a very narrow one none. The
+  one at its `min` or `max` is dim. `input` fires for each step and `change` once at the end, as the browser's own did.
+- **A text field a page gave no look** has ours instead of the browser's grey bevel. Any rule of a page still wins.
 - **A file input's button** is a button.
 
 None of these change a size: every rule is `:where()`, so a site's own rule always wins.

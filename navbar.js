@@ -557,7 +557,7 @@
     // across the network and all websites rather than using default stuff"): OpenVibe's own select and form controls,
     // loaded once the page settles, for a page with a select or a checkbox, radio, slider or file input — now, or the
     // first time one appears. <html data-ov-forms="off"> keeps the browser's own; data-ov-native keeps one control's.
-    const FORM_CONTROLS = 'select,input[type="checkbox"],input[type="radio"],input[type="range"],input[type="file"],input[type="color"]';
+    const FORM_CONTROLS = 'select,input[type="checkbox"],input[type="radio"],input[type="range"],input[type="file"],input[type="color"],input[type="number"]';
     let formWatch = null;
     // Only a control that is drawn counts (4.141.0): a closed dialog's or a hidden box's select does not, so a page whose
     // shell carries hidden modal forms (Live's) no longer fetches 17 KB it may never use. The hidden ones are watched,

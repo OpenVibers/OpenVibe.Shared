@@ -215,15 +215,7 @@ html.ov-share-locked, html.ov-share-locked body { overflow: hidden; overscroll-b
 @media (pointer: coarse) { .ov-share-rolepill { min-height: 40px; } .ov-share-select { min-height: 38px; } .ov-share-exp .ov-share-link { padding: 9px 0; } }
 .ov-share-check { display: flex; align-items: center; gap: 10px; font-size: 13.5px; cursor: pointer; }
 .ov-share-check input { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--ovs-accent); }
-/* The sheet's own switch, the same as ov-forms.css draws (a site without the Forms kit still gets a switch). */
-.ov-share-check input[role="switch"] {
-    -webkit-appearance: none; appearance: none; width: 42px; height: 24px; border-radius: 999px; cursor: pointer;
-    background-color: color-mix(in srgb, var(--ovs-text) 26%, transparent);
-    background-image: radial-gradient(circle, #fff 0 8.5px, transparent 9px); background-repeat: no-repeat; background-size: 20px 20px; background-position: 2px 50%;
-    transition: background-color .18s ease, background-position .2s cubic-bezier(.3, .8, .3, 1);
-}
-.ov-share-check input[role="switch"]:checked { background-color: var(--ovs-accent); background-position: calc(100% - 2px) 50%; }
-.ov-share-check input[role="switch"]:focus-visible { outline: 2px solid var(--ovs-accent); outline-offset: 2px; }
+/* The switch is ov-forms.css's: one look everywhere, and never a second thumb on it. */
 
 /* ── Send it: the link, the phone's own sheet, the places ──────────────────────────────────────────────────── */
 .ov-share-box { position: relative; }
