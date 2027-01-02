@@ -16,7 +16,8 @@
  *   textarea                      grows with its words once someone types, up to half the screen; a page's own height, a
  *                                 resize by hand and an app that sets heights or rows win.
  *   Kept as they are: data-ov-native (on it or an ancestor), <html data-ov-forms="off">, the composer (.ov-composer,
- *                                 .ovt-composer: it sizes its own box) and anything inside contenteditable.
+ *                                 .ovt-composer: it sizes its own box), an editor's text area (data-ov="code", "write") and
+ *                                 anything inside contenteditable.
  *   OVFields.enhance(root)        what ov-forms.js calls for the page and for new markup
  */
 (function (root) {
@@ -35,7 +36,7 @@
         return n;
     };
     const glyph = (name) => { const i = root.OVGlyphs ? root.OVGlyphs.icon(name) : el('i', null, { 'data-ov-icon': name }); i.setAttribute('aria-hidden', 'true'); return i; };
-    const skip = (n) => doc.documentElement.getAttribute('data-ov-forms') === 'off' || !!n.closest('[data-ov-native], .ov-native, .ov-composer, .ovt-composer, [data-ovt-composer], [contenteditable]');
+    const skip = (n) => doc.documentElement.getAttribute('data-ov-forms') === 'off' || !!n.closest('textarea[data-ov], [data-ov-native], .ov-native, .ov-composer, .ovt-composer, [data-ovt-composer], [contenteditable]');
     const px = (v) => parseFloat(v) || 0;
 
     // ── A frame over the field: its box, on every scroll and resize; pointer-events pass through all but its buttons ──

@@ -164,6 +164,8 @@ const OWN = { 'player.js': { name: 'CREDENTIALS_REV', files: ['credentials.js'] 
     'ov-audio.js': { name: 'CSS_REV', files: ['ov-audio.css'] },
     // ask 166: the files view's look, and the one sound player and video player it hands a file's sound and picture to.
     'ov-code.js': { name: 'SIBLING_REV', files: ['ov-code.css'] },
+    // ask 170 (CODE_EDIT): the form kit loads the code editor, which brings the colours and both looks.
+    'ov-code-edit.js': { name: 'SIBLING_REV', files: ['ov-code.js', 'ov-code.css', 'ov-code-edit.css'] },
     'ov-files.js': { name: 'SIBLING_REV', files: ['ov-files.css', 'ov-audio.js', 'player.js', 'player.css'] },
     'ov-timeline.js': { name: 'CSS_REV', files: ['ov-timeline.css'] },
     // plan-one-player: the parts OVPlayer.create loads beside itself, only those its preset needs.
@@ -179,7 +181,7 @@ const OWN = { 'player.js': { name: 'CREDENTIALS_REV', files: ['credentials.js'] 
     // 4.566.0: a page without a navbar gets the player of animated names from items.js.
     'items.js': { name: 'MOTION_REV', files: ['name-motion.js'] },
     // 01-02 (INPUTS_DATE): the form kit's dates and times, loaded the first time one is drawn.
-    'ov-forms.js': { name: 'KIT_REV', files: ['ov-date.js', 'ov-date.css', 'ov-fields.js', 'ov-fields.css', 'ov-kinds.js', 'ov-kinds.css'] } };
+    'ov-forms.js': { name: 'KIT_REV', files: ['ov-date.js', 'ov-date.css', 'ov-fields.js', 'ov-fields.css', 'ov-kinds.js', 'ov-kinds.css', 'ov-code-edit.js'] } };
 const table = (name, files) => `    const ${name} = { ${files.map((f) => `'${f}': '${hashAsset(fs.readFileSync(path.join(ROOT, f)))}'`).join(', ')} };`;
 function writeOwn() {
     for (const [file, { name, files }] of Object.entries(OWN)) {

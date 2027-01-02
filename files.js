@@ -66,6 +66,7 @@ const BROWSER = Object.freeze([
     'ov-views.js',          // the two view counts (12-16): impressions, opens, previews, player heartbeats, counts and the real-numbers sheet; navbar.js loads it where a page has [data-ov-view]
     'player-prefs.js',      // the one set of player choices (M25): captions, volume, speed, quality… local + account-synced (OVPlayerPrefs); players load it before their first frame
     'ov-audio.js',          // the one sound player (OVAudio): a 48 px play button, the drawn wave, the words, a line plays from there; the same player as a Publishing audio block
+    'ov-code-edit.js',      // a code editor on a plain textarea[data-ov="code"] (ask 170, CODE_EDIT): colours while typing, numbers, brackets, keys, mistakes; ov-forms.js loads it
     'ov-code.js',           // code in colour, with notes, marks and mistakes (ask 170): OVCode.block(text, info) in Node and here; colours a plain pre > code.language-…
     'ov-files.js',          // every file drawn the same way (ask 166): OVFiles.draw(file-view@1 model, options) → HTML in Node and here; enhance() adds sort, search, filters, copy, full size
     'ov-captions.js',       // captions drawn the same way in every player (M25): two-line rolling cards, speaker colours, sound descriptions, the CC language menu (OVCaptions)
@@ -197,6 +198,7 @@ const STYLES = Object.freeze([
     'ov-ai-choice.css',     // the model chip and its choice sheet (ov-ai-choice.js)
     'ov-connectors.css',    // ov-connectors.js's look: the cards, the switch, the ⋯ menu, the add tile
     'ov-flow.css',          // ov-flow.js's look: the lines, the places, the limit bar
+    'ov-code-edit.css',     // ov-code-edit.js's look: the text area on its coloured lines, pixel for pixel, the numbers, the mistakes
     'ov-code.css',          // ov-code.js's look: the frame, the lines, the notes, the colours on a light and a dark ground
     'ov-files.css',         // ov-files.js's look: chip, line, card and open, the tables, trees, lines and the full size view
     'ov-linkcard.css',      // 4.321.0: OVLinkCard's look, for a page that draws link cards on the server (OVLinkCard.html)
