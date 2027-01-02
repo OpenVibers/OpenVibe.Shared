@@ -532,6 +532,9 @@
     function onSyncMessage(msg) {
         if (msg.type === 'unread') setBadge(msg.count, { quiet: true });
         else if (msg.type === 'read') { for (const v of _views.values()) applyReadLocally(v, msg.ids || [], msg.all); }
+        // A confirmed Clear all elsewhere: what it read is the server's to say. A notice written after it, already open
+        // here, stays unread; marking every row here read would have hidden it.
+        else if (msg.type === 'refresh') { for (const v of _views.values()) refreshView(v); pollUnread(); loadTabCounts(true); }
     }
     function announceCount() {
         try { document.dispatchEvent(new CustomEvent('openvibe-notifications-count', { detail: { count: _unreadCount } })); } catch { /* */ }
@@ -1507,9 +1510,15 @@
             if (v.refreshDeferred) { v.refreshDeferred = false; refreshView(v); }
         }
     }
-    function applyReadLocally(v, ids, all) {
+    // Ownership of a Clear all's optimistic row paint, not the account's read state. A confirmed read
+    // or a replaced row must never be rolled back by an older refused clear.
+    const _clearReadPending = new WeakMap();
+    function applyReadLocally(v, ids, all, optimistic = false) {
         const set = new Set((ids || []).map(String));
-        for (const n of v.items) if (all || set.has(String(n.id))) n.is_read = 1;
+        for (const n of v.items) if (all || set.has(String(n.id))) {
+            if (!optimistic) _clearReadPending.delete(n);
+            n.is_read = 1;
+        }
         v.root.querySelectorAll('.openvibe-notif-item.unread').forEach(el => {
             const elIds = (el.dataset.ids || el.dataset.id || '').split(',');
             if (all || elIds.some(x => set.has(x))) {
@@ -1570,7 +1579,7 @@
         ids = (ids || []).map(String).filter(Boolean);
         if (!ids.length) return;
         const set = new Set(ids), was = new Map();
-        for (const v of _views.values()) { was.set(v, new Set(v.items.filter((n) => !isRead(n) && set.has(String(n.id))).map((n) => String(n.id)))); applyReadLocally(v, ids, false); }
+        for (const v of _views.values()) { was.set(v, new Set(v.items.filter((n) => !isRead(n) && set.has(String(n.id))).map((n) => String(n.id)))); applyReadLocally(v, ids, false, true); }
         const here = await sameAccountLater();
         try {
             const data = ids.length === 1
@@ -1601,11 +1610,47 @@
         loadTabCounts(true);
     }
     async function markAllRead() {
-        for (const v of _views.values()) applyReadLocally(v, [], true);
-        setBadge(0);
-        if (_tabCounts) { _tabCounts = Object.fromEntries(Object.keys(_tabCounts).map((k) => [k, 0])); paintTabCounts(); }
-        broadcast({ type: 'read', all: true });
-        try { await apiJson('/api/notifications/read-all', { method: 'POST', body: {} }); } catch { pollUnread(); }
+        const here = await sameAccountLater();
+        const mark = {}, was = new Map(), seen = new Set();
+        for (const v of _views.values()) {
+            const back = [];
+            for (const n of v.items) {
+                seen.add(String(n.id));
+                if (!isRead(n)) { back.push(n); _clearReadPending.set(n, mark); }
+            }
+            was.set(v, back);
+            applyReadLocally(v, [], true, true);
+        }
+        try {
+            const data = await apiJson('/api/notifications/read-all', { method: 'POST', body: {} });
+            if (!(await here())) return;
+            // Peers re-read the server rather than marking every row they hold read: one that arrived there after the
+            // write is still unread on the account.
+            broadcast({ type: 'refresh' });
+            // Redraw only rows that were present when we cleared; new arrivals keep their state.
+            for (const v of _views.values()) { applyReadLocally(v, [...seen], false); if (v.loading) v.refreshDeferred = true; }
+            const newUnread = [..._views.values()].some(v => v.items.some(n => !seen.has(String(n.id)) && !isRead(n)));
+            if (data && typeof data.unread === 'number' && !newUnread) {
+                setBadge(data.unread, { quiet: true }); broadcast({ type: 'unread', count: data.unread });
+            } else pollUnread();
+        } catch {
+            if (!(await here())) return;
+            for (const [v, back] of was) {
+                if (![..._views.values()].includes(v)) continue;
+                let any = false;
+                for (const n of back) {
+                    if (_clearReadPending.get(n) !== mark) continue;
+                    _clearReadPending.delete(n);
+                    if (v.items.includes(n) && isRead(n)) { n.is_read = 0; any = true; }
+                }
+                if (!any) continue;
+                renderItems(v);
+                const list = v.root.querySelector('[data-role="list"]');
+                if (list && v.unread && v.earlierIds && v.earlierIds.size) drawSeam(list);
+                if (v.editing) paintEdit(v);
+            }
+            pollUnread();
+        }
         loadTabCounts(true);
     }
     async function dismiss(v, id) {
