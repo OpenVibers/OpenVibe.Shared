@@ -1,5 +1,11 @@
 # Changelog
 
+## 4.609.0 — 2027-01-02
+
+- Code in colour on every site, with notes, marks and mistakes (#1601)
+- Use the accent ink on the printed brand dot (#1572)
+- Forms: dates and times typed or chosen, passwords with an eye, codes in cells, long texts that grow (#1598)
+
 ## 4.608.0 — 2027-01-02
 
 - One reader for every kind of file: openvibe-shared/files (#1590)
