@@ -27,6 +27,7 @@ file input. It loads them then, or the first time one appears.
   added to the page and no layout moves; a narrow field gets a small pair on top of each other, a very narrow one none. The
   one at its `min` or `max` is dim. `input` fires for each step and `change` once at the end, as the browser's own did.
 - **A text field a page gave no look** has ours instead of the browser's grey bevel. Any rule of a page still wins.
+- **Passwords, one-time codes and long texts** are `ov-fields.js`'s (below), loaded the first time a page has one.
 - **A file input's button** is a button.
 
 None of these change a size: every rule is `:where()`, so a site's own rule always wins.
@@ -140,3 +141,31 @@ back), the theme's colours and a palette, your recent colours, and a screen eyed
 - `data-ov-title="…"` names the panel (else the input's label).
 - `data-ov-native` (on it or an ancestor) and `<html data-ov-forms="off">` keep the browser's own.
 - `OpenVibeColorPicker.init(root)` and `.attach(input)` for markup a script draws (the picker also watches for new ones).
+
+## Passwords, codes and long texts
+
+`ov-fields.js` and `ov-fields.css` (2027-01-02): `ov-forms.js` loads them, the stylesheet first, the first time a page has a
+password, a one-time code or a text area. The input is never replaced or wrapped: its name, id, `autocomplete`, form, labels
+and validation mean what they meant, and Bitwarden or the browser keep filling it. What is drawn lies over the field in a frame
+pinned to it (CSS anchor positioning; measured offsets where a browser has none), out of the page's flow, and its room comes
+out of the field's own padding, so no layout moves.
+
+- **`<input type="password">`** has an eye at its end (36 px, 44 px on touch, in the middle of the field's height) that shows
+  and hides it. Pressed, the caret stays where it was. It hides itself when its form is sent or reset (before the browser
+  reads the form, so a password manager sees a password), when the page is hidden, and 30 seconds after the field is left.
+  While shown, `spellcheck`, `autocorrect` and `autocapitalize` are off, so no spell checker reads the words.
+  Caps lock is said (a small key mark, and "Caps lock is on" to a screen reader). No copy of the words is kept, logged or sent.
+- **`autocomplete="one-time-code"`** with a `maxlength` of 4 to 10 stands in cells, one per sign, wearing the field's own
+  border, ground and corners; the next one is ringed. The field itself still takes the keys, a paste and a fill from a
+  message: a paste keeps only the code ("G-123 456" is `123456` when the `pattern` is digits, `inputmode="numeric"` or
+  `type="tel"`). A code box without a short `maxlength` (the Claude and OpenAI sign-in code on Codes) stays as it is.
+- **`<textarea>`** grows with its words (`field-sizing: content`) once someone types, up to half the screen (a page's own
+  `max-height` wins). Until then it keeps the height the page drew, so a long text already there does not jump when the file
+  arrives. A page's own height, a resize by hand, an app that sets `style.height` or changes `rows`: theirs from then on.
+- Kept as they are: `data-ov-native` (on it or an ancestor), `<html data-ov-forms="off">`, the composer (`.ov-composer`,
+  `.ovt-composer`: it sizes its own box) and anything inside `contenteditable`.
+- `OVFields.enhance(root)` is what `ov-forms.js` calls for new markup.
+
+`test/ov-forms-aligned-chrome.test.js` measures it at 390 and 1280 px: every frame lies on its field within 0.5 px, the eye in
+the middle within 0.6 px, no field grows or moves, the same element after show and hide, nothing of the password in the page,
+its storage or any request, a pasted code in its cells, and the heights a page, an app or a hand set.
