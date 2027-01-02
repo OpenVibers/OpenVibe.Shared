@@ -129,8 +129,10 @@ function fit(m, max) {
 }
 
 // The same file with its personal data covered: { bytes, covered: [{ what, count }], problem }.
-// Tables (CSV, TSV, JSON Lines), JSON, Markdown, logs, code and plain text are covered; other kinds are refused in words.
+// Tables (CSV, TSV, JSON Lines), JSON, YAML, TOML, Markdown, logs, code and plain text are covered; other kinds are refused in words.
 const plain = (all, hex) => { const c = hex ? String.fromCharCode(parseInt(hex, 16)) : ''; return c && c !== '"' && c !== '\\' && c !== '\x7f' ? c : all; };
+const word = (all, a, b, c) => { const ch = String.fromCharCode(parseInt(a || b || c || '0', 16)); return /^[A-Za-z0-9@._%+-]$/.test(ch) ? ch : all; };
+const TEXT_TREES = { 'application/yaml': 'yaml', 'application/toml': 'toml' };
 const COVERS = new Set(['table', 'tree', 'markdown', 'log', 'code', 'text', 'diff']);
 function cover(bytes, opts) {
     opts = opts && typeof opts === 'object' ? opts : {};
@@ -139,13 +141,20 @@ function cover(bytes, opts) {
     const what = Array.isArray(opts.what) ? opts.what.filter((w) => findings.WHAT.includes(w)) : null;
     const refuse = (problem) => ({ bytes: null, covered: [], problem });
     if (buf.length > LIMITS.bytesIn) return refuse(`Files over ${size(LIMITS.bytesIn)} cannot be covered.`);
-    if (!COVERS.has(model.kind)) return refuse(`A covered copy can be made of tables, text, JSON, Markdown and logs, not of this ${model.kind === 'binary' ? 'file' : model.kind + ' file'}.`);
+    if (!COVERS.has(model.kind)) return refuse(`A covered copy can be made of tables, text, JSON, YAML, TOML, Markdown and logs, not of this ${model.kind === 'binary' ? 'file' : model.kind + ' file'}.`);
     const d = decode(buf);
     if (model.kind === 'table' && !looksText(d.text)) return refuse('A covered copy can be made of CSV, TSV and JSON Lines tables, not of a spreadsheet.');
-    if (model.kind === 'tree' && !/^\s*[[{]/.test(d.text.slice(0, 256))) return refuse('A covered copy can be made of JSON, not yet of YAML, TOML or XML.');
-    // JSON may write any letter as \\u0040: plain letters first, so nothing hides behind its spelling.
-    const text = /^\s*[[{]/.test(d.text.slice(0, 256)) ? d.text.replace(/\\(?:u00([2-7][0-9a-fA-F])|[\s\S])/g, plain) : d.text;
+    const fl = model.kind === 'tree' && TEXT_TREES[model.mime];
+    if (model.kind === 'tree' && !fl && !/^\s*[[{]/.test(d.text.slice(0, 256))) return refuse('A covered copy can be made of JSON, YAML and TOML, not yet of XML.');
+    // JSON may write any letter as \\u0040: plain letters first, so nothing hides behind its spelling. YAML and TOML
+    // strings may also write \\x40 and \\U00000040; only letters, digits and @._%+- come back, so no quote or # changes the file.
+    const text = fl ? d.text.replace(/\\(?:u00([2-7][0-9a-fA-F])|x([2-7][0-9a-fA-F])|U000000([2-7][0-9a-fA-F])|[\s\S])/g, word)
+        : /^\s*[[{]/.test(d.text.slice(0, 256)) ? d.text.replace(/\\(?:u00([2-7][0-9a-fA-F])|[\s\S])/g, plain) : d.text;
     const out = findings.coverText(text, what);
+    // What a value still holds after covering (a line break a string joins away, say) means no copy at all.
+    if (fl && require('./kinds/tree').foundInValues(out.text, fl).some((f) => !what || !what.length || what.includes(f.what))) {
+        return refuse('Part of this file is written in a way that cannot be covered safely, so no copy was made.');
+    }
     const bom = buf[0] === 0xef && buf[1] === 0xbb && buf[2] === 0xbf ? '\ufeff' : '';
     return { bytes: Buffer.from(bom + out.text, 'utf8'), covered: out.covered, problem: null };
 }

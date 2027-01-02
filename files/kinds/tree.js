@@ -1,9 +1,11 @@
 'use strict';
-// Trees: JSON and XML (without entities) as one JSON value, cut to 64 levels and the size limit.
-// YAML and TOML are read as code until their readers come.
+// Trees: JSON, YAML, TOML and XML (without entities) as one JSON value, cut to 64 levels and the size limit.
+// YAML's anchors and aliases are never expanded: an alias is the text "*name" where it stands.
 const { num, size, clip } = require('../util');
 const { tokens } = require('../xml');
 const findings = require('../findings');
+const yaml = require('../yaml');
+const toml = require('../toml');
 
 // Findings by JSON path, array places written as *: "/users/*/email".
 function found(v, late) {
@@ -105,13 +107,60 @@ const XML_EXT = ['xml', 'rss', 'atom', 'xsd', 'xsl', 'plist', 'kml', 'gpx', 'csp
 const isXml = (h, ext) => /^\ufeff?\s*(<\?xml[\s?]|<!--[\s\S]*?-->\s*<[A-Za-z_]|<[A-Za-z_][\w:.-]*[\s>/])/.test(h) && !/^\ufeff?\s*(<!doctype html|<html[\s>])/i.test(h)
     && (XML_EXT.includes(ext) || h.length >= 4096 || /<\/[A-Za-z_][\w:.-]*\s*>|\/>/.test(h));
 
+// YAML and TOML are known by their name or type (Cargo.lock is TOML), or by a %YAML line: their bytes alone look like text.
+const TEXT_TREES = {
+    yaml: { name: 'YAML', mime: 'application/yaml', parse: yaml.parse },
+    toml: { name: 'TOML', mime: 'application/toml', parse: toml.parse },
+};
+const TOML_NAMES = new Set(['cargo.lock', 'pipfile', 'poetry.lock', 'uv.lock']);
+function flavor(p) {
+    const base = String(p.name || '').split(/[\\/]/).pop().toLowerCase(), mime = String(p.mime || '').toLowerCase();
+    if (p.ext === 'yml' || p.ext === 'yaml' || /^(?:application|text)\/(?:x-)?yaml\b/.test(mime) || /^\ufeff?%YAML[ \t]/.test(p.textHead() || '')) return 'yaml';
+    if (p.ext === 'toml' || TOML_NAMES.has(base) || /^application\/toml\b/.test(mime)) return 'toml';
+    return null;
+}
+// A YAML or TOML text as a value: { value, stop, docs, aliases } or null when nothing in it reads as a map or a list.
+function parseText(text, fl, L, late) {
+    const r = TEXT_TREES[fl].parse(text, L.depth, late);
+    if (!r.value || typeof r.value !== 'object' || (r.stop && r.stop.why === 'bad' && !Object.keys(r.value).length)) return null;
+    return r;
+}
+function lineOf(text, at) {
+    let line = 1;
+    for (let i = text.indexOf('\n'); i !== -1 && i < at; i = text.indexOf('\n', i + 1)) line++;
+    return line;
+}
+function fromText(p, fl, L, late) {
+    const t = p.text();
+    const r = t === null ? null : parseText(t, fl, L, late);
+    if (!r) return null;
+    const F = TEXT_TREES[fl], s = shape(r.value, L, late), stop = r.stop && r.stop.why;
+    const extra = r.aliases ? [{ label: 'Aliases', value: `${num(r.aliases)}, not expanded` }] : [];
+    return { kind: 'tree', mime: F.mime, tree: s.tree,
+        cut: s.kept < s.m.values ? { shown: s.kept, total: s.m.values, of: 'values' } : null,
+        facts: [{ label: 'Format', value: r.docs > 1 ? `${F.name}, ${num(r.docs)} documents` : F.name }, { label: 'Depth', value: num(s.m.depth) },
+            { label: 'Keys', value: num(s.m.keys) }, { label: 'Values', value: num(s.m.values) }, ...extra, { label: 'Size', value: size(p.size) }],
+        findings: findings.inText(t, late),
+        text: clip(t, L.text),
+        problem: stop === 'bad' ? `Line ${num(lineOf(t, r.stop.at))} of this ${F.name} could not be read, so only the part above it is shown.`
+            : stop === 'deep' ? `This ${F.name} is more than ${L.depth} levels deep; the part above that is shown.` : null };
+}
+// What is still found in the values of a covered YAML or TOML copy (cover() makes no copy when something is).
+function foundInValues(text, fl) {
+    const L = { depth: 64 }, r = parseText(text, fl, L, () => false);
+    return r ? found(r.value, () => false) : [];
+}
+
 module.exports = {
     kind: 'tree',
+    flavor,
+    foundInValues,
     sniff(p) {
         const h = p.textHead();
         if (h === null) return 0;
         if (p.json() !== undefined && typeof p.json() === 'object') return 0.8;
         if (isXml(h, p.ext)) return XML_EXT.includes(p.ext) ? 0.75 : 0.62;
+        if (flavor(p)) return 0.7;
         return 0;
     },
     read(p, ctx) {
@@ -126,6 +175,8 @@ module.exports = {
                 text: clip(s.tree.json, L.text),
                 problem: s.m.depth > L.depth ? `This JSON is ${num(s.m.depth)} levels deep; the first ${L.depth} are shown.` : null };
         }
+        const fl = flavor(p);
+        if (fl) return fromText(p, fl, L, ctx.late);
         const t = p.text();
         if (t === null || !isXml(t.slice(0, 4096), p.ext)) return null;
         const x = fromXml(t, L, ctx.late);

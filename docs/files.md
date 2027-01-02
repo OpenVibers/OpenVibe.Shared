@@ -28,7 +28,7 @@ reader loads only when `read` or `cover` is first called. The reader lives in `f
   (Windows-1252). Some letters may look wrong."
 - **Nothing in a file is run, fetched or followed.** No formulas (a cell shows the value the workbook saved), no
   macros, no entities (an XML `DOCTYPE` is stepped over), no remote pictures. Strings are data; the reader returns no HTML.
-- **Limits** (`LIMITS` in `files/util.js`): 25 MB read, 200 rows × 50 columns, a 200 KB model, JSON and XML
+- **Limits** (`LIMITS` in `files/util.js`): 25 MB read, 200 rows × 50 columns, a 200 KB model, JSON, YAML, TOML and XML
   64 levels deep, 100 MB and 2,000 entries out of a zip, 2 s of work. Past one, it cuts and says so in `cut` or
   `problem`. A caller may lower a limit (`read(bytes, { limits: { rows: 20 } })`), never raise one.
 - **Findings never carry a value.** E-mail addresses, IPs, phone numbers, card numbers (Luhn) and keys are counted
@@ -48,9 +48,9 @@ new kind adds its own.
 | Kind | Reads | The model's part | Facts |
 |---|---|---|---|
 | `table` | CSV, TSV, `;` and `\|` found by looking, JSON Lines, a JSON array of objects, XLSX (several sheets, shared strings, dates as ISO text, numbers as the sheet shows them) | `table.sheets[]`: `name, total, columns[{ name, type, empty, distinct, min, max, bins, top }], rows` | Rows, Columns, Sheets, Format, Separator |
-| `tree` | JSON, XML without entities | `tree: { json, depth, keys }` | Format, Depth, Keys, Values |
+| `tree` | JSON, YAML's common subset, TOML, XML without entities | `tree: { json, depth, keys }` | Format, Depth, Keys, Values, Aliases |
 | `markdown` | `.md` or text that reads as Markdown | `markdown: { source, headings[{ level, text, id }], words, minutes }` | Words, Reading, Headings |
-| `code` | source and settings files, language by name, `#!` line or content (YAML and TOML for now too) | `code: { lang, lines, source }` | Language, Lines |
+| `code` | source and settings files, language by name, `#!` line or content | `code: { lang, lines, source }` | Language, Lines |
 | `log` | lines that start with a time or name a level | `code: { lang: 'log', lines, source, levels: { error, warn, info } }` | Lines, Errors, Warnings |
 | `text` | anything else that is text | `code: { lang: null, lines, source }` | Lines, Words |
 | `diff` | unified diffs and patches | `diff.files[{ path, added, removed, hunks[{ head, lines }] }]` | Files, Added, Removed |
@@ -68,6 +68,27 @@ new kind adds its own.
 | `binary` | everything else (programs, databases and other archives are named) | facts only | Type, Size |
 
 `media.url` and `poster` are `null` from the reader: OpenVibe.Media fills them for an object it serves.
+
+## YAML and TOML
+
+`files/yaml.js` and `files/toml.js` read their text in one pass, with no dependency, into the same JSON value a JSON
+file gives; `files/kinds/tree.js` knows them by name (`.yml`, `.yaml`, `.toml`, `Cargo.lock`, `Pipfile`,
+`poetry.lock`, `uv.lock`), by type (`application/yaml`, `application/toml`) or by a `%YAML` line, because their bytes
+alone look like any text. A file whose first line already fails (an INI file named `.toml`, a `.yml` of plain words)
+stays code.
+
+- **YAML:** block maps and lists (the compact `- key: value` and `- - x` too), flow `[ ]` and `{ }`, plain, `'…'` and
+  `"…"` text over several lines, `|` and `>` blocks with `-` and `+`, comments, `---` documents (several make the tree a
+  list, and Format says "YAML, 3 documents"). YAML 1.2's core types: `~` and `null`, `true`, numbers; `yes` stays
+  text. **Anchors and aliases are never expanded**: an alias is the text `"*name"` where it stands, and `Aliases` counts
+  them ("72, not expanded"), so a billion laughs stays its own size. Tags are stepped over, except `!!str` keeps a
+  scalar as text and a file's own tag stays in front of it (`"!Ref Bucket"`). Complex `? ` keys are not read.
+- **TOML:** `[tables]`, `[[arrays of tables]]`, dotted and quoted keys, the four kinds of string, numbers with `_`,
+  `0x`, `0o` and `0b`, dates and times as written, arrays and inline tables over lines. A later key of the same name
+  takes the place of an earlier one.
+- Both: maps are `Object.create(null)` (`__proto__` is a key), a whole number too big to keep exactly stays as written,
+  and findings are counted by line, the way `cover()` finds them, comments included. A broken file shows the part above
+  the line in words without a value ("Line 4 of this YAML could not be read, so only the part above it is shown.").
 
 ## A new kind
 
@@ -89,9 +110,11 @@ reads the file wins; a kind that returns `null` or throws passes the file to the
 ## Covering a copy
 
 `cover(bytes, { name, what })` makes the same kind of file with its findings covered: `a•••@g•••.com`, `203.0.•.•`,
-`•••• •••• •••• 4242`, `+•• ••• ••• ••34`, `ghp_•••`. It covers tables (CSV, TSV, JSON Lines), JSON, Markdown, logs,
-code and plain text. Other kinds are refused in words ("A covered copy can be made of tables, text, JSON, Markdown and
-logs, not of this image file."), with `bytes: null`. `what` picks some of `email`, `ip`, `phone`, `card`, `key`; all
+`•••• •••• •••• 4242`, `+•• ••• ••• ••34`, `ghp_•••`. It covers tables (CSV, TSV, JSON Lines), JSON, YAML, TOML,
+Markdown, logs, code and plain text. Other kinds are refused in words ("A covered copy can be made of tables, text, JSON,
+YAML, TOML, Markdown and logs, not of this image file."), with `bytes: null`. A YAML or TOML copy is read again once
+covered: when a value still holds something (a string that joins its lines with a `\` can hide an address from any
+scan of the text), no copy is made at all. `what` picks some of `email`, `ip`, `phone`, `card`, `key`; all
 of them by default.
 
 ## What next (`files/open-with.js`)
@@ -119,3 +142,5 @@ to build against. `test/files-fixtures.test.js` holds the reader to them; after 
 kinds, the limits, the hostile files (a zip bomb, JSON 10,000 deep, a 20 MB single line, XML entities, HTML and
 scripts in every field, formula cells, a wrong encoding, UTF-16, an empty file, a password-locked sheet), findings and
 cover.
+`test/files-yaml-toml.test.js` holds YAML and TOML (a billion laughs among them), and `test/files-hostile.test.js`
+holds 400 KB of each made to be slow, every one read in under a second.

@@ -24,6 +24,27 @@ const files = require('../files');
     });
     console.log('ok - a file made to be slow is read in time');
 
+    // YAML and TOML made to be slow, 400 KB each: deep, long, unclosed, or many of one thing. Each is read in one pass.
+    const stairs = (w) => { let s = '', i = 0; while (s.length < N) s += ' '.repeat(i++) + w; return s; };
+    const slowTrees = {
+        'a.yml': `a: ${'['.repeat(N)}`, 'b.yml': '- '.repeat(N / 2) + 'a', 'c.yml': stairs('a:\n'), 'd.yml': `{${'a: {'.repeat(N / 4)}`,
+        'e.yml': `a: b\n${'  c\n'.repeat(N / 4)}`, 'f.yml': `a: "${'\\\n'.repeat(N / 2)}"`, 'g.yml': `a: ${' '.repeat(N)}b #${' #'.repeat(N / 4)}`,
+        'h.yml': `a:${':'.repeat(N)}`, 'i.yml': '"'.repeat(N), 'j.yml': "'a\n".repeat(N / 3), 'k.yml': `a: |\n${'  x\n'.repeat(N / 4)}`,
+        'l.yml': `- "${' '.repeat(N)}x\n`, 'm.yml': `a: &a [x]\n${'b: [*a, *a, *a, *a]\n'.repeat(N / 20)}`,
+        'a.toml': `a = ${'['.repeat(N)}`, 'b.toml': `${'a.'.repeat(N / 2)}a = 1`, 'c.toml': `[${'a.'.repeat(N / 2)}a]`,
+        'd.toml': `a = "${'\\u0040'.repeat(N / 6)}"`, 'e.toml': '[[a]]\n'.repeat(N / 6), 'f.toml': `a = """${'\\ '.repeat(N / 2)}`,
+        'g.toml': `a = '''${"''".repeat(N / 2)}`, 'h.toml': `a = {${'b = {'.repeat(N / 5)}`, 'i.toml': `a = "${' '.repeat(N)}`,
+        'j.toml': `a = ${'1_'.repeat(N / 2)}`, 'k.toml': `b = [\n${'#\n'.repeat(N / 2)}]`,
+    };
+    Object.entries(slowTrees).forEach(([name, text]) => {
+        assert.ok(text.length >= N - 8, `${name} is 400 KB`);
+        const at = Date.now();
+        const m = files.read(text, { name });
+        assert.ok(Date.now() - at < 1000, `${name} took ${Date.now() - at} ms`);
+        assert.ok(m.kind && (m.problem === null || /^[A-Z][^]*\.$/.test(m.problem)), name);
+    });
+    console.log('ok - a YAML or TOML made to be slow is read in under a second');
+
     const cover = (name, text) => files.cover(text, { name });
     const j = cover('a.json', '{"mail":"some.body\\u0040example.com","ip":"203\\u002e0.113.7","say":"a \\\\u0040 b \\u0022q\\u0022","to":"Hi\\nsome.body@example.com","umlaut":"\\u00e4some.body@example.com"}');
     const back = JSON.parse(j.bytes.toString());
@@ -38,6 +59,10 @@ const files = require('../files');
     const odd = files.read('<?xml version="1.0"?><r><__proto__ a="1">x</__proto__><constructor>y</constructor></r>', { name: 'a.xml' });
     const tree = JSON.parse(odd.tree.json);
     assert.deepStrictEqual([Object.keys(tree.r), tree.r.constructor, {}.a], [['__proto__', 'constructor'], 'y', undefined]);
+    for (const [name, text] of [['a.yml', '__proto__:\n  a: 1\nconstructor: y\n'], ['a.toml', 'constructor = "y"\n[__proto__]\na = 1\n']]) {
+        const t = JSON.parse(files.read(text, { name }).tree.json);
+        assert.deepStrictEqual([Object.keys(t).sort(), t.constructor, {}.a], [['__proto__', 'constructor'], 'y', undefined], name);
+    }
     console.log('ok - names like __proto__ are names');
 
     const m = await files.readSafe('a,b\n1,2\n', { name: 'a.csv', id: 'med_1' });
