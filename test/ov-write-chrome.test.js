@@ -157,7 +157,7 @@ const READ = `JSON.stringify((() => {
             await r.evaluate(`(() => { const s = document.querySelector('.ovw-surf'); const w = document.createTreeWalker(s.querySelector('.ovw-q'), 4); let t = w.nextNode(); while (t && !t.data.includes('Said')) t = w.nextNode(); getSelection().setBaseAndExtent(t, 0, t, t.data.length); return 1; })()`);
             await h.eventually(async () => assert.ok(await r.evaluate(`!!document.querySelector('.ovw-bar:not([hidden])')`)));
             await shot(r, `write-bar-${width}-${theme}`);
-            const got = JSON.parse(await r.evaluate(`JSON.stringify((() => { const b = document.querySelector('.ovw-bar').getBoundingClientRect(), btn = [...document.querySelectorAll('.ovw-btn')].map((x) => x.getBoundingClientRect());
+            const got = JSON.parse(await r.evaluate(`JSON.stringify((() => { const b = document.querySelector('.ovw-bar').getBoundingClientRect(), btn = [...document.querySelectorAll('.ovw-btn')].filter((x) => x.getClientRects().length).map((x) => x.getBoundingClientRect());
                 return { wide: document.documentElement.scrollWidth, bar: [b.left >= 0, b.right <= innerWidth, b.top >= 0], btn: Math.min(...btn.map((x) => Math.min(x.width, x.height))), coarse: matchMedia('(pointer: coarse)').matches }; })())`));
             assert.ok(got.wide <= width, `${width} ${theme}: ${got.wide} wide`);
             assert.deepEqual(got.bar, [true, true, true], `${width}: the bar is in the window`);

@@ -84,6 +84,93 @@
 .ovw-blk .ovw-info { margin-left: .4em; font-size: 13px; color: var(--ovw-muted); }
 .ovw .ovw-fence.is-in { border-inline-color: var(--ovc-line, var(--ovw-line)); }
 
+/* The tools over it: what is seen (Write, Side by side, Preview), the outline, find, full size. */
+.ovw-head { display: flex; align-items: center; gap: 2px; min-height: 44px; padding: 4px 6px; box-sizing: border-box; border-bottom: 1px solid color-mix(in srgb, var(--ovw-line) 70%, transparent); }
+.ovw-grow { flex: 1; }
+.ovw-head .ovw-btn { color: var(--ovw-muted); }
+.ovw-head .ovw-btn:hover, .ovw-head .ovw-btn[aria-pressed="true"], .ovw-head .ovw-btn[aria-expanded="true"] { color: var(--text-primary, CanvasText); }
+.ovw-head .ovw-btn[aria-pressed="true"] { background: color-mix(in srgb, var(--ovw-accent) 16%, transparent); }
+.ovw-modes { display: inline-flex; gap: 2px; padding: 2px; border-radius: 10px; background: color-mix(in srgb, var(--text-primary, CanvasText) 6%, transparent); }
+.ovw-mode { min-height: 32px; padding: 0 12px; border: 0; border-radius: 8px; background: none; color: var(--ovw-muted); font: inherit; font-size: 13.5px; font-weight: 600; line-height: 1; cursor: pointer; transition: background-color .12s ease, color .12s ease; }
+.ovw-mode:hover { color: var(--text-primary, CanvasText); }
+.ovw-mode[aria-pressed="true"] { background: var(--bg-card, Canvas); color: var(--text-primary, CanvasText); box-shadow: 0 0 0 1px color-mix(in srgb, var(--ovw-line) 80%, transparent), 0 1px 3px rgb(0 0 0 / .16); }
+.ovw-mode:focus-visible, .ovw-txt:focus-visible { outline: 2px solid var(--ovw-accent); outline-offset: 1px; }
+@media (max-width: 999.98px) { .ovw-mode[data-mode="both"] { display: none; } }
+
+/* Find and replace: the places stand lit in the text itself. Two rows on a phone, the fields one above the other; one row when wide. */
+.ovw-findbar { --ovw-b: 36px; display: grid; gap: 6px; grid-template-columns: minmax(0, 1fr) var(--ovw-b) var(--ovw-b) var(--ovw-b); grid-template-areas: "q prev next close" "r one one every"; align-items: center; padding: 6px 8px; border-bottom: 1px solid color-mix(in srgb, var(--ovw-line) 70%, transparent); }
+.ovw-findbar[hidden] { display: none; }
+.ovw-qw { grid-area: q; position: relative; display: flex; min-width: 0; }
+.ovw-findbar [data-tool="prev"] { grid-area: prev; } .ovw-findbar [data-tool="next"] { grid-area: next; } .ovw-findbar [data-tool="close"] { grid-area: close; }
+.ovw-r { grid-area: r; } .ovw-findbar [data-tool="one"] { grid-area: one; } .ovw-findbar [data-tool="every"] { grid-area: every; }
+.ovw-findbar .ovw-btn { width: var(--ovw-b); height: var(--ovw-b); }
+.ovw-in { flex: 1; width: 100%; min-width: 0; height: var(--ovw-b, 36px); box-sizing: border-box; padding: 0 10px; border: 1px solid var(--ovw-line); border-radius: 8px; background: var(--bg-primary, Canvas); color: var(--text-primary, CanvasText); font: inherit; font-size: 15px; line-height: 1; }
+.ovw-q { padding-right: 70px; }
+.ovw-in:focus { outline: 2px solid var(--ovw-accent); outline-offset: -1px; border-color: transparent; }
+.ovw-findbar.is-none .ovw-q { border-color: var(--danger, #e5484d); }
+.ovw-fn { position: absolute; top: 50%; right: 10px; transform: translateY(-50%); font-size: 12.5px; color: var(--ovw-muted); font-variant-numeric: tabular-nums; white-space: nowrap; pointer-events: none; }
+.ovw-txt { height: var(--ovw-b); min-width: 0; padding: 0 12px; border: 1px solid var(--ovw-line); border-radius: 8px; background: none; color: inherit; font: inherit; font-size: 13.5px; font-weight: 600; line-height: 1; cursor: pointer; }
+.ovw-txt:hover { background: color-mix(in srgb, var(--text-primary, CanvasText) 8%, transparent); }
+@media (min-width: 760px) {
+    .ovw-findbar { grid-template-columns: minmax(0, 1fr) var(--ovw-b) var(--ovw-b) minmax(0, 1fr) auto auto var(--ovw-b); grid-template-areas: "q prev next r one every close"; }
+    .ovw-r { margin-left: 6px; }
+}
+::highlight(ovw-find) { background-color: color-mix(in srgb, var(--warning, #f5b400) 38%, transparent); }
+::highlight(ovw-find-now) { background-color: color-mix(in srgb, var(--warning, #f5b400) 78%, transparent); color: #111; }
+
+/* The real preview: beside the words from 1000 px, in their place on a phone. */
+.ovw-panes { position: relative; min-width: 0; }
+.ovw[data-mode="view"] .ovw-surf { display: none; }
+.ovw-view { box-sizing: border-box; min-width: 0; min-height: var(--ovw-h, 160px); padding: 14px 18px 18px; font-size: 17px; line-height: 1.7; overflow-wrap: anywhere; outline: none; }
+.ovw-view[hidden] { display: none; }
+@media (min-width: 1000px) {
+    .ovw[data-mode="both"] .ovw-panes { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+    .ovw[data-mode="both"] .ovw-view { border-left: 1px solid color-mix(in srgb, var(--ovw-line) 70%, transparent); }
+}
+.ovw-vnote { margin: 0; font-size: 13px; color: var(--ovw-muted); }
+.ovw-vnote:empty { display: none; }
+.ovw-view.is-stale .ovw-vnote { margin-bottom: 10px; }
+.ovw-vbody > :first-child { margin-top: 0; }
+.ovw-vbody :is(h1, h2, h3, h4) { margin: 1.1em 0 .4em; line-height: 1.3; letter-spacing: -.01em; }
+.ovw-vbody h1 { font-size: 1.85em; } .ovw-vbody h2 { font-size: 1.45em; } .ovw-vbody h3 { font-size: 1.2em; }
+.ovw-vbody :is(p, ul, ol, blockquote, pre, table, figure) { margin: 0 0 .9em; }
+.ovw-vbody :is(img, video, iframe) { max-width: 100%; height: auto; border-radius: 10px; }
+.ovw-vbody a { color: var(--ovw-link); }
+.ovw-vbody blockquote { padding-left: 14px; border-left: 3px solid color-mix(in srgb, var(--ovw-accent) 55%, transparent); color: var(--text-secondary, inherit); }
+.ovw-vbody pre { overflow-x: auto; }
+.ovw-vbody table { display: block; max-width: 100%; overflow-x: auto; border-collapse: collapse; }
+.ovw-vbody :is(th, td) { padding: 4px 10px; border: 1px solid var(--ovw-line); }
+.ovw-view[aria-busy="true"] { background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--ovw-accent) 60%, transparent), transparent) 0 0 / 40% 2px no-repeat; animation: ovw-busy 1.1s linear infinite; }
+@keyframes ovw-busy { from { background-position: -40% 0; } to { background-position: 140% 0; } }
+
+/* Full size: nothing else on the screen, the words in a column that reads. */
+html.ovw-lock { overflow: hidden; }
+.ovw.is-full { position: fixed; inset: 0; z-index: 2147482900; width: auto; max-width: none !important; margin: 0 !important; border: 0; border-radius: 0; outline: 0; background: var(--bg-primary, Canvas); }
+.ovw.is-full .ovw-head { padding-inline: max(6px, env(safe-area-inset-left)) max(6px, env(safe-area-inset-right)); }
+.ovw.is-full .ovw-panes { flex: 1; min-height: 0; overflow: hidden; }
+.ovw.is-full .ovw-panes > * { height: 100%; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.ovw.is-full .ovw-surf, .ovw.is-full .ovw-view { padding-inline: max(16px, calc((100% - 720px) / 2)); }
+.ovw.is-full .ovw-surf { padding-block: 24px 40vh; }
+
+/* A picture or a file on its way: its line fills as it goes. */
+.ovw-a.is-up { padding-bottom: 2px; background: linear-gradient(var(--ovw-accent), var(--ovw-accent)) 0 100% / calc(var(--p, 0) * 100%) 3px no-repeat, linear-gradient(var(--ovw-line), var(--ovw-line)) 0 100% / 100% 3px no-repeat; transition: background-size .2s ease; }
+.ovw-a.is-up > i { color: var(--ovw-accent); }
+.ovw-hint.is-bad { color: var(--danger-text, var(--danger, #e5484d)); }
+
+/* The key row, where the phone's keyboard begins. */
+.ovw-keys { position: fixed; z-index: 2147482995; display: flex; gap: 2px; box-sizing: border-box; padding: 4px max(6px, env(safe-area-inset-left)) 4px max(6px, env(safe-area-inset-right)); overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain;
+    border-top: 1px solid var(--ov-glass-line, var(--border)); color: var(--text-primary, CanvasText); background: var(--ov-glass-float, var(--bg-card, Canvas)); -webkit-backdrop-filter: var(--ov-glass-float-backdrop, none); backdrop-filter: var(--ov-glass-float-backdrop, none); }
+.ovw-keys[hidden] { display: none; }
+.ovw-keys::-webkit-scrollbar { display: none; }
+.ovw-flip { display: inline-flex; transform: scaleX(-1); }
+
+/* The outline of the headings. */
+.ovw-outline { width: min(320px, calc(100vw - 16px)); }
+.ovw-oh { width: 100%; min-height: 44px; border: 0; background: none; color: inherit; font: inherit; font-size: 14px; font-weight: 500; line-height: 1.3; text-align: left; }
+.ovw-ot { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ovw-oh:hover, .ovw-oh:focus-visible { background: color-mix(in srgb, var(--ovw-accent) 16%, transparent); outline: none; }
+.ovw-oh.is-l1 { font-weight: 700; } .ovw-oh.is-l2 { padding-left: 20px; font-weight: 600; } .ovw-oh.is-l3 { padding-left: 32px; } .ovw-oh.is-l4, .ovw-oh.is-l5, .ovw-oh.is-l6 { padding-left: 44px; color: var(--ovw-muted); }
+
 .ovw-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 36px; padding: 0 14px; border-top: 1px solid color-mix(in srgb, var(--ovw-line) 70%, transparent); font-size: 12.5px; line-height: 1.3; color: var(--ovw-muted); }
 .ovw-count { font-variant-numeric: tabular-nums; white-space: nowrap; }
 
@@ -114,6 +201,7 @@
 .ovw-words small { overflow: hidden; font-size: 12.5px; line-height: 1.35; color: var(--ovw-muted); white-space: nowrap; text-overflow: ellipsis; }
 .ovw-none { margin: 0; padding: 12px; font-size: 13.5px; color: var(--ovw-muted); }
 @keyframes ovw-in { from { opacity: 0; transform: translateY(4px); } }
-@media (pointer: coarse) { .ovw-btn { width: 44px; height: 44px; } .ovw-opt { min-height: 52px; } }
+@media (pointer: coarse) { .ovw-btn { width: 44px; height: 44px; } .ovw-opt { min-height: 52px; } .ovw-mode { min-height: 44px; } .ovw-findbar { --ovw-b: 44px; } .ovw-in { font-size: 16px; } .ovw-findbar .ovw-txt { padding: 0; } .ovw-oh { min-height: 48px; } .ovw-head { padding-block: 2px; } }
 @media (max-width: 600px) { .ovw-surf { padding: 12px 14px 14px; font-size: 16px; } .ovw.is-empty .ovw-surf[data-ph]::before { top: 12px; left: 14px; } .ovw .ovw-fence.ovc-in { font-size: 13.5px; padding-inline: 12px; } }
-html[data-ov-motion="off"] .ovw, html[data-ov-motion="off"] .ovw-bar, html[data-ov-motion="off"] .ovw-menu, html[data-ov-motion="off"] .ovw-btn, html[data-ov-motion="off"] .ovw-task::before { transition: none; animation: none; }
+html[data-ov-motion="off"] :is(.ovw, .ovw-bar, .ovw-menu, .ovw-btn, .ovw-mode, .ovw-a.is-up, .ovw-view), html[data-ov-motion="off"] .ovw-task::before { transition: none; animation: none; }
+html[data-ov-motion="reduced"] .ovw-view[aria-busy="true"] { animation-duration: 3s; }
