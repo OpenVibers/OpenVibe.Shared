@@ -57,8 +57,11 @@ const READ = `(() => {
             // A site's own rules for every button and for a heading in a post (OpenVibe.Blog's): a card's head stays in line.
             const head = () => p.evaluate(`[...document.querySelectorAll('.ovfv-card .ovfv-head, .ovfv-line')].filter(__visible).map((x) => [...x.children].filter(__visible).map((c) => Math.round(c.getBoundingClientRect().top - x.getBoundingClientRect().top)).join(',')).join('|')`);
             const own = await head();
-            await p.evaluate(`document.head.insertAdjacentHTML('beforeend', '<style id="site">button, .button { margin-top: 10px; } body.site.site:not(#x) :is(h2, h3, h4) { margin: 28px 0 9px; }</style>'); document.body.classList.add('site')`);
+            const cells = () => p.evaluate(`[...document.querySelectorAll('.ovfv-md td, .ovfv-md th')].map((c) => getComputedStyle(c).paddingLeft).join()`);
+            const ownCells = await cells();
+            await p.evaluate(`document.head.insertAdjacentHTML('beforeend', '<style id="site">button, .button { margin-top: 10px; } body.site.site:not(#x) :is(h2, h3, h4) { margin: 28px 0 9px; } .site.site td:first-child, .site.site th:first-child { padding-left: 0; }</style>'); document.body.classList.add('site')`);
             assert.strictEqual(await head(), own, `${width} ${mode}: a site's margins never move a card's icon, name or buttons`);
+            assert.strictEqual(await cells(), ownCells, `${width} ${mode}: a report's table keeps its room beside its lines`);
             await p.evaluate("document.getElementById('site').remove()");
             const at = `${width} ${mode}`;
 

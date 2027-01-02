@@ -239,7 +239,7 @@ td[data-bar="9"] { --ovfv-bar: 90%; } td[data-bar="10"] { --ovfv-bar: 100%; } td
 .ovfv-md a { color: var(--ovfv-accent); }
 .ovfv-md pre { padding: 12px; border-radius: 12px; background: var(--ovfv-sub); overflow: auto; font-size: 12.5px; }
 .ovfv-md code { font-family: var(--ovfv-mono); font-size: .9em; }
-.ovfv-md table { border-collapse: collapse; } .ovfv-md td, .ovfv-md th { padding: 6px 10px; border: 1px solid var(--ovfv-line); }
+.ovfv-md table { border-collapse: collapse; } .ovfv-md td, .ovfv-md th { padding: 6px 10px !important; border: 1px solid var(--ovfv-line); }
 .ovfv-md blockquote { margin: 0; padding-left: 14px; border-left: 3px solid var(--ovfv-line); color: var(--ovfv-muted); }
 .ovfv-cells { display: flex; flex-direction: column; gap: 8px; }
 .ovfv-cell[data-t="output"] { background: transparent; border: 1px dashed var(--ovfv-line); color: var(--ovfv-muted); }
