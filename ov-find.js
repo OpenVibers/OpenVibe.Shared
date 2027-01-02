@@ -24,7 +24,7 @@
     }
 })(typeof globalThis !== 'undefined' ? globalThis : this, function (root) {
     'use strict';
-    const CSS_REV = { 'ov-find.css': '56c3828a94f0', 'ov-find-core.js': 'f4c6ac6ab316', 'ov-mark.js': '612148e3a4cf', 'surfaces.js': 'd5d813ba99e9' };
+    const CSS_REV = { 'ov-find.css': '56c3828a94f0', 'ov-find-core.js': '6d6351f83449', 'ov-mark.js': '612148e3a4cf', 'surfaces.js': 'd5d813ba99e9' };
     const SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     const PHOTO_MAX = 5 * 1024 * 1024;
     const STATUS = { confirmed: 'Confirmed', reported: 'Reported', disputed: 'Pages differ' };
