@@ -325,7 +325,7 @@ a.ovdb-tag:hover{background:hsl(var(--ovdb-th) 85% 22%)}
 @supports (color:oklch(from red l c h)){.ovdb-tag{background:oklch(from hsl(var(--ovdb-th) 78% 46%) min(l,.5) c h)}a.ovdb-tag:hover{background:oklch(from hsl(var(--ovdb-th) 85% 55%) min(l,.52) c h)}}
 .ovdb-author{display:inline-flex;align-items:center;gap:8px;color:var(--ovdb-ink);font:800 14px/1.2 var(--ovdb-face);text-decoration:none}
 .ovdb-author img,.ovdb-author .ovdb-face{width:28px;height:28px;border-radius:50%;object-fit:cover;flex:none}
-.ovdb-author .ovdb-face{display:grid;place-items:center;background:hsl(var(--ovdb-h) 70% 42%);color:#fff;font-size:13px}
+.ovdb-author .ovdb-face{display:grid;place-items:center;background:hsl(var(--ovdb-h) 70% 26%);color:#fff;font-size:13px}
 .ovdb-btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 22px;background:hsl(var(--ovdb-h) 80% 48%);color:#fff;font:900 16px/1 var(--ovdb-face);letter-spacing:.08em;text-transform:uppercase;text-decoration:none;border-radius:3px;box-shadow:0 10px 30px -12px hsl(var(--ovdb-h) 90% 40%);transition:transform .18s cubic-bezier(.2,1.4,.3,1),background-color .15s}
 .ovdb-btn:hover{background:hsl(var(--ovdb-h) 85% 56%);transform:translateY(-2px)}
 .ovdb-btn:active{transform:scale(.97)}@supports (color:oklch(from red l c h)){.ovdb-btn{background:oklch(from hsl(var(--ovdb-h) 80% 48%) min(l,.5) c h)}.ovdb-btn:hover{background:oklch(from hsl(var(--ovdb-h) 85% 56%) min(l,.52) c h)}}
