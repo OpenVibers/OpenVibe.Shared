@@ -270,14 +270,18 @@ html[data-ov-motion=reduced] .ovf-network-pulse .ovf-who::details-content{transi
 .ovf-context .ovf-own,.ovf-context .ovf-related{margin:0}
 .ovf-context .ovf-guest{margin-left:auto}
 @media(max-width:560px){.ovf-context{display:block}.ovf-context .ovf-guest{margin-left:0}}
-/* The place a folded footer keeps before it was ever seen at this width (docs/fold.md): its height on the network's homes
-   (12-30: Blog, Tools, Wiki, Quest from 360 to 1920 px, where its columns change: 560, 1100, 1200; touch makes its rows
-   taller). After one visit the height last seen is used instead. */
+/* The place a folded footer keeps before it was ever seen at this width (docs/fold.md): measured on the network's homes
+   (12-30: Blog, Tools, Wiki, Quest, 360–1920px). The first guesses follow the width and pointer, not width alone:
+   Below 561px: 1060px for every pointer.
+   561px to below 1100px: 1070px for fine pointers, 1330px otherwise.
+   1100px to below 1200px: 620px for every pointer.
+   1200px and wider: 485px unless the pointer is coarse, then 520px.
+   12-31: the measured 1280px desktop footer was 454–515px, so 485px centres that range; 520px is only for touch.
+   After one visit the height last seen is used instead. */
 .ovf[data-ov-fold]{--ov-fold-guess:1060px}
 @media(min-width:561px){.ovf[data-ov-fold]{--ov-fold-guess:1330px}}
 @media(min-width:561px) and (pointer:fine){.ovf[data-ov-fold]{--ov-fold-guess:1070px}}
 @media(min-width:1100px){.ovf[data-ov-fold]{--ov-fold-guess:620px}}
-/* 12-31: the measured 1280 desktop footer was 454–515px; centre the first guess, retaining the touch height. */
 @media(min-width:1200px){.ovf[data-ov-fold]{--ov-fold-guess:485px}}
 @media(min-width:1200px) and (pointer:coarse){.ovf[data-ov-fold]{--ov-fold-guess:520px}}
 
