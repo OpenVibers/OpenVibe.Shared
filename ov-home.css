@@ -863,6 +863,9 @@ html[data-ov-motion=off] .ovfd-reel-i{animation:none}
 /* A menu is touch-ready even at desktop width (the page’s compact mouse row stays as it was). */
 .ovs-list .ovfd-post>.ovfd-acts .ovfd-act-b{min-height:44px;min-width:44px}
 .ovfd-view-place{display:inline-flex;align-items:center;gap:5px}
+/* The eye and number inside the metric button are not another Small Action. Match the
+   shared action state specificity (including its hover/active rules) without depending on stylesheet order. */
+.ovfd-post>.ovfd-acts .ovfd-act-b .ovfd-view-place.ov-view-count.ov-view-count.ov-view-count[aria-hidden=true]{background:none;color:inherit;border:0;padding:0;box-shadow:none}
 .ovfd-post>.ovfd-acts .ovfd-act-b .ovfd-view-place .ov-view-eye{width:17px;height:17px}
 @media (pointer:coarse){.ovfd-post>.ovfd-acts .ovfd-act-b .ovfd-view-place .ov-view-eye{width:19px;height:19px}}
 .ovfd-up-n .ovfd-view-place .ov-view-eye{width:15px;height:15px}
