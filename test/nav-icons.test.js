@@ -29,6 +29,7 @@ const ICONS = require('../nav-icons');
 // 70.8 KB (4.457.0, 2026-12-16): names wear their items everywhere, added later or known by username (the owner: "applies
 // to user's names everywhere across all sites"), and ov-views.js loaded where a page marks views; measured 70.5.
 // 73.5 KB (4.463.0, 2026-12-17: Task W — the adopted icon set and bar glyphs are cached in localStorage, nav-icons.js is preloaded and started at init, and the common bar-link icons are built in; measured 72.8, budgets grow for a feature). Was 70.8 KB (4.457.0).
+// 74.8 KB (2027-01-02: the form kit also loads for a date, a time, a password, a one-time code and a long text; measured 74.75, was 74.7).
 // 74.7 KB (2027-01-01: the menu's button is a hand of three app tiles with their glyphs and colours; measured 74.55, was 73.1).
 // 74.2 KB (2026-12-17: subject-bound session/name updates merged with 4.465.0's icon cache; measured 74.0 here).
 const NAVBAR_BROTLI_BUDGET = require('../scripts/size-budgets').BUDGETS['navbar.js'];   // 74.2 KB: 74.0 measured + 0.2 headroom after merging main into oc-shared-dock; was 73.7 (4.463.0 + brand gap); 70.8 KB (4.457.0); 70.3 KB (4.454.0); 69.7 KB (4.453.0); 68.7 KB (4.437.0); 68.3 KB (4.434.0); before that 67.8 KB (4.418.0, 2026-12-12: the navbar loads ov-gate.js (18+ and other one-time confirmations), hands out sibling addresses and rescues avatars that do not load (UI: "broken avatar images"); measured 67.6; budgets grow for a feature)

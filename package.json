@@ -245,6 +245,8 @@
     "./ov-searchbox": "./ov-searchbox.js",
     "./ov-composer": "./ov-composer.js",
     "./ov-color-picker": "./ov-color-picker.js",
+    "./ov-date": "./ov-date.js",
+    "./ov-fields": "./ov-fields.js",
     "./ov-timeline": "./ov-timeline.js",
     "./ov-stream-player": "./ov-stream-player.js",
     "./ov-player-canvas": "./ov-player-canvas.js",
