@@ -31,6 +31,8 @@ body { font: 16px/24px sans-serif; margin: 10px; } label { display: flex; align-
 .field input { width: 100%; min-height: 44px; height: 44px; margin: 3px; padding: 10px 12px; border: 1px solid #333; border-radius: 10px; background: #111; color: #fff; }
 .site { box-sizing: border-box; width: 180px; min-height: 44px; padding: 10px 12px; border: 1px solid #333; border-radius: 10px; background: #111; color: #fff; }
 .content-box { width: 150px; padding: 0 14px; border: 1px solid #333; height: 38px; }
+/* A field that fills its box (a settings form's): content-box, so the box is 100% of the room once its padding is in. */
+#room { width: 200px; } .fluid { width: calc(100% - 30px); padding: 0 14px; border: 1px solid #333; height: 38px; }
 </style></head><body>
 ${TRACKS.map((c) => `<div class="${c}">${[1, 0].map((on) => `<label><input type="checkbox" role="switch" data-sw="${c}" ${on ? 'checked' : ''}>x</label>`).join('')}</div>`).join('')}
 <div class="unnamed">${[1, 0].map((on) => `<label><input type="checkbox" data-sw="unnamed" ${on ? 'checked' : ''}>x</label>`).join('')}</div>
@@ -39,6 +41,7 @@ ${BOXES.map((c) => `<div class="${c}"><label><input type="checkbox" data-box="${
 <label>C<input type="number" class="content-box" id="cb" value="4.5" step="0.5" min="0"></label><label>D<input type="number" class="site" id="narrow" style="width:92px" value="8" step="any"></label>
 <label>E<input type="number" class="site" id="tiny" style="width:50px" value="8"></label><label>F<input type="number" class="site" id="off" value="3" disabled></label>
 <span data-ov-native><input type="number" class="site" id="native" value="3"></span>
+<div id="room"><input type="number" class="fluid" id="fluid" value="12"></div>
 <script>window.said = []; for (const t of ['input', 'change', 'focusin']) document.addEventListener(t, (e) => said.push(t + ':' + e.target.id + ':' + e.target.value));</script>
 <script>window.before = Object.fromEntries([...document.querySelectorAll('input[type=number]')].map((n) => [n.id, n.getBoundingClientRect().width]));</script>
 <script src="/ov-forms.js"></script></body></html>`;
@@ -80,7 +83,7 @@ const near = (a, b, by, say) => assert.ok(Math.abs(a - b) <= by, `${say}: ${a} a
 
         // Numbers: the shape that fits, no field grew, the browser's own arrows are gone.
         const nums = JSON.parse(await p.evaluate(`JSON.stringify(Object.fromEntries([...document.querySelectorAll('input[type=number]')].map((n) => [n.id, { shape: n.getAttribute('data-ov-num'), end: n.getAttribute('data-ov-num-end'), grew: Math.round(n.getBoundingClientRect().width - before[n.id]), look: getComputedStyle(n).appearance }])))`));
-        assert.deepEqual(Object.fromEntries(Object.entries(nums).map(([k, n]) => [k, n.shape])), { a: 'pair', end: 'pair', cb: 'pair', narrow: 'stack', tiny: null, off: null, native: null });
+        assert.deepEqual(Object.fromEntries(Object.entries(nums).map(([k, n]) => [k, n.shape])), { a: 'pair', end: 'pair', cb: 'pair', narrow: 'stack', tiny: null, off: null, native: null, fluid: 'pair' });
         for (const [k, n] of Object.entries(nums)) assert.equal(n.grew, 0, `${k}: − and + take no room from the page`);
         assert.deepEqual([nums.end.end, nums.a.end, nums.a.look], ['up', null, 'textfield']);
         assert.notEqual(nums.native.look, 'textfield', 'data-ov-native keeps the browser\'s');
@@ -92,6 +95,20 @@ const near = (a, b, by, say) => assert.ok(Math.abs(a - b) <= by, `${say}: ${a} a
         await state('a');
         assert.deepEqual(await press('a', 20), { v: '13', said: ['input:a:13', 'change:a:13'], focus: '' }, 'a press on + is one more, said once, and puts no cursor in the field');
         assert.deepEqual(await press('a', 58), { v: '12', said: ['input:a:12', 'change:a:12'], focus: '' }, 'and on − one less');
+
+        // pen-release: a pen fires no touch events. Lifted, it is one more and no more (it ran on, 12 → 24, when its
+        // lift was waited for as a touchend); lifted off the + it pressed, nothing.
+        const pen = async (type, pt2) => p.send('Input.dispatchMouseEvent', { type, x: pt2.x, y: pt2.y, button: 'left', clickCount: 1, pointerType: 'pen' });
+        const plus = await at('a', 20);
+        await pen('mouseMoved', plus); await pen('mousePressed', plus);
+        assert.equal(await p.evaluate("document.getElementById('a').value"), '12', 'a pen steps when it is lifted, so a scroll never does');
+        await pen('mouseReleased', plus);
+        assert.deepEqual(await state('a'), { v: '13', said: ['input:a:13', 'change:a:13'], focus: '' }, 'a pen tap on + is one more, said once');
+        assert.equal(await p.evaluate("document.getElementById('a').getAttribute('data-ov-num-on')"), null, 'and the lift ends the press: nothing runs on');
+        await pen('mousePressed', plus); await pen('mouseMoved', await at('a', 120)); await pen('mouseReleased', await at('a', 120));
+        assert.deepEqual(await state('a'), { v: '13', said: [], focus: '' }, 'lifted off the +, nothing');
+        assert.equal(await p.evaluate("document.getElementById('a').getAttribute('data-ov-num-on')"), null);
+        assert.deepEqual(await press('a', 58), { v: '12', said: ['input:a:12', 'change:a:12'], focus: '' }, 'and the mouse after it is one less, once');
         assert.deepEqual((await press('cb', 20)).v, '5', 'by its own step');
         assert.deepEqual((await press('end', 20)).said, [], 'nothing above the most');
         assert.equal((await press('narrow', 12, 0.25)).v, '9', 'narrow: the upper half is more, without a step of its own too');
@@ -110,6 +127,25 @@ const near = (a, b, by, say) => assert.ok(Math.abs(a - b) <= by, `${say}: ${a} a
         await p.evaluate("document.getElementById('a').focus()");
         for (const type of ['keyDown', 'keyUp']) await p.send('Input.dispatchKeyEvent', { type, key: 'PageDown', code: 'PageDown', windowsVirtualKeyCode: 34 });
         assert.equal((await state('a')).v, '40');
+        // A field made readonly later takes no step from the keys and shows no − and +; writable again, it has them back.
+        await p.evaluate("document.getElementById('a').readOnly = true; 1");
+        await h.eventually(async () => assert.equal(await p.evaluate("document.getElementById('a').getAttribute('data-ov-num')"), null));
+        for (const type of ['keyDown', 'keyUp']) await p.send('Input.dispatchKeyEvent', { type, key: 'PageUp', code: 'PageUp', windowsVirtualKeyCode: 33 });
+        assert.deepEqual(await state('a'), { v: '40', said: [], focus: 'a' }, 'Page Up changes no readonly field');
+        await p.evaluate("document.getElementById('a').readOnly = false; 1");
+        await h.eventually(async () => assert.equal(await p.evaluate("document.getElementById('a').getAttribute('data-ov-num')"), 'pair'));
+        for (const type of ['keyDown', 'keyUp']) await p.send('Input.dispatchKeyEvent', { type, key: 'PageUp', code: 'PageUp', windowsVirtualKeyCode: 33 });
+        assert.equal((await state('a')).v, '50', 'writable again, Page Up goes by ten');
+
+        // A field that fills its box follows the box, wider and narrower; it was held at the width it first had.
+        const fluid = "JSON.stringify((() => { const n = document.getElementById('fluid'); return [Math.round(n.getBoundingClientRect().width), n.getAttribute('data-ov-num')]; })())";
+        assert.deepEqual(JSON.parse(await p.evaluate(fluid)), [200, 'pair']);
+        await p.evaluate("document.getElementById('room').style.width = '350px'; 1");
+        await h.eventually(async () => assert.deepEqual(JSON.parse(await p.evaluate(fluid)), [350, 'pair']));
+        await p.evaluate("document.getElementById('room').style.width = '120px'; 1");
+        await h.eventually(async () => assert.deepEqual(JSON.parse(await p.evaluate(fluid)), [120, 'stack']));
+        await p.evaluate("document.getElementById('room').style.width = ''; 1");
+        await h.eventually(async () => assert.deepEqual(JSON.parse(await p.evaluate(fluid)), [200, 'pair']));
 
         // A tap on a phone: one more when the finger leaves, no keyboard; a field drawn later gets them too.
         await p.evaluate("document.activeElement.blur(); said.length = 0; const l = document.createElement('input'); l.type = 'number'; l.id = 'later'; l.className = 'site'; l.value = '1'; const box = document.createElement('div'); box.append(l); document.body.prepend(box); 1");
@@ -123,6 +159,6 @@ const near = (a, b, by, say) => assert.ok(Math.abs(a - b) <= by, `${say}: ${a} a
         assert.deepEqual((await state('later')).said, ['input:later:2', 'change:later:2']);
         assert.equal(await p.evaluate('document.documentElement.scrollWidth <= innerWidth'), true, 'nothing sticks out on a phone');
         await p.close();
-        console.log(`ov-forms-aligned-chrome: ${sw.length} switches with one thumb in the middle, ${boxes.length} boxes and rings level with their words, numbers with our − and + by press, hold, tap and keys`);
+        console.log(`ov-forms-aligned-chrome: ${sw.length} switches with one thumb in the middle, ${boxes.length} boxes and rings level with their words, numbers with our − and + by press, hold, tap, pen and keys, following their box`);
     } finally { await browser.close(); server.close(); fs.rmSync(tmpDir, { recursive: true, force: true }); }
 })().catch((e) => { console.error(e); process.exit(1); });

@@ -490,23 +490,60 @@
     const numbers = new WeakSet();
     const shapeOf = (w) => (w >= 148 ? 'pair' : w >= 62 ? 'stack' : '');
     const set = (n, k, v) => { if (v) { if (n.getAttribute(k) !== v) n.setAttribute(k, v); } else if (n.hasAttribute(k)) n.removeAttribute(k); };
+    // A field that cannot change now (readonly, disabled) shows no − and +; one that can again gets them back.
+    function shapeFor(n, w) {
+        const shape = n.disabled || n.readOnly ? '' : shapeOf(w);
+        if (shape && !n.hasAttribute('data-ov-num')) keepWidth(n, w);
+        set(n, 'data-ov-num', shape);
+        if (!shape) set(n, 'data-ov-num-hot', '');
+        ends(n);
+    }
     const sizes = typeof root.ResizeObserver === 'function' ? new root.ResizeObserver((es) => {
         for (const e of es) {
             const box = e.borderBoxSize && (e.borderBoxSize[0] || e.borderBoxSize);
             const w = box ? box.inlineSize : e.contentRect.width;
             if (!w) continue;   // not drawn now: it keeps its shape for when it is
-            const shape = e.target.disabled || e.target.readOnly ? '' : shapeOf(w);
-            if (shape && !e.target.hasAttribute('data-ov-num')) keepWidth(e.target, w);
-            set(e.target, 'data-ov-num', shape);
-            ends(e.target);
+            shapeFor(e.target, w);
         }
     }) : null;
-    // The room for − and + comes out of the field, never on top of it: one measured without its padding is told its whole width.
+    const locks = typeof root.MutationObserver === 'function' ? new root.MutationObserver((records) => {
+        for (const r of records) {
+            const n = r.target;
+            if (held && held.n === n && (n.disabled || n.readOnly)) letGo(false);
+            if (n.offsetWidth) shapeFor(n, n.offsetWidth);
+        }
+    }) : null;
+    // The room for − and + comes out of the field, never on top of it: one measured without its padding is told its whole
+    // width. That width is the page's at that moment, so it is measured again whenever the room the field sits in changes
+    // size: a field the page gave 100% still follows its box, narrower or wider.
+    const kept = new WeakMap();      // field → the page's own inline box-sizing, width, max-width and height
+    const roomWas = new WeakMap();   // the field's parent → its width when last looked at
+    const rooms = typeof root.ResizeObserver === 'function' ? new root.ResizeObserver((es) => {
+        for (const e of es) {
+            const w = e.contentRect.width, was = roomWas.get(e.target);
+            if (!w || was === w) continue;   // not drawn, or the same room
+            roomWas.set(e.target, w);
+            if (was === -1) continue;         // the first look, when it was only just held
+            for (const n of e.target.children) if (kept.has(n)) refit(n);
+        }
+    }) : null;
+    const HELD = ['boxSizing', 'width', 'maxWidth', 'height'];
     function keepWidth(n, w) {
         const c = root.getComputedStyle(n);
         if (c.boxSizing === 'border-box') return;
+        if (!kept.has(n)) kept.set(n, HELD.map((k) => n.style[k]));
         n.style.boxSizing = 'border-box'; n.style.width = Math.round(w) + 'px'; n.style.maxWidth = '100%';
         if (c.height !== 'auto') n.style.height = n.offsetHeight + 'px';
+        const room = n.parentElement;
+        if (rooms && room && !roomWas.has(room)) { roomWas.set(room, -1); rooms.observe(room); }
+    }
+    // The page's own width again, without our room for − and +, then held once more.
+    function refit(n) {
+        const was = kept.get(n); kept.delete(n);
+        HELD.forEach((k, i) => { n.style[k] = was[i]; });
+        set(n, 'data-ov-num', '');
+        const w = n.offsetWidth;
+        if (w) shapeFor(n, w);   // not drawn: it is shaped when it is
     }
     function numbersIn(scope) {
         if (!sizes) return;
@@ -514,6 +551,7 @@
         for (const n of all) {
             if (numbers.has(n) || n.closest('[data-ov-native], .ov-native') || n.type !== 'number') continue;
             numbers.add(n); sizes.observe(n);
+            if (locks) locks.observe(n, { attributes: true, attributeFilter: ['readonly', 'disabled'] });
             n.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse' && !held) set(n, 'data-ov-num-hot', zoneAt(n, e)); });
             n.addEventListener('pointerleave', () => set(n, 'data-ov-num-hot', ''));
             n.addEventListener('pointerenter', () => ends(n));
@@ -537,6 +575,7 @@
         return x <= w ? 'up' : x <= w * 2 ? 'down' : '';
     }
     function stepBy(n, dir, times) {
+        if (n.disabled || n.readOnly) return false;   // stepUp() would change a readonly field: the browser does not stop it
         const was = n.value;
         try { if (dir === 'up') n.stepUp(times); else n.stepDown(times); } catch (e) {   // step="any" has no step of its own
             const to = (n.valueAsNumber || 0) + (dir === 'up' ? times : -times);
@@ -546,13 +585,15 @@
         n.dispatchEvent(new root.Event('input', { bubbles: true }));
         return true;
     }
-    let held = null;      // { n, dir, moved, timer, id, touch, at }
+    // A mouse steps as it is pressed. A finger or a pen steps when it is lifted, so a scroll never does: a finger's lift is its
+    // touchend (which also keeps the keyboard down), a pen's is its pointerup, as a pen fires no touch events at all.
+    let held = null;      // { n, dir, moved, timer, id, late, touch, count }
     function letGo(say) {
         if (!held) return;
         const h = held; held = null;
         clearTimeout(h.timer);
         set(h.n, 'data-ov-num-on', '');
-        if (say && h.touch && !h.count && stepBy(h.n, h.dir, 1)) h.moved = true;   // a tap on a phone counts when it ends, so a scroll never does
+        if (say && h.late && !h.count && stepBy(h.n, h.dir, 1)) h.moved = true;
         if (h.moved) h.n.dispatchEvent(new root.Event('change', { bubbles: true }));
     }
     // Held, it runs: slowly at first, then faster, then in tens.
@@ -566,22 +607,24 @@
         const n = e.target;
         if (!n || n.tagName !== 'INPUT' || !n.hasAttribute('data-ov-num') || (e.pointerType === 'mouse' && e.button)) return;
         const dir = zoneAt(n, e); if (!dir) return;
-        const touch = e.pointerType !== 'mouse';
-        held = { n, dir, moved: false, count: 0, touch, id: e.pointerId };
+        letGo(false);   // one press at a time: another pointer's run stops, its timer with it
+        const late = e.pointerType !== 'mouse';
+        held = { n, dir, moved: false, count: 0, late, touch: e.pointerType === 'touch', id: e.pointerId };
         set(n, 'data-ov-num-on', dir);
-        if (!touch) { e.preventDefault(); held.count = 1; held.moved = stepBy(n, dir, 1); }
-        held.timer = setTimeout(run, touch ? 420 : 380);
+        if (!late) { e.preventDefault(); held.count = 1; held.moved = stepBy(n, dir, 1); }
+        held.timer = setTimeout(run, late ? 420 : 380);
     }, true);
     // A press on − or + is not a press on the words: no cursor in the field, no keyboard over the page.
     doc.addEventListener('mousedown', (e) => { if (held && e.target === held.n) e.preventDefault(); }, true);
-    doc.addEventListener('touchend', (e) => { if (held && e.target === held.n) { if (e.cancelable) e.preventDefault(); letGo(true); } }, { capture: true, passive: false });
-    doc.addEventListener('pointerup', (e) => { if (held && e.pointerId === held.id && !held.touch) letGo(true); }, true);
+    doc.addEventListener('touchend', (e) => { if (held && held.touch && e.target === held.n) { if (e.cancelable) e.preventDefault(); letGo(true); } }, { capture: true, passive: false });
+    // A pen lifted off the one it pressed steps; lifted elsewhere it does not.
+    doc.addEventListener('pointerup', (e) => { if (held && e.pointerId === held.id && !held.touch) letGo(!held.late || zoneAt(held.n, e) === held.dir); }, true);
     doc.addEventListener('pointercancel', (e) => { if (held && e.pointerId === held.id) letGo(false); }, true);
     doc.addEventListener('contextmenu', (e) => { if (held && e.target === held.n) e.preventDefault(); }, true);
     root.addEventListener('blur', () => letGo(false));
     doc.addEventListener('keydown', (e) => {
         const n = e.target;
-        if (!n || n.tagName !== 'INPUT' || !n.hasAttribute('data-ov-num') || !/^Page(Up|Down)$/.test(e.key) || e.altKey || e.ctrlKey || e.metaKey) return;
+        if (!n || n.tagName !== 'INPUT' || !n.hasAttribute('data-ov-num') || n.readOnly || n.disabled || !/^Page(Up|Down)$/.test(e.key) || e.altKey || e.ctrlKey || e.metaKey) return;
         e.preventDefault();
         if (stepBy(n, e.key === 'PageUp' ? 'up' : 'down', 10)) n.dispatchEvent(new root.Event('change', { bubbles: true }));
     });

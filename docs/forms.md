@@ -26,9 +26,12 @@ file input. It loads them then, or the first time one appears.
   box with `--ov-box`, a switch with `--ov-switch-w` and `--ov-switch-h`, colours both with `--accent`, and keeps its own
   drawing with `data-ov-native`.
 - **`<input type="number">`** has our own − and + in the field itself: a press, a hold that runs faster, a tap on a phone
-  (44 px, no keyboard), the arrow keys and Page Up / Page Down by ten. They are drawn in the field's ground, so nothing is
-  added to the page and no layout moves; a narrow field gets a small pair on top of each other, a very narrow one none. The
-  one at its `min` or `max` is dim. `input` fires for each step and `change` once at the end, as the browser's own did.
+  (44 px, no keyboard) or with a pen, the arrow keys and Page Up / Page Down by ten. A mouse steps as it is pressed; a finger
+  or a pen steps once when it is lifted (a pen lifted off the + or − it pressed does nothing), and a hold stops when it is
+  lifted. They are drawn in the field's ground, so nothing is added to the page and no layout moves; a field that fills its
+  box still follows it, and a narrow field gets a small pair on top of each other, a very narrow one none. A `readonly` or
+  `disabled` field has none and takes no step, also when it becomes so later. The one at its `min` or `max` is dim. `input`
+  fires for each step and `change` once at the end, as the browser's own did.
 - **A text field a page gave no look** has ours instead of the browser's grey bevel. Any rule of a page still wins.
 - **A file input's button** is a button.
 
